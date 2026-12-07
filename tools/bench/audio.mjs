@@ -11,7 +11,7 @@
  *   tools/wasm-cache.sh audio && tools/wasm-cache.sh simworker && tools/wasm-cache.sh ml && cargo client-loader --no-build
  *
  * Steps: the offline check (one second through the worklet, sample by sample against the sums made in Rust); the
- * latency of today's graph (`new AudioContext()`, buffer → gain → biquad → panner → compressor, as the TS client);
+ * latency of today's graph (`new AudioContext()`, buffer → gain → biquad → panner → compressor);
  * then `--voices` loops + 3 rooms for `--minutes`, the page ticking the mixer at 60 Hz (pan, cutoff, gain of every
  * voice, a blip every 0.5 s). The processor times each quantum on a clock worker's SharedArrayBuffer (the worklet
  * scope has no `performance`); `--no-clock` leaves that worker out. `--busy`: the page's thread blocked 200 ms of

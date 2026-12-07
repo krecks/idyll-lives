@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * Pictures of a new game's first four steps as a player gets there: the main menu, "New game", step 1's
- * land made and built, then shot at each size (`--sizes`) on each renderer (`--renderers`): the land's
+ * land made and built, then shot at each size (`--sizes`): the land's
  * view, the side panel, the way on and the figures. At the narrowest size, also the panel scrolled to
  * its end. Then, at the first size, an arrow key in the place grid (down a row: another place) and the
  * making panel while that land is made. Then "Lay out the streets →": step 2's proposed layout on that
@@ -12,10 +12,6 @@
  * narrowest with its cards scrolled to their end), then at the first size with a card chosen (the
  * camera on its area) and after "Show others".
  *
- * The stream pill (as on a first visit, while models still come) is put up for each shot's checks of the UI over the
- * town, then taken down again before the shot: the shots show the page's own (none once the game's data has all come),
- * and each says how far the page's own stream is (`stream n/m`), so a stream that stops short shows in the log.
- *
  * With `--shots …,layout`, in step 2, a scripted session in the layout editor (`--layout zones,streets`): the zone
  * brush (`zones`: a stroke of homes beside a street, the frames meanwhile, undone and painted again; zones painted
  * far from any street, hatched; a stroke erased; Clear zones and its undo), then the Street tool (`streets`, below):
@@ -25,7 +21,7 @@
  * sizes.
  *
  * With `--shots …,edit`, between steps 3 and 4, a scripted edit session in step 3's town editor
- * (`web/src/ui/townedit/`), each step shot at the edit sizes (`--edit-sizes`): a lot picked, removed,
+ * (`crates/client/ui/src/screens/setup`), each step shot at the edit sizes (`--edit-sizes`): a lot picked, removed,
  * the removal undone, a home put down, a building of flats put down close (what it is said as its ghost
  * follows the pointer), a lot dragged elsewhere, a park made another public place, a
  * street renamed, then a street removed with its lots. It measures the frames while the Lot tool's
@@ -54,19 +50,17 @@
  *
  *   bun tools/bench/create.mjs [options]
  *     --sizes 2380x1546,1920x1080,740x1000   window sizes (CSS px)
- *     --renderers webgpu,webgl               the page's renderer (`?renderer=webgl`)
- *     --seed 7                               the page's Math.random seed (the same world in every run; the Rust
- *                                            client's New game dice by `?random=`, drawn the same way)
+ *     --seed 7                               the page's Math.random seed (the same world in every run; New game's
+ *                                            dice by `?random=`, drawn the same way)
  *     --world country --options town=city    step 1's place and options (the URL's `?world=`, `?options=`)
  *     --code river-mhs-k2x9q                 the world's code instead (the URL's `?code=`; a bare number: the land's seed);
  *                                            after step 1's arrow key it is typed back into the code field, so step 2
- *                                            lays out the same world on either client (the new place's seed is each
- *                                            client's own dice: the TS's its page's Math.random)
+ *                                            lays out the same world
  *     --shots 1,2,3,4                        the steps shot (`5`: step 5 after the third card's Play, once) (the others only gone through); `layout`: step 2's layout
  *                                            session; `edit`: step 3's edit session; `lot` (with `5`): step 5's first house for
  *                                            sale in the list chosen and shot, then with "An empty lot", then as the house
  *                                            with another garden size (each once the stage has drawn it again: U-07R);
- *                                            `--home <address>` that house (the same on both clients for a pair)
+ *                                            `--home <address>` that house
  *     --stay                                 step 1's place kept as given (no arrow key down the place grid: a place's
  *                                            own options would replace `--options`; the village edits want a large land)
  *     --edit-sizes 1920x1080,740x1000        the edit session's shots' sizes (it runs at the first)
@@ -75,22 +69,23 @@
  *     --edit lots,buildup,villages           the edit session's parts: the lot edits above, build-up, villages (`streets`:
  *                                            the Street tool there too)
  *     --keep-place                           no arrow key in step 1's place grid: the place asked for (`--code`) kept
- *     --thread main                          `--client rs`: the client on the page's main thread (default its worker)
- *     --wind 12                              the wind's clock held at 12 s on either client (`?wind=`, a dev page or a bench
- *                                            build): the grass's gusts and the plants' sway in the same places in both
- *                                            clients' pictures (default: each page's own clock)
- *     --query 'diag=albedo'                  more URL flags for the page, either client (a pass left out to compare)
+ *     --thread main                          the client on the page's main thread (default its worker)
+ *     --wind 12                              the wind's clock held at 12 s (`?wind=`, a bench build): the grass's gusts
+ *                                            and the plants' sway in the same places in every picture (default: the page's own clock)
+ *     --query 'diag=albedo'                  more URL flags for the page (a pass left out to compare)
  *     --draft                                step 3's town as the generator built it (`__townEditor.draft`) into
- *                                            `<out>/draft.json`, to compare the two clients' towns (`--shots` as wanted)
+ *                                            `<out>/draft.json` (`--shots` as wanted)
  *     --headed                               in a window (default headless: the real GPU either way)
  *     --port 5184 | --url <u>                a dev server on the port (started if none answers), or one already running
  *     --out <dir>                            default bench-results/create-<time>/
  *
- * Needs Playwright like render.mjs (`PLAYWRIGHT=<path to playwright/index.mjs>`).
+ * The page is `/rs/` (a bench build: `cargo client-loader --dev --bench`), its models from `cargo assets`' output
+ * (web/.assets/out) as `rs-newgame.mjs` serves them. Its stage (steps 3 to 5) is moved by the player's own drags, wheel
+ * and Home key (`closeTo`). Needs Playwright like render.mjs (`PLAYWRIGHT=<path to playwright/index.mjs>`).
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { benchContext, CLIENT, devServer, launch, ROOT, seeded } from './lib/browser.mjs';
+import { benchContext, devServer, launch, ROOT, seeded } from './lib/browser.mjs';
 import { worldFlags } from './worldFlags.mjs';
 
 const args = process.argv.slice(2);
@@ -104,8 +99,8 @@ const sizes = flag('sizes', '2380x1546,1920x1080,740x1000')
   .split(',')
   .map((s) => s.split('x').map(Number))
   .map(([width, height]) => ({ width, height }));
-// (The Rust client is WebGPU only.)
-const renderers = flag('renderers', CLIENT === 'rs' ? 'webgpu' : 'webgpu,webgl').split(',');
+// (The client is WebGPU only.)
+const renderers = ['webgpu'];
 const seed = Number(flag('seed', '7'));
 // (None given: step 1 as a player gets it, the URL without them.)
 const made = worldFlags(flag, null);
@@ -117,7 +112,7 @@ const editSizes = flag('edit-sizes', '1920x1080,740x1000')
   .map(([width, height]) => ({ width, height }));
 const editParts = new Set(flag('edit', 'lots,buildup,villages').split(','));
 const layoutParts = new Set(flag('layout', 'zones,streets').split(','));
-// (`--wind <s>`: the wind's clock held on either client, `?wind=`: the gusts in the same places on both pictures.)
+// (`--wind <s>`: the wind's clock held, `?wind=`: the gusts in the same places in every picture.)
 const wind = flag('wind', null);
 const worldQuery = [made.world ? `world=${made.world}` : '', made.query ? `options=${made.query}` : '', code ? `code=${encodeURIComponent(code)}` : '', wind !== null ? `wind=${Number(wind)}` : '', flag('query', '')];
 const port = Number(flag('port', '5184'));
@@ -126,24 +121,16 @@ const out = flag('out', join(ROOT, 'bench-results', `create-${stamp}`));
 mkdirSync(out, { recursive: true });
 
 const { url: base, stop } = await devServer({ url: flag('url', null), port });
-/**
- * `--client rs`: the Rust client's page (`/rs/`, a bench build: `cargo client-loader --dev --bench`), its models from
- * `cargo assets`' output (web/.assets/out) as `rs-newgame.mjs` serves them. Its stage (steps 3 to 5) is moved by the
- * player's own drags, wheel and Home key (`closeToRs`); what reads the TS's internals (`__townEditor`, the stream's state)
- * is skipped and said.
- */
-const rs = CLIENT === 'rs';
-const files = rs
-  ? Bun.serve({
-      port: 0,
-      fetch(request) {
-        const path = decodeURIComponent(new URL(request.url).pathname);
-        const file = Bun.file(join(ROOT, 'web/.assets/out', path));
-        const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
-        return !path.includes('..') && file.size ? new Response(file, { headers }) : new Response('no', { status: 404, headers });
-      },
-    })
-  : null;
+/** The models from `cargo assets`' output (web/.assets/out), as `rs-newgame.mjs` serves them. */
+const files = Bun.serve({
+  port: 0,
+  fetch(request) {
+    const path = decodeURIComponent(new URL(request.url).pathname);
+    const file = Bun.file(join(ROOT, 'web/.assets/out', path));
+    const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
+    return !path.includes('..') && file.size ? new Response(file, { headers }) : new Response('no', { status: 404, headers });
+  },
+});
 
 /** A step's world made and built: its way on (`label`, a pattern) can be pressed. */
 const enabled = (page, label) => page.waitForFunction((src) => [...document.querySelectorAll('button')].some((b) => new RegExp(src).test(b.textContent ?? '') && !b.disabled), label.source, { timeout: 120_000, polling: 100 });
@@ -181,414 +168,6 @@ function overlaps() {
 }
 
 /**
- * In the page: helpers for the edit session (`window.__bench`), over the town editor (`window.__townEditor`, dev only)
- * and the step's town: where a thing of the plan is on screen (a point the stage itself is under, no panel over it),
- * frames counted while the pointer moves.
- */
-function benchHelpers() {
-  return (async () => {
-    const [{ app }, { menuScene }, lots, streets, town, pickMod, live, buildup, villages, layoutApi, uses, streetTool] = await Promise.all([
-      import('/src/ui/app.svelte.ts'),
-      import('/src/game/menuScene.ts'),
-      import('/src/game/edit/lots.ts'),
-      import('/src/game/edit/streets.ts'),
-      import('/src/game/town.ts'),
-      import('/src/ui/townedit/pick.ts'),
-      import('/src/ui/townedit/streetLive.ts'),
-      import('/src/game/edit/buildup.ts'),
-      import('/src/game/edit/villages.ts'),
-      import('/src/ui/townedit/layoutApi.ts'),
-      import('/src/game/uses.ts'),
-      import('/src/ui/townedit/streetTool.ts'),
-    ]);
-    const t = await town.loadTemplates();
-    const ed = () => window.__townEditor;
-    const plan = () => ed().draft;
-    /** A ground point (m) on screen (CSS px), at the land's height there; null if no stage is under it. */
-    const screen = (x, z) => {
-      const out = { x: 0, y: 0 };
-      let y = 0;
-      for (let k = 0; k < 3; k++) {
-        if (!menuScene.project(x, y, z, out)) return null;
-        const g = menuScene.landAt(out.x, out.y);
-        if (!g) break;
-        y = g.y;
-      }
-      const el = document.elementFromPoint(out.x, out.y);
-      return el?.classList.contains('stage') ? { x: out.x, y: out.y } : null;
-    };
-    const centre = (s) => {
-      const r = town.plotRect(t, s);
-      return [r.x + r.w / 2, r.z + r.d / 2];
-    };
-    const pointAt = (pts, s) => {
-      let at = 0;
-      for (let i = 0; i + 1 < pts.length; i++) {
-        const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
-        if (at + l >= s) {
-          const f = (s - at) / (l || 1);
-          return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f];
-        }
-        at += l;
-      }
-      return pts[pts.length - 1];
-    };
-    const length = (pts) => pts.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
-    let frames = null;
-    window.__bench = {
-      /** A lot of the main town of kind `kind` ('home', 'park') on screen: its slot and point. */
-      lot(kind, skip = 0) {
-        const d = plan();
-        const ok = (s) => (kind === 'home' ? s.kind === 'house' && s.lot !== 'farm' && s.lot !== 'terrace' : s.kind === kind) && (s.area ?? 0) === 0;
-        let n = 0;
-        for (const s of d.slots) {
-          if (!ok(s)) continue;
-          const p = screen(...centre(s));
-          if (p && n++ >= skip) return { slot: s.index, name: s.name, ...p };
-        }
-        return null;
-      },
-      /** A road of the main town on screen (its middle), and what removing it takes: one taking homes (`withLots`) or none. */
-      road(withLots) {
-        const d = plan();
-        for (const [i, r] of d.roads.entries()) {
-          if (r.kind === 'trail' || r.bridge || (r.area ?? -1) !== 0) continue;
-          const goes = streets.whatGoes(d, t, i);
-          if (withLots !== undefined && ('refused' in goes || (goes.lots.length > 0) !== withLots)) continue;
-          const L = length(r.points);
-          for (const f of [0.5, 0.35, 0.65, 0.2, 0.8]) {
-            const p = screen(...pointAt(r.points, L * f));
-            if (!p) continue;
-            const picked = pickMod.pick(d, t, ...pointAt(r.points, L * f));
-            if (picked?.kind === 'road' && picked.road === i) return { road: i, name: r.name, lots: 'refused' in goes ? 0 : goes.lots.length, ...p };
-          }
-        }
-        return null;
-      },
-      /** Where a lot of `what` (a `LotChoice`, or `{ slot }` to move one) may go along the roads (the main town's first, then the rest): points on screen of the lots' middles, in turn. */
-      spots(what, most = 12) {
-        const d = plan();
-        const out = [];
-        const order = d.roads.map((r, i) => i).sort((a, b) => ((d.roads[a].area ?? 9) === 0 ? 0 : 1) - ((d.roads[b].area ?? 9) === 0 ? 0 : 1));
-        for (const i of order) {
-          const r = d.roads[i];
-          if (r.kind === 'trail' || r.bridge) continue;
-          const L = length(r.points);
-          for (let s = 8; s < L - 8 && out.length < most; s += 7) {
-            for (const side of [1, -1]) {
-              const fit = lots.canPlace(d, t, { road: i, s, side }, what, 1);
-              if ('refused' in fit) continue;
-              const p = screen(fit.x + fit.w / 2, fit.z + fit.d / 2);
-              if (p) out.push({ ...p, gx: fit.x + fit.w / 2, gz: fit.z + fit.d / 2 });
-            }
-          }
-        }
-        return out;
-      },
-      /**
-       * A street for the Street tool to draw, off a road, square to it, on screen: `join` (across open land to another
-       * road, nothing in its way, no bridge; `join-any`: clearing what is in its way), `bridge` (over the water on a bridge), `tight` (a bend tighter than 9 m)
-       * or `steep` (a stretch too steep, nothing else wrong); `area`: a street of that area only. Its ground points and their screen points (the last on
-       * the road it reaches), and `drawStreet`'s own time on it.
-       */
-      stroke(what, skip = 0, area) {
-        const d = plan();
-        /** Steep ones found, the reddest first (the likelier the settle refuses it). */
-        const found = [];
-        const red = (v) => v.stretches.filter((x) => x.tone === 'bad').reduce((a, x) => a + x.to - x.from, 0);
-        const order = d.roads.map((r, i) => i).sort((a, b) => ((d.roads[a].area ?? 9) === 0 ? 0 : 1) - ((d.roads[b].area ?? 9) === 0 ? 0 : 1));
-        const add = (p, v, k) => [p[0] + v[0] * k, p[1] + v[1] * k];
-        /**
-         * The points the Street tool takes from clicks at `screens`, its magnet pulling them as it does (`pullAt`: the
-         * first always, a later one where the street through it is not refused); null where it would pull a later one
-         * (onto a road: the street would end there, short of the bend tried) or two clicks would make a double click.
-         */
-        const asClicked = (screens) => {
-          const pts = [];
-          for (const [k, p] of screens.entries()) {
-            if (k && Math.hypot(p.x - screens[k - 1].x, p.y - screens[k - 1].y) < 10) return null;
-            const [g, a, b] = [ed().ground(p.x, p.y), ed().ground(p.x - 4, p.y), ed().ground(p.x + 4, p.y)];
-            if (!g || !a || !b) return null;
-            const perPx = ed().scale?.(p.x, p.y) ?? Math.hypot(b.x - a.x, b.z - a.z) / 8;
-            const pull = streetTool.pullAt(d, [g.x, g.z], streetTool.pullReach(perPx), 'street', k ? pts[0] : undefined);
-            if (k && pull.pull && !live.liveStreet(d, t, [...pts, pull.at], { kind: 'street' }).why) return null;
-            pts.push(k ? [g.x, g.z] : pull.at);
-          }
-          return pts;
-        };
-        /** The live street through `pts` if it is what is wanted (`drawStreet`'s own time on it, `ms`, for a street drawn), else null. */
-        const judge = (pts) => {
-          const v = live.liveStreet(d, t, pts, { kind: 'street' });
-          if (area !== undefined && v.area !== area) return null;
-          if (what === 'tight') return v.why === 'it bends tighter than 9 m' ? v : null;
-          if (what === 'steep') {
-            // (One that may be drawn, a street to another road or a short dead end, for the settle to refuse.)
-            if (!v.steep || v.why || v.bridges.length || (v.open && !v.reached)) return null;
-            const e = live.verdictOf(d, t, ed().content, pts, { kind: 'street' }, 1);
-            return 'draft' in e ? v : null;
-          }
-          if (v.why || !v.reached || v.end?.kind !== 'join' || (what === 'bridge') !== v.bridges.length > 0) return null;
-          // (`join-any`: a street to another road that may clear what is in its way, where none runs over open land.)
-          const t0 = performance.now();
-          const e = live.verdictOf(d, t, ed().content, pts, { kind: 'street' }, 1);
-          const ms = performance.now() - t0;
-          return 'draft' in e && (what !== 'join' || e.cleared.lots.length === 0) ? { ...v, ms } : null;
-        };
-        for (const i of order) {
-          const r = d.roads[i];
-          if (r.kind === 'trail' || r.bridge) continue;
-          const L = length(r.points);
-          for (let s = 20; s < L - 20; s += 9) {
-            const p = pointAt(r.points, s);
-            const q = pointAt(r.points, s + 1);
-            const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
-            const tq = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
-            for (const side of [1, -1]) {
-              const n = [-tq[1] * side, tq[0] * side];
-              const from = add(p, n, r.width / 2 + 3);
-              const lens = what === 'steep' ? [30, 40, 60, 90, 120, 160, 200] : [60, 90, 120, 160, 200, 260, 320];
-              // (A tight bend: out square to the road, a step 9 m aside and back in line 16 m on; out far enough for the
-              // magnet to leave its points where they are clicked, `asClicked`.)
-              const tries = what === 'tight' ? [34, 50, 70, 90].map((out) => [from, add(from, n, out), add(add(from, n, out), tq, 9), add(from, n, out + 16)]) : lens.map((len) => [from, add(from, n, len)]);
-              for (const tried of tries) {
-                const v = judge(tried);
-                if (!v) continue;
-                // (A line that reaches a road ends on it: the last click where the line drawn meets that road. The clicks
-                // are judged again from the ground under their screen points, as the tool will have them.)
-                let clicks = tried;
-                if (what === 'join' || what === 'join-any' || what === 'bridge' || (what === 'steep' && v.reached)) {
-                  const [a, b] = tried;
-                  const e = v.line[v.line.length - 1];
-                  const u = [b[0] - a[0], b[1] - a[1]];
-                  const f = ((e[0] - a[0]) * u[0] + (e[1] - a[1]) * u[1]) / (u[0] * u[0] + u[1] * u[1]);
-                  const end = add(a, u, f);
-                  clicks = [a, add(a, u, f / 2), end];
-                }
-                const screens = clicks.map((g) => screen(g[0], g[1]));
-                if (screens.some((x) => !x)) continue;
-                const back =
-                  what === 'tight'
-                    ? asClicked(screens)
-                    : screens.map((p) => {
-                        const g = ed().ground(p.x, p.y);
-                        return [g.x, g.z];
-                      });
-                const w = back && judge(back);
-                if (!w) continue;
-                if (what === 'steep') {
-                  found.push({ red: red(w), road: r.name, ground: back, screens, slope: w.slope, reached: w.reached });
-                  if (found.length >= 40) break;
-                  continue;
-                }
-                return { road: r.name, ground: back, screens, verdictMs: w.ms ?? null, bridges: w.bridges, why: w.why, slope: w.slope, reached: w.reached };
-              }
-            }
-          }
-        }
-        found.sort((a, b) => b.red - a.red);
-        return found[skip] ?? null;
-      },
-      /**
-       * A road to build up on screen (`where`: `town`, the main town's; `village`, a village's): of the first few that
-       * may be built up, the one whose build-up (`mode`), once its buildings are cleared, adds the most buildings; its
-       * point, and what it would add.
-       */
-      buildable(where, mode) {
-        const d = plan();
-        let best = null;
-        let tried = 0;
-        for (const [i, r] of d.roads.entries()) {
-          const a = buildup.areaOfRoad(d, i);
-          if ((where === 'town' ? a !== 0 : a < 1) || buildup.notBuilt(d, i)) continue;
-          const L = length(r.points);
-          let at = null;
-          for (const f of [0.5, 0.35, 0.65, 0.2, 0.8]) {
-            const g = pointAt(r.points, L * f);
-            const p = screen(...g);
-            const picked = p && pickMod.pick(d, t, ...g);
-            if (picked?.kind === 'road' && picked.road === i) {
-              at = p;
-              break;
-            }
-          }
-          if (!at) continue;
-          const c = buildup.clearBuildings(d, t, i);
-          const bare = 'draft' in c ? c.draft : d;
-          const e = buildup.buildUp(bare, t, ed().content, { road: i, mode, seed: 1 });
-          if ('refused' in e) continue;
-          const adds = { buildings: buildup.buildingsOn(e.draft, t, i).length - buildup.buildingsOn(bare, t, i).length, homes: e.draft.slots.length - bare.slots.length };
-          if (!best || adds.buildings > best.buildings) best = { road: i, name: r.name, area: a, ...adds, ...at };
-          if (++tried >= 14) break;
-        }
-        return best;
-      },
-      /** Points on screen along a village's streets where the Lot tool's civic place (the first the village lacks) may go: each with its village. */
-      civicSpots(most = 30) {
-        const d = plan();
-        const out = [];
-        for (const [i, r] of d.roads.entries()) {
-          const a = buildup.areaOfRoad(d, i);
-          if (a < 1 || buildup.notBuilt(d, i)) continue;
-          const [first] = buildup.civicOffered(d, a);
-          if (!first) continue;
-          const L = length(r.points);
-          for (let s = 10; s < L - 10 && out.length < most; s += 3) {
-            for (const side of [1, -1]) {
-              const e = buildup.addCivic(d, t, ed().content, { civic: first.civic, road: i, s, side, seed: 1 });
-              if ('refused' in e) continue;
-              // (A civic place is a lot of its own: the last one.)
-              const lot = town.plotRect(t, e.draft.slots[e.draft.slots.length - 1]);
-              const c = [lot.x + lot.w / 2, lot.z + lot.d / 2];
-              // (The pointer by the road, a little out from it on that side: where a home's ghost is aimed too.)
-              const g = pointAt(r.points, s);
-              const p = screen((g[0] + c[0]) / 2, (g[1] + c[1]) / 2);
-              if (p) out.push({ ...p, area: a, village: d.open.areas[a].name, civic: first.label });
-            }
-          }
-        }
-        return out;
-      },
-      /** Where a village may be put down (`canPlaceVillage`, a 20 m grid), on screen, the nearest the middle of the view first; and how long each test took (ms). */
-      villageSpots(swap = false) {
-        const d = plan();
-        const out = [];
-        const t0 = performance.now();
-        let [n, fits] = [0, 0];
-        for (let z = 60; z < d.depth - 60; z += 20) {
-          for (let x = 60; x < d.width - 60; x += 20) {
-            n++;
-            if ('refused' in villages.canPlaceVillage(d, t, { x, z, swap })) continue;
-            fits++;
-            const p = screen(x, z);
-            if (p) out.push({ ...p, gx: x, gz: z });
-          }
-        }
-        const each = (performance.now() - t0) / n;
-        const [cx, cy] = [innerWidth / 2, innerHeight / 2];
-        out.sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
-        return { spots: out.slice(0, 16), each, fits, world: `${d.world?.kind} ${d.width} m, ${d.open?.areas.length} areas` };
-      },
-      /** Village `area` on screen: a point in its box the Village tool picks it at (no lot or road there), and the ground there. */
-      village(area) {
-        const d = plan();
-        const a = d.open?.areas[area];
-        if (!a) return null;
-        for (const fz of [0.5, 0.3, 0.7, 0.15, 0.85]) {
-          for (const fx of [0.5, 0.3, 0.7, 0.15, 0.85]) {
-            const [gx, gz] = [a.x + a.w * fx, a.z + a.d * fz];
-            const picked = pickMod.pick(d, t, gx, gz);
-            if (picked?.kind !== 'village' || picked.area !== area) continue;
-            const p = screen(gx, gz);
-            if (p) return { ...p, gx, gz, name: a.name };
-          }
-        }
-        return null;
-      },
-      /** Where village `area`, taken at ground point (`gx`, `gz`), may be dragged to (`canMoveVillage`): points on screen, the nearest first. */
-      villageMoves(area, gx, gz) {
-        const d = plan();
-        const out = [];
-        for (let k = 6; k <= 24 && out.length < 8; k += 2) {
-          for (const [ux, uz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-            const [dx, dz] = [ux * k * 10, uz * k * 10];
-            if ('refused' in villages.canMoveVillage(d, t, area, dx, dz)) continue;
-            const p = screen(gx + dx, gz + dz);
-            if (p) out.push({ ...p, dx, dz });
-          }
-        }
-        return out;
-      },
-      /**
-       * A stroke for the zone brush on screen: along a main-town road's side (`beside`, `off` m from its kerb), else
-       * out in the open, at least `far` m from every road (dry land, no zone there yet). Its ground and screen points.
-       */
-      zoneStroke(kind, off = 14, far = 46) {
-        const d = plan();
-        const dist = layoutApi.roadReach(d);
-        const layer = layoutApi.layerOf(d);
-        const cells = uses.unpackUses(layer);
-        const cellOf = (x, z) => Math.floor(z / uses.USE_CELL) * layer.cols + Math.floor(x / uses.USE_CELL);
-        // (Dry and off the roads: a dab there paints its cell.)
-        const dry = (x, z) => 'draft' in layoutApi.paintUses(d, [{ x, z, size: 4 }], 'homes');
-        if (kind === 'beside') {
-          const order = d.roads.map((r, i) => i).sort((a, b) => ((d.roads[a].area ?? 9) === 0 ? 0 : 1) - ((d.roads[b].area ?? 9) === 0 ? 0 : 1));
-          for (const i of order) {
-            const r = d.roads[i];
-            if (r.kind === 'trail' || r.bridge) continue;
-            const L = length(r.points);
-            for (let s = 20; s + 60 < L; s += 15) {
-              for (const side of [1, -1]) {
-                const ground = [0, 20, 40, 60].map((k) => {
-                  const p = pointAt(r.points, s + k);
-                  const q = pointAt(r.points, s + k + 1);
-                  const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
-                  const o = r.width / 2 + off;
-                  return [p[0] - ((q[1] - p[1]) / l) * o * side, p[1] + ((q[0] - p[0]) / l) * o * side];
-                });
-                if (ground.some(([x, z]) => cells[cellOf(x, z)] || dist[cellOf(x, z)] > 30 || !dry(x, z))) continue;
-                const screens = ground.map(([x, z]) => screen(x, z));
-                if (screens.every(Boolean)) return { road: r.name, ground, screens };
-              }
-            }
-          }
-          return null;
-        }
-        for (let z = 40; z < d.depth - 40; z += 12) {
-          for (let x = 40; x < d.width - 80; x += 12) {
-            const ground = [0, 15, 30].map((k) => [x + k, z]);
-            if (ground.some(([gx, gz]) => dist[cellOf(gx, gz)] < far || cells[cellOf(gx, gz)] || !dry(gx, gz))) continue;
-            const screens = ground.map(([gx, gz]) => screen(gx, gz));
-            if (screens.every(Boolean)) return { ground, screens };
-          }
-        }
-        return null;
-      },
-      /** The plan's zones: cells of each use, the cells hatched (too far from a street), the summary. */
-      zones() {
-        const d = plan();
-        const cells = d.open?.uses ? uses.unpackUses(d.open.uses) : new Uint8Array(0);
-        const count = [0, 0, 0, 0, 0, 0];
-        for (const c of cells) count[c]++;
-        const hatched = layoutApi.hatched(d);
-        return { zoned: count.slice(1).reduce((a, b) => a + b, 0), homes: count[1], hatched: hatched ? hatched.reduce((a, b) => a + b, 0) : 0, summary: layoutApi.summaryLine(layoutApi.usesSummary(d)), hash: uses.usesHash(d.open?.uses) };
-      },
-      /** How many of the town's buildings (`buildup.ts` `isTownBuilding`: flats, terraces, compact places...), places and lots the plan has. */
-      built() {
-        const d = plan();
-        return { buildings: d.slots.filter(buildup.isTownBuilding).length, places: d.open?.places?.length ?? 0, lots: d.slots.length };
-      },
-      /** The page's frames from now (their gaps, ms) until `stop`: the 50th, 95th percentiles and the longest. */
-      startFrames() {
-        frames = [];
-        let last = performance.now();
-        const tick = (now) => {
-          if (!frames) return;
-          frames.push(now - last);
-          last = now;
-          requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      },
-      stopFrames() {
-        const f = (frames ?? []).slice(1).sort((a, b) => a - b);
-        frames = null;
-        const q = (k) => f[Math.min(f.length - 1, Math.floor(f.length * k))] ?? 0;
-        return { frames: f.length, p50: q(0.5), p95: q(0.95), max: f[f.length - 1] ?? 0 };
-      },
-      /** The editor: what it says, whether it is settling, the settles' timings, the Problems list. */
-      state() {
-        const e = ed();
-        const areas = e.draft.open?.areas ?? [];
-        const target = e.step === 'layout' ? app.layout : app.world;
-        const shown = target?.draft?.open?.areas ?? [];
-        return { step: e.step, hint: e.hintText, note: e.note, settling: e.settling, timings: [...e.timings], blocking: e.issues.blocking.map((i) => i.text), warnings: e.issues.warnings.length, edits: e.edits, selected: e.selected, slots: e.draft.slots.length, roads: e.draft.roads.length, areas: areas.map((a) => ({ name: a.name, x: a.x, z: a.z })), shownAreas: shown.length, edited: target?.edited, worldKey: app.world?.key ?? null, layoutEdits: app.layout?.history?.edits ?? null, layoutRoads: app.layout ? (app.layout.history?.draft ?? app.layout.plan ?? app.layout.proposal.plan).roads.length : null };
-      },
-    };
-    return true;
-  })();
-}
-
-/**
  * Until the editor is no longer settling (the town brought up to date with the edits), polled from here: a
  * `waitForFunction` with an async predicate takes its Promise for a truthy answer and returns at once. False after
  * `ms`.
@@ -604,11 +183,10 @@ async function untilSettled(page, ms = 60_000) {
 }
 
 /**
- * `benchHelpers` on the Rust client (`--client rs`): the same `window.__bench`, each helper worked out in the client
- * over the editor's plan (`__townEditor.bench(name, args)`, U-07D), the frames the client's own (`startFrames`,
- * `stopFrames`).
+ * In the page: helpers for the edit session (`window.__bench`), each worked out in the client over the editor's plan
+ * (`__townEditor.bench(name, args)`, U-07D), the frames the client's own (`startFrames`, `stopFrames`).
  */
-function benchHelpersRs() {
+function benchHelpers() {
   const ed = window.__townEditor;
   const call = (name) => (...args) => ed.bench(name, args);
   window.__bench = Object.fromEntries(['lot', 'road', 'spots', 'stroke', 'buildable', 'civicSpots', 'villageSpots', 'village', 'villageMoves', 'zoneStroke', 'zones', 'built'].map((n) => [n, call(n)]));
@@ -616,80 +194,14 @@ function benchHelpersRs() {
   return true;
 }
 
-/**
- * The editor's own work per pointer move over `points` (the tool in hand's `hover`, timed in the page; the Rust client
- * times its own: `__townEditor.hover`).
- */
-const hoverWork = (page, points) =>
-  page.evaluate(
-    async ([pts, rs]) => {
-      if (rs) return window.__townEditor.hover(pts);
-      const tool = window.__townEditor.stageTool;
-      const times = [];
-      for (let k = 0; k < 5; k++)
-        for (const p of pts) {
-          const t0 = performance.now();
-          tool.hover(p.x + k, p.y);
-          times.push(performance.now() - t0);
-        }
-      times.sort((a, b) => a - b);
-      const q = (k) => times[Math.min(times.length - 1, Math.floor(times.length * k))] ?? 0;
-      return { each: times.reduce((a, b) => a + b, 0) / (times.length || 1), median: q(0.5), p95: q(0.95), max: times[times.length - 1] ?? 0 };
-    },
-    [points, rs],
-  );
+/** The editor's own work per pointer move over `points` (the client times its own: `__townEditor.hover`). */
+const hoverWork = (page, points) => page.evaluate((pts) => window.__townEditor.hover(pts), points);
 
 /**
  * A scripted session in the step's editor (see the top of this file): step 2's layout (`step` 'layout': the zone
  * brush and the Street tool) or step 3's built town ('edit': lots, build-up, villages). Each step shot at every edit
  * size, each edit's way to the town settled again measured, the frames while a tool's ghost follows the pointer.
  */
-/**
- * In the page: the camera brought `metres` from a ground point (`[x, z]`, or `'centre'`: the main town's compact shop with
- * flats over it with the most others round it, else its centre's middle),
- * the point dragged to the middle of the view and the view tilted `tilt` radians lower. False if the point is off screen.
- * `menuScene.reframe` takes it back.
- */
-async function closeTo(page, at, metres, tilt = 0) {
-  if (rs) return closeToRs(page, at, metres, tilt);
-  const ok = await page.evaluate(
-    async ([at, metres, tilt]) => {
-      const { menuScene } = await import('/src/game/menuScene.ts');
-      let p = at;
-      if (at === 'centre') {
-        const d = await (window.__townEditor.draft?.call?.(window.__townEditor) ?? window.__townEditor.draft);
-        const mid = (s) => (s.facing % 2 ? [s.x + s.d / 2, s.z + s.w / 2] : [s.x + s.w / 2, s.z + s.d / 2]);
-        // (The compact shops and cafés of the high street, shoulder to shoulder: `places.ts` `ZONE`'s `compact`.)
-        const over = (d?.slots ?? []).filter((s) => (s.area ?? 0) === 0 && /^(shopTiny|cafeTiny|restaurantSmall)$/.test(s.template) && s.upper?.startsWith('over:')).map(mid);
-        const round = (q) => over.filter((o) => Math.hypot(o[0] - q[0], o[1] - q[1]) < 50).length;
-        const c = d?.open?.centre?.find((q) => q.area === 0);
-        p = over.length ? over.reduce((a, q) => (round(q) > round(a) ? q : a)) : c?.poly.length ? [c.poly.reduce((s, q) => s + q[0], 0) / c.poly.length, c.poly.reduce((s, q) => s + q[1], 0) / c.poly.length] : null;
-        if (!p) return false;
-      }
-      const screen = () => {
-        const out = { x: 0, y: 0 };
-        if (!menuScene.project(p[0], 0, p[1], out)) return null;
-        const g = menuScene.landAt(out.x, out.y);
-        return g && menuScene.project(p[0], g.y, p[1], out) ? out : null;
-      };
-      const stage = document.querySelector('.stage')?.getBoundingClientRect();
-      const s = screen();
-      const far = menuScene.distance;
-      if (!s || !stage || !far) return false;
-      menuScene.drag(s.x, s.y, (stage.left + stage.right) / 2, (stage.top + stage.bottom) / 2);
-      if (tilt) menuScene.nudge(0, 1, tilt);
-      const m = screen();
-      if (m) menuScene.zoomAt(m.x, m.y, far / metres);
-      return true;
-    },
-    [at, metres, tilt],
-  ).catch(() => (console.log('create: step 3 close-ups need the dev server (its menuScene module): skipped'), null));
-  if (ok === null) return false;
-  // (The camera glides there.)
-  await page.waitForTimeout(3000);
-  return ok;
-}
-
 /** A drag on the page from `a` to `b` (CSS px) with `button`, as a player's. */
 async function dragBy(page, a, b, button) {
   await page.mouse.move(a[0], a[1]);
@@ -699,12 +211,14 @@ async function dragBy(page, a, b, button) {
 }
 
 /**
- * `closeTo` on the Rust client (`--client rs`), by the player's own moves on its stage (U-07B): the stage says where the
- * main town's centre is on screen, how far the camera is, and the box its shots frame (`__shell.setup.stage`); the
- * right button drags the centre to the middle of that box, the middle button tilts it (`TILT_PX` 0.005 a px) and the
- * wheel zooms in at it (`exp(-deltaY · 0.0015)`). `'centre'`, or a ground point (where the town editor says it is).
+ * The camera brought `metres` from a ground point (`[x, z]`, or `'centre'`: the main town's centre), the point dragged
+ * to the middle of the view and the view tilted `tilt` radians lower, by the player's own moves on the stage (U-07B):
+ * the stage says where the main town's centre is on screen, how far the camera is, and the box its shots frame
+ * (`__shell.setup.stage`); the right button drags the centre to the middle of that box, the middle button tilts it
+ * (`TILT_PX` 0.005 a px) and the wheel zooms in at it (`exp(-deltaY · 0.0015)`). False if the point is off screen;
+ * `reframe` takes it back.
  */
-async function closeToRs(page, at, metres, tilt) {
+async function closeTo(page, at, metres, tilt = 0) {
   // (A ground point `[x, z]` is where the town editor says it is on screen, U-07D; else the main town's centre.)
   const where = (s) => (Array.isArray(at) ? page.evaluate((p) => window.__townEditor?.bench?.('screen', p).then((v) => v && [v.x, v.y]), at).catch(() => null) : s?.centre);
   const stage = async () => {
@@ -713,7 +227,7 @@ async function closeToRs(page, at, metres, tilt) {
   };
   const s = await stage();
   if ((at !== 'centre' && !Array.isArray(at)) || !s?.up || !s.centre || !s.distance) return false;
-  // (A tag takes the pointer and the wheel, as on the TS: each gesture starts at the nearest point with no tag on it.)
+  // (A tag takes the pointer and the wheel: each gesture starts at the nearest point with no tag on it.)
   const bare = (at) =>
     page.evaluate(([x, y]) => {
       for (let r = 0; r <= 240; r += 8) {
@@ -725,7 +239,7 @@ async function closeToRs(page, at, metres, tilt) {
       return [x, y];
     }, at);
   // (The pointer on a lot hovers it, and the hovered lot's tag comes first: it may come up under the pointer a frame or
-  // two later, and take the press or the wheel (as the TS's tags do). So the pointer is put on a bare point, given
+  // two later, and take the press or the wheel. So the pointer is put on a bare point, given
   // those frames, and moved to the nearest bare point again while a tag has come up under it.)
   const rest = async (at) => {
     let p = await bare(at);
@@ -761,15 +275,14 @@ async function closeToRs(page, at, metres, tilt) {
   return !!after?.distance && after.distance < now.distance * 0.5;
 }
 
-/** In the page: the camera back to the step's own shot (the Rust client's: its Home key). */
-const reframe = (page) => (rs ? page.keyboard.press('Home') : page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.reframe(0)).catch(() => page.keyboard.press('Home')));
+/** In the page: the camera back to the step's own shot (its Home key). */
+const reframe = (page) => page.keyboard.press('Home');
 
 /**
- * `--client rs`: step 4's cards (scrolled to their end for the narrow shot) back to the top by the wheel: the mirror holds
- * no scroll of its own and gives a card scrolled out of view no size.
+ * Step 4's cards (scrolled to their end for the narrow shot) back to the top by the wheel: the mirror holds no scroll
+ * of its own and gives a card scrolled out of view no size.
  */
 async function cardsTop(page, wanted = null) {
-  if (!rs) return;
   const cards = await page.locator('.offer .cards').boundingBox();
   if (!cards) return;
   await page.mouse.move(cards.x + cards.width / 2, cards.y + cards.height / 2);
@@ -785,9 +298,9 @@ async function cardsTop(page, wanted = null) {
 }
 
 /**
- * `--client rs`: an element of the side panel scrolled out of its view is brought into it before a click, by the wheel
- * over the panel. (The TS panel is a DOM scroll area Playwright scrolls itself; the Rust client's mirror gives a clipped
- * element no size, `layout::clipped`: so the tool scrolls the drawn panel as a player would.) Selectors unchanged.
+ * An element of the side panel scrolled out of its view is brought into it before a click, by the wheel over the
+ * panel. (The client's mirror gives a clipped element no size, `layout::clipped`: so the tool scrolls the drawn panel
+ * as a player would.) Selectors unchanged.
  */
 function revealOnClick(page) {
   const proto = Object.getPrototypeOf(page.locator('body'));
@@ -819,11 +332,11 @@ function revealOnClick(page) {
 
 async function editSession(page, renderer, shootAs, setStep, step, parts) {
   setStep(step);
-  if (rs) revealOnClick(page);
+  revealOnClick(page);
   const [first] = editSizes;
   await page.setViewportSize(first);
   await page.waitForTimeout(2500);
-  await page.evaluate(rs ? benchHelpersRs : benchHelpers);
+  await page.evaluate(benchHelpers);
   const bench = (fn, arg) => page.evaluate(fn, arg);
   const state = () => bench(() => window.__bench.state());
   let n = 0;
@@ -1439,7 +952,7 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
     await page.mouse.move(at.x - 60, at.y - 20, { steps: 3 });
     await page.mouse.move(at.x, at.y, { steps: 6 });
     await page.waitForTimeout(300);
-    const ghost = rs ? !!(await state()).moveGhost : await page.evaluate(() => !!document.querySelector('svg.ghost path')?.getAttribute('d'));
+    const ghost = !!(await state()).moveGhost;
     if (!ghost) fault(`${renderer} layout move: no ghost of the town's box under the pointer`);
     await shots('move-ghost');
     await page.keyboard.press('Escape');
@@ -1607,12 +1120,12 @@ async function anotherPlace(page, renderer, shoot) {
     return { before: radios.findIndex((b) => b.getAttribute('aria-checked') === 'true'), row, count: radios.length };
   });
   const [key, wanted] = before + row < count ? ['ArrowDown', before + row] : ['ArrowRight', (before + 1) % count];
-  // (The Rust client answers a frame or two later, from its worker, and with no 3D stage to build its making panel is
+  // (The client answers a frame or two later, from its worker, and with no 3D stage to build its making panel is
   // up only while the town worker makes the land: watched for from the key on.)
   const making = page.waitForFunction(() => !!document.querySelector('.making'), null, { timeout: 10_000, polling: 20 });
   making.catch(() => {});
   await page.keyboard.press(key);
-  if (rs) await page.waitForTimeout(300);
+  await page.waitForTimeout(300);
   const after = await page.evaluate(() => {
     const radios = [...document.querySelectorAll('.places [role="radio"]')];
     return { checked: radios.findIndex((b) => b.getAttribute('aria-checked') === 'true'), focused: radios.indexOf(document.activeElement) };
@@ -1650,36 +1163,23 @@ try {
     await context.addInitScript(seeded, seed);
     const page = await context.newPage();
     page.on('pageerror', (e) => console.error(`page error: ${e.message}`));
-    const query = [renderer === 'webgl' ? 'renderer=webgl' : '', ...worldQuery].filter(Boolean).join('&');
-    const thread = rs && flag('thread', 'worker') === 'main' ? 'thread=main' : '';
-    await page.goto(rs ? `${base}/rs/?${[query, thread, `random=${seed}`, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}` : `${base}/?${query}`);
+    const query = worldQuery.filter(Boolean).join('&');
+    const thread = flag('thread', 'worker') === 'main' ? 'thread=main' : '';
+    await page.goto(`${base}/rs/?${[query, thread, `random=${seed}`, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}`);
     await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 200 });
     await page.waitForTimeout(1500);
     await page.getByText('New game', { exact: true }).click();
     await ready(page);
-    // (The world made: the same code from the same seed in every run, and on either client from the same `--code`.)
+    // (The world made: the same code from the same seed in every run, and from the same `--code`.)
     console.log(`create: ${renderer} world ${await page.evaluate(() => document.querySelector('input.code')?.value ?? '?')}`);
-    /**
-     * The stream pill as on a first visit, while the models still come (`on`), for the UI over the town to be checked
-     * against; else the page's own again (none if its stream is done: it went a few seconds after). How far the page's
-     * own stream is.
-     */
-    const pill = (on) =>
-      rs
-        ? Promise.resolve('stream: not put up on the Rust client')
-        : page.evaluate(async (on) => {
-        const [{ streamState }, { streamSnapshot }] = await Promise.all([import('/src/assets/streamState.svelte.ts'), import('/src/assets/stream.ts')]);
-        const own = streamSnapshot();
-        streamState.apply(on ? { total: 400, done: 260, label: 'Loading the town nearby…', active: true } : own.active ? own : { ...own, total: 0 });
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        return `stream ${own.done}/${own.total}${own.active ? `, still coming: ${own.label}` : ''}`;
-      }, on).catch(() => 'stream: not put up on a build (`--url`: its modules are bundled)');
+    /** The stream pill: not put up (the client has none to put up for the checks). */
+    const pill = async () => 'stream: not put up';
 
     /**
      * Step 5's lot (U-07R): the list's first house for sale (not theirs, not too dear, not a flat) chosen, the camera
      * come to it, shot; then "An empty lot", then "The house" with another garden size, each shot once the stage has
-     * drawn the lot again (the TS: `menu: showTown (renderer)` done; the RS: `__shell.setup.stage.drawn`). On the RS the
-     * side panel is wheeled to what is clicked (the mirror gives a clipped element no size).
+     * drawn the lot again (`__shell.setup.stage.drawn`). The side panel is wheeled to what is clicked (the mirror gives a
+     * clipped element no size).
      */
     const lotShots = async (size) => {
       const wheelOver = async (sel, dy) => {
@@ -1688,12 +1188,9 @@ try {
         await page.mouse.wheel(0, dy);
         await page.waitForTimeout(150);
       };
-      // (The Rust client's narrow panel stands apart from its `.side`, under the world.)
-      const panelOf = rs ? '.panel' : '.side .panel';
-      /**
-       * `el` brought wholly into the side panel by the wheel over it, on both clients (U-07S: a click's own scrolling,
-       * the TS's only, would leave the panels scrolled otherwise for a pair).
-       */
+      // (The narrow panel stands apart from its `.side`, under the world.)
+      const panelOf = '.panel';
+      /** `el` brought wholly into the side panel by the wheel over it (U-07S). */
       const reveal = async (el, dy) => {
         const inside = async () => {
           const [b, p] = [await el.boundingBox(), await page.locator(panelOf).first().boundingBox()];
@@ -1702,7 +1199,7 @@ try {
         let moved = false;
         for (let k = 0; k < 80 && !(await inside()); k++) {
           moved = true;
-          // (Over the panel's own margin beside the list, not the list: the TS's list keeps its wheel, `contain`.)
+          // (Over the panel's own margin beside the list, not the list.)
           const p = await page.locator(panelOf).first().boundingBox();
           if (!p) break;
           await page.mouse.move(p.x + 6, p.y + p.height / 2);
@@ -1746,18 +1243,17 @@ try {
         const row = page.locator('.homes [role="option"]').nth(at);
         tried.add((await row.getAttribute('data-home')) ?? (await row.getAttribute('id')));
         // Chosen by the keys as a player can (U-07S): Home, the arrow down to it, Enter. Each key brings the row into
-        // view as little as it takes, the list's own scroll and the panel's, on both clients (`scrollIntoView` nearest,
-        // the kit's `show`): the same scroll on both, where a click's own scrolling (Playwright's, the TS's only) is not.
+        // view as little as it takes, the list's own scroll and the panel's (the kit's `show`).
         // (The pointer off the list and the stage first: a row or lot under it is hovered, its tag up.)
         const head = await page.locator('.side .head').first().boundingBox();
         if (head) await page.mouse.move(head.x + head.width / 2, head.y + head.height / 2);
-        await (rs ? page.locator('.homes [role="option"]').first() : page.locator('.homes')).focus();
+        await page.locator('.homes [role="option"]').first().focus();
         await page.keyboard.press('Home');
-        // (A key a frame on the Rust client: two in one frame move its list one row. Where the keys left it is checked.)
+        // (A key a frame: two in one frame move the list one row. Where the keys left it is checked.)
         const on = () => page.evaluate(() => [...document.querySelectorAll('.homes [role="option"]')].findIndex((o) => o === document.activeElement || o.classList.contains('active')));
         for (let d = 0; d < at; d++) {
           await page.keyboard.press('ArrowDown');
-          if (rs) await page.waitForTimeout(50);
+          await page.waitForTimeout(50);
         }
         await page.waitForTimeout(300);
         for (let c = 0, now = await on(); c < 20 && now !== at; c++, now = await on()) {
@@ -1777,17 +1273,9 @@ try {
         await reveal(radio, -300);
         if (!(await radio.isEnabled())) return false;
         const before = await page.evaluate(() => window.__shell?.setup?.stage?.drawn ?? 0);
-        const t0 = await page.evaluate(() => performance.now());
         await radio.click();
         await page
-          .waitForFunction(
-            ({ t0, before, rs }) =>
-              rs
-                ? (window.__shell?.setup?.stage?.drawn ?? 0) > before
-                : window.__perfReport?.().entries.some((e) => e.name === 'menu: showTown (renderer)' && e.start >= t0),
-            { t0, before, rs },
-            { timeout: 30_000, polling: 'raf' },
-          )
+          .waitForFunction((before) => (window.__shell?.setup?.stage?.drawn ?? 0) > before, before, { timeout: 30_000, polling: 'raf' })
           .catch(() => fault(`${renderer} step 5: "${name}" not drawn on the stage within 30 s`));
         await page.waitForTimeout(2000);
         return true;
@@ -1825,8 +1313,8 @@ try {
       const narrow = sizes.reduce((a, b) => (b.width < a.width ? b : a));
       await page.setViewportSize(narrow);
       await page.waitForTimeout(800);
-      // (The Rust client's mirror holds no scroll: its panel is scrolled by the wheel over it, as a player does.)
-      const box = rs ? await page.locator(scroller).first().boundingBox().catch(() => null) : null;
+      // (The mirror holds no scroll: the panel is scrolled by the wheel over it, as a player does.)
+      const box = await page.locator(scroller).first().boundingBox().catch(() => null);
       if (box) {
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         await page.mouse.wheel(0, 4000);
@@ -1910,13 +1398,10 @@ try {
       // (From two sides.)
       if (await closeTo(page, 'centre', 80, 0.2)) {
         await shoot(`${sizes[0].width}x${sizes[0].height}-centre`);
-        if (!rs) await page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.nudge(Math.PI * 0.6, 1)).catch(() => {});
-        else {
-          // (The middle button turns it: `TURN_PX` 0.006 radians a px.)
-          const s = await page.evaluate(() => window.__shell?.setup?.stage ?? null);
-          const [l, t, r, b] = s?.box ?? [0, 0, 0, 0];
-          await dragBy(page, [(l + r) / 2 + 160, (t + b) / 2], [(l + r) / 2 + 160 - (Math.PI * 0.6) / 0.006, (t + b) / 2], 'middle');
-        }
+        // (The middle button turns it: `TURN_PX` 0.006 radians a px.)
+        const s = await page.evaluate(() => window.__shell?.setup?.stage ?? null);
+        const [l, t, r, b] = s?.box ?? [0, 0, 0, 0];
+        await dragBy(page, [(l + r) / 2 + 160, (t + b) / 2], [(l + r) / 2 + 160 - (Math.PI * 0.6) / 0.006, (t + b) / 2], 'middle');
         await page.waitForTimeout(2500);
         await shoot(`${sizes[0].width}x${sizes[0].height}-centre-turned`);
       } else fault(`${renderer} step 3: the camera not brought close to the main town's centre`);
@@ -2066,7 +1551,7 @@ try {
 } finally {
   await browser.close();
   stop();
-  files?.stop();
+  files.stop();
 }
 console.log(faults ? `create: ${faults} fault(s); pictures in ${out}` : `create: clean; pictures in ${out}`);
 process.exitCode = faults ? 1 : 0;

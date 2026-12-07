@@ -2,37 +2,27 @@
 /**
  * The furnished living room from the play camera: the pictures a change to a room's look is judged by. The
  * `review-stage` state (README: States for checks) furnished as a living room (ROOM), shot from the play camera at
- * 9.5 m and at 6 m (as near as it goes), by day (11:00) and at dusk (19:30, the lamps on), on medium/webgpu and
- * low/webgl.
+ * 9.5 m and at 6 m (as near as it goes), by day (11:00) and at dusk (19:30, the lamps on), on medium (the Rust
+ * client's `/rs/?lot=1&state=…`, a `cargo client-loader --bench` build).
  *
- *   bun tools/bench/room.mjs --port 5490 --sheet <group> [--out <dir>]
- *     the room in the variants of `play-variants.json`'s group, each a `?tune=` (dev server only), and a sheet per
- *     picture with the variants side by side under their names (`<out>/sheets`), as `play.mjs --sheet` does for
- *     the bench scene (the group's own poses are that tool's: the guard that the look is no worse out of doors).
- *     `--only a,b`: these variants; `--with <tune>`: a tune every variant starts from; a variant whose folder
- *     holds pictures is not shot again (`--again` shoots all).
- *   bun tools/bench/room.mjs --port 5490 --out <dir> [--tune 'contact.radius:0.5']
- *     the room once, as it is (or in one tune).
- *   --hours 11,19.5   --radii 9.5,6   --combos medium/webgpu,low/webgl   --at <n> pages at once (default 3)
+ *   bun tools/bench/room.mjs --port 5490 --out <dir>
+ *   --hours 11,19.5   --radii 9.5,6   --presets medium   --at <n> pages at once (default 3)
  *   --clip x,y,w,h    the part of the 1920 × 1080 picture kept (default 280,40,1480,940: the furniture, so that
  *                     three variants side by side are still the play camera's own pixels)
  *   --gpu <secs>      instead of pictures: the GPU's time per frame (`?gpustats`), the 9.5 m pose held for <secs>,
- *                     one page at a time, each variant in turn and the round repeated `--runs` times (default 3);
+ *                     one page at a time, each preset and hour in turn and the round repeated `--runs` times (default 3);
  *                     medians to `<out>/gpu.json` and the console
  *   --floor <id>      the room's floor laid in a floor covering first (`wood.honey`, `tile.white`: content's `floorCoverings`)
  *   --nudge <m>       the camera's target moved this far along x and z (0.004: a quarter of a pixel at 9.5 m; the same
  *                     pictures taken so and `cargo shots steady <dirA> <dirB>` say what shimmers as the camera moves)
- *   --url <base>      a dev server already running (else its own Vite on --port, --strictPort)
- *   --client rs       the Rust client (`/rs/?lot=1&state=…`, a `cargo client-loader --bench` build): WebGPU only, so the
- *                     combos default to medium/webgpu
+ *   --url <base>      a dev server already running (else its own `cargo serve` on --port)
  *
- * Needs what `render.mjs` needs (the wasm packages, Playwright) and `debug-states/review-stage.json`.
+ * Needs what `render.mjs` needs (the client built, Playwright) and `debug-states/review-stage.json`.
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { assetServer, benchContext, CLIENT, launch, ROOT, serve, WEB } from './lib/browser.mjs';
-import { tile } from './sheet.mjs';
+import { assetServer, benchContext, launch, ROOT, serve, WEB } from './lib/browser.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -62,12 +52,11 @@ const CAMERA = { alpha: -0.95, beta: 0.86, target: [8, 0, 15] };
 const HOURS = { 11: 'day', 16: 'afternoon', 19.5: 'dusk', 22: 'night' };
 
 const stamp = new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[:T]/g, '-');
-const group = flag('sheet', null);
-const out = flag('out', join(ROOT, 'bench-results', `room-${group ?? 'set'}-${stamp}`));
+const out = flag('out', join(ROOT, 'bench-results', `room-${stamp}`));
 const port = Number(flag('port', '5242'));
 const hours = flag('hours', '11,19.5').split(',').map(Number);
 const radii = flag('radii', '9.5,6').split(',').map(Number);
-const combos = flag('combos', CLIENT === 'rs' ? 'medium/webgpu' : 'medium/webgpu,low/webgl').split(',').map((c) => c.split('/'));
+const presets = flag('presets', 'medium').split(',');
 const clip = flag('clip', '280,40,1480,940').split(',').map(Number);
 const gpuSecs = Number(flag('gpu', '0'));
 const atOnce = gpuSecs ? 1 : Number(flag('at', '3'));
@@ -80,46 +69,28 @@ if (floor && !covering) {
   process.exit(2);
 }
 
-const dirOf = (name) => join(out, name.replace(/[^\w.-]+/g, '-').replace(/^-|-$/g, ''));
-let variants;
-if (group) {
-  const groups = JSON.parse(readFileSync(join(ROOT, 'tools/bench/play-variants.json'), 'utf8'));
-  if (!groups[group]) {
-    console.error(`no group ${group} (${Object.keys(groups).join(', ')})`);
-    process.exit(2);
-  }
-  const only = flag('only', null)?.split(',');
-  const base = flag('with', '');
-  variants = Object.entries(groups[group].variants)
-    .filter(([name]) => !only || only.some((o) => name.startsWith(o)))
-    .map(([name, tune]) => ({ name, tune: [base, tune].filter(Boolean).join(';'), dir: dirOf(name) }));
-} else {
-  variants = [{ name: 'room', tune: flag('tune', ''), dir: out }];
-}
 mkdirSync(out, { recursive: true });
 
-// (Its own Vite, always: not a server another tree may have left on the port.)
+// (Its own server, always: not one another tree may have left on the port.)
 const { url: base, stop } = flag('url', null) ? { url: flag('url', null), stop: () => {} } : await serve({ port });
 
 const { browser } = await launch();
 // (The Rust client's compressed assets, `?opt=`: D-02B.)
-const assets = CLIENT === 'rs' ? assetServer() : null;
+const assets = assetServer();
 
-/** The room's page in one variant, preset, backend and hour: furnished, paused, nobody in it. */
-async function open(tune, preset, backend, hour, more = '') {
+/** The room's page in one preset and hour: furnished, paused, nobody in it. */
+async function open(preset, hour, more = '') {
   const context = await benchContext(browser);
   try {
     await context.addInitScript(() => {
       const key = 'open-sims-wasm.settings';
       localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? '{}'), directorDelay: 0, autonomy: false }));
-      window.__loadingNow = () => !!document.querySelector('.loading[role=progressbar]') || ['Moving in', 'Drawing portraits', 'Building the world', 'Warming up'].some((l) => (document.body?.innerText ?? '').includes(l));
     });
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
-    page.on('console', (m) => m.text().startsWith('[tune]') && errors.push(m.text()));
-    const query = ['state=review-stage', 'debug', 'hud=0', `hour=${hour}`, `quality=${preset}`, backend === 'webgl' ? 'renderer=webgl' : '', 'res=1', tune ? `tune=${encodeURIComponent(tune)}` : '', more].filter(Boolean).join('&');
-    await page.goto(CLIENT === 'rs' ? `${base}/rs/?lot=1&${assets.opt}&${query}` : `${base}/?${query}`, { timeout: 120_000 });
+    const query = ['state=review-stage', 'debug', 'hud=0', `hour=${hour}`, `quality=${preset}`, 'res=1', more].filter(Boolean).join('&');
+    await page.goto(`${base}/rs/?lot=1&${assets.opt}&${query}`, { timeout: 120_000 });
     // (Polled: Playwright takes an async test's Promise as true at once.)
     const until = async (test, ms = 120_000) => {
       for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(250)) {
@@ -128,10 +99,10 @@ async function open(tune, preset, backend, hour, more = '') {
       }
       throw new Error(`timed out: ${test}`);
     };
-    // The game in play: the Rust client's session shown, or the TS client's residents there.
-    await until(CLIENT === 'rs' ? async () => typeof window.__osw?.session === 'function' && (await window.__gameStats()).session?.revealed === true : async () => typeof window.__sims === 'function' && (await window.__world?.()) && (await window.__sims()).length > 0);
-    // (The Rust client's lot builds behind no loading screen: settled once its builds are done.)
-    const settled = () => until(CLIENT === 'rs' ? async () => (await window.__gameStats()).session?.busy === false : () => !window.__loadingNow());
+    // The game in play: the session shown.
+    await until(async () => typeof window.__osw?.session === 'function' && (await window.__gameStats()).session?.revealed === true);
+    // (The lot builds behind no loading screen: settled once its builds are done.)
+    const settled = () => until(async () => (await window.__gameStats()).session?.busy === false);
     await settled();
     await page.waitForTimeout(1000);
     await page.evaluate(async () => {
@@ -179,35 +150,33 @@ const median = (xs) => {
 };
 
 if (gpuSecs) {
-  // GPU time: one page at a time, the variants in turn, the round repeated (interleaved: the machine's drift is every variant's).
+  // GPU time: one page at a time, each in turn, the round repeated (interleaved: the machine's drift is every one's).
   const runs = Number(flag('runs', '3'));
   const rows = [];
   const times = new Map();
   for (let run = 0; run < runs; run++) {
-    for (const [preset, backend] of combos) {
+    for (const preset of presets) {
       for (const hour of hours) {
-        for (const v of variants) {
-          const key = `${preset}/${backend} ${HOURS[hour] ?? hour} · ${v.name}`;
-          let opened = null;
-          try {
-            opened = await open(v.tune, preset, backend, hour, 'gpustats');
-            const { page, look } = opened;
-            await look(radii[0]);
-            const samples = [];
-            const until = Date.now() + gpuSecs * 1000;
-            while (Date.now() < until) {
-              await page.waitForTimeout(250);
-              const ms = await page.evaluate(async () => (await window.__gameStats?.()).gpuMs ?? null);
-              if (ms !== null) samples.push(ms);
-            }
-            const ms = samples.length ? median(samples) : null;
-            times.set(key, [...(times.get(key) ?? []), ms]);
-            console.log(`${key}: ${ms === null ? 'n/a' : ms.toFixed(2)} ms (${samples.length} samples)`);
-          } catch (err) {
-            console.log(`${key}: failed: ${err}`);
-          } finally {
-            await opened?.done();
+        const key = `${preset} ${HOURS[hour] ?? hour}`;
+        let opened = null;
+        try {
+          opened = await open(preset, hour, 'gpustats');
+          const { page, look } = opened;
+          await look(radii[0]);
+          const samples = [];
+          const until = Date.now() + gpuSecs * 1000;
+          while (Date.now() < until) {
+            await page.waitForTimeout(250);
+            const ms = await page.evaluate(async () => (await window.__gameStats?.()).gpuMs ?? null);
+            if (ms !== null) samples.push(ms);
           }
+          const ms = samples.length ? median(samples) : null;
+          times.set(key, [...(times.get(key) ?? []), ms]);
+          console.log(`${key}: ${ms === null ? 'n/a' : ms.toFixed(2)} ms (${samples.length} samples)`);
+        } catch (err) {
+          console.log(`${key}: failed: ${err}`);
+        } finally {
+          await opened?.done();
         }
       }
     }
@@ -219,21 +188,19 @@ if (gpuSecs) {
   writeFileSync(join(out, 'gpu.json'), JSON.stringify(rows, null, 1));
   console.log(rows.map((r) => `${r.key}: ${r.median === null ? 'n/a' : r.median.toFixed(2)} ms (${r.runs.map((x) => (x === null ? 'n/a' : x.toFixed(2))).join(', ')})`).join('\n'));
 } else {
-  const shot = (dir) => !args.includes('--again') && group && existsSync(dir) && readdirSync(dir).some((f) => f.endsWith('.png'));
-  const jobs = variants.filter((v) => !shot(v.dir)).flatMap((v) => combos.flatMap(([preset, backend]) => hours.map((hour) => ({ v, preset, backend, hour }))));
+  const jobs = presets.flatMap((preset) => hours.map((hour) => ({ preset, hour })));
   let failed = 0;
   const work = async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
-      const { v, preset, backend, hour } = job;
-      const what = `${v.name} ${preset}/${backend} ${HOURS[hour] ?? hour}`;
+      const { preset, hour } = job;
+      const what = `${preset} ${HOURS[hour] ?? hour}`;
       let opened = null;
       try {
-        mkdirSync(v.dir, { recursive: true });
-        opened = await open(v.tune, preset, backend, hour);
+        opened = await open(preset, hour);
         const { page, look, errors } = opened;
         for (const radius of radii) {
           await look(radius);
-          await page.screenshot({ path: join(v.dir, `${preset}-${backend}-room-${HOURS[hour] ?? hour}-${Math.round(radius * 100)}.png`), clip: { x: clip[0], y: clip[1], width: clip[2], height: clip[3] } });
+          await page.screenshot({ path: join(out, `${preset}-webgpu-room-${HOURS[hour] ?? hour}-${Math.round(radius * 100)}.png`), clip: { x: clip[0], y: clip[1], width: clip[2], height: clip[3] } });
         }
         console.log(`${what}: ok${errors.length ? ` (${errors.join('; ')})` : ''}`);
       } catch (err) {
@@ -245,13 +212,9 @@ if (gpuSecs) {
     }
   };
   await Promise.all(Array.from({ length: atOnce }, work));
-  if (group) {
-    const n = await tile(variants.map((v) => v.dir), variants.map((v) => v.name), join(out, 'sheets'));
-    console.log(`${n} sheets in ${join(out, 'sheets')}`);
-  }
   if (failed) process.exitCode = 1;
 }
 await browser.close();
 stop();
-assets?.stop();
+assets.stop();
 process.exit(process.exitCode ?? 0);

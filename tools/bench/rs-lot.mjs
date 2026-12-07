@@ -9,10 +9,8 @@
  *       [--poses orbit,wide,day,diag] [--thread main|worker] [--out <dir>] [--port 5398] [--headed]
  *       [--extra 'quality=low&diag=noao'] [--size 1920x1080]
  *
- * `--scene <name>`: the bench save the posed views open (default `village`; `village-night`: `scene.mjs --name
- * village-night --hour 21 --seed 7`, its lamps on). `--client ts` (`--down 1`: a storey down first): the same poses on
- * the TypeScript client (`/?bench=village&…&hud=0`, settled by `__bench.settle`), for a picture to put beside the Rust
- * client's (the night poses are render.mjs' `play-night`, `close-night` and `garden-night`).
+ * `--scene <name>`: the bench save the posed views open (default `village`; `village-night`: `cargo state --scene
+ * --seed 7 --hour 21 --name village-night --bench`, its lamps on).
  *
  * The dev server serves sources only: `cargo assets`' output (web/.assets/out) is served here on another origin and
  * named by `?opt=`. Needs Playwright like render.mjs (`PLAYWRIGHT`). Exits non-zero when a check fails.
@@ -39,7 +37,7 @@ const POSES = {
   // The bench's orbit path at its start, held at 10 hours, and from the other side.
   orbit: { bench: 'village', hold: '1', freeze: '1', hour: '10', secs: '600', warmup: '0' },
   far: { bench: 'village', hold: '1', freeze: '1', hour: '10', at: '20', secs: '600', warmup: '0' },
-  // render.mjs's `orbit-day-0` (13 hours): the TS client's picture at the same pose.
+  // render.mjs's `orbit-day-0` (13 hours).
   day: { bench: 'village', hold: '1', freeze: '1', hour: '13', secs: '600', warmup: '0' },
   // The wide pose at 15 hours.
   wide: { bench: 'village', cam: 'wide', hold: '1', hour: '15', secs: '600', warmup: '0' },
@@ -77,7 +75,6 @@ const POSES = {
 // More of the query on every pose (`quality=low`, `diag=noao`), and the page's size.
 const extra = Object.fromEntries(new URLSearchParams(flag('extra', '')));
 const [width, height] = flag('size', '1600x900').split('x').map(Number);
-const client = flag('client', 'rs');
 const poses = flag('poses', 'play,orbit,far,wide,albedo').split(',');
 
 const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
@@ -113,23 +110,6 @@ for (const name of poses) {
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
   const query = new URLSearchParams({ opt: `http://localhost:${files.port}/`, ...pose, ...extra, ...(thread === 'main' ? { thread: 'main' } : {}) });
   const started = Date.now();
-  if (client === 'ts') {
-    // The TypeScript client at the same pose: its bench page settled, the interface hidden.
-    const ts = new URLSearchParams({ ...pose, ...extra, hud: '0' });
-    await page.goto(`${server.url}/?${ts}`);
-    await page.waitForFunction(() => window.__benchReady === true, null, { timeout: 180_000, polling: 200 });
-    await page.evaluate(() => window.__bench.settle({ limitMs: 20_000 }));
-    // (The ground storey in view, as the Rust client draws it: the game opens on the storey its people are on, a
-    // storey up in `village-night`: `--down <storeys>`.)
-    for (let k = 0; k < Number(flag('down', '0')); k++) await page.keyboard.press('PageDown');
-    await page.evaluate(() => window.__bench.settle({ limitMs: 20_000 }));
-    await page.waitForTimeout(1000);
-    const file = join(shots, `ts-${name}.png`);
-    await page.screenshot({ path: file });
-    console.log(`     ${file}`);
-    await page.close();
-    continue;
-  }
   await page.goto(`${server.url}/rs/?${query}`);
   const lot = () => page.evaluate(() => { try { return JSON.parse(document.title).lot ?? null; } catch { return null; } });
   await page.waitForFunction(() => { try { return JSON.parse(document.title).lot.frames > 0; } catch { return false; } }, null, { timeout: 180_000, polling: 100 }).catch(() => {});

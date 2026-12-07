@@ -121,9 +121,8 @@ if (there) {
   t = await title();
   const all = t.world.focusSwitches.map(([, whole]) => whole);
   console.log(`     focus switches (ms, residents in): ${all.map((m) => m.toFixed(0)).join(', ')}; superseded ${t.world.superseded}; built ${t.world.built}`);
-  // (Today's, the TS client on this machine: one a village run at the game's start, 356 to 1984 ms, median about
-  // 1400; three in a town-zoom run, 468, 302, 227 ms: bench-results/three-before.)
-  check('every focus switch is under the TS client\'s 468 ms (its slowest in a run that roams)', all.length === switches && all.every((m) => m <= 468), all);
+  // (The budget is the old TS client's slowest in a run that roams: bench-results/three-before.)
+  check('every focus switch is under 468 ms', all.length === switches && all.every((m) => m <= 468), all);
 }
 await page.close();
 

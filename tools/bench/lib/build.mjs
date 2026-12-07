@@ -1,14 +1,14 @@
 /**
- * A production build made for the benchmark (`VITE_BENCH=1`: the hooks a bench needs kept, `web/src/debug/hooks.ts`;
- * no voice or language model copied, no licence file), built once per content and reused:
- * `bench-results/.dist/<key>/`, the key a hash of the tree's web/, crates/ and patches/ (their git trees, the uncommitted changes, the untracked
- * files), the git-ignored files a build takes in (the wasm packages, the bench scenes) and how it was built. The textures
- * stay as their sources by default (`LL_ASSETS=source`, `assets: 'source'`): pictures compare pixel for pixel with
- * the dev server's, and a worktree with no `web/.assets` cache doesn't encode every texture first; `assets: 'prod'`
+ * A site built for the benchmark (`cargo site --bench`: the Rust client with the bench hooks; no voice or language
+ * model copied, no licence file), built once per content and reused:
+ * `bench-results/.dist/<key>/`, the key a hash of the tree's crates/, patches/, Cargo.*, web/public and web/rs (their
+ * git trees, the uncommitted changes, the untracked files), the git-ignored bench scenes and how it was built. The
+ * textures stay as their sources by default (`LL_ASSETS=source`, `assets: 'source'`): pictures compare pixel for pixel
+ * with the dev server's, and a worktree with no `web/.assets` cache doesn't encode every texture first; `assets: 'prod'`
  * builds what players get. Builds run one after another, never side by side (a lock in the store).
  *
  *   import { benchBuild } from './lib/build.mjs';
- *   const { dir } = await benchBuild({ tree: '../base' });   // then serve({ mode: 'preview', web, outDir: dir })
+ *   const { dir } = await benchBuild({ tree: '../base' });   // then serve({ tree, dir })
  *
  * `bun tools/bench/lib/build.mjs [--tree <dir>] [--assets source|prod]` builds (or finds) one and prints its folder.
  */
@@ -26,9 +26,9 @@ const STORE = join(ROOT, 'bench-results', '.dist');
 const KEEP = 4;
 const MAX_AGE_DAYS = 7;
 /** What the key is made of besides the tree: bump it when what a build holds changes. */
-const RECIPE = 'bench-2';
-/** The tree's folders and files a build is made from: the web client, and the Rust client with everything it builds on (`cargo client-loader --bench` runs inside `vite build`). */
-const INPUTS = ['web', 'crates', 'patches', 'Cargo.toml', 'Cargo.lock'];
+const RECIPE = 'bench-3';
+/** The tree's folders and files a build is made from: the Rust client with everything it builds on, and the files it ships. */
+const INPUTS = ['crates', 'patches', 'Cargo.toml', 'Cargo.lock', 'web/public', 'web/rs'];
 
 const git = (tree, args) => {
   const r = spawnSync('git', ['-C', tree, ...args], { encoding: 'buffer', maxBuffer: 1 << 30 });
@@ -55,12 +55,10 @@ function buildKey({ tree = ROOT, assets = 'source' } = {}) {
     h.update(f);
     h.update(readFileSync(join(tree, f)));
   }
-  // (Git-ignored, but in the build: the wasm packages and the bench scenes made by scene.mjs.)
-  for (const dir of ['web/src/core/wasm-pkg', 'web/src/audio/wasm-pkg', 'web/src/voice/wasm-pkg', 'web/public/bench']) {
-    for (const f of files(join(tree, dir))) {
-      h.update(f.slice(tree.length));
-      h.update(readFileSync(f));
-    }
+  // (Git-ignored, but in the build: the bench scenes.)
+  for (const f of files(join(tree, 'web/public/bench'))) {
+    h.update(f.slice(tree.length));
+    h.update(readFileSync(f));
   }
   return h.digest('hex').slice(0, 20);
 }
@@ -78,8 +76,6 @@ function prune() {
 /** The build of `tree` (this one by default): `{ dir, key, hit, secs }`, built on a miss. */
 export async function benchBuild({ tree = ROOT, assets = 'source', log = console.log } = {}) {
   tree = resolve(tree);
-  const web = join(tree, 'web');
-  if (!existsSync(join(web, 'src/core/wasm-pkg/sim_wasm_bg.wasm'))) throw new Error(`${tree}: its wasm isn't built (bun run wasm and bun run sound in its web/)`);
   const key = buildKey({ tree, assets });
   const dir = join(STORE, key);
   mkdirSync(STORE, { recursive: true });
@@ -112,8 +108,8 @@ export async function benchBuild({ tree = ROOT, assets = 'source', log = console
     log(`bench build ${key} of ${tree} (assets: ${assets}) …`);
     const tmp = `${dir}.new`;
     rmSync(tmp, { recursive: true, force: true });
-    const env = { ...process.env, VITE_BENCH: '1', ...(assets === 'source' ? { LL_ASSETS: 'source' } : {}) };
-    const r = spawnSync(join(web, 'node_modules/.bin/vite'), ['build', '--outDir', tmp, '--emptyOutDir'], { cwd: web, stdio: ['ignore', 'ignore', 'inherit'], env });
+    const env = { ...process.env, ...(assets === 'source' ? { LL_ASSETS: 'source' } : {}) };
+    const r = spawnSync('cargo', ['site', '--bench', '--out', tmp], { cwd: tree, stdio: ['ignore', 'ignore', 'inherit'], env });
     if (r.status !== 0) throw new Error(`the bench build of ${tree} failed (${r.status})`);
     renameSync(tmp, dir);
     prune();

@@ -9,10 +9,10 @@
  * process's allocators (V8, PartitionAlloc, malloc, the GPU's), the sim's WASM, the workers' heaps, the
  * renderer's census and the world's plots, residents and objects.
  *
- * A build is a tree (a checkout or a worktree, its wasm built: `bun run wasm` and `bun run sound` in it),
- * served by its own Vite on a free port, or the URL of a dev server already running. `--prod`: each tree's
- * production build for the benchmark instead (`lib/build.mjs`, made one after the other and kept while the tree's web/
- * is the same), served by `vite preview`. The harness is this tree's `gameplay.mjs` for both, so both are measured the
+ * A build is a tree (a checkout or a worktree, its client built: `cargo client-loader --dev --bench` in it),
+ * served by its own `cargo serve` on a free port, or the URL of a dev server already running. `--prod`: each tree's
+ * site built for the benchmark instead (`lib/build.mjs`, made one after the other and kept while the tree's inputs
+ * are the same), served by `cargo serve --dir`. The harness is this tree's `gameplay.mjs` for both, so both are measured the
  * same way.
  *
  *   bun tools/bench/memory-ab.mjs --a <tree|url> --b <tree|url> [--runs 3] [--prod] [--out <dir>] [-- <gameplay.mjs options>]
@@ -20,8 +20,7 @@
  * For example, release/0.8.3 against this tree, 5 runs each, 300 s of play, reads at 30/90/150/210/270 s:
  *
  *   git worktree add --detach ../base 85936d1d0
- *   ln -s "$(pwd)/web/node_modules" ../base/web/node_modules
- *   (cd ../base/web && bun run wasm && bun run sound)
+ *   (cd ../base && cargo client-loader --dev --bench)
  *   bun tools/bench/memory-ab.mjs --a ../base --b . --runs 5
  *
  * Writes each run's `gameplay.mjs` output under `--out` (default `bench-results/memory-ab-<time>/`,
@@ -49,9 +48,9 @@ const flag = (name, fallback) => {
 if (args.includes('--help') || args.includes('-h') || !flag('a', null) || !flag('b', null)) {
   console.log(`Usage: bun tools/bench/memory-ab.mjs --a <tree|url> --b <tree|url> [--runs 3] [--prod] [--out <dir>] [-- <gameplay.mjs options>]
 
-  --a, --b     a build: a tree (its web/ served by its own Vite on a free port) or a dev server's URL
+  --a, --b     a build: a tree (served by its own cargo serve on a free port) or a dev server's URL
   --runs 3     runs of each, in turn (A B, B A, …)
-  --prod       each tree's production build for the benchmark (lib/build.mjs), served by vite preview
+  --prod       each tree's site built for the benchmark (lib/build.mjs), served by cargo serve --dir
   --out <dir>  default bench-results/memory-ab-<time>/
   -- …         options for gameplay.mjs (--secs, --reads, --code, --home, --renderer, --preset, …)`);
   process.exit(flag('a', null) && flag('b', null) ? 0 : 2);

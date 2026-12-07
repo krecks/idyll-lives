@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
 /**
- * The Graphics and Shading settings on the Rust client without a reload (FIX-P3-B), as the TS applies them: Shading at
+ * The Graphics and Shading settings on the Rust client without a reload (FIX-P3-B): Shading at
  * once over the game, Graphics (`RESTART_KEYS`) the next time a game is loaded, in the same page.
  *
- * 1. A save the TS client wrote, continued on `/rs/` (Medium, the default).
+ * 1. A save of the village (`lib/browser.mjs` `villageSave`), continued on `/rs/` (Medium, the default).
  * 2. A baseline Load of the same preset: the time from Load to the game up, the client's long frames in it.
  * 3. Shading changed over the game: the picture changes at once (time held, against two shots with nothing changed).
  * 4. Graphics Low (`--to high`: High) over the game: the notice, nothing changed in the game (`__gameStats().preset`);
@@ -20,7 +20,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { devServer, launch, ROOT, SITE_STORAGE } from './lib/browser.mjs';
+import { devServer, launch, ROOT, SITE_STORAGE, villageSave } from './lib/browser.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -165,9 +165,7 @@ await page.goto(`${server.url}/menu/still.jpg`);
 const result = { thread };
 try {
   // ---- 1. Continue ----
-  await page.goto(`${server.url}/?bench=village&secs=0&warmup=0`);
-  await page.waitForFunction(() => !!window.__benchReady && !!window.__osw, null, { timeout: 240_000, polling: 250 });
-  await page.evaluate(() => window.__osw.save('ts-slot'));
+  await villageSave(page, server.url);
   await page.goto(PAGE);
   await page.locator('button.continue').waitFor({ timeout: 120_000 });
   await wait(800);
@@ -221,7 +219,7 @@ try {
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Resume' }).click();
   await wait(1500);
-  check('the game being played stays on Medium (as the TS)', (await preset()) === 'medium', await preset());
+  check('the game being played stays on Medium', (await preset()) === 'medium', await preset());
   result.switch = await load();
   check(`Load: the game up on ${To} in the same page, in ${result.switch.ms} ms (same preset: ${result.same.ms} ms)`, (await preset()) === to, [await preset(), result.switch]);
   // (Medium and High draw with one pipeline set: their samples and passes are the same.)

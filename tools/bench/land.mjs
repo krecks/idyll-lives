@@ -16,30 +16,27 @@
  * palette at 1 m and at 120 m, and the 1 m cursor close up.
  *
  *   bun tools/bench/land.mjs [options]
- *     --renderers webgpu,webgl     the page's renderer (`?renderer=webgl`)
  *     --size 2380x1546             the window (CSS px)
- *     --seed 7                     the page's Math.random seed (the same world every run)
+ *     --seed 7                     the page's Math.random seed (the same world every run; New game's dice from `?random=`)
  *     --world country --options …  step 1's place and options (`?world=`, `?options=`)
- *     --code river-mhs-k2x9q       the world's code instead (`?code=`): the same world on either client
- *     --client rs                  the Rust client (`/rs/`, a bench build: `cargo client-loader --dev --bench`; its models
- *                                  from `cargo assets`' output, web/.assets/out); WebGPU only; its New game's dice from
- *                                  `?random=` (the TS's land seed is its page's 2,854th draw: use `--code` for the same world)
- *     --thread main                `--client rs`: the client on the page's main thread (default its worker)
+ *     --code river-mhs-k2x9q       the world's code instead (`?code=`)
+ *     --thread main                the client on the page's main thread (default its worker)
  *     --diag <a,b>                 diagnostics for the page (`?diag=`, `DIAGS`)
  *     --no-play                    step 1 only
  *     --plain                      no shaping in step 1: the game's world has no land of its own until its first stroke
  *     --mode living|creative       the game's mode (step 4's choice)
  *     --wind 12 --hour 9           the wind's clock held (`?wind=`) and the light in play held at the hour (`__bench.hour`),
- *                                  and the game camera's yaw the same on both clients: TS and RS shots pair
+ *                                  and the game camera's yaw the same every run: shots pair
  *     --headed                     in a window
  *     --port 5186 | --url <u>      a dev server on the port (started if none answers), or one already running
  *     --out <dir>                  default bench-results/land-<time>/
  *
- * Needs Playwright like render.mjs (`PLAYWRIGHT=<path to playwright/index.mjs>`).
+ * The page is `/rs/` (a bench build: `cargo client-loader --dev --bench`; its models from `cargo assets`' output,
+ * web/.assets/out); WebGPU only. Needs Playwright like render.mjs (`PLAYWRIGHT=<path to playwright/index.mjs>`).
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { benchContext, CLIENT, devServer, launch, ROOT, seeded } from './lib/browser.mjs';
+import { benchContext, devServer, launch, ROOT, seeded } from './lib/browser.mjs';
 import { worldFlags } from './worldFlags.mjs';
 
 const args = process.argv.slice(2);
@@ -50,19 +47,18 @@ const flag = (name, fallback) => {
 const has = (name) => args.includes(`--${name}`);
 
 const [width, height] = flag('size', '2380x1546').split('x').map(Number);
-const rs = CLIENT === 'rs';
-// (The Rust client is WebGPU only.)
-const renderers = flag('renderers', rs ? 'webgpu' : 'webgpu,webgl').split(',');
+// (The client is WebGPU only.)
+const renderers = ['webgpu'];
 const seed = Number(flag('seed', '7'));
 const mode = flag('mode', 'living');
 /** Step 1 left as generated: the game's first stroke is the land's first (its header and every tile sent with it). */
 const plain = has('plain');
 const made = worldFlags(flag, null);
 const code = flag('code', null);
-// (The wind's clock held on either client, `?wind=`: the grass's gusts in the same places on both clients' shots.)
+// (The wind's clock held, `?wind=`: the grass's gusts in the same places in every run's shots.)
 const wind = flag('wind', '12');
 const worldQuery = [made.world ? `world=${made.world}` : '', made.query ? `options=${made.query}` : '', code ? `code=${encodeURIComponent(code)}` : '', `wind=${Number(wind)}`];
-/** The game's light held at this hour in play (`__bench.hour`): the TS's and RS's shots lit alike whatever their clocks say. */
+/** The game's light held at this hour in play (`__bench.hour`): shots lit alike whatever the clock says. */
 const HOUR = Number(flag('hour', '9'));
 const port = Number(flag('port', '5186'));
 const stamp = new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[:T]/g, '-');
@@ -70,18 +66,16 @@ const out = flag('out', join(ROOT, 'bench-results', `land-${stamp}`));
 mkdirSync(out, { recursive: true });
 
 const { url: base, stop } = await devServer({ url: flag('url', null), port });
-/** `--client rs`: the models from `cargo assets`' output, as `create.mjs` serves them. */
-const files = rs
-  ? Bun.serve({
-      port: 0,
-      fetch(request) {
-        const path = decodeURIComponent(new URL(request.url).pathname);
-        const file = Bun.file(join(ROOT, 'web/.assets/out', path));
-        const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
-        return !path.includes('..') && file.size ? new Response(file, { headers }) : new Response('no', { status: 404, headers });
-      },
-    })
-  : null;
+/** The models from `cargo assets`' output, as `create.mjs` serves them. */
+const files = Bun.serve({
+  port: 0,
+  fetch(request) {
+    const path = decodeURIComponent(new URL(request.url).pathname);
+    const file = Bun.file(join(ROOT, 'web/.assets/out', path));
+    const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
+    return !path.includes('..') && file.size ? new Response(file, { headers }) : new Response('no', { status: 404, headers });
+  },
+});
 
 /** Frame times (ms): median, 95th percentile, worst. */
 function spread(xs) {
@@ -157,7 +151,7 @@ async function cameraStill(page) {
   }
 }
 
-/** The game camera's yaw in every `aim`: the game's opening one (`DEFAULT_ORBIT`), so the TS's and RS's shots pair. */
+/** The game camera's yaw in every `aim`: the game's opening one (`DEFAULT_ORBIT`), so shots pair. */
 const AIM_ALPHA = -Math.PI * 0.62;
 
 /** The game camera on town point `at`, `radius` m off, looking down at it (`__camera`), and the town round it streamed in. */
@@ -230,7 +224,7 @@ async function streetOnLand(page) {
 /**
  * How far the grass's ground stands off the terrain as drawn, round town point `at` out to `r` m (every metre, where a
  * patch grows grass): the most (m) and where. Told, not a fault: a patch's ground is a plane over 2 m, so at a pad's or a
- * road's edge it stands off the land on either client (the TS's -0.87 m by the raised road); pair it with the TS's run.
+ * road's edge it stands off the land.
  */
 async function grassOnLand(page, [x, z], r) {
   const points = [];
@@ -395,12 +389,10 @@ async function landTabInPlay(page, renderer, stepOne, shot) {
 }
 
 /**
- * `--client rs`: the home's pad as drawn (`__groundDrawn`'s built land at the home, drawn the datum lower) at the
- * lot's 0, where its house, floors and porch stand: the datum follows the pad (`applyDatum`). (The TS's reads game
- * heights: not read there.)
+ * The home's pad as drawn (`__groundDrawn`'s built land at the home, drawn the datum lower) at the lot's 0, where its
+ * house, floors and porch stand: the datum follows the pad (`applyDatum`).
  */
 async function onPad(page, renderer, home, when) {
-  if (!rs) return null;
   const [d] = await page.evaluate((p) => window.__groundDrawn([p]), home);
   const off = d?.built == null ? null : +d.built.toFixed(3);
   console.log(`land: ${renderer} the home's pad as drawn ${when}: ${off} m off the lot's 0`);
@@ -731,9 +723,9 @@ try {
     const page = await context.newPage();
     page.on('pageerror', (e) => fault(`${renderer} page error: ${e.message}`));
     page.on('console', (m) => m.type() === 'error' && console.warn(`  console: ${m.text().slice(0, 300)}`));
-    const query = ['debug', flag('diag', null) ? `diag=${flag('diag', null)}` : '', renderer === 'webgl' ? 'renderer=webgl' : '', ...worldQuery].filter(Boolean).join('&');
-    const thread = rs && flag('thread', 'worker') === 'main' ? 'thread=main' : '';
-    await page.goto(rs ? `${base}/rs/?${[query, thread, `random=${seed}`, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}` : `${base}/?${query}`);
+    const query = ['debug', flag('diag', null) ? `diag=${flag('diag', null)}` : '', ...worldQuery].filter(Boolean).join('&');
+    const thread = flag('thread', 'worker') === 'main' ? 'thread=main' : '';
+    await page.goto(`${base}/rs/?${[query, thread, `random=${seed}`, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}`);
     await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 200 });
     await page.waitForTimeout(1500);
     await page.getByText('New game', { exact: true }).click();
@@ -742,7 +734,7 @@ try {
     const shot = async (name) => {
       const file = join(out, `${renderer}-${name}.png`);
       await page.screenshot({ path: file });
-      // (The game camera's pose with it, in play: what a TS/RS pair is taken at.)
+      // (The game camera's pose with it, in play: what a pair is taken at.)
       const pose = await page.evaluate(() => (document.querySelector('.hud-root') ? window.__camera?.() : null)).catch(() => null);
       const at = pose?.target ? ` · alpha ${pose.alpha.toFixed(3)} beta ${pose.beta.toFixed(3)} radius ${pose.radius.toFixed(1)} target ${pose.target.map((v) => v.toFixed(1))}` : '';
       console.log(`land: ${file}${at}`);
@@ -771,7 +763,7 @@ try {
     r.surveyMs = surveyed;
 
     const stroke = async (name, ...a) => {
-      // (The brush held 1/60 s between points on both clients, whatever their frames: the same land from the same strokes.)
+      // (The brush held 1/60 s between points, whatever the frames: the same land from the same strokes.)
       const res = await page.evaluate(([tool, points, radius, strength, height]) => window.__land.stroke(tool, points, radius, strength, height, 1 / 60), a);
       r.strokes[name] = { frames: spread(res.frames.slice(1)), stamps: spread(res.stamps), changed: res.changed, hint: res.hint, refused: res.refused };
       console.log(`land: ${renderer} ${name}: frames ${JSON.stringify(r.strokes[name].frames)} stamps ${JSON.stringify(r.strokes[name].stamps)}${res.hint ? ` · ${res.hint}` : ''}${res.refused ? ` · refused: ${res.refused}` : ''}`);
@@ -984,7 +976,7 @@ try {
       await inGame(page);
       await page.evaluate((h) => window.__bench?.hour(h), HOUR);
       await page.waitForTimeout(4000);
-      // (Arrived, then held at the same yaw on both clients: the camera watching on its own turns it by the clock.)
+      // (Arrived, then held at the same yaw: the camera watching on its own turns it by the clock.)
       await cameraStill(page);
       await page.evaluate((alpha) => window.__camera({ alpha }), AIM_ALPHA);
       await page.waitForTimeout(1500);
@@ -1001,7 +993,7 @@ try {
   writeFileSync(join(out, 'land.json'), JSON.stringify(report, null, 2));
   await browser.close();
   stop();
-  files?.stop();
+  files.stop();
 }
 console.log(`land: ${faults ? `${faults} faults` : 'no faults'} · ${out}`);
 process.exit(faults ? 1 : 0);

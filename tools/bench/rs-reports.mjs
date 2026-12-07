@@ -1,16 +1,13 @@
 /**
  * Debug reports off the game on the Rust client (D-02C; `/rs/`, a bench build: `cargo client-loader --dev --bench`; `cargo
- * assets`' output in web/.assets/out; a server with the `/__debug/*` endpoints: `cargo serve`): F8 on the main menu (the
- * TS's `basicReport`: no save, no `newgame.json`), F8 on each of New game's five steps (`newgame.json` with that step),
+ * assets`' output in web/.assets/out; a server with the `/__debug/*` endpoints: `cargo serve`): F8 on the main menu (a
+ * basic report: no save, no `newgame.json`), F8 on each of New game's five steps (`newgame.json` with that step),
  * each step's report reopened with `?debugReport=<name>` (step 1 at step 1 with its land, the others at step 2 with
  * the land and layout they had, nothing made again), a game's report (F8 in the game) reopened into its game, and the
  * crash screen's "Save a debug report" with no client left (the client's log in it). The reports' files are read in
  * this checkout's `debug-reports/` and removed after.
  *
  *   cargo client-loader --dev --bench && bun tools/bench/rs-reports.mjs --url http://localhost:5791 [--thread main] [--headed] [--keep]
- *
- * Both clients write one form (the TS's `pack` graph, U-08E): the Rust client's step 1 and 2 reports are opened in the TS
- * client (`/`, the same dev server) and a TS report of each in the Rust client.
  *
  * A line a check; exits non-zero when one fails.
  */
@@ -103,9 +100,9 @@ try {
   await menu();
   await page.waitForTimeout(800);
 
-  // The main menu: the TS's `basicReport`.
+  // The main menu: a basic report.
   const m = await report();
-  check('F8 on the menu keeps a report with the TS\'s fields', m && FIELDS.every((k) => k in m.report) && m.report.ui.screen === 'menu' && m.report.camera === null && m.report.saveMeta.id === 'debug', m && { keys: Object.keys(m.report), ui: m.report.ui });
+  check('F8 on the menu keeps a report with its fields', m && FIELDS.every((k) => k in m.report) && m.report.ui.screen === 'menu' && m.report.camera === null && m.report.saveMeta.id === 'debug', m && { keys: Object.keys(m.report), ui: m.report.ui });
   check('… without a save or a new game part', m && !m.save && m.newGame === null, m && { save: m.save, newGame: m.newGame });
   check('… and says where it went', /Debug report saved: debug-reports\//.test(await toast()), await toast());
 
@@ -150,49 +147,6 @@ try {
     check(`… and F8 there writes the same state (${s})`, again?.newGame && again.newGame.code === r.newGame.code && again.newGame.state.root.land.key === r.newGame.state.root.land.key && (at === 'land' || again.newGame.state.root.layout.key === r.newGame.state.root.layout.key), { was: r.newGame.code, now: again?.newGame?.code, code });
   }
 
-  // One form for both clients (U-08E): the Rust client's step 1 and 2 reports open in the TS client, and the TS's in
-  // the Rust client, at their step with their world, nothing made again.
-  const ts = async (query) => {
-    await page?.close();
-    page = await context.newPage();
-    page.on('console', (m) => logs.push(m.text()));
-    page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
-    await page.goto(`${server.url}/${query ? `?${query}` : ''}`);
-  };
-  const atStep = async (at) => {
-    const opened = await page.waitForFunction((w) => document.querySelector('.side .head .eyebrow')?.textContent === w, WORDS[at], { timeout: 120_000, polling: 100 }).then(() => true, () => false);
-    const ready = await enabled(at === 'land' ? /Lay out the streets/ : /Build the town/, 60_000);
-    // (Nothing made again: no making panel once it is there.)
-    const making = await page.evaluate(() => !!document.querySelector('.making'));
-    return { opened, ready, making, eyebrow: await eyebrow() };
-  };
-  for (const s of ['land', 'streets']) {
-    if (!step[s]) continue;
-    await ts(`debugReport=${encodeURIComponent(step[s].dir)}`);
-    const got = await atStep(s);
-    check(`the Rust client's step ${s} report opens in the TS client at ${s}`, got.opened && got.ready && !got.making, got);
-  }
-  await ts('');
-  await menu();
-  await page.waitForTimeout(800);
-  await page.getByText('New game', { exact: true }).click();
-  const tsSteps = {};
-  if (await enabled(/Lay out the streets/)) tsSteps.land = await report();
-  await page.getByRole('button', { name: /Lay out the streets/ }).click();
-  if (await enabled(/Build the town/)) tsSteps.streets = await report();
-  for (const s of ['land', 'streets']) {
-    const r = tsSteps[s];
-    // (The TS's step 1 has its land as on screen, `shown`, until it is taken on.)
-    const landKey = (ng) => (ng?.state?.root?.land ?? ng?.state?.root?.shown)?.key;
-    check(`the TS client's step ${s} report in the shared form`, landKey(r?.newGame), r?.newGame && Object.keys(r.newGame.state ?? {}));
-    if (!r) continue;
-    await open(`debugReport=${encodeURIComponent(r.dir)}`);
-    const got = await atStep(s);
-    check(`… opens in the Rust client at ${s}`, got.opened && got.ready && !got.making, got);
-    const again = await report();
-    check(`… and F8 there writes the TS's keys again (${s})`, again?.newGame && again.newGame.code === r.newGame.code && landKey(again.newGame) === landKey(r.newGame) && (s === 'land' || again.newGame.state.root.layout?.key === r.newGame.state.root.layout?.key), { was: r.newGame.code, now: again?.newGame?.code, keys: [landKey(again?.newGame), landKey(r.newGame)] });
-  }
-
   // A game's report (F8 in the game) reopened into its game.
   await open('');
   await menu();
@@ -233,7 +187,7 @@ try {
   const crashed = await page.waitForSelector('.crash', { timeout: 30_000 }).then(() => true, () => false);
   check('the crash screen is up', crashed);
   const c = await report(() => page.getByRole('button', { name: 'Save a debug report' }).click());
-  check('the crash screen\'s "Save a debug report": the TS\'s fields, the client\'s log with its last words', c && FIELDS.every((k) => k in c.report) && c.report.ui.crash?.detail && c.report.log.some((e) => e.level === 'fatal') && !c.save, c && { keys: Object.keys(c.report), ui: c.report.ui, log: c.report.log.slice(-3) });
+  check('the crash screen\'s "Save a debug report": its fields, the client\'s log with its last words', c && FIELDS.every((k) => k in c.report) && c.report.ui.crash?.detail && c.report.log.some((e) => e.level === 'fatal') && !c.save, c && { keys: Object.keys(c.report), ui: c.report.ui, log: c.report.log.slice(-3) });
   check('… and says where it went', /Debug report saved: debug-reports\//.test(await page.locator('.crash .error').textContent()), await page.locator('.crash .error').textContent());
   // (The report was made as the client stopped: F8 keeps the same one, into the same folder, its name being its time.)
   await page.evaluate(() => (document.querySelector('.crash .error').textContent = ''));

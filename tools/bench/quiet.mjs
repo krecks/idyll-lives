@@ -1,11 +1,11 @@
 /**
- * The game at 1 % volume for the browser tools (`render.mjs`, `scene.mjs`, `../llm/devices.mjs`):
+ * The game at 1 % volume for the browser tools (`render.mjs`, `check.mjs`, `../llm/devices.mjs`):
  * their windows open while someone works at the computer. Runs in the page before the game's own
  * scripts (`page.addInitScript(quiet)` or the context's), so Settings › Audio › Master and World
  * volume start at 1 %; the other settings stay as they are.
  */
 export function quiet() {
-  // The settings' storage key (web/src/settings/settings.svelte.ts).
+  // The settings' storage key (crates/client/base/src/settings.rs `STORAGE_KEY`).
   const key = 'open-sims-wasm.settings';
   let settings = {};
   try {

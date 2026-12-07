@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 /**
  * Measures the Rust client's GPU-driven core (RUST-PLAN.md R-02) on a real mesh set in Chromium: the scene
- * `rs-gpu-capture.mjs` took out of the TS client is drawn by the client's probe (`?probe=gpu`, a bench build:
+ * `rs-gpu-capture.mjs` took out of the old TS client (a kept `.meshset`: that tool is gone) is drawn by the client's
+ * probe (`?probe=gpu`, a bench build:
  * `crates/client/app/src/main_loop.rs`, `crates/client/render/src/gpu/measure.rs`) in the ten views a frame can
  * have, once a mode: templates merged or not, indexed batches or cluster pulling (64 or 128 triangles) in all views
  * or in some. A mode's row has the draw commands a view, the GPU's time for the frame and for each pass (timestamps),
@@ -36,7 +37,7 @@ const thread = flag('thread', 'main');
 const throughput = args.includes('--throughput');
 /** The main camera stands, and every mode's picture is kept (`rs-<mode>.png`): to compare the paths' pictures. */
 const still = args.includes('--still');
-if (!existsSync(set)) throw new Error(`${set}: no mesh set (bun tools/bench/rs-gpu-capture.mjs makes it)`);
+if (!existsSync(set)) throw new Error(`${set}: no mesh set (one kept from the old TS client's rs-gpu-capture.mjs; nothing makes one now)`);
 
 /** The views, as `gpu/measure.rs` has them, and the bit masks of some. */
 const VIEWS = ['main', 'sun still', 'sun movers', 'lamp 0', 'lamp 1', 'lamp 2', 'lamp 3', 'mirror 0', 'mirror 1', 'thumbnail'];
@@ -44,7 +45,7 @@ const ALL = (1 << VIEWS.length) - 1;
 const NOT_MAIN = ALL & ~1;
 /** The modes: the probe's URL flags. `drawn`: the views drawn a frame (all ten is the worst frame there can be). */
 const MODES = {
-  // One batch a (region, pipeline, mesh), as the TS client's draws are.
+  // One batch a (region, pipeline, mesh), as the old TS client's draws were.
   indexed: { merged: 0 },
   // A template's meshes merged.
   merged: { merged: 1 },

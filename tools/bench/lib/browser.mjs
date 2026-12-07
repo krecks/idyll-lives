@@ -1,7 +1,7 @@
 /**
- * What the bench tools share: Playwright, Chromium's launch, a Vite server (dev or a preview of a build; a tree's, for
- * an A/B: `serveBuild`), a bench page
- * opened once and stepped through its poses (`window.__bench`, `web/src/debug/bench.ts`), and pages kept loaded in a
+ * What the bench tools share: Playwright, Chromium's launch, `cargo serve` (the Rust client's dev files, or a built
+ * site; a tree's, for an A/B: `serveBuild`), a bench page
+ * opened once and stepped through its poses (`window.__bench`, `crates/client/app/src/bench`), and pages kept loaded in a
  * browser another process started (`keep.mjs`, `--attach`). The recipe for a script of one's own is in
  * tools/bench/README.md ("One page, many poses").
  */
@@ -31,17 +31,11 @@ export async function playwright() {
 }
 
 /**
- * Which client the tools measure: `--client ts` (the default: the TypeScript client at `/`) or `--client rs` (the Rust
- * client's page, `/rs/`, from a build with the bench hooks). Read from the command line here, so every tool that
- * opens a page through this module takes the same flag; `SCHEMA` is what a result row says it was made under
- * (1: before `client` and `schema` existed, absent from the row; 2: `client`, `schema`, no `backend` axis by default).
+ * The client a result row says it measured (the Rust client's page, `/rs/`, from a build with the bench hooks: the only
+ * client since X-02); `SCHEMA` is what a row says it was made under (1: before `client` and `schema` existed, absent
+ * from the row; 2: `client`, `schema`, no `backend` axis by default).
  */
-export const CLIENT = (() => {
-  const i = process.argv.indexOf('--client');
-  const c = i >= 0 ? process.argv[i + 1] : 'ts';
-  if (c !== 'ts' && c !== 'rs') throw new Error(`--client is ts or rs, not ${c}`);
-  return c;
-})();
+export const CLIENT = 'rs';
 export const SCHEMA = 2;
 
 /** The window every bench page has: 1920 × 1080 at device pixel ratio 1. */
@@ -51,12 +45,11 @@ export const SITE_STORAGE = 'cookies,file_systems,indexeddb,local_storage,servic
 
 /**
  * Chromium's arguments for the bench: WebGPU, full-precision GPU timestamps, drawing on in windows nobody looks at;
- * `throughput`: no vsync, no frame cap. The Rust client runs without `--enable-unsafe-webgpu` (players do not have it;
+ * `throughput`: no vsync, no frame cap. No `--enable-unsafe-webgpu` (players do not have it;
  * `--enable-webgpu-developer-features` alone gives the full-precision timestamps).
  */
 export function launchArgs({ throughput = false, debugPort = null } = {}) {
   return [
-    ...(CLIENT === 'rs' ? [] : ['--enable-unsafe-webgpu']),
     '--enable-webgpu-developer-features',
     // (Chromium's default on macOS; there is no Metal elsewhere.)
     ...(process.platform === 'darwin' ? ['--use-angle=metal'] : []),
@@ -136,22 +129,27 @@ export async function freePort(from = 0, to = from) {
 }
 
 /**
- * Vite for `web` (a tree's web/; this one's by default) on `port`: the dev server, or `vite preview` of `outDir` (a
- * build: `lib/build.mjs`). Resolves `{ url, stop }` once it says where it listens.
+ * `cargo serve` run in `tree` (this one by default) from `port`: the Rust client's dev files (`web/.rs`, `web/public`,
+ * the `/__debug/*` endpoints), or with `dir` a built site (`lib/build.mjs`, `cargo site`). Resolves `{ url, stop, port }`
+ * once it says where it listens (the first free port from `port` on: the one it printed).
  */
-export async function serve({ mode = 'dev', port, web = WEB, outDir = null } = {}) {
+export async function serve({ port, tree = ROOT, dir = null } = {}) {
   port ??= await freePort();
-  const args = [...(mode === 'preview' ? ['preview', ...(outDir ? ['--outDir', outDir] : [])] : []), '--port', String(port), '--strictPort', '--host', '127.0.0.1'];
-  const vite = spawn(join(web, 'node_modules/.bin/vite'), args, { cwd: web, stdio: ['ignore', 'pipe', 'inherit'] });
-  const stop = () => vite.kill();
+  const args = ['serve', '--port', String(port), ...(dir ? ['--dir', dir] : [])];
+  const server = spawn('cargo', args, { cwd: tree, stdio: ['ignore', 'pipe', 'inherit'] });
+  const stop = () => server.kill();
   process.on('exit', stop);
   let limit;
-  const url = await new Promise((resolve, reject) => {
-    vite.stdout.on('data', (d) => String(d).includes('Local') && resolve(`http://127.0.0.1:${port}`));
-    vite.on('exit', (code) => reject(new Error(`vite exited (${code})`)));
-    limit = setTimeout(() => reject(new Error('vite did not report "Local" in 120 s')), 120_000);
+  const at = await new Promise((resolve, reject) => {
+    server.stdout.on('data', (d) => {
+      const m = /serve: http:\/\/localhost:(\d+)\//.exec(String(d));
+      if (m) resolve(Number(m[1]));
+    });
+    server.on('exit', (code) => reject(new Error(`cargo serve exited (${code})`)));
+    // (The first run builds the server.)
+    limit = setTimeout(() => reject(new Error('cargo serve did not say where it listens in 600 s')), 600_000);
   }).finally(() => clearTimeout(limit));
-  return { url, stop, port };
+  return { url: `http://127.0.0.1:${at}`, stop, port: at };
 }
 
 /** Whether a server answers at `url` (within 1.5 s). */
@@ -163,11 +161,6 @@ export async function answers(url) {
   }
 }
 
-/**
- * The dev server a tool's pages come from: `url` as it is, else the one already answering on `port`, else one
- * started there (`serve`; `mode` 'preview': `vite preview` of web/'s build). Resolves `{ url, stop, started }`
- * (`stop` does nothing to a server this didn't start).
- */
 /**
  * The Rust client's compressed assets (`cargo assets`' output in web/.assets/out) served on another origin, as its
  * pages take them by `?opt=<origin>/` (on a dev server its own `/assets/` are the sources: the walls', floors' and
@@ -187,29 +180,44 @@ export function assetServer() {
   return { opt: `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`, stop: () => files.stop() };
 }
 
-export async function devServer({ url = null, port, mode = 'dev' }) {
+/**
+ * The dev server a tool's pages come from: `url` as it is, else the one already answering on `port`, else one
+ * started there (`serve`). Resolves `{ url, stop, started }` (`stop` does nothing to a server this didn't start).
+ */
+export async function devServer({ url = null, port }) {
   if (url) return { url: url.replace(/\/$/, ''), stop: () => {}, started: false };
   const there = `http://localhost:${port}`;
   if (await answers(there)) return { url: there, stop: () => {}, started: false };
-  const { url: started, stop } = await serve({ mode, port });
+  const { url: started, stop } = await serve({ port });
   return { url: started, stop, started: true };
 }
 
 /**
- * A build to measure: `where` a running server's URL, used as it is, or a tree (a checkout or a worktree, its wasm
- * built) served by its own Vite on `port` (a free one when not given): its dev server, or with `prod` its build for
- * the benchmark (`lib/build.mjs`, made on a miss) under `vite preview`. Resolves `{ where, url, stop }`, `where` the
- * tree's full path.
+ * A build to measure: `where` a running server's URL, used as it is, or a tree (a checkout or a worktree, its Rust
+ * client built: `cargo client-loader --dev --bench`) served by its own `cargo serve` from `port` (a free one when not
+ * given), or with `prod` its site built for the benchmark (`lib/build.mjs`, made on a miss) served with `--dir`.
+ * Resolves `{ where, url, stop }`, `where` the tree's full path.
  */
 export async function serveBuild(where, { prod = false, port } = {}) {
   if (/^https?:\/\//.test(where)) return { where, url: where.replace(/\/$/, ''), stop: () => {} };
   const tree = resolve(where);
-  const web = join(tree, 'web');
-  if (!existsSync(join(web, 'node_modules/.bin/vite'))) throw new Error(`${tree}: no web/node_modules (link the main checkout's)`);
-  if (!existsSync(join(web, 'src/core/wasm-pkg/sim_wasm_bg.wasm'))) throw new Error(`${tree}: its wasm isn't built (bun run wasm and bun run sound in its web/)`);
-  const outDir = prod ? (await benchBuild({ tree })).dir : null;
-  const { url, stop } = await serve({ mode: prod ? 'preview' : 'dev', port, web, outDir });
+  if (!prod && !existsSync(join(tree, 'web/.rs/index.html'))) throw new Error(`${tree}: its Rust client isn't built (cargo client-loader --dev --bench in it)`);
+  const dir = prod ? (await benchBuild({ tree })).dir : null;
+  const { url, stop } = await serve({ port, tree, dir });
   return { where: tree, url, stop };
+}
+
+/**
+ * A save of the village bench game written by the client itself (`/rs/?lot=1`, the session's `__osw.save`): what a
+ * check continues from the menu. Resolves the slot's id.
+ */
+export async function villageSave(page, base, slot = 'village') {
+  await page.goto(`${base.replace(/\/rs\/?$/, '')}/rs/?lot=1`);
+  for (const end = Date.now() + 240_000; ; await page.waitForTimeout(250)) {
+    if (await page.evaluate(async () => typeof window.__osw?.session === 'function' && (await window.__gameStats()).session?.revealed === true).catch(() => false)) break;
+    if (Date.now() > end) throw new Error('the village game did not come up on /rs/?lot=1');
+  }
+  return page.evaluate((s) => window.__osw.save(s), slot);
 }
 
 /** The flags that make one bench page another (the scene, the build's settings): the rest a page changes as it goes. */
@@ -228,9 +236,9 @@ function pageKey(url) {
  * done); otherwise a new page, the site's storage cleared first (each a new player's). `done()` closes or resets it.
  */
 export async function openBench(context, base, query, { attached = false, timeoutMs = 240_000, path = '/', key = '__benchReady', newPage = null } = {}) {
-  // (The Rust client's page is `/rs/`; a `base` that already names it is used as it is.)
-  if (CLIENT === 'rs') base = base.replace(/\/rs\/?$/, '');
-  const url = `${base}${CLIENT === 'rs' && path === '/' ? '/rs/' : path}?${query}`;
+  // (The client's page is `/rs/`; a `base` that already names it is used as it is.)
+  base = base.replace(/\/rs\/?$/, '');
+  const url = `${base}${path === '/' ? '/rs/' : path}?${query}`;
   if (attached) {
     const want = pageKey(url);
     const kept = context.pages().find((p) => p.url().startsWith(base) && pageKey(p.url()) === want);
@@ -312,24 +320,3 @@ export function seeded(n) {
 
 /** Two more frames drawn (what was placed a frame after the camera, then the picture). */
 export const twoFrames = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-
-/**
- * In a dev page showing the menus' town (`page.evaluate(settleShot, { hook, minMs })`, `window[hook].menuScene`): the
- * picture ready, instead of a fixed wait: the camera's glide over (`menuScene.settled`), the town's model files and
- * textures there, three animation frames and at least `minMs` in all. Resolves the time each part took (ms).
- */
-export async function settleShot({ hook, minMs }) {
-  const t = [performance.now()];
-  const [{ host }, { settings }] = await Promise.all([import('/src/game/host.ts'), import('/src/settings/settings.svelte.ts')]);
-  await window[hook].menuScene.settled();
-  t.push(performance.now());
-  const renderer = await host.rendererNow(settings);
-  await renderer.texturesReady();
-  t.push(performance.now());
-  // (Animation frames, not the renderer's: the menus' town holds its picture while nothing in it moves, and draws none.)
-  for (let k = 0; k < 3; k++) await new Promise((resolve) => requestAnimationFrame(resolve));
-  // A frame drawn just after a cut is softer for about a second: the shots always waited this long.
-  await new Promise((resolve) => setTimeout(resolve, Math.max(0, t[0] + minMs - performance.now())));
-  t.push(performance.now());
-  return t.slice(1).map((x, i) => Math.round(x - t[i]));
-}
