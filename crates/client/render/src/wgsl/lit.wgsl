@@ -1,3 +1,7 @@
+// Holds code ported from Babylon.js 9.30: the sun map's edge fade (the shadows' `computeFallOff`).
+// Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and notice are in
+// crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt.
+//
 // The lit core (RUST-PLAN.md 3, H-01): the light on a surface, with the intermediate terms the look hooks into kept
 // apart (`Light`: the sky's fill, the direct light, the ambient, the highlights, the reflection), as today's
 // PlayCanvas standard material with the game's patches has them (render-plan/inventory/materials.md 1, 4, 8 to 10):

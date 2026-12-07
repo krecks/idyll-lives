@@ -1,3 +1,7 @@
+// Holds code ported from Babylon.js 9.30: the PBR fog (`fogFragment.fx`).
+// Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and notice are in
+// crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt.
+//
 // The haze (RUST-PLAN.md 3 "Fog"; today's shaders/fog.ts, after Babylon's PBR fog): exponential-squared by the
 // eye's distance, not the depth along the view (as thick at the picture's sides as in its middle), counted from
 // `frame.haze.x` m out, the factor taken into linear space (the 2.2: about 2.2 times as strong near).

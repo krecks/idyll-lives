@@ -56,10 +56,15 @@ const ADAPTED: [Kept; 2] = [
     ),
 ];
 
-/// The files that hold code ported from Babylon.js, each with a header that says so and where its
+/// The files (Rust and WGSL) that hold code ported from Babylon.js, each with a header that says so and where its
 /// licence is (`ported_files_credit_babylon` keeps this list and the headers in step).
 #[cfg(test)]
-const BABYLON_PORTED: [&str; 9] = [
+const BABYLON_PORTED: [&str; 14] = [
+    "crates/client/render/src/wgsl/fog.wgsl",
+    "crates/client/render/src/wgsl/lit.wgsl",
+    "crates/client/render/src/wgsl/post.wgsl",
+    "crates/client/render/src/wgsl/post/fxaa.wgsl",
+    "crates/client/render/src/wgsl/rooms.wgsl",
     "crates/client/scene/src/birds.rs",
     "crates/client/scene/src/build_fx.rs",
     "crates/client/scene/src/characters/rig.rs",
@@ -505,7 +510,7 @@ mod tests {
                 let path = entry.path();
                 if path.is_dir() {
                     walk(&path, out);
-                } else if path.extension().is_some_and(|e| e == "rs") {
+                } else if path.extension().is_some_and(|e| e == "rs" || e == "wgsl") {
                     out.push(path);
                 }
             }
