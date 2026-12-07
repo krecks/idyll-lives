@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Which of CI's gated jobs (.github/workflows/ci.yml: rust, web, tools, client) a file can affect, and so
-# which of them a change has to run, and the hash of the files each job reads (its passed result is
-# remembered under it). One map for both, in `jobs_for` below: a path it doesn't know runs every job.
+# Which of CI's gated jobs (.github/workflows/ci.yml: rust, tools, client) a file can affect, and so which of them a
+# change has to run, and the hash of the files each job reads (its passed result is remembered under it). One map
+# for both, in `jobs_for` below: a path it doesn't know runs every job.
 #
 #   tools/ci-changes.sh changed <base> [<head>]   the jobs a change from <base> to <head> (default
 #                                                 HEAD) runs, as `rust=true` lines (ci.yml's
@@ -16,73 +16,54 @@
 #   rust   fmt and clippy over the whole workspace: crates/, Cargo.toml and .lock, .cargo/, the
 #          toolchain; clippy builds sim-core's tests and examples, which `include_str!`
 #          web/public/content files; the sim tests read web/public/content and web/public/assets
-#          (the manifests, and every model they name must be there).
-#   web    the clip check: tools/characters (check_clips.ts, transitions.ts, clip-baseline.json),
-#          the sounds' wasm the tests load (crates/sound, crates/sound-wasm, Cargo.*, .cargo/, the
-#          toolchain: `bun run sound`),
-#          web/src's clips, furniture.json and actions.ts, web/public/assets/characters/rig.json;
-#          the renderer tests: web/ (src, tests, public, package.json and bun.lock for
-#          `bun install`); doors, tickRates and snapshotLayout read crates/sim-core/src, the slow
-#          sampleWorlds runs tools/worlds/sample.ts.
-#   tools  ll-tools (on sim-core) and its tests: crates/, Cargo.*, .cargo/, the toolchain; web/ but
-#          web/tests: web/public (assets, content, the voice and LLM licences), web/src (the
-#          pinned regions, actions.ts, audio/world.ts, the patched shaders), web/package.json and
-#          bun.lock (the chunk check's PlayCanvas); tools/pins/pins.json (pinned files in web/src
-#          and crates/sim-core/src), tools/render/chunks.json, tools/art/centres.json and
-#          tools/art/gate-baseline.json (check-glb), tools/art/validate.ts (`check-glb --validate`),
-#          every family of models rebuilt and held to the committed files (`art`: crates/art, crates/artkit,
-#          web/public/assets' models and packs, tools/art/centres.json),
-#          docs/review/reference.json (`review sizes` and `uses`); tools/built (the built world's dump for
-#          `check-glb --built`: it runs web/src's generators, and takes its street's junctions from
-#          web/tests/fixtures/junctions.ts; web/tests/builtDump.test.ts holds it, so the web job reads it too).
+#          (the manifests, and every model they name must be there); the Rust client's crates' tests
+#          (crates/client, crates/sim-worker: their goldens are in the crates) read web/public.
+#   tools  ll-tools (on sim-core and the client crates it runs: base, worldgen, scene, media, game, logic) and its
+#          tests: crates/, Cargo.*, .cargo/, the toolchain; web/: web/public (assets, content, the voice and LLM
+#          licences), web/rs (the site's pages), web/package.json and bun.lock (the glTF validator of
+#          `check-glb --validate`); the clip check (tools/characters/clip-baseline.json, the rig in
+#          web/public/assets/characters); tools/pins/pins.json (pinned files in crates/), tools/art/centres.json and
+#          tools/art/gate-baseline.json (check-glb), tools/art/validate.ts (`check-glb --validate`), every family of
+#          models rebuilt and held to the committed files (`art`: crates/art, crates/artkit, web/public/assets' models
+#          and packs, tools/art/centres.json), docs/review/reference.json (`review sizes` and `uses`).
 #   client the Rust client's wasm modules (tools/wasm-cache.sh's six: client, shell, sw, audio, ml, simworker) built as
 #          the release builds them and held to the size budgets (tools/ci-wasm-size.sh, tools/wasm-size-baseline.txt):
 #          crates/client, crates/sim-worker, crates/sim-core/src, crates/sound, crates/voice, patches/ (the carried
-#          wgpu), Cargo.*, .cargo/, the toolchain. The client crates' tests are the rust job's (fmt, clippy and
-#          `cargo test` over them), which also reads web/tests/fixtures and web/tests/__snapshots__ (the TypeScript
-#          client's goldens they are held to) and web/public. tools/wasm-cache.sh, which every wasm build goes
-#          through, runs every job (the default).
+#          wgpu), Cargo.*, .cargo/, the toolchain. tools/wasm-cache.sh, which every wasm build goes through, runs every
+#          job (the default).
 # ci.yml itself (the jobs, bun-version, SLOW_TESTS), tools/ci-local.sh, tools/ci-runner.sh (the
 # runner's Rust) and this script run every job. Read by no step (checked by grep), so no job:
 # README.md, CHANGELOG.md (pages.yml's version check reads it, on a tag), PLAN.md, LICENSE, docs/ but review/reference.json, .gitignore,
 # .git-blame-ignore-revs, pages.yml, crates/tools/README.md, the models' guides and notes (crates/art's
 # .md files), tools/characters/README.md, tools/art/README.md, and the tools no job runs: tools/bench,
-# llm, voice, audio, and tools/housegen (only `generated`'s, which runs on a tag or by hand, on
-# everything).
+# tools/render (the pipeline probe).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-JOBS="rust web tools client"
+JOBS="rust tools client"
 
 # The gated jobs a path can affect, space-separated ("" for none), into J (no subshell: `key` asks
 # for every tracked file).
 jobs_for() {
   case "$1" in
-    .github/workflows/ci.yml | tools/ci-local.sh | tools/ci-changes.sh | tools/ci-runner.sh) J="rust web tools client" ;;
-    rust-toolchain.toml | Cargo.toml | Cargo.lock | .cargo/*) J="rust web tools client" ;;
+    .github/workflows/ci.yml | tools/ci-local.sh | tools/ci-changes.sh | tools/ci-runner.sh) J="rust tools client" ;;
+    rust-toolchain.toml | Cargo.toml | Cargo.lock | .cargo/*) J="rust tools client" ;;
     crates/tools/README.md | crates/art/*.md | crates/client/*.md | crates/client/*/*.md) J="" ;;
-    crates/sim-core/src/* | crates/sound/* | crates/sound-wasm/*) J="rust web tools client" ;;
-    # The Rust client's crates and the ones its wasm modules are built from (tools/wasm-cache.sh's inputs).
-    crates/client/* | crates/sim-worker/* | crates/voice/* | patches/*) J="rust client" ;;
+    crates/sim-core/src/* | crates/sound/*) J="rust tools client" ;;
+    # The Rust client's crates (ll-tools runs some of them) and the ones its wasm modules are built from.
+    crates/client/*) J="rust tools client" ;;
+    crates/sim-worker/* | crates/voice/* | patches/*) J="rust client" ;;
     crates/*) J="rust tools" ;;
-    web/public/content/* | web/public/assets/*) J="rust web tools" ;;
-    web/tests/fixtures/junctions.ts) J="rust web tools" ;;
-    # (The client crates' tests read these two folders of the TypeScript client's goldens.)
-    web/tests/fixtures/* | web/tests/__snapshots__/*) J="rust web" ;;
-    web/tests/*) J="web" ;;
-    web/*) J="web tools" ;;
-    tools/characters/README.md) J="" ;;
-    tools/characters/* | tools/worlds/*) J="web" ;;
-    tools/built/*) J="web tools" ;;
-    tools/art/README.md) J="" ;;
-    tools/pins/* | tools/render/* | tools/art/* | docs/review/reference.json) J="tools" ;;
+    web/public/content/* | web/public/assets/*) J="rust tools" ;;
+    web/*) J="tools" ;;
+    tools/characters/README.md | tools/art/README.md) J="" ;;
+    tools/characters/* | tools/pins/* | tools/art/* | docs/review/reference.json) J="tools" ;;
     tools/ci-wasm-size.sh | tools/ci-binaryen.sh | tools/wasm-size-baseline.txt) J="client" ;;
     README.md | CHANGELOG.md | PLAN.md | LICENSE | docs/* | .gitignore | .git-blame-ignore-revs | \
-      .github/workflows/pages.yml | tools/bench/* | tools/llm/* | \
-      tools/voice/* | tools/audio/* | tools/housegen/*)
+      .github/workflows/pages.yml | tools/bench/* | tools/render/*)
       J="" ;;
     # Anything else: every job, until the map says otherwise.
-    *) J="rust web tools client" ;;
+    *) J="rust tools client" ;;
   esac
 }
 
