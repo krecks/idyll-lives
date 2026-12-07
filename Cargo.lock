@@ -2065,15 +2065,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "sim-wasm"
-version = "0.10.0"
-dependencies = [
- "serde_json",
- "sim-core",
- "wasm-bindgen",
-]
-
-[[package]]
 name = "sim-worker"
 version = "0.10.0"
 dependencies = [
@@ -2168,14 +2159,6 @@ name = "sound"
 version = "0.10.0"
 dependencies = [
  "libm",
-]
-
-[[package]]
-name = "sound-wasm"
-version = "0.10.0"
-dependencies = [
- "sound",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -2475,14 +2458,6 @@ version = "0.10.0"
 dependencies = [
  "flate2",
  "serde_json",
-]
-
-[[package]]
-name = "voice-wasm"
-version = "0.10.0"
-dependencies = [
- "voice",
- "wasm-bindgen",
 ]
 
 [[package]]

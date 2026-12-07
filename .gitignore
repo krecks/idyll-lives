@@ -1,10 +1,6 @@
 /target
 /crates/target
 node_modules
-/web/dist
-/web/src/core/wasm-pkg
-/web/src/voice/wasm-pkg
-/web/src/audio/wasm-pkg
 /web/public/voice
 /web/public/llm
 .DS_Store
@@ -13,13 +9,12 @@ node_modules
 /bench-results
 /dev-logs
 /web/.assets
-# The Rust client's build (cargo client-loader): served at /rs/ by the dev server, copied into dist/ by the build
+# The Rust client's build (cargo client-loader): served at /rs/ by cargo serve, copied into the site by cargo site
 /web/.rs
-# cargo site: the Rust client's site built without Vite
+# cargo site: the site as Pages serves it
 /web/.site
 __pycache__
 /tools/art/previews
-/web/.vite-cache
 # The town view's scenes (tools/bench/scene.mjs makes them: half a megabyte each, and they age with the save format)
 /web/public/bench/town-*.json.gz
 # Texture set variants for the look sheets (cargo tex synth floor_wood.pine): made when asked for; delete them before a production build
