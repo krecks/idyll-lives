@@ -617,8 +617,11 @@ pub struct ObjectDef {
     pub stair: Option<StairShape>,
     /// Gives light at night (lamps, lanterns).
     pub light: Option<Light>,
-    /// What's done at it sounds like this, by animation tag.
+    /// What's done at it sounds like this, by animation tag (over a window, `shut`: drawn or opened).
     pub sounds: Option<Rec<String>>,
+    /// How what's done at it is done, by animation tag (renderer only): a manner of `client-scene`'s
+    /// `characters::actions::MANNERS` over the tag's own clips (`"how": {"bake": "low"}`).
+    pub how: Option<Rec<String>>,
     /// A world sound it makes by itself, used or not, while its lot is looked at.
     pub ambient: Option<String>,
     /// With `ambient`: it sounds only while a use on its tiles sounds like this.

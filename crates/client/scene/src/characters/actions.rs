@@ -7,11 +7,11 @@ use super::clips::games::{
     BOULDER, FOOS, FOOS_LANES, POOL, SMASH, YOGA_AT, dart_in_hand, foos_clip,
 };
 use super::clips::low::{KNEEL_LANES, KNEEL_TABLE};
-use super::clips::play::{BALL_PIT, PLAY_TENT};
+use super::clips::play::{BALL_PIT, HOUSE_PLAY, PLAY_TENT};
 use super::clips::props::TOSS_LET_GO;
-use super::clips::reach::{BOARD, CLOCK, CUPBOARD_OF, FEEDER, put_away};
+use super::clips::reach::{BOARD, CHEST, CHEST_TO, CLOCK, CUPBOARD_OF, FEEDER, PRESS, put_away};
 use super::clips::rides::{
-    BUNK_DOWN, BUNK_UP, RIDE_HORSE, RIDE_ROUND, RIDE_SEESAW, RIDE_SPRING, RIDE_SWING, SLIDE,
+    BUNK_DOWN, BUNK_UP, RIDE_HORSE, RIDE_ROUND, RIDE_SEESAW, RIDE_SPRING, RIDE_SWING, ROW, SLIDE,
 };
 use super::clips::shot::{SHOT, STREET_SHOT};
 use super::clips::street::{CLIMB, CLIMB_LANES, FOUNTAIN, Fit, Fitted, Size, climb_clip};
@@ -48,9 +48,10 @@ pub const GLIDE_SECONDS: f64 = 0.05;
 pub const STALL: f64 = 0.5;
 /// Walkers glide from snapshot to snapshot as far as they can walk between them: metres walked per tick, the fastest
 /// walkers' trait, perk and emotion factors (1.15 x 1.2 x 1.08, angry or energised, in the base game: 1.49) and some
-/// slack. Further than that, or not walking in both, is a jump.
+/// slack, times walk mode's run (sim-core `RUN_FACTOR`, 2: a resident run with Shift glides too). Further than that,
+/// or not walking in both, is a jump.
 pub const WALK_FASTEST: f64 = 1.5;
-pub const WALK_SLACK: f64 = 1.2;
+pub const WALK_SLACK: f64 = 1.2 * 2.0;
 /// The walk, jog and run cycles play matched to the ground speed, up to this many times their own pace (faster, they
 /// would only flicker; the feet slide instead). A walker who would need the walk faster jogs along (`jogAlong`), one
 /// who would need the jog faster runs (`runAlong`, game speeds 3 and up, children from 2), each going back to the
@@ -85,6 +86,8 @@ pub fn stand_back(def: &str) -> Option<f64> {
         "kind.givingJar" => -0.4,
         "townStatue" => 0.8,
         "ironingBoard" => -0.3,
+        // (The toes at the chest freezer: its clips are fitted from there, `CHEST_TO`.)
+        "chestFreezer" => CHEST_TO - 1.0,
         _ => return None,
     })
 }
@@ -323,6 +326,13 @@ fn step_in_entries() -> Vec<(String, StepIn)> {
             },
         ),
         e("playTent", by(own(&PLAY_TENT))),
+        // (And down at the playhouse's doorway, crawling in.)
+        e("playhouse", by(own(&HOUSE_PLAY))),
+        // Up to the doorbell on the wall, as to the whiteboard, its press the manner's (`press`, by height:
+        // clips/reach.rs); up to the coat hooks, a coat hung up on them as things are put away up in a wall cupboard
+        // (`high`).
+        e("doorbell", by(by_size(&PRESS, |_| Vec::new()))),
+        e("coatHooks:fetch", by(one(&[], -0.05, None))),
     ]);
     v
 }
@@ -429,6 +439,8 @@ pub fn ride(def: &str) -> Option<Ride> {
         "seesaw" => ride_of(&RIDE_SEESAW, false),
         "merryGoRound" => ride_of(&RIDE_ROUND, false),
         "swingSet" => ride_of(&RIDE_SWING, true),
+        // (Sat on its seat, which carries them; the stroke in time with its `stroke` loop.)
+        "rowingMachine" => ride_of(&ROW, true),
         _ => return None,
     })
 }
@@ -550,53 +562,21 @@ pub const TOWEL_OUT: f64 = 0.8;
 pub fn gripped(def: &str) -> Option<Vec<(String, f64)>> {
     (def == "lazy.vibePlate").then(|| PLATE_HOLD.iter().map(|z| (z.clip.clone(), z.min)).collect())
 }
-/// Relaxing on foot: standing about, the arms folded now and then; at a fire, the hands held out to it and rubbed.
+/// Relaxing on foot: standing about, the arms folded now and then.
 pub const RELAX_STAND: [&str; 2] = ["idle", "foldArms"];
-pub const WARM_HANDS: [&str; 1] = ["warmHands"];
-pub fn warm_at(def: &str) -> bool {
-    def == "firePit"
-}
 /// Showering, a grown-up's and a child's.
 pub const SHOWER_ONLY: [&str; 1] = ["shower"];
 pub const SHOWER_SMALL: [&str; 1] = ["showerChild"];
-/// Picking the apples (`ACTIONS.harvest` at a fruit tree): the size for a picker's height (m), the tallest first.
-fn pick_high(height: f64) -> Vec<String> {
-    let found = PICK_HIGH
+/// A use sequence of one clip in sizes (the tallest first): the size for the user's height (m).
+fn sized<F>(sizes: &[Size<F>], height: f64) -> Vec<String> {
+    let found = sizes
         .iter()
         .find(|z| height >= z.min)
-        .unwrap_or(&PICK_HIGH[PICK_HIGH.len() - 1]);
+        .unwrap_or(&sizes[sizes.len() - 1]);
     vec![found.clip.clone()]
 }
 /// Crouched down (to hug the teddy).
 pub const CROUCH_ONLY: [&str; 1] = ["crouch"];
-/// Writing desks with their chair built in close, the top only about 0.3 m ahead of the hips: written at with the
-/// hands nearer (`sitHandsNear`), on the top, not through its front.
-pub fn near_desk(def: &str) -> bool {
-    [
-        "gloomy.journalDesk",
-        "neat.organizerDesk",
-        "romantic.letterBureau",
-        "hotHeaded.grudgeJournal",
-    ]
-    .contains(&def)
-}
-/// Ovens under a hob, near the floor: baking bends down to them.
-pub fn low_oven(def: &str) -> bool {
-    [
-        "stoveElectric",
-        "stoveGas",
-        "rangeCooker",
-        "chefStove",
-        "kind.neighbourlyOven",
-    ]
-    .contains(&def)
-}
-/// Down to a dishwasher's rack and up again, a thing put in or taken out each time.
-const DISHWASHER_RACK: [&str; 4] = ["pickUp", "interact", "pickUp", "idle"];
-/// Dishwashers: loaded and emptied bent down to the lower rack their open door slides out, not at the worktop.
-pub fn dishwasher(def: &str) -> bool {
-    ["dishwasher", "dishwasherCompact"].contains(&def)
-}
 /// Seated objects whose activity uses the hands on a desk / keys.
 pub fn sit_hands(def: &str) -> bool {
     ["computerDesk", "piano"].contains(&def)
@@ -922,33 +902,6 @@ fn prop(name: &str) -> &'static HandProp {
 pub fn prop_item(item: &str) -> bool {
     item == "babyBottle"
 }
-/// Watered from a can (`ACTIONS.water`, the house plant's `garden`): not what is misted, nor the garden from the hose
-/// reel (its nozzle mimed).
-fn misted(def: &str) -> bool {
-    ["natureLover.mossTerrarium", "loner.bonsaiBench", "hoseReel"].contains(&def)
-}
-/// Painted with a brush (`ACTIONS.paint`); the chalkboard with chalk, the whiteboard with a marker.
-fn brushed(def: &str) -> bool {
-    ["easel", "kidsEasel"].contains(&def)
-}
-/// Children's desks and their little table: written and drawn at with a pencil (`ACTIONS.write`).
-fn kids_desk(def: &str) -> bool {
-    ["kidsDesk", "kidsChair"].contains(&def)
-}
-/// Basketball hoops, played with the ball in the hands (`ACTIONS.exercise`).
-fn hoop(def: &str) -> bool {
-    ["basketballHoop", "energetic.streetballHoop"].contains(&def)
-}
-/// The ironing board: ironed at with the iron in the hand (`ACTIONS.clean`).
-const IRONING_BOARD: &str = "ironingBoard";
-/// Drinks mixed in a shaker (the `shake` clip).
-pub fn shaker(def: &str) -> bool {
-    ["barCart", "cheerful.mocktailCart"].contains(&def)
-}
-/// Calls made without a mobile (`ACTIONS.phone`): at the shortwave radio, and in the phone box with its receiver.
-fn no_mobile(def: &str) -> bool {
-    ["loner.shortwaveRadio", "phoneBooth"].contains(&def)
-}
 /// Props drawn on an object at rest by code, not in its model, that a resident takes in hand while using it
 /// (`HandProp.rest`): the phone box's receiver on its hook. `at` is where its origin is in the model (game axes, m),
 /// `turn` how it is turned there (degrees about x, then y, then z).
@@ -1026,84 +979,12 @@ pub fn eat_clip(plate: &str, carried: bool) -> &'static str {
         Some(_) => "eatFork",
     }
 }
-/// The cup for a drink at `def` (`ACTIONS.drink`; none at the drinking fountain; the shaker where a cocktail is mixed).
-pub fn drink_prop(def: &str) -> Option<&'static HandProp> {
-    if def == "drinkingFountain" {
-        return None;
-    }
-    if shaker(def) {
-        return Some(prop("shaker"));
-    }
-    const WINE: [&str; 2] = ["wineFridge", "wineGlasses"];
-    const CANS: [&str; 8] = [
-        "fridge",
-        "fridgeFrenchDoor",
-        "fridgeRetro",
-        "fridgeMiniRetro",
-        "fridgeMini",
-        "fridgeBuiltIn",
-        "vendingDrink",
-        "slob.gamingRecliner",
-    ];
-    const GLASSES: [&str; 4] = [
-        "stoolCounter",
-        "stoolBarHigh",
-        "barStool",
-        "outgoing.partyBar",
-    ];
-    Some(if WINE.contains(&def) {
-        prop("wine")
-    } else if CANS.contains(&def) {
-        prop("can")
-    } else if GLASSES.contains(&def) {
-        prop("glass")
-    } else {
-        prop("mug")
-    })
-}
-/// Calls made to a screen (`phone`): talked to it, hands free, not with a phone at the ear.
-pub fn video_call(def: &str) -> bool {
-    ["outgoing.videoCallNook", "cheerful.partyBooth"].contains(&def)
-}
-/// Waist-high things tended standing, leaning in: the greenhouse's staging, the herb trough, the compost bin.
-pub fn waist_high(def: &str) -> bool {
-    ["greenhouse", "foodie.herbGarden", "compostBin"].contains(&def)
-}
-/// Crops picked down at the soil (strawberries, pumpkins, a meadow's flowers): the `plant` clip's crouch.
-pub fn low_crop(def: &str) -> bool {
-    ["garden.strawberries", "garden.pumpkins", "garden.meadow"].contains(&def)
-}
-/// Fruit trees whose crop is picked reaching up to the low boughs (`pickHigh*`, by height).
-pub fn fruit_tree(def: &str) -> bool {
-    def == "garden.apple"
-}
-/// Flowers that bloom above about 0.7 m, smelt leaning in standing, a bloom held to the nose (`pick`).
-pub fn tall_flower(def: &str) -> bool {
-    [
-        "garden.cosmos",
-        "garden.flowerBox",
-        "garden.lavender",
-        "garden.lilies",
-        "garden.lupins",
-        "garden.roses",
-        "garden.wheelbarrow",
-    ]
-    .contains(&def)
-}
-/// Toys played with down on the floor at the box (`kneel`, as the play mat and the doll house).
-pub fn floor_toy(def: &str) -> bool {
-    ["toyBox", "toyChest"].contains(&def)
-}
-/// Wall cupboards (each with its putting away, `CUPBOARD_OF`): things put away up in them (no squat to the floor).
-pub fn wall_cupboard(def: &str) -> bool {
-    CUPBOARD_OF.iter().any(|(d, _)| *d == def)
-}
-
-/// What an action tag animates (`layout.actions`, from the content's `animations`): `stand`: clip sequence while
-/// standing at the object (looped; looping clips play ~4 s per step); `sit`: seated clip (default `sit`); `upper`:
-/// upper-body layer while seated (`eat` and `drink` play now and then; '' for none); `hands`: finger pose; `between`:
-/// seated, the upper layer between the now-and-then `eat` or `drink`; `prop`: what is in the hand. Procedural layers
-/// on top (reclining, instruments, gazes, ...) are in `activityPose`.
+/// What an action tag animates (`layout.actions`, from the content's `animations`), and per manner (`manner`: what
+/// differs, done that way at a thing): `stand`: clip sequence while standing at the object (looped; looping clips play
+/// ~4 s per step); `sit`: seated clip (default `sit`); `upper`: upper-body layer while seated (`eat` and `drink` play
+/// now and then; '' for none); `hands`: finger pose; `between`: seated, the upper layer between the now-and-then `eat`
+/// or `drink`; `prop`: what is in the hand. Procedural layers on top (reclining, instruments, gazes, ...) are in
+/// `activityPose`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ActionAnim {
     pub stand: Option<Vec<String>>,
@@ -1118,20 +999,261 @@ fn seq(c: &[&str]) -> Option<Vec<String>> {
     Some(c.iter().map(|s| s.to_string()).collect())
 }
 
-/// The animation of action `tag` for an object `def` and a resident `height` (m), eating `plate` (content `items`
-/// id, '' for none), `seated` and `carried` (what they eat in the hand, not on the table before them): the TS's
-/// `ACTIONS[tag]` with its functions called. None for a tag it doesn't know.
+/// The animation of action `tag` done in manner `how` (the object's content `how[tag]`, '' for none; an unknown one:
+/// the tag's own) for a resident `height` (m), eating `plate` (content `items` id, '' for none), `seated` and `carried`
+/// (what they eat in the hand, not on the table before them). None for a tag it doesn't know.
 pub fn action(
     tag: &str,
-    def: &str,
+    how: &str,
     height: f64,
     plate: &str,
     seated: bool,
     carried: bool,
 ) -> Option<ActionAnim> {
+    let mut act = own_action(tag, height, plate, carried)?;
     let _ = seated;
+    if let Some(m) = manner(how, height) {
+        act.stand = m.stand.or(act.stand);
+        act.sit = m.sit.map(String::from).or(act.sit);
+        act.upper = m.upper.map(String::from).or(act.upper);
+        act.hands = m.hands.or(act.hands);
+        if let Some(p) = m.prop {
+            act.prop = p;
+        }
+    }
+    Some(act)
+}
+
+/// A manner (content `how`, by action tag: `"how": {"bake": "low"}`): how a thing is used, laid over the tag's own
+/// entry (`action`). A new thing picks a manner; only a new manner needs code. (Fitted clips, the body touching the
+/// thing, stay by the object: `step_in`, `ride`.) `prop`: Some(None) takes the tag's prop out of the hand.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Manner {
+    pub stand: Option<Vec<String>>,
+    pub sit: Option<&'static str>,
+    pub upper: Option<&'static str>,
+    pub hands: Option<f64>,
+    pub prop: Option<Option<&'static HandProp>>,
+}
+
+/// Every manner's name, in `manner`'s order.
+pub const MANNERS: [&str; 50] = [
+    "low", "high", "floor", "rack", "waist", "soil", "bough", "staked", "raised", "watering", "mist",
+    "upright", "counter", "hair", "warm", "darts", "bat", "cue", "grip", "crouch", "open", "seed",
+    "wish", "coin", "chest", "press", "shoes", "handsFree", "punch", "workout", "hoop", "stretch",
+    "knees", "push", "laundry", "iron", "wine", "can", "glass", "shaker", "noCup", "pencil", "brush",
+    "chalk", "marker", "post", "near", "board", "screen", "receiver",
+];
+
+/// Manner `how` for a resident `height` (m) tall; None for '' or a name that isn't one.
+pub fn manner(how: &str, height: f64) -> Option<Manner> {
+    let hs = HANDS;
+    let m = Manner::default;
+    let st = |c: &[&str]| Manner {
+        stand: seq(c),
+        ..m()
+    };
+    let held = |p: &str| Manner {
+        prop: Some(Some(prop(p))),
+        ..m()
+    };
+    let none = Some(None);
+    Some(match how {
+        // Bent down to an oven under the hob (`bake`).
+        "low" => st(&["pickUp", "idle", "foldArms", "idle"]),
+        // Up to a thing on the wall at head height, no squat to the floor (`fetch`: the wall cupboards, each with its
+        // putting away, `CUPBOARD_OF`; the coat hooks).
+        "high" => st(&["interact", "idle"]),
+        // Down on the floor at it (`play`: toys at the box, as the play mat and the doll house).
+        "floor" => st(&["kneel"]),
+        // Bent down to a dishwasher's lower rack its open door slides out, not at the worktop, a thing put in or taken
+        // out each time (`wash`, `clean`).
+        "rack" => Manner {
+            stand: seq(&["pickUp", "interact", "pickUp", "idle"]),
+            hands: Some(hs.hold),
+            ..m()
+        },
+        // Garden (`tend`, `harvest`, `smell`, `water`, `garden`, `prune`): a waist-high thing leant over standing (the
+        // greenhouse's staging, the herb planters, the compost bin; flowers that bloom above about 0.7 m, a bloom held
+        // to the nose), not crouched under; crops picked down at the soil (strawberries, pumpkins, a meadow's flowers),
+        // the `plant` clip's crouch; a fruit tree's crop reached up for in its low boughs (`pickHigh*`, by height); the
+        // staked tomatoes tied up standing; a raised bed's soil bent over; a house plant watered from a can; misted, no
+        // can (the terrarium, the bonsai's leaves, the hose reel's nozzle mimed).
+        "waist" => st(&["pick"]),
+        "soil" => st(&["plant", "kneel"]),
+        "bough" => Manner {
+            stand: Some(sized(&PICK_HIGH, height)),
+            ..m()
+        },
+        "staked" => st(&["harvest", "water"]),
+        "raised" => st(&["harvest"]),
+        "watering" => Manner {
+            stand: seq(&["water"]),
+            prop: Some(Some(prop("wateringCan"))),
+            ..m()
+        },
+        "mist" => Manner {
+            stand: seq(&["water"]),
+            prop: none,
+            ..m()
+        },
+        // Standing at it, the hands at work at its height, no stoop to the floor (`garden` at the bird feeder's box on
+        // its post; `tinker` at the longcase clock's trunk door; `relax` beside the massage table, the hands at work on
+        // the one lying there); at an appliance on a counter (`cook` at the microwave, the toaster).
+        "upright" => st(&["interact", "spell"]),
+        "counter" => st(&["spell", "interact"]),
+        // Seated at the dressing table, getting ready (`wash`): brushing the hair in the mirror (clips/self_.rs).
+        "hair" => Manner {
+            upper: Some("brushHair"),
+            hands: Some(hs.grip),
+            ..m()
+        },
+        // At a fire on foot (`relax`), warming the hands at it, held out to it and rubbed.
+        "warm" => st(&["warmHands"]),
+        // Games (`play`): darts thrown and the table-tennis bat swung (mimed, closed hands: clips/games.rs); the pool
+        // table's cue and the foosball rods gripped (their clips in `step_in`); crouched at the low train table.
+        "darts" => Manner {
+            stand: seq(&["dartThrow"]),
+            hands: Some(hs.grip),
+            prop: Some(Some(prop("dart"))),
+            ..m()
+        },
+        "bat" => Manner {
+            stand: seq(&["pingPong"]),
+            hands: Some(hs.grip),
+            prop: Some(Some(prop("bat"))),
+            ..m()
+        },
+        "cue" => Manner {
+            hands: Some(hs.grip),
+            prop: Some(Some(prop("cue"))),
+            ..m()
+        },
+        "grip" => Manner {
+            hands: Some(hs.grip),
+            ..m()
+        },
+        "crouch" => st(&["crouch"]),
+        // Open hands (`exercise` on the yoga mat, its clip in `step_in`).
+        "open" => Manner {
+            hands: Some(hs.open),
+            ..m()
+        },
+        // On a park bench (`feed`), seed scattered for the birds from a bag on the lap.
+        "seed" => Manner {
+            upper: Some("scatter"),
+            prop: Some(Some(prop("seed"))),
+            ..m()
+        },
+        // A coin tossed in for a wish (`look` at the town fountain), or put in (`idle` at the giving jar).
+        "wish" => Manner {
+            stand: seq(&["toss", "idle", "foldArms"]),
+            prop: Some(Some(prop("coin"))),
+            ..m()
+        },
+        "coin" => Manner {
+            stand: seq(&["interact", "idle"]),
+            prop: Some(Some(prop("jarCoin"))),
+            ..m()
+        },
+        // Into the chest freezer (`fetch`): the lid lifted, bent over the rim and down into the well, up again, the lid
+        // let down (clips/reach.rs, by height, from `stand_back`).
+        "chest" => Manner {
+            stand: Some(sized(&CHEST, height)),
+            ..m()
+        },
+        // The doorbell rung (`knock`): a short press with the fingertips, by height, up at the wall (`step_in`).
+        "press" => Manner {
+            stand: Some(sized(&PRESS, height)),
+            hands: Some(hs.open),
+            ..m()
+        },
+        // Sat on a bench putting shoes on (`sit` at the hall stand): bent down tying each in turn (clips/seated.rs).
+        "shoes" => Manner {
+            sit: Some("sitTieShoes"),
+            hands: Some(hs.hold),
+            ..m()
+        },
+        // Nothing in the hand (`prune` at the bonsai, shaped with wire by hand; `read` at the cookbook lectern, whose
+        // book is the lectern's; `phone` at the shortwave radio's microphone).
+        "handsFree" => Manner { prop: none, ..m() },
+        // Sport (`exercise`): punching a bag; a fitness game's dance and punches; shooting at a hoop, the basketball in
+        // the hands; stretching (and, `choose`, bouncing and vibrating): the idle with `activityPose` on top.
+        "punch" => st(&["punchJab", "punchCross"]),
+        "workout" => st(&["dance", "punchJab", "punchCross"]),
+        "hoop" => Manner {
+            stand: seq(&["pickUp", "interact"]),
+            prop: Some(Some(prop("basketball"))),
+            ..m()
+        },
+        "stretch" => st(&["idle"]),
+        // Seated with the instrument held upright between the knees, not at the desk-hands clip (`music`: a cello).
+        "knees" => Manner {
+            sit: Some("sit"),
+            ..m()
+        },
+        // Cleaning (`clean`): a mower or a mop pushed; laundry sorted, loaded and lifted out; ironing, the iron in the
+        // hand (the board's own hidden meanwhile, its `iron_off`).
+        "push" => st(&["push"]),
+        "laundry" => st(&["spell", "interact", "pickUp"]),
+        "iron" => Manner {
+            stand: seq(&["stir"]),
+            prop: Some(Some(prop("iron"))),
+            ..m()
+        },
+        // What is drunk from (`drink`, else a mug): wine from a glass, a cold drink from the can, at a bar a tumbler; a
+        // cocktail mixed in a shaker (the `shake` clip); none at the drinking fountain.
+        "wine" => held("wine"),
+        "can" => held("can"),
+        "glass" => held("glass"),
+        "shaker" => Manner {
+            stand: seq(&["shake"]),
+            prop: Some(Some(prop("shaker"))),
+            ..m()
+        },
+        "noCup" => Manner {
+            stand: seq(&["drink", "idle", "idle"]),
+            prop: none,
+            ..m()
+        },
+        // What is written, drawn and painted with (`write`, `paint`; else a pen, or nothing): a pencil at the
+        // children's desks and their little table, a brush at an easel, chalk at the chalkboard, a marker at the
+        // whiteboard; a card posted at the post box or read at the letterbox (`read`).
+        "pencil" => held("pencil"),
+        "brush" => held("paintbrush"),
+        "chalk" => held("chalk"),
+        "marker" => held("marker"),
+        "post" => held("postcard"),
+        // Writing desks with their chair built in close, the top only about 0.3 m ahead of the hips: written at with
+        // the hands nearer (`sitHandsNear`), on the top, not through its front.
+        "near" => Manner {
+            sit: Some("sitHandsNear"),
+            ..m()
+        },
+        // A notice board or the taxi rank's fares (`read`) read looking at them, not at a book in the hands.
+        "board" => st(&["idle"]),
+        // Calls (`phone`) made to a screen, talked to, hands free, not with a phone at the ear; in the phone box with
+        // its receiver (its model's, `rest_prop`: a part of its own would be a fifth draw call).
+        "screen" => Manner {
+            sit: Some("sitTalk"),
+            upper: Some(""),
+            prop: none,
+            ..m()
+        },
+        "receiver" => held("receiver"),
+        _ => return None,
+    })
+}
+
+/// The tag's own animation (`action` without a manner).
+fn own_action(tag: &str, height: f64, plate: &str, carried: bool) -> Option<ActionAnim> {
     let hs = HANDS;
     let a = |hands: f64| ActionAnim {
+        hands: Some(hands),
+        ..ActionAnim::default()
+    };
+    let st = |c: &[&str], hands: f64| ActionAnim {
+        stand: seq(c),
         hands: Some(hands),
         ..ActionAnim::default()
     };
@@ -1146,56 +1268,22 @@ pub fn action(
             prop: bite_of(plate, carried),
             ..ActionAnim::default()
         },
-        // Sips from a cup, spaced out (`drink_prop`); a cocktail shaken (`shaker`).
+        // Sips from a mug (coffee, tea), spaced out.
         "drink" => ActionAnim {
-            stand: if shaker(def) {
-                seq(&["shake"])
-            } else if drink_prop(def).is_some() {
-                seq(&["drink", "holdCup", "holdCup"])
-            } else {
-                seq(&["drink", "idle", "idle"])
-            },
+            stand: seq(&["drink", "holdCup", "holdCup"]),
             upper: Some("drink".into()),
             between: Some("holdCup"),
             hands: Some(hs.hold),
-            prop: drink_prop(def),
+            prop: Some(prop("mug")),
             ..ActionAnim::default()
         },
         "cook" => ActionAnim {
-            // (At an appliance on a counter, the microwave, the toaster: at it, not down at the floor.)
-            stand: if def == "microwave" || def == "breakfastCounter" {
-                seq(&["spell", "interact"])
-            } else {
-                seq(&["spell", "interact", "spell", "pickUp"])
-            },
             sit: Some("sitHands".into()),
-            hands: Some(hs.hold),
-            ..ActionAnim::default()
+            ..st(&["spell", "interact", "spell", "pickUp"], hs.hold)
         },
-        // (Seated at the dressing table, getting ready: brushing the hair in the mirror, clips/self.ts.)
-        // (Clearing away into a dishwasher: down to its rack with the dirty thing.)
         "wash" => ActionAnim {
-            stand: if dishwasher(def) {
-                seq(&DISHWASHER_RACK)
-            } else {
-                seq(&["spell", "interact"])
-            },
-            upper: Some(
-                if def == "dressingTable" {
-                    "brushHair"
-                } else {
-                    ""
-                }
-                .into(),
-            ),
-            hands: Some(if def == "dressingTable" {
-                hs.grip
-            } else if dishwasher(def) {
-                hs.hold
-            } else {
-                hs.relaxed
-            }),
-            ..ActionAnim::default()
+            upper: Some(String::new()),
+            ..st(&["spell", "interact"], hs.relaxed)
         },
         // Washing the hair, turning round, soaping, rinsing (clips/uses.rs; a child turns only the chest).
         "shower" => ActionAnim {
@@ -1209,462 +1297,134 @@ pub fn action(
         },
         "bath" | "sleep" | "nap" | "sit" => a(hs.open),
         "toilet" => a(hs.relaxed),
-        // (At a fire on foot, warming the hands at it; beside the massage table, giving the massage.)
-        "relax" => ActionAnim {
-            stand: if warm_at(def) {
-                seq(&WARM_HANDS)
-            } else if def == "massageTable" {
-                seq(&["interact", "spell"])
-            } else {
-                seq(&RELAX_STAND)
-            },
-            hands: Some(hs.open),
-            ..ActionAnim::default()
-        },
+        "relax" => st(&RELAX_STAND, hs.open),
         "type" => ActionAnim {
-            stand: seq(&["spell"]),
             sit: Some("sitHands".into()),
-            hands: Some(hs.keys),
-            ..ActionAnim::default()
+            ..st(&["spell"], hs.keys)
         },
+        // (At a desk with a pen.)
         "write" => ActionAnim {
-            stand: seq(&["interact", "spell"]),
-            sit: Some(
-                if near_desk(def) {
-                    "sitHandsNear"
-                } else {
-                    "sitHands"
-                }
-                .into(),
-            ),
-            hands: Some(hs.hold),
-            // (A card posted at the post box; at a desk a pen, a pencil at the children's.)
-            prop: Some(if def == "postBox" {
-                prop("postcard")
-            } else if kids_desk(def) {
-                prop("pencil")
-            } else {
-                prop("pen")
-            }),
-            ..ActionAnim::default()
+            sit: Some("sitHands".into()),
+            prop: Some(prop("pen")),
+            ..st(&["interact", "spell"], hs.hold)
         },
-        // (A notice board or the taxi rank's fares are read looking at them, not at a book in the hands; at the
-        // cookbook lectern the book is the lectern's; the post read at the letterbox: a card in the hands.)
+        // (The book in the hands.)
         "read" => ActionAnim {
-            stand: if def == "noticeBoard" || def == "busStop" {
-                seq(&["idle"])
-            } else {
-                seq(&["lantern"])
-            },
             upper: Some("lantern".into()),
-            hands: Some(hs.hold),
-            prop: if def == "foodie.cookbookLectern" {
-                None
-            } else if def == "letterbox" {
-                Some(prop("postcard"))
-            } else {
-                Some(prop("book"))
-            },
-            ..ActionAnim::default()
+            prop: Some(prop("book")),
+            ..st(&["lantern"], hs.hold)
         },
-        "watch" => ActionAnim {
-            stand: seq(&["foldArms", "idle"]),
-            hands: Some(hs.open),
-            ..ActionAnim::default()
-        },
-        // Darts thrown and the table-tennis bat swung (mimed, closed hands); the pool table and the foosball rods have
-        // their clips in `STEP_IN`; toys down on the floor at the box; crouched at the low train table; other games
-        // (the arcade's panel) the hands busy at it.
+        "watch" => st(&["foldArms", "idle"], hs.open),
+        // Games (the arcade's panel): the hands busy at it.
         "play" => ActionAnim {
-            stand: if def == "dartboard" {
-                seq(&["dartThrow"])
-            } else if def == "pingPongTable" {
-                seq(&["pingPong"])
-            } else if floor_toy(def) {
-                seq(&["kneel"])
-            } else if def == "trainTable" {
-                seq(&["crouch"])
-            } else {
-                seq(&["spell"])
-            },
             sit: Some("sitHands".into()),
-            hands: Some(
-                if ["dartboard", "pingPongTable", "poolTable", "foosball"].contains(&def) {
-                    hs.grip
-                } else {
-                    hs.keys
-                },
-            ),
-            prop: match def {
-                "dartboard" => Some(prop("dart")),
-                "pingPongTable" => Some(prop("bat")),
-                "poolTable" => Some(prop("cue")),
-                _ => None,
-            },
-            ..ActionAnim::default()
+            ..st(&["spell"], hs.keys)
         },
-        // Keys and drums on the desk-hands clip; a cello is held upright between the knees.
+        // Keys and drums on the desk-hands clip; a cello is held upright between the knees (`knees`).
         "music" => ActionAnim {
-            stand: seq(&["spell"]),
-            sit: Some(
-                if def.contains("cello") {
-                    "sit"
-                } else {
-                    "sitHands"
-                }
-                .into(),
-            ),
-            hands: Some(hs.keys),
-            ..ActionAnim::default()
-        },
-        "paint" => ActionAnim {
-            stand: seq(&["spell", "interact", "spell"]),
-            hands: Some(hs.hold),
-            prop: if def == "kidsChalkboard" {
-                Some(prop("chalk"))
-            } else if def == "whiteboard" {
-                Some(prop("marker"))
-            } else if brushed(def) {
-                Some(prop("paintbrush"))
-            } else {
-                None
-            },
-            ..ActionAnim::default()
-        },
-        // (The plate-smash bin, the bouldering wall and the yoga mat have their clips in `STEP_IN`.)
-        "exercise" => ActionAnim {
-            stand: if def.contains("Bag") {
-                seq(&["punchJab", "punchCross"])
-            } else if def.contains("fitnessGame") {
-                seq(&["dance", "punchJab", "punchCross"])
-            } else if def.contains("streetball") || def == "basketballHoop" {
-                seq(&["pickUp", "interact"])
-            } else if def.contains("sunrise") {
-                // Stretching (and, `choose`, bouncing and vibrating): the idle with `activityPose` on top.
-                seq(&["idle"])
-            } else {
-                seq(&["jog"])
-            },
             sit: Some("sitHands".into()),
-            hands: Some(if def == "yogaMat" { hs.open } else { hs.grip }),
-            prop: if hoop(def) {
-                Some(prop("basketball"))
-            } else {
-                None
-            },
-            ..ActionAnim::default()
+            ..st(&["spell"], hs.keys)
         },
-        "run" => ActionAnim {
-            stand: seq(&["jog"]),
-            hands: Some(hs.grip),
-            ..ActionAnim::default()
+        "paint" => st(&["spell", "interact", "spell"], hs.hold),
+        // (The plate-smash bin, the bouldering wall and the yoga mat have their clips in `step_in`.)
+        "exercise" => ActionAnim {
+            sit: Some("sitHands".into()),
+            ..st(&["jog"], hs.grip)
         },
-        "lift" => ActionAnim {
-            stand: seq(&["pickUp"]),
-            hands: Some(hs.grip),
-            ..ActionAnim::default()
-        },
-        "dance" => ActionAnim {
-            stand: seq(&["dance"]),
-            hands: Some(hs.relaxed),
-            ..ActionAnim::default()
-        },
-        // At the mic stand (`STEP_IN`), the hands free.
-        "talk" | "sing" => ActionAnim {
-            stand: seq(&["talk"]),
-            hands: Some(hs.relaxed),
-            ..ActionAnim::default()
-        },
-        "clean" => ActionAnim {
-            stand: if def.contains("Mop") || def.contains("Vacuum") || def == "lawnMower" {
-                seq(&["push"])
-            } else if def == IRONING_BOARD {
-                seq(&["stir"])
-            } else if def.contains("laundry") {
-                seq(&["spell", "interact", "pickUp"])
-            } else if dishwasher(def) {
-                seq(&DISHWASHER_RACK)
-            } else {
-                seq(&["interact", "spell"])
-            },
-            hands: Some(hs.hold),
-            // (Ironing: the iron in the hand, the board's own hidden meanwhile, its `iron_off`.)
-            prop: if def == IRONING_BOARD {
-                Some(prop("iron"))
-            } else {
-                None
-            },
-            ..ActionAnim::default()
-        },
+        "run" => st(&["jog"], hs.grip),
+        "lift" => st(&["pickUp"], hs.grip),
+        "dance" => st(&["dance"], hs.relaxed),
+        // At the mic stand (`step_in`), the hands free.
+        "talk" | "sing" => st(&["talk"], hs.relaxed),
+        "clean" => st(&["interact", "spell"], hs.hold),
         // Gardening, by task (older content and packs: `garden`).
         "water" => ActionAnim {
-            stand: seq(&["water"]),
-            hands: Some(hs.hold),
-            prop: if misted(def) {
-                None
-            } else {
-                Some(prop("wateringCan"))
-            },
-            ..ActionAnim::default()
+            prop: Some(prop("wateringCan")),
+            ..st(&["water"], hs.hold)
         },
-        // Kneeling at the soil; a waist-high thing leant over standing, the staked tomatoes tied up standing, a raised
-        // bed's soil bent over.
-        "tend" => ActionAnim {
-            stand: if waist_high(def) {
-                seq(&["pick"])
-            } else if def == "garden.tomatoes" {
-                seq(&["harvest", "water"])
-            } else if def == "raisedBed" || def == "natureLover.veggieBed" {
-                seq(&["harvest"])
-            } else {
-                seq(&["kneel"])
-            },
-            hands: Some(hs.relaxed),
-            ..ActionAnim::default()
-        },
+        // Kneeling at the soil.
+        "tend" => st(&["kneel"], hs.relaxed),
         // The baby picked up out of the crib and held (`CUDDLE`); fed from a bottle at the crib.
         "cuddle" => ActionAnim {
-            stand: seq(&["idle"]),
-            hands: Some(hs.relaxed),
             prop: if plate == "babyBottle" {
                 Some(prop("babyBottle"))
             } else {
                 None
             },
-            ..ActionAnim::default()
+            ..st(&["idle"], hs.relaxed)
         },
-        // Spoon-feeding the baby in the high chair, from beside it: the hand out to the baby's mouth and back. On a
-        // park bench, seed scattered for the birds from a bag on the lap.
+        // Spoon-feeding the baby in the high chair, from beside it: the hand out to the baby's mouth and back.
         "feed" => ActionAnim {
-            stand: seq(&["interact", "idle", "interact", "spell"]),
             sit: Some("sit".into()),
-            upper: Some(if def == "parkBench" { "scatter" } else { "" }.into()),
-            hands: Some(hs.hold),
-            prop: if def == "parkBench" {
-                Some(prop("seed"))
-            } else {
-                None
-            },
-            ..ActionAnim::default()
+            upper: Some(String::new()),
+            ..st(&["interact", "idle", "interact", "spell"], hs.hold)
         },
         // At the changing table, the baby on the pad (`CHANGE`): the hands busy over them.
-        "change" => ActionAnim {
-            stand: seq(&["interact", "spell"]),
-            hands: Some(hs.relaxed),
-            ..ActionAnim::default()
-        },
-        // (From the waist-high herb planter, standing; low crops crouched down to the soil; fruit picked from a
-        // tree's low boughs, `pickHigh*` for their height.)
-        "harvest" => ActionAnim {
-            stand: if def == "garden.herbs" {
-                seq(&["pick"])
-            } else if fruit_tree(def) {
-                Some(pick_high(height))
-            } else if low_crop(def) {
-                seq(&["plant", "kneel"])
-            } else {
-                seq(&["harvest", "plant"])
-            },
-            hands: Some(hs.hold),
-            ..ActionAnim::default()
-        },
-        // (The bonsai is shaped with wire, by hand.)
+        "change" => st(&["interact", "spell"], hs.relaxed),
+        "harvest" => st(&["harvest", "plant"], hs.hold),
         "prune" => ActionAnim {
-            stand: seq(&["interact", "spell", "interact"]),
-            hands: Some(hs.grip),
-            prop: if def == "loner.bonsaiBench" {
-                None
-            } else {
-                Some(prop("secateurs"))
-            },
-            ..ActionAnim::default()
+            prop: Some(prop("secateurs")),
+            ..st(&["interact", "spell", "interact"], hs.grip)
         },
-        "garden" => ActionAnim {
-            // (The bird feeder's box on its post: reached for standing at it.)
-            stand: if def == "plant" || def.contains("Terrarium") || def.contains("bonsai") {
-                seq(&["water"])
-            } else if def == "kind.songbirdFeeder" {
-                seq(&["interact", "spell"])
-            } else {
-                seq(&["harvest", "plant"])
-            },
-            hands: Some(hs.hold),
-            prop: if def == "plant" {
-                Some(prop("wateringCan"))
-            } else {
-                None
-            },
-            ..ActionAnim::default()
-        },
+        "garden" => st(&["harvest", "plant"], hs.hold),
         "tinker" => ActionAnim {
-            // (The longcase clock wound at its trunk door, its weights' chains: no stoop to the floor.)
-            stand: if def == "grandfatherClock" {
-                seq(&["interact", "spell"])
-            } else {
-                seq(&["interact", "spell", "pickUp"])
-            },
             sit: Some("sitHands".into()),
-            hands: Some(hs.grip),
-            ..ActionAnim::default()
+            ..st(&["interact", "spell", "pickUp"], hs.grip)
         },
-        "look" => ActionAnim {
-            // (At the telescope bent down to its eyepiece: `STEP_IN`. At the town fountain, a coin tossed in for a wish.)
-            stand: if def == "fountainTown" {
-                seq(&["toss", "idle", "foldArms"])
-            } else {
-                seq(&["idle", "foldArms"])
-            },
-            hands: Some(hs.relaxed),
-            prop: if def == "fountainTown" {
-                Some(prop("coin"))
-            } else {
-                None
-            },
-            ..ActionAnim::default()
-        },
-        // Down to low flowers, leaning in to tall ones / up into a tree's crown (`activityPose` turns the head).
-        "smell" => ActionAnim {
-            stand: if tall_flower(def) {
-                seq(&["pick"])
-            } else {
-                seq(&["crouch"])
-            },
-            hands: Some(hs.relaxed),
-            ..ActionAnim::default()
-        },
-        "admire" => ActionAnim {
-            stand: seq(&["idle", "foldArms"]),
-            hands: Some(hs.relaxed),
-            ..ActionAnim::default()
-        },
+        // (At the telescope bent down to its eyepiece: `step_in`.)
+        "look" => st(&["idle", "foldArms"], hs.relaxed),
+        // Down to low flowers / up into a tree's crown (`activityPose` turns the head).
+        "smell" => st(&["crouch"], hs.relaxed),
+        "admire" => st(&["idle", "foldArms"], hs.relaxed),
+        // (A mobile at the ear.)
         "phone" => ActionAnim {
-            stand: seq(&["phone"]),
-            sit: Some(if video_call(def) { "sitTalk" } else { "sit" }.into()),
-            upper: Some(if video_call(def) { "" } else { "phone" }.into()),
-            hands: Some(hs.hold),
-            // (A mobile at the ear; not at a screen, nor at the shortwave radio's microphone, nor in the phone box,
-            // whose receiver is part of its still body.)
-            prop: Some(if def == "phoneBooth" {
-                prop("receiver")
-            } else if video_call(def) || no_mobile(def) {
-                return Some(ActionAnim {
-                    stand: seq(&["phone"]),
-                    sit: Some(if video_call(def) { "sitTalk" } else { "sit" }.into()),
-                    upper: Some(if video_call(def) { "" } else { "phone" }.into()),
-                    hands: Some(hs.hold),
-                    ..ActionAnim::default()
-                });
-            } else {
-                prop("phoneEar")
-            }),
-            ..ActionAnim::default()
+            sit: Some("sit".into()),
+            upper: Some("phone".into()),
+            prop: Some(prop("phoneEar")),
+            ..st(&["phone"], hs.hold)
         },
         // Texting and scrolling (content `phone.actions[].anim`): the phone held in front, the head bowed over it, the
         // thumbs moving.
         "phoneScreen" => ActionAnim {
-            stand: seq(&["phoneText"]),
             sit: Some("sit".into()),
             upper: Some("phoneText".into()),
-            hands: Some(hs.hold),
             prop: Some(prop("phoneHeld")),
-            ..ActionAnim::default()
+            ..st(&["phoneText"], hs.hold)
         },
-        "listen" => ActionAnim {
-            stand: seq(&["idle", "foldArms"]),
-            hands: Some(hs.open),
-            ..ActionAnim::default()
-        },
-        "meditate" => ActionAnim {
-            stand: seq(&["idle"]),
-            hands: Some(hs.open),
-            ..ActionAnim::default()
-        },
-        // (A coin into the giving jar.)
-        "idle" => ActionAnim {
-            stand: if def == "kind.givingJar" {
-                seq(&["interact", "idle"])
-            } else {
-                seq(&["idle"])
-            },
-            hands: Some(hs.relaxed),
-            prop: if def == "kind.givingJar" {
-                Some(prop("jarCoin"))
-            } else {
-                None
-            },
-            ..ActionAnim::default()
-        },
+        "listen" => st(&["idle", "foldArms"], hs.open),
+        "meditate" => st(&["idle"], hs.open),
+        "idle" => st(&["idle"], hs.relaxed),
         // A visitor at the front door: a knock, then waiting.
-        "knock" => ActionAnim {
-            stand: seq(&["interact", "idle"]),
-            hands: Some(hs.relaxed),
-            ..ActionAnim::default()
-        },
+        "knock" => st(&["interact", "idle"], hs.relaxed),
         // Cooking, step by step (content `recipes`): ingredients from the fridge, chopping on the board, stirring the
         // pan, turning things on the grill, putting a dish down.
-        "fetch" => ActionAnim {
-            stand: if wall_cupboard(def) {
-                seq(&["interact", "idle"])
-            } else {
-                seq(&["interact", "pickUp", "idle"])
-            },
-            hands: Some(hs.hold),
-            ..ActionAnim::default()
-        },
+        "fetch" => st(&["interact", "pickUp", "idle"], hs.hold),
         // (A knife on the board, a wooden spoon in the pot, a turner at the grill, a whisk in the bowl: `PROPS`.)
         "chop" => ActionAnim {
-            stand: seq(&["chop", "interact", "chop"]),
-            hands: Some(hs.grip),
             prop: Some(prop("knife")),
-            ..ActionAnim::default()
+            ..st(&["chop", "interact", "chop"], hs.grip)
         },
         "stir" => ActionAnim {
-            stand: seq(&["stir", "interact", "stir"]),
-            hands: Some(hs.grip),
             prop: Some(prop("woodenSpoon")),
-            ..ActionAnim::default()
+            ..st(&["stir", "interact", "stir"], hs.grip)
         },
         "flip" => ActionAnim {
-            stand: seq(&["flip", "interact", "flip"]),
-            hands: Some(hs.grip),
             prop: Some(prop("spatula")),
-            ..ActionAnim::default()
+            ..st(&["flip", "interact", "flip"], hs.grip)
         },
         // The dish set down on the table: bent over it, held at the top's height until it's let go (not a squat to the floor).
-        "serve" => ActionAnim {
-            stand: seq(&["setDown"]),
-            hands: Some(hs.hold),
-            ..ActionAnim::default()
-        },
+        "serve" => st(&["setDown"], hs.hold),
         // Batter stirred in a mixing bowl, pastry made (the bowl is drawn on the counter).
         "mix" => ActionAnim {
-            stand: seq(&["stir", "interact", "stir"]),
-            hands: Some(hs.grip),
             prop: Some(prop("whisk")),
-            ..ActionAnim::default()
+            ..st(&["stir", "interact", "stir"], hs.grip)
         },
-        // A dish put in the oven or the microwave, then watched, bending to look in now and then: down to a cooker's
-        // oven, at chest height to an oven tower's, a pizza oven's mouth or a microwave.
-        "bake" => ActionAnim {
-            stand: if low_oven(def) {
-                seq(&["pickUp", "idle", "foldArms", "idle"])
-            } else {
-                seq(&["interact", "idle", "foldArms", "idle"])
-            },
-            hands: Some(hs.relaxed),
-            ..ActionAnim::default()
-        },
+        // A dish put in the oven or the microwave, then watched, bending to look in now and then: at chest height to an
+        // oven tower's, a pizza oven's mouth or a microwave (down to a cooker's oven: `low`).
+        "bake" => st(&["interact", "idle", "foldArms", "idle"], hs.relaxed),
         // Bought from a vendor at a cart, a stall or a counter, and served from behind it: once each, then standing by.
-        "buy" => ActionAnim {
-            stand: seq(&["buy", "idle"]),
-            hands: Some(hs.hold),
-            ..ActionAnim::default()
-        },
-        "sell" => ActionAnim {
-            stand: seq(&["sell", "idle"]),
-            hands: Some(hs.hold),
-            ..ActionAnim::default()
-        },
+        "buy" => st(&["buy", "idle"], hs.hold),
+        "sell" => st(&["sell", "idle"], hs.hold),
         _ => return None,
     })
 }
@@ -1822,20 +1582,11 @@ mod tests {
             "buy",
             "sell",
         ] {
-            for def in [
-                "",
-                "fridge",
-                "dartboard",
-                "poolTable",
-                "stoveGas",
-                "plant",
-                "grill",
-                "shaker",
-                "barCart",
-                "dressingTable",
-                "telescope",
-            ] {
-                if let Some(a) = action(tag, def, 1.7, "", false, false) {
+            for how in std::iter::once("").chain(MANNERS) {
+                for height in [1.12, 1.47, 1.77] {
+                    let Some(a) = action(tag, how, height, "", false, false) else {
+                        continue;
+                    };
                     for c in a
                         .stand
                         .iter()
@@ -1844,7 +1595,7 @@ mod tests {
                         .chain(a.upper.iter())
                     {
                         if !c.is_empty() && !has(c) {
-                            missing.push(format!("{tag}/{def}: {c}"));
+                            missing.push(format!("{tag}/{how}: {c}"));
                         }
                     }
                 }
@@ -1865,6 +1616,7 @@ mod tests {
             "seesaw",
             "merryGoRound",
             "swingSet",
+            "rowingMachine",
         ] {
             for (c, _) in ride(def).unwrap().sizes {
                 if !has(&c) {
@@ -1882,8 +1634,10 @@ mod tests {
         assert_eq!(eat_clip("smoothie", true), "eat");
         assert_eq!(eat_clip("unknown", false), "eat");
         assert!(eaten_with_fork("pieSlice") && !eaten_with_fork("iceCream"));
-        assert_eq!(drink_prop("wineFridge").unwrap().key, "tool.wineGlass");
-        assert!(drink_prop("drinkingFountain").is_none());
+        let drunk = |how: &str| action("drink", how, 1.7, "", false, false).unwrap().prop;
+        assert_eq!(drunk("wine").unwrap().key, "tool.wineGlass");
+        assert_eq!(drunk("").unwrap().key, "tool.mug");
+        assert!(drunk("noCup").is_none());
     }
 
     #[test]
@@ -1901,13 +1655,25 @@ mod tests {
     }
 
     /// `ACTIONS` with its functions called, on a spread of tags, objects, heights and plates, and `STEP_IN`, against
-    /// the TS's (tests/golden/make_misc.ts `actions`).
+    /// the TS's (tests/golden/make_misc.ts `actions`), recorded before the per-object checks became manners: each
+    /// object's manner now comes from its content `how`, and gives what its id did then. But for what the manners
+    /// changed on purpose (`CHANGED`): the robot vacuum's dock is no longer pushed as a mop, and a bean bag is no
+    /// longer punched as a punch bag (both matched by name: `Vacuum`, `Bag`); and the recording's made-up ids.
     #[test]
     fn actions_equal_the_ts() {
         use crate::characters::data::golden::misc;
+        const CHANGED: [(&str, &str); 3] = [
+            ("clean", "neat.robotVacuumDock"),
+            ("exercise", "beanBag"),
+            ("exercise", "beanBagKids"),
+        ];
+        let content =
+            client_base::content_index::Content::new(client_base::testing::merged_content())
+                .unwrap();
         let g = misc();
         let list = g["actions"].as_array().unwrap();
         assert!(list.len() > 3_000);
+        let mut changed = 0;
         for c in list {
             let (tag, def, height, plate, carried) = (
                 c["tag"].as_str().unwrap(),
@@ -1916,9 +1682,19 @@ mod tests {
                 c["plate"].as_str().unwrap(),
                 c["carried"].as_bool().unwrap(),
             );
+            let how = content
+                .object(def)
+                .and_then(|d| d.how.as_ref())
+                .and_then(|h| h.get(tag))
+                .map_or("", String::as_str);
             let a =
-                action(tag, def, height, plate, false, carried).unwrap_or_else(|| panic!("{tag}"));
+                action(tag, how, height, plate, false, carried).unwrap_or_else(|| panic!("{tag}"));
             let what = format!("{tag}/{def}/{height}/{plate}/{carried}");
+            // (Made-up ids the recording matched by name, `Mop`, `cello`, ...: no object, so no manner.)
+            if CHANGED.contains(&(tag, def)) || (!def.is_empty() && content.object(def).is_none()) {
+                changed += 1;
+                continue;
+            }
             let strs = |v: &serde_json::Value| -> Option<Vec<String>> {
                 v.as_array()
                     .map(|a| a.iter().map(|x| x.as_str().unwrap().to_string()).collect())
@@ -1930,11 +1706,17 @@ mod tests {
             assert_eq!(a.between, c["between"].as_str(), "{what} between");
             assert_eq!(a.prop.map(|p| p.key), c["prop"].as_str(), "{what} prop");
         }
+        assert!(changed > 0, "the changed ones are in the recording");
+        // (The new things' steps in came after the recording.)
+        const NEW: [&str; 3] = ["playhouse", "doorbell", "coatHooks:fetch"];
         assert_eq!(
             step_in_entries().len() as u64,
-            g["stepInCount"].as_u64().unwrap()
+            g["stepInCount"].as_u64().unwrap() + NEW.len() as u64
         );
         for (key, s) in step_in_entries() {
+            if NEW.contains(&key.as_str()) {
+                continue;
+            }
             let t = &g["stepIn"][&key];
             assert!(t.is_object(), "{key}");
             assert_eq!(s.by.len(), t["by"].as_array().unwrap().len(), "{key} by");

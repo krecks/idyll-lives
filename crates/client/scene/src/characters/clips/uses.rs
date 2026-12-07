@@ -32,7 +32,7 @@ pub static EYEPIECE: LazyLock<Vec<Size<Fit>>> = LazyLock::new(|| {
 
 /// Bent over by `bend` degrees (the most of it at the hips), the knees giving as it deepens, the hips `back` m behind
 /// the feet and moved `side` m to the left; the face kept `gaze` degrees below level; the feet planted a little apart.
-fn stoop_body(bend: f64, back: f64, side: f64, p: f64, gaze: f64) -> PoseSpec {
+pub(super) fn stoop_body(bend: f64, back: f64, side: f64, p: f64, gaze: f64) -> PoseSpec {
     let b = breathe(p, 0.7);
     let hip = 0.55 * bend;
     let lean = bend - hip;

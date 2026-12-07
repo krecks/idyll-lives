@@ -420,6 +420,8 @@ pub struct Ride {
 #[derive(Clone, Debug)]
 pub struct PlacedObject {
     pub def: String,
+    /// How its uses are done, by action tag (content `how`: `actions::action`'s manner).
+    pub how: Option<std::rc::Rc<std::collections::BTreeMap<String, String>>>,
     /// Facing (0..3, as the simulation's `rot`).
     pub rot: i32,
     /// Its turn (rad): `rot`'s quarter turns and a freely turned thing's own (`turn`), as it's drawn.
@@ -445,6 +447,16 @@ pub struct PlacedObject {
     pub min_z: f64,
     pub max_x: f64,
     pub max_z: f64,
+}
+
+impl PlacedObject {
+    /// The manner its use done as action `tag` is done in (content `how[tag]`; '' for the tag's own).
+    pub fn how(&self, tag: &str) -> &str {
+        self.how
+            .as_ref()
+            .and_then(|h| h.get(tag))
+            .map_or("", String::as_str)
+    }
 }
 
 /// Every seat's key, for tests.

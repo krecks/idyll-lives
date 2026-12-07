@@ -556,7 +556,8 @@ mod tests {
         assert_eq!(json_kind(&a["k"]), "value");
     }
 
-    /// Values from `bun -e` (`Content.load` of the shipped content). Bond presets compared sorted: the test content's keys are.
+    /// Values from `bun -e` (`Content.load` of the shipped content), the counts re-taken from this port when the 17 new
+    /// things came in (2026-12-07). Bond presets compared sorted: the test content's keys are.
     #[test]
     fn lookups_and_rules_match_the_ts() {
         let c = content();
@@ -569,7 +570,7 @@ mod tests {
                 c.items.len(),
                 c.recipes.len()
             ),
-            (609, 608, 52, 51, 10)
+            (626, 625, 52, 51, 10)
         );
         assert_eq!(
             c.animations[..6],
@@ -653,23 +654,23 @@ mod tests {
             Some("nope"),
         ]
         .map(|st| pairs().filter(|(d, it)| c.may_use(d, it, st)).count());
-        assert_eq!(allowed, [740, 2, 658, 704, 706, 706, 700, 740]);
+        assert_eq!(allowed, [748, 2, 666, 711, 713, 713, 707, 748]);
         assert_eq!(
             c.object_list
                 .iter()
                 .filter(|d| c.belongs_outside(d))
                 .count(),
-            160
+            166
         );
         assert_eq!(
             c.object_list.iter().map(|d| c.decor_of(d)).sum::<f64>(),
-            197.0000000000002
+            201.3500000000002
         );
-        assert_eq!(c.object_list.iter().filter(|d| c.turns(d)).count(), 226);
+        assert_eq!(c.object_list.iter().filter(|d| c.turns(d)).count(), 232);
         assert_eq!(c.radius(None), 0.12);
         assert_eq!(
             c.object_list.iter().map(|d| c.radius(Some(d))).sum::<f64>(),
-            74.41999999999994
+            76.46000000000002
         );
         assert_eq!(
             c.object_list
@@ -700,15 +701,15 @@ mod tests {
             offers,
             [
                 ("sleep", 19),
-                ("eat", 99),
+                ("eat", 101),
                 ("cook", 22),
                 ("wash", 30),
                 ("train", 26),
-                ("workout", 20),
+                ("workout", 21),
                 ("read", 33),
                 ("create", 49),
-                ("fun", 107),
-                ("relax", 163),
+                ("fun", 109),
+                ("relax", 164),
                 ("garden", 59),
                 ("chores", 91),
                 ("social", 0),

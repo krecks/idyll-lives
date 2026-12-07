@@ -288,6 +288,7 @@ mod tests {
         }
         let crib = PlacedObject {
             def: "crib".into(),
+            how: None,
             rot: 1,
             yaw: 0.0,
             seat: Default::default(),

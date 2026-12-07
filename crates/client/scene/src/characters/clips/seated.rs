@@ -3,11 +3,11 @@
 //! (S-03). The seated pelvis sits where a 0.45 m seat puts it on the reference body (`seatDrop` above the seat),
 //! back from the standing place so a resident stands in front of the seat and sits back onto it.
 
-use super::dsl::{ClipDef, ClipOptions, PoseSpec, Vec3, clip, cycle, key, key_pose, reference};
+use super::dsl::{ClipDef, ClipOptions, PoseSpec, Vec3, clip, cycle, key, key_pose, mix, reference};
 use super::idle::{StandOptions, TAU, breathe, bump, hang_arms, hang_arms_default, stand};
 use super::ik::{
-    ArmOptions, LegOptions, add_v, arm_ik, axis_angle, foot_ik, lerp_v, mul, on_body, sub,
-    to_euler, world, wrist,
+    ArmOptions, LegOptions, add_v, arm_ik, axis_angle, foot_ik, lerp_v, mul, on_body, point_on,
+    sub, to_euler, world, wrist,
 };
 use crate::spread;
 
@@ -553,6 +553,58 @@ pub const FORK_BITE: Vec3 = [0.07, 1.4, 0.3];
 /// Where the cup is held between sips (the palm, m, reference skeleton standing).
 pub const CUP_HELD: Vec3 = [0.12, 1.15, 0.27];
 
+/// Putting shoes on, sat on a bench (the hall stand's): bent down over the knees, the right foot lifted and drawn in on
+/// its toes, both hands at its shoe pulling the laces and tying them; up, and the same at the left. (The foot is lifted
+/// before it moves, so that it doesn't slide on the floor.)
+fn tie_shoes_pose(p: f64) -> PoseSpec {
+    let right = p < 0.5;
+    let q = (p % 0.5) * 2.0;
+    let down = bump(q, 0.06, 0.9, 0.2);
+    let body = seated_body(SeatOptions {
+        breath: p,
+        depth: Some(0.5),
+        lean: 62.0 * down,
+        tilt: Some(-6.0 + 30.0 * down),
+        head: [8.0 * down, if right { -8.0 } else { 8.0 } * down, 0.0],
+        ..Default::default()
+    });
+    let side = if right { 'r' } else { 'l' };
+    let sx = if right { 1.0 } else { -1.0 };
+    let foot = [
+        sx * -SEAT_FEET[0],
+        0.07 * (down * 3.0).min(1.0),
+        SEAT_FEET[2] - 0.1 * down * down,
+    ];
+    let pose = body.clone().merge(foot_ik(
+        side,
+        foot,
+        &body,
+        LegOptions::foot([28.0 * down, sx * 6.0, 0.0]),
+    ));
+    let shoe = point_on(&pose, &format!("foot_{side}"), [0.0, 0.04, 0.07]);
+    let pull = 0.025 * (q * TAU * 5.0).sin() * down;
+    let tie = |s: char| {
+        let at = [
+            shoe[0] + if s == 'l' { -0.05 } else { 0.05 },
+            shoe[1] + 0.05 + if s == side { pull } else { -pull },
+            shoe[2] + 0.02,
+        ];
+        arm_ik(
+            s,
+            at,
+            &pose,
+            ArmOptions::new()
+                .palm()
+                .pole([if s == 'l' { -0.8 } else { 0.8 }, -0.2, -0.4])
+                .pronate(70.0)
+                .hand(wrist(s, -15.0, 0.0)),
+        )
+    };
+    let hands = tie('l').merge(tie('r'));
+    pose.clone()
+        .merge(mix(&lap(&body, [0.0; 3], [0.0; 3]), &hands, down))
+}
+
 pub fn seated_clips() -> Vec<ClipDef> {
     let low = [0.11, 1.03, 0.27];
     let mouth = [0.035, 1.5, 0.17];
@@ -647,6 +699,7 @@ pub fn seated_clips() -> Vec<ClipDef> {
             ClipOptions::new(50.0 / 30.0, true),
             far_desk_pose,
         ),
+        cycle("sitTieShoes", ClipOptions::new(8.0, true), tie_shoes_pose),
         clip(
             "eat",
             ClipOptions::new(40.0 / 30.0, false),

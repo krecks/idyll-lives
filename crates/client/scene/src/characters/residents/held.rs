@@ -357,8 +357,9 @@ impl<V: ResidentView> Characters<V> {
             return None;
         }
         let height = rig.body.height * rig.scale;
+        let how = rig.use_obj.as_ref().map_or("", |o| o.how(tag));
         self.actions
-            .get(tag, &rig.use_def, height, plate, pose == SIT, carried)
+            .get(tag, how, height, plate, pose == SIT, carried)
             .and_then(|a| a.prop)
     }
 

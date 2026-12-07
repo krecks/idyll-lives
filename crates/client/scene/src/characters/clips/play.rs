@@ -1,6 +1,7 @@
 //! Children's play inside things (`STEP_IN` steps them in and out): in the ball pit (over its rim, wading and
 //! jumping in the balls, down to sit in them tossing balls up, and up again) and in the play tent (down on hands and
-//! knees at its door, crawling in, sitting back on the heels to play on its mat, and crawling back out): a port of
+//! knees at its door, crawling in, sitting back on the heels to play on its mat, and crawling back out; the same in
+//! the playhouse, through its doorway): a port of
 //! characters/clips/play.ts (S-03). One size each, for a child (1.12 m: the share `s` of the reference body); the
 //! objects' numbers in metres divided by `s` give the clip's.
 
@@ -198,6 +199,8 @@ fn pit_pose(f: PitFit) -> impl Fn(f64) -> PoseSpec {
 pub struct TentFit {
     pub fit: Fit,
     pub crawl: f64,
+    /// The floor's height (m), climbed onto crawling in over the sill.
+    pub floor: f64,
 }
 impl Fitted for TentFit {
     fn set_s(&mut self, s: f64) {
@@ -215,9 +218,26 @@ pub static PLAY_TENT: LazyLock<Vec<Size<TentFit>>> = LazyLock::new(|| {
     sizes("tentPlay", &[0.63], |s| TentFit {
         fit: Fit::new(s, 0.66),
         crawl: 0.64,
+        floor: 0.0,
+    })
+});
+/// The playhouse (`model.playhouse`, 2 x 2): its front 0.70 m from the middle with a doorway 0.66 m wide and 1.05 m
+/// high in it, its floor 0.06 m up (`floor`, climbed onto crawling in over the sill), its back wall's inside 0.64 m
+/// behind the middle. Knelt down as far out of the door as at the tent's, crawled in to its middle (3 cm short of it:
+/// a crawl of 0.94 m drags a child's kneeling feet along the floor at a standing ankle's height, as `check-clips`
+/// sees it).
+pub static HOUSE_PLAY: LazyLock<Vec<Size<TentFit>>> = LazyLock::new(|| {
+    sizes("housePlay", &[0.63], |s| TentFit {
+        fit: Fit::new(s, 0.96),
+        crawl: 0.93,
+        floor: 0.06,
     })
 });
 const TENT_S: f64 = 24.0;
+/// The tent's crawl: this far (m) in this long (s), in four steps; a longer one as long for its length, in as many more.
+const TENT_CRAWL_M: f64 = 0.64;
+const TENT_CRAWL_S: f64 = 3.0;
+const TENT_CRAWL_STEPS: f64 = 4.0;
 /// On hands and knees (the yoga's table, a child's): the pelvis, its pitch, the hands ahead.
 const TABLE_AT: Vec3 = [0.0, -0.48, 0.32];
 const TABLE_HIP: f64 = 85.0;
@@ -250,8 +270,13 @@ fn mixv(a: Vec3, b: Vec3, u: f64) -> Vec3 {
 fn tent_pose(f: TentFit) -> impl Fn(f64) -> PoseSpec {
     let d = f.crawl / f.fit.s;
     // In, then out (the same steps backwards).
-    let in_: [f64; 2] = [1.8, 4.8];
-    let out: [f64; 2] = [20.0, 23.0];
+    let go = TENT_CRAWL_S * (f.crawl / TENT_CRAWL_M);
+    let in_: [f64; 2] = [1.8, 1.8 + go];
+    let out: [f64; 2] = [23.0 - go, 23.0];
+    let steps = (TENT_CRAWL_STEPS * (f.crawl / TENT_CRAWL_M)).round();
+    // The floor's height (the clip's m).
+    let floor = f.floor / f.fit.s;
+    let s = f.fit.s;
     let down_keys = vec![
         tk(0.0, 0.0),
         tk(0.7, 0.5),
@@ -263,16 +288,15 @@ fn tent_pose(f: TentFit) -> impl Fn(f64) -> PoseSpec {
     ];
     let sat_keys = vec![
         tk(0.0, 0.0),
-        tk(5.0, 0.0),
-        tk(5.8, 1.0),
-        tk(19.0, 1.0),
-        tk(19.8, 0.0),
+        tk(in_[1] + 0.2, 0.0),
+        tk(in_[1] + 1.0, 1.0),
+        tk(out[0] - 1.0, 1.0),
+        tk(out[0] - 0.2, 0.0),
     ];
     move |p| {
         let t = p * TENT_S;
         let going = if t < 12.0 { in_ } else { out };
         let way = |k: f64| if t < 12.0 { k } else { 1.0 - k };
-        let steps = 4.0;
         // The body's way in (or out), even; each limb's in its steps, the left hand with the right knee.
         let fk = ((t - going[0]) / (going[1] - going[0])).min(1.0).max(0.0);
         let reach = way(if t < going[0] { 0.0 } else { fk }) * d;
@@ -288,18 +312,25 @@ fn tent_pose(f: TentFit) -> impl Fn(f64) -> PoseSpec {
         // Down to hands and knees, back onto the heels inside, forward again, up outside.
         let down = track(&down_keys, t);
         let sat = track(&sat_keys, t);
+        // (Up onto the floor over the first half metre in; a foot, while the other limb steps: still as it rises.)
+        let onto = |k: f64| -> Vec3 { [0.0, floor * smooth((k * s / 0.5).min(1.0)), 0.0] };
+        let up = onto(reach);
         let stood = [0.0; 3];
         let crouched = [0.0, -0.42, -0.06];
         let table = add_v(TABLE_AT, [0.0, 0.0, reach], 1.0);
         let seated = add_v(SEATED_AT, [0.0, 0.0, d], 1.0);
-        let pelvis = mixv(
-            if down < 0.5 {
-                mixv(stood, crouched, down * 2.0)
-            } else {
-                mixv(crouched, table, (down - 0.5) * 2.0)
-            },
-            seated,
-            sat,
+        let pelvis = add_v(
+            mixv(
+                if down < 0.5 {
+                    mixv(stood, crouched, down * 2.0)
+                } else {
+                    mixv(crouched, table, (down - 0.5) * 2.0)
+                },
+                seated,
+                sat,
+            ),
+            up,
+            1.0,
         );
         let hip = (if down < 0.5 {
             30.0 * down * 2.0
@@ -312,7 +343,13 @@ fn tent_pose(f: TentFit) -> impl Fn(f64) -> PoseSpec {
         let look_up = sat * (1.0 - (t - 12.5).abs() / 1.2).max(0.0);
         // From the feet (crouched) onto the knees and the tops of the feet, the knees then stepping in (or out) in turn.
         let kneel = smooth(((down - 0.5) * 2.0).min(1.0).max(0.0));
-        let ankle = |z: f64| -> Vec3 { mixv([0.0; 3], add_v(KNEEL, [0.0, 0.0, z], 1.0), kneel) };
+        let ankle = |z: f64, other: f64| -> Vec3 {
+            add_v(
+                mixv([0.0; 3], add_v(KNEEL, [0.0, 0.0, z], 1.0), kneel),
+                onto(other),
+                1.0,
+            )
+        };
         let b = Body {
             at: pelvis,
             hip,
@@ -323,8 +360,8 @@ fn tent_pose(f: TentFit) -> impl Fn(f64) -> PoseSpec {
                 0.0,
             ],
             breath: t / 4.0,
-            l: ankle(kl),
-            r: ankle(kr),
+            l: ankle(kl, kr),
+            r: ankle(kr, kl),
             fl: if kneel > 0.5 { FLAT } else { [0.0, -4.0, 0.0] },
             fr: if kneel > 0.5 { FLAT } else { [0.0, 4.0, 0.0] },
             kl: Some([0.0, -0.3 * kneel, 1.0]),
@@ -333,12 +370,12 @@ fn tent_pose(f: TentFit) -> impl Fn(f64) -> PoseSpec {
         };
         let pose = body(b);
         let on_floor = |z: f64, lift: f64, sx: f64| -> Vec3 {
-            [sx * 0.2, 0.03 + 0.05 * lift, TABLE_HANDS + z]
+            [sx * 0.2, 0.03 + 0.05 * lift + up[1], TABLE_HANDS + z]
         };
         let toys = |sx: f64| -> Vec3 {
             [
                 sx * (0.12 + 0.05 * play),
-                0.12 + 0.06 * if sx < 0.0 { play } else { 1.0 - play },
+                0.12 + 0.06 * (if sx < 0.0 { play } else { 1.0 - play }) + up[1],
                 d + 0.42,
             ]
         };
@@ -379,7 +416,7 @@ pub fn play_clips() -> Vec<ClipDef> {
             pit_pose(s.fit),
         ));
     }
-    for s in PLAY_TENT.iter() {
+    for s in PLAY_TENT.iter().chain(HOUSE_PLAY.iter()) {
         out.push(cycle(
             &s.clip,
             ClipOptions::new(TENT_S, true).open(),
