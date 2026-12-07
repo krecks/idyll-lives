@@ -4,8 +4,8 @@
 //! within the preset's `residentRadius` of the camera's target and in the view. `?diag=nosims`: nobody.
 //!
 //! Not here yet: the vendors and shopkeepers (`staff`), a world built again (the lot view builds its first world
-//! only), what residents hold (no prop builder: the lot's material table is fixed when it is made), moving seats,
-//! cars, the land's height, chairs pulled up to tables, closed flats.
+//! only), what residents hold (no prop builder: the lot's material table is fixed when it is made), cars, the land's
+//! height, chairs pulled up to tables, closed flats.
 
 use super::CharacterFetch as Fetch;
 use super::{Assets, bytes};
@@ -72,6 +72,9 @@ pub(super) fn registry_and_view(assets: &Assets) -> Option<(Rc<AssetRegistry>, V
     Some((registry, view))
 }
 
+/// An object's seat's move from rest, and how far round its loop is.
+type Moving = (Option<[f32; 16]>, Option<f64>);
+
 /// The lot's residents between frames.
 pub struct Life {
     /// The residents once their set is loaded and the world's are built (the task gives them here).
@@ -93,6 +96,9 @@ pub struct Life {
     /// The full-detail area (x0, z0, x1, z1), and whether the residents have it.
     detail: Option<[f64; 4]>,
     detail_set: bool,
+    /// By object id, its seat's move from rest and its loop's phase this frame (`set_ride`, `set_loop`: a swing, the
+    /// rowing machine's carriage).
+    moving: Rc<RefCell<std::collections::HashMap<i64, Moving>>>,
     /// Those pushing the grass aside (R-14; `PlayCanvasRenderer.pushGrass`), and the clock they were last eased at.
     push: client_scene::nature::grass::GrassPush,
     pushed: f64,
@@ -113,10 +119,18 @@ impl Life {
         let made = registry_and_view(assets);
         let built = Rc::new(RefCell::new(None));
         let failed = Rc::new(Cell::new(made.is_none()));
+        let moving: Rc<RefCell<std::collections::HashMap<i64, Moving>>> = Rc::default();
         if let Some((registry, view)) = made {
             let (into, of, none) = (built.clone(), world.clone(), failed.clone());
+            let (ride, phase) = (moving.clone(), moving.clone());
             wasm_bindgen_futures::spawn_local(async move {
                 let mut chars = Characters::new(view, registry, Some(content), false, casts);
+                chars.set_ride(Some(Box::new(move |id| {
+                    ride.borrow().get(&(id as i64)).and_then(|m| m.0)
+                })));
+                chars.set_loop(Some(Box::new(move |id| {
+                    phase.borrow().get(&(id as i64)).and_then(|m| m.1)
+                })));
                 if chars.init(&mut Fetch).await {
                     let objects: Vec<ObjectPlacement> =
                         of.objects.iter().map(|o| (**o).clone()).collect();
@@ -152,6 +166,7 @@ impl Life {
             ms: 0.0,
             detail: None,
             detail_set: false,
+            moving,
             push: Default::default(),
             pushed: 0.0,
             door_hand: Vec::new(),
@@ -351,7 +366,7 @@ impl Life {
         out
     }
 
-    /// A world whose residents differ from the one built (one came or went, grew up, looks different): built again
+    /// A world whose residents or things differ from the one built (one came or went, grew up, looks different): built again
     /// on the same set, those who stay carrying on as they were (`Keep::Residents`). They stand still meanwhile.
     /// False: the set is not in yet (ask again).
     pub fn rebuild(&mut self, world: Rc<World>, wake: Rc<dyn Fn()>) -> bool {
@@ -380,10 +395,24 @@ impl Life {
     }
 
     /// Another lot is in view, made of `world`: the residents go on there (the new lot's GPU side is filled from
-    /// what they are: `client_render::residents`), built again when the world's are others.
+    /// what they are: `client_render::residents`), built again when the world's are others, or its things are (a
+    /// seat just bought is sat on as it sits, not as a plain chair).
     pub fn moved(&mut self, world: Rc<World>, wake: &Rc<dyn Fn()>) {
-        if Rc::ptr_eq(&self.world.sims, &world.sims) || !self.rebuild(world.clone(), wake.clone()) {
+        let same = Rc::ptr_eq(&self.world.sims, &world.sims) && self.world.objects == world.objects;
+        if same || !self.rebuild(world.clone(), wake.clone()) {
             self.world = world;
+        }
+    }
+
+    /// The moving things' seats and loops this frame (`motion`, updated before the residents are posed).
+    pub fn moving<H: client_scene::object_motion::MotionHooks>(
+        &self,
+        motion: &client_scene::object_motion::ObjectMotion<H>,
+    ) {
+        let mut m = self.moving.borrow_mut();
+        m.clear();
+        for id in motion.playing_ids() {
+            m.insert(id as i64, (motion.ride(id), motion.loop_phase(id)));
         }
     }
 

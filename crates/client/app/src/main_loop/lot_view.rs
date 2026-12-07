@@ -3805,6 +3805,9 @@ impl LotView {
                 if let (Some(lot), Some(life), Some((camera, _, (w, h))), Some(plot)) =
                     (lot.as_mut(), life.as_mut(), seen, plot)
                 {
+                    if let Some(c) = contents.as_ref() {
+                        life.moving(&c.objects.motion);
+                    }
                     moved |= life.frame(
                         lot,
                         &renderer.gpu,
