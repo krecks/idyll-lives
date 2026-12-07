@@ -32,7 +32,7 @@ pub(super) fn walk(b: &mut Build, h: &mut Hud, v: &View) {
         );
         if g.people.talk_with.is_none() {
             let words =
-                "W/S walk · A/D turn · Q/E step aside · drag to look · F use or talk · Esc leave";
+                "W/S walk (W also stops what they're doing) · Shift run · A/D turn · Q/E step aside · drag to look · F use or talk · Esc leave";
             let w = b.rect(b.id_of("keys")).map_or(520.0, |r| r[2]);
             let mut look = glass();
             look.radius = RADIUS_PILL;

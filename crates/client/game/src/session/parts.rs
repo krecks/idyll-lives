@@ -30,6 +30,11 @@ pub enum Picked {
 
 /// Build and Buy (`BuildBuyInput`).
 pub trait BuildMode {
+    /// Walk mode's reach (`walk_rules::wall_on_line`): whether a wall or a window, not a doorway or a fence, stands
+    /// between two neighbouring tiles.
+    fn wall_across(&self, _ax: f64, _az: f64, _bx: f64, _bz: f64) -> bool {
+        false
+    }
     /// Drops what is in hand or being drawn; whether there was something. (The default is the state's share of
     /// `BuildBuyInput.cancel`; Build mode adds its previews, handles and the camera's drag.)
     fn cancel(&mut self, game: &mut Game, out: &mut Vec<Effect>) -> bool {
@@ -227,28 +232,45 @@ pub trait Walk {
     fn facing(&self, _reach: f64) -> Option<f64> {
         None
     }
-    /// A key down or up (`blocked`: a menu or the chat has the keys). True: F went down (use what's in front).
-    fn key(&mut self, _key: &str, _down: bool, _blocked: bool) -> bool {
+    /// A key down or up (`blocked`: a menu or the chat has the keys; `shift`: Shift is down, running). True: F
+    /// went down (use what's in front).
+    fn key(&mut self, _key: &str, _down: bool, _blocked: bool, _shift: bool) -> bool {
         false
     }
+    /// The simulation refused the last steer (sheltering, in a car): no more of it until the keys or the way change.
+    fn refused(&mut self) {}
     /// Every key let go (the window lost the focus).
     fn blur(&mut self) {}
     /// A press (`Some(true)`), a release (`Some(false)`) or a move of the pointer: a drag looks round.
     fn pointer(&mut self, _down: Option<bool>, _x: f64, _y: f64, _out: &mut Vec<Effect>) {}
-    /// A frame: the held keys steer (`fits`: a point a steer may aim at). True when the walker is gone.
+    /// A frame: the held keys steer (`fits`: a point a steer may aim at; `gone`: the walker is gone for good, no
+    /// longer the player's). What became of the walker.
     fn tick(
         &mut self,
         _now: f64,
         _busy: bool,
+        _gone: bool,
         _fits: &dyn Fn(f64, f64) -> bool,
         _out: &mut Vec<Effect>,
-    ) -> bool {
-        false
+    ) -> WalkTick {
+        WalkTick::Here
     }
     /// A key is held or a walk is to be stopped: the frames must go on.
     fn walking(&self) -> bool {
         false
     }
+}
+
+/// What a walk frame found of the walker.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WalkTick {
+    Here,
+    /// Gone for good: walk mode ends.
+    Lost,
+    /// Off the map (in a car, at work): the camera follows them, walk mode waits.
+    Away,
+    /// Back on the map: in their eyes again.
+    Back,
 }
 
 /// Build mode's Land tab (`LandMode`).

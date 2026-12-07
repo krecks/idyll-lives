@@ -92,6 +92,41 @@ pub fn in_front(me: (f64, f64), heading: f64, x: f64, z: f64, reach: f64) -> boo
             || (dx * pmath::cos(heading) + dz * pmath::sin(heading)) / d >= pmath::cos(PI / 6.0))
 }
 
+/// Whether a wall stands across the way from (`ax`, `az`) to (`bx`, `bz`) (tiles), by `wall_between` of each pair of
+/// neighbouring tiles it passes; a diagonal step is blocked only when both ways round it are.
+pub fn wall_on_line(
+    ax: f64,
+    az: f64,
+    bx: f64,
+    bz: f64,
+    wall_between: &dyn Fn(f64, f64, f64, f64) -> bool,
+) -> bool {
+    let steps = (pmath::hypot(bx - ax, bz - az) / 0.1).ceil();
+    let (mut px, mut pz) = (ax.floor(), az.floor());
+    let mut i = 1.0;
+    while i <= steps {
+        let (cx, cz) = (
+            (ax + ((bx - ax) * i) / steps).floor(),
+            (az + ((bz - az) * i) / steps).floor(),
+        );
+        i += 1.0;
+        if cx == px && cz == pz {
+            continue;
+        }
+        if cx != px && cz != pz {
+            if (wall_between(px, pz, cx, pz) || wall_between(cx, pz, cx, cz))
+                && (wall_between(px, pz, px, cz) || wall_between(px, cz, cx, cz))
+            {
+                return true;
+            }
+        } else if wall_between(px, pz, cx, cz) {
+            return true;
+        }
+        (px, pz) = (cx, cz);
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,6 +164,18 @@ mod tests {
             }
         );
         assert_eq!(move_dir(&[D], 0.0).turn, 1.0);
+    }
+
+    #[test]
+    fn a_wall_on_the_line_is_in_the_way_a_corner_only_when_both_ways_round_are() {
+        // A wall between tiles x 2 and 3 (any z).
+        let wall = |ax: f64, _: f64, bx: f64, _: f64| ax.max(bx) == 3.0 && ax != bx;
+        assert!(wall_on_line(2.5, 0.5, 3.5, 0.5, &wall));
+        assert!(!wall_on_line(0.5, 0.5, 2.9, 1.5, &wall));
+        assert!(!wall_on_line(3.2, 0.5, 3.8, 5.5, &wall));
+        // Diagonally through a corner: one way round open, so not blocked.
+        let corner = |ax: f64, az: f64, bx: f64, bz: f64| ax != bx && ax.max(bx) == 1.0 && az == 0.0 && bz == 0.0;
+        assert!(!wall_on_line(0.9, 0.9, 1.1, 1.1, &corner));
     }
 
     #[test]

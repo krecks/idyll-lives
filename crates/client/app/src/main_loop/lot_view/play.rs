@@ -724,7 +724,8 @@ impl LotView {
                     }
                     // (Walk mode hears every key, down and up: its own move it, F uses.)
                     let typed = *repeat || mods & (CTRL | META | ALT) != 0 || *editable;
-                    s.walk_key(key, *down, typed, [w / 2.0, h / 2.0], &seen);
+                    let shift = mods & SHIFT != 0;
+                    s.walk_key(key, *down, typed, shift, [w / 2.0, h / 2.0], &seen);
                 }
                 Input::Focus(false) => {
                     g.pointer.event(event, &mut Hands { s, seen: &seen });

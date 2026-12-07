@@ -86,17 +86,17 @@ impl Session {
     }
 
     /// An object's pie menu: its uses, greyed out where the resident's age isn't for them, funds run short (the
-    /// menu's), or nobody serves; a lamp's switch, curtains.
-    pub fn open_menu(&mut self, object_id: f64, x: f64, y: f64) {
+    /// menu's), or nobody serves; a lamp's switch, curtains. Whether it opened (nothing to do with it: not).
+    pub fn open_menu(&mut self, object_id: f64, x: f64, y: f64) -> bool {
         let Some(world) = self.world.clone() else {
-            return;
+            return false;
         };
         let content = self.content.clone();
         let Some(placement) = world.objects.iter().find(|o| o.id == object_id) else {
-            return;
+            return false;
         };
         let Some(def) = content.object(&placement.def) else {
-            return;
+            return false;
         };
         // Uses the resident's age isn't for are greyed out (the kids' things for a grown-up, wine for a child).
         let stage = self
@@ -238,7 +238,7 @@ impl Session {
         }
         // Upgrades are bought in the catalog, not from here.
         if items.is_empty() {
-            return;
+            return false;
         }
         let title = if placement.quality > 0.0 {
             format!("{} {}", def.name, "★".repeat(placement.quality as usize))
@@ -255,15 +255,16 @@ impl Session {
             items,
         });
         self.play("menu");
+        true
     }
 
-    /// Food or a dish: eat a serving, or clear it away (to the sink).
-    pub fn open_item_menu(&mut self, item_id: f64, x: f64, y: f64) {
+    /// Food or a dish: eat a serving, or clear it away (to the sink). Whether it opened.
+    pub fn open_item_menu(&mut self, item_id: f64, x: f64, y: f64) -> bool {
         let Some(it) = self.items.iter().find(|i| i.id == item_id) else {
-            return;
+            return false;
         };
         let Some(def) = self.content.item(&it.def) else {
-            return;
+            return false;
         };
         let edible = it.state == ItemState::Fresh && it.servings > 0.0;
         let note = if it.state == ItemState::Spoiled {
@@ -289,6 +290,7 @@ impl Session {
             items: vec![item("Eat", 0.0, !edible), item("Clear away", 1.0, false)],
         });
         self.play("menu");
+        true
     }
 
     pub fn open_social_menu(&mut self, actor: f64, target: f64, x: f64, y: f64) {
@@ -403,7 +405,8 @@ impl Session {
 
     /// A click on the picture (not a camera drag).
     pub fn click(&mut self, x: f64, y: f64, seen: &dyn Seen) {
-        if self.game.live.pause_menu {
+        // (Walk mode: F uses things, a drag looks round.)
+        if self.game.live.pause_menu || self.game.people.walking.is_some() {
             return;
         }
         let live = &self.game.live;
@@ -468,10 +471,12 @@ impl Session {
         }
         let hit = seen.pick(x, y);
         if let Some(item) = hit.item_id {
-            return self.open_item_menu(item, x, y);
+            self.open_item_menu(item, x, y);
+            return;
         }
         if let Some(object) = hit.object_id {
-            return self.open_menu(object, x, y);
+            self.open_menu(object, x, y);
+            return;
         }
         // A house or a building past the lot in view: its card (what it is, who is inside) and its pin.
         let building = self.world.as_ref().and_then(|_| seen.building_at(x, y));

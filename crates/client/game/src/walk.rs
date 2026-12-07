@@ -1,20 +1,21 @@
 //! Walk mode (`game/walk.ts` `WalkMode`, and `session.ts`' `useAt` and `lost`): the player walks as one of their
 //! household, seen from their own eyes. W/S go forward and back, A/D turn, Q/E step sideways, a drag looks round,
-//! F uses what's in the middle of the view or talks to whoever is there. The resident chooses nothing on their own
-//! meanwhile (`Command::Hold`); each move is a `Steer` to a point just ahead of them.
+//! F uses what's under the crosshair or talks to whoever is there, Shift runs. The resident chooses nothing on their
+//! own meanwhile (`Command::Hold`); each move is a `Steer` to a point just ahead of them. Off the map (in a car, at
+//! work) the camera follows them, and walk mode takes up again once they're back.
 //!
 //! The session owns it (`Session::walk`) and the app feeds it through the session: `walk_key`, `walk_pointer`,
 //! `walk_frame`. The camera is told by effects: `WalkView` puts it in the walker's head (the app answers with the
 //! heading it starts at, `Walk::looked_from`) and `WalkLook` turns it.
 
 use crate::director::Snap;
-use crate::session::{Effect, Seen, Session};
+use crate::session::{Effect, Seen, Session, WalkTick};
 use crate::state::GameControls;
 use client_base::chunks::distance_to_rect;
 use client_base::pmath;
 use client_base::protocol_command::Command;
 use client_logic::walk_rules::{
-    AHEAD, LOOK, PITCH_MOST, STEER_MS, TURN, WalkKey, in_front, move_dir, where_is,
+    AHEAD, LOOK, PITCH_MOST, STEER_MS, TURN, WalkKey, in_front, move_dir, wall_on_line, where_is,
 };
 use std::rc::Rc;
 
@@ -45,6 +46,13 @@ pub struct WalkMode {
     /// The last frame's time (ms; None until the first after entering).
     last: Option<f64>,
     drag: Option<[f64; 2]>,
+    /// Shift is down: steers run.
+    run: bool,
+    last_run: bool,
+    /// A steer the simulation refused (`refused`): not sent again until the keys (`keys`) or the way change.
+    blocked: Option<(String, [f64; 2])>,
+    /// Off the map (in a car, at work): the camera follows them until they're back.
+    away: bool,
     /// Steers sent (the cost rule's count: at most one every 150 ms while the way holds).
     pub steers: u32,
 }
@@ -61,6 +69,10 @@ impl WalkMode {
             last_dir: None,
             last: None,
             drag: None,
+            run: false,
+            last_run: false,
+            blocked: None,
+            away: false,
             steers: 0,
         }
     }
@@ -82,8 +94,26 @@ impl WalkMode {
 
     fn stop(&self, sim: f64, out: &mut Vec<Effect>) {
         if let Some((_, x, z)) = self.where_is(sim) {
-            out.push(Effect::Send(Command::Steer { sim, x, z }));
+            out.push(Effect::Send(Command::Steer {
+                sim,
+                x,
+                z,
+                run: false,
+            }));
         }
+    }
+
+    /// The held keys and Shift, as a refused steer remembers them.
+    fn keys(&self) -> String {
+        let mut k: Vec<String> = self.held.iter().map(|h| format!("{h:?}")).collect();
+        k.sort();
+        k.concat() + if self.run { "+" } else { "" }
+    }
+
+    /// Into their eyes (as walk mode starts, and back from away): held again, the view theirs.
+    fn view(&self, sim: f64, row: usize, out: &mut Vec<Effect>) {
+        out.push(Effect::Send(Command::Hold { sim, on: true }));
+        out.push(Effect::WalkView(Some(row)));
     }
 }
 
@@ -94,10 +124,9 @@ impl crate::session::Walk for WalkMode {
             return false;
         };
         self.sim = Some(id);
-        out.push(Effect::Send(Command::Hold { sim: id, on: true }));
-        out.push(Effect::WalkView(Some(row)));
         self.pitch = 0.0;
         self.last = None;
+        self.view(id, row, out);
         true
     }
 
@@ -111,6 +140,9 @@ impl crate::session::Walk for WalkMode {
         };
         self.held.clear();
         self.drag = None;
+        self.run = false;
+        self.blocked = None;
+        self.away = false;
         if self.last_dir.is_some() {
             self.stop(sim, out);
         }
@@ -143,7 +175,9 @@ impl crate::session::Walk for WalkMode {
         best
     }
 
-    fn key(&mut self, key: &str, down: bool, blocked: bool) -> bool {
+    fn key(&mut self, key: &str, down: bool, blocked: bool, shift: bool) -> bool {
+        // (Shift itself, or any key with it: running is whether it's down now.)
+        self.run = shift;
         let k = key.to_lowercase();
         if down && blocked {
             return false;
@@ -165,6 +199,13 @@ impl crate::session::Walk for WalkMode {
 
     fn blur(&mut self) {
         self.held.clear();
+        self.run = false;
+    }
+
+    fn refused(&mut self) {
+        if let Some(dir) = self.last_dir {
+            self.blocked = Some((self.keys(), dir));
+        }
     }
 
     fn pointer(&mut self, down: Option<bool>, x: f64, y: f64, out: &mut Vec<Effect>) {
@@ -185,49 +226,83 @@ impl crate::session::Walk for WalkMode {
         &mut self,
         now: f64,
         busy: bool,
+        gone: bool,
         fits: &dyn Fn(f64, f64) -> bool,
         out: &mut Vec<Effect>,
-    ) -> bool {
-        let Some(sim) = self.sim else { return false };
+    ) -> WalkTick {
+        let Some(sim) = self.sim else {
+            return WalkTick::Here;
+        };
         let dt = self
             .last
             .map_or(0.0, |last| ((now - last) / 1000.0).min(0.1));
         self.last = Some(now);
-        let Some((_, x, z)) = self.where_is(sim) else {
-            return true;
+        let Some((row, x, z)) = self.where_is(sim) else {
+            if gone {
+                return WalkTick::Lost;
+            }
+            if self.away {
+                return WalkTick::Here;
+            }
+            self.away = true;
+            self.last_dir = None;
+            self.blocked = None;
+            out.push(Effect::WalkView(None));
+            return WalkTick::Away;
         };
-        // (A menu or the chat open: keys held when it opened walk no further.)
-        if busy {
-            self.held.clear();
+        let back = self.away;
+        if back {
+            self.away = false;
+            // (The camera comes back level, as `WalkView` puts it.)
+            self.pitch = 0.0;
+            self.view(sim, row, out);
         }
-        let way = move_dir(&self.held, self.heading);
+        let tick = if back { WalkTick::Back } else { WalkTick::Here };
+        // (A menu, the chat or a dialog open: held keys wait, and walk again once it's closed if still down.)
+        let way = if busy {
+            move_dir(&[], self.heading)
+        } else {
+            move_dir(&self.held, self.heading)
+        };
         if way.turn != 0.0 {
             self.heading -= way.turn * TURN * dt;
             self.look(out);
         }
         let Some(dir) = way.dir else {
-            if self.last_dir.is_some() {
+            if self.last_dir.is_some() && self.blocked.is_none() {
                 self.stop(sim, out);
             }
             self.last_dir = None;
-            return false;
+            self.blocked = None;
+            return tick;
         };
         // (Turning while walking bends the way a little each frame: a new steer only once it's bent ~8°.)
-        let changed = self
-            .last_dir
-            .is_none_or(|l| l[0] * dir[0] + l[1] * dir[1] < 0.99);
-        if !changed && now - self.last_steer < STEER_MS {
-            return false;
+        let bent = |a: Option<[f64; 2]>| a.is_none_or(|l| l[0] * dir[0] + l[1] * dir[1] < 0.99);
+        if let Some((keys, was)) = &self.blocked
+            && *keys == self.keys()
+            && !bent(Some(*was))
+        {
+            return tick;
+        }
+        self.blocked = None;
+        if !bent(self.last_dir) && self.run == self.last_run && now - self.last_steer < STEER_MS {
+            return tick;
         }
         let (x, z) = (x + dir[0] * AHEAD, z + dir[1] * AHEAD);
         if !fits(x, z) {
-            return false;
+            return tick;
         }
         self.last_steer = now;
         self.last_dir = Some(dir);
+        self.last_run = self.run;
         self.steers += 1;
-        out.push(Effect::Send(Command::Steer { sim, x, z }));
-        false
+        out.push(Effect::Send(Command::Steer {
+            sim,
+            x,
+            z,
+            run: self.run,
+        }));
+        tick
     }
 
     fn walking(&self) -> bool {
@@ -236,22 +311,28 @@ impl crate::session::Walk for WalkMode {
 }
 
 impl Session {
-    /// Keys go to a menu or the chat instead (`busy`).
+    /// Keys go to a menu, the chat or a dialog instead (`busy`): held keys wait, they don't steer.
     fn walk_busy(&self) -> bool {
         let live = &self.game.live;
         live.menu.is_some()
             || live.social_menu.is_some()
             || live.pause_menu
             || self.game.people.talk_with.is_some()
+            || live.town_open
+            || live.planner_open
+            || live.job_board_open
+            || self.app.overlay
     }
 
     /// A key down or up while walking (the session's `key` leaves walk mode's own to it). `typed`: with Ctrl, ⌘
-    /// or Alt, a repeat, or into a text field. `centre`: the canvas' middle (CSS px), where F uses.
+    /// or Alt, a repeat, or into a text field. `shift`: Shift is down (running). `centre`: the canvas' middle (CSS
+    /// px), where F uses.
     pub fn walk_key(
         &mut self,
         key: &str,
         down: bool,
         typed: bool,
+        shift: bool,
         centre: [f64; 2],
         seen: &dyn Seen,
     ) {
@@ -259,7 +340,7 @@ impl Session {
             return;
         }
         let blocked = self.walk_busy();
-        if self.walk.key(key, down, blocked) {
+        if self.walk.key(key, down, blocked, shift) {
             self.walk_use(centre[0], centre[1], seen);
         }
     }
@@ -292,19 +373,29 @@ impl Session {
                 .as_ref()
                 .is_some_and(|w| x >= 0.0 && z >= 0.0 && x < w.width && z < w.depth)
         };
+        let walker = self.game.people.walking;
+        let gone = walker.is_none_or(|w| !self.game.people.player_sims().contains(&w));
         let mut out = Vec::new();
-        let lost = self.walk.tick(now, busy, &fits, &mut out);
+        let tick = self.walk.tick(now, busy, gone, &fits, &mut out);
+        // (In a car or at work: the camera goes with them, and walk mode takes up again once they're back.)
+        if tick == WalkTick::Back {
+            self.follow(None);
+        }
         out.into_iter().for_each(|e| self.push(e));
-        if lost {
-            self.exit_walk();
-            self.toast("Walk mode ended: they left.");
-            return false;
+        match tick {
+            WalkTick::Lost => {
+                self.exit_walk();
+                self.toast("Walk mode ended: they left.");
+                return false;
+            }
+            WalkTick::Away => self.follow(walker),
+            _ => {}
         }
         self.walk.walking()
     }
 
-    /// F, within reach: whoever stands in front (their socials and Talk…), else the thing in the middle of the view
-    /// (its uses), else a word that there's nothing.
+    /// F, within reach and with no wall between: whoever is under the crosshair, else the thing there (its uses),
+    /// else whoever stands in front; else a word why not.
     pub fn walk_use(&mut self, x: f64, y: f64, seen: &dyn Seen) {
         let Some(walker) = self.game.people.walking else {
             return;
@@ -316,17 +407,31 @@ impl Session {
             return;
         };
         let (mx, mz) = (f64::from(mx), f64::from(mz));
-        let near = |px: f64, pz: f64| pmath::hypot(px - mx, pz - mz) <= ARM;
-        if let Some(sim) = self.walk.facing(REACH) {
-            return self.open_social_menu(walker, sim, x, y);
+        let at_of = |id: f64| where_is(snap, layout, id).map(|(_, x, z)| (f64::from(x), f64::from(z)));
+        let walled = |s: &Session, tx: f64, tz: f64| {
+            wall_on_line(mx, mz, tx, tz, &|ax, az, bx, bz| {
+                s.build.wall_across(ax, az, bx, bz)
+            })
+        };
+        let aimed = self.sim_at(x, y, seen).filter(|&id| id != walker);
+        let them = aimed.and_then(at_of);
+        let mut far = them.is_some_and(|(tx, tz)| pmath::hypot(tx - mx, tz - mz) > REACH);
+        if let (Some(sim), Some((tx, tz))) = (aimed, them)
+            && !far
+        {
+            return self.walk_talk(walker, sim, walled(self, tx, tz), x, y);
         }
         let hit = seen.pick(x, y);
         let item = hit
             .item_id
-            .and_then(|id| self.items.iter().find(|i| i.id == id));
-        if let Some(item) = item.filter(|i| near(i.x, i.z)) {
-            let id = item.id;
-            return self.open_item_menu(id, x, y);
+            .and_then(|id| self.items.iter().find(|i| i.id == id))
+            .map(|i| (i.id, i.x, i.z));
+        if let Some((id, ix, iz)) = item {
+            if pmath::hypot(ix - mx, iz - mz) <= ARM {
+                let wall = walled(self, ix, iz);
+                return self.walk_open(wall, |s| s.open_item_menu(id, x, y));
+            }
+            far = true;
         }
         let placed = hit.object_id.and_then(|id| {
             self.world
@@ -349,12 +454,45 @@ impl Session {
                 if o.rot % 2.0 == 0.0 { [a, b] } else { [b, a] }
             };
             if distance_to_rect(mx, mz, o.x, o.z, w, d) <= ARM {
-                return self.open_menu(o.id, x, y);
+                let px = mx.clamp(o.x, o.x + w - 0.01);
+                let pz = mz.clamp(o.z, o.z + d - 0.01);
+                let wall = walled(self, px, pz);
+                return self.walk_open(wall, |s| s.open_menu(o.id, x, y));
             }
+            far = true;
         }
-        self.game
-            .toasts
-            .say("Nothing to use here.", self.now, 1500.0);
+        if let Some(sim) = self.walk.facing(REACH)
+            && let Some((tx, tz)) = at_of(sim)
+        {
+            return self.walk_talk(walker, sim, walled(self, tx, tz), x, y);
+        }
+        let word = if far {
+            "Too far: step closer."
+        } else {
+            "Nothing to use here."
+        };
+        self.game.toasts.say(word, self.now, 1500.0);
+    }
+
+    /// F on someone: their socials and Talk…, unless a wall is between.
+    fn walk_talk(&mut self, walker: f64, sim: f64, walled: bool, x: f64, y: f64) {
+        if walled {
+            self.game.toasts.say("Out of reach.", self.now, 1500.0);
+        } else {
+            self.open_social_menu(walker, sim, x, y);
+        }
+    }
+
+    /// F on a thing: its menu (`open`), unless a wall is between or there's nothing to do with it.
+    fn walk_open(&mut self, walled: bool, open: impl FnOnce(&mut Session) -> bool) {
+        let word = if walled {
+            "Out of reach."
+        } else if !open(self) {
+            "Nothing to do with that here."
+        } else {
+            return;
+        };
+        self.game.toasts.say(word, self.now, 1500.0);
     }
 }
 
@@ -408,28 +546,42 @@ mod tests {
         w.looked_from(0.0);
         out.clear();
         let fits = |x: f64, _: f64| x < 100.0;
-        assert!(!w.tick(0.0, false, &fits, &mut out));
-        w.key("W", true, false);
+        assert_eq!(w.tick(0.0, false, false, &fits, &mut out), WalkTick::Here);
+        w.key("W", true, false, false);
         assert!(w.walking());
-        w.tick(16.0, false, &fits, &mut out);
+        w.tick(16.0, false, false, &fits, &mut out);
         // (Ahead along heading 0: +x by 1.2 tiles.)
-        assert_eq!(sent(&out), ["Send(Steer { sim: 4.0, x: 6.2, z: 5.0 })"]);
+        assert_eq!(
+            sent(&out),
+            ["Send(Steer { sim: 4.0, x: 6.2, z: 5.0, run: false })"]
+        );
         // The way holds: no steer again within 150 ms; after it, one.
-        w.tick(100.0, false, &fits, &mut out);
+        w.tick(100.0, false, false, &fits, &mut out);
         assert_eq!(out.len(), 1);
-        w.tick(170.0, false, &fits, &mut out);
+        w.tick(170.0, false, false, &fits, &mut out);
         assert_eq!(out.len(), 2);
-        // Somebody in front within reach.
-        assert_eq!(w.facing(REACH), Some(7.0));
-        // A menu opens: the held keys let go, the walker stops where they stand.
-        w.tick(200.0, true, &fits, &mut out);
+        // Shift down: a run at once, the way the same.
+        w.key("Shift", true, false, true);
+        w.tick(180.0, false, false, &fits, &mut out);
         assert_eq!(
             sent(&out[2..]),
-            ["Send(Steer { sim: 4.0, x: 5.0, z: 5.0 })"]
+            ["Send(Steer { sim: 4.0, x: 6.2, z: 5.0, run: true })"]
         );
+        w.key("Shift", false, false, false);
+        out.truncate(2);
+        // Somebody in front within reach.
+        assert_eq!(w.facing(REACH), Some(7.0));
+        // A menu opens: the walker stops where they stand, the held key waits.
+        w.tick(200.0, true, false, &fits, &mut out);
+        assert_eq!(
+            sent(&out[2..]),
+            ["Send(Steer { sim: 4.0, x: 5.0, z: 5.0, run: false })"]
+        );
+        assert!(w.walking());
         // F uses; a key typed while blocked is not taken.
-        assert!(w.key("f", true, false));
-        assert!(!w.key("w", true, true));
+        assert!(w.key("f", true, false, false));
+        assert!(!w.key("a", true, true, false));
+        w.key("w", false, false, false);
         assert!(!w.walking());
         out.clear();
         w.exit(&mut out);
@@ -440,7 +592,33 @@ mod tests {
     }
 
     #[test]
-    fn a_drag_looks_round_a_turn_key_turns_and_off_the_map_is_lost() {
+    fn a_refused_steer_is_not_sent_again_until_the_keys_change() {
+        let s = snap(&[(4.0, 5.0, 5.0, 0.0)]);
+        let mut w = WalkMode::new(s.clone());
+        let mut out = Vec::new();
+        w.enter(4.0, &mut out);
+        w.looked_from(0.0);
+        out.clear();
+        let fits = |_: f64, _: f64| true;
+        w.key("w", true, false, false);
+        w.tick(0.0, false, false, &fits, &mut out);
+        assert_eq!(out.len(), 1);
+        w.refused();
+        w.tick(500.0, false, false, &fits, &mut out);
+        assert_eq!(out.len(), 1);
+        // Running is other keys: sent.
+        w.key("Shift", true, false, true);
+        w.tick(600.0, false, false, &fits, &mut out);
+        assert_eq!(out.len(), 2);
+        // Let go of a refused walk: no stop sent for it.
+        w.refused();
+        w.key("w", false, false, true);
+        w.tick(700.0, false, false, &fits, &mut out);
+        assert_eq!(out.len(), 2);
+    }
+
+    #[test]
+    fn a_drag_looks_round_a_turn_key_turns_and_off_the_map_waits_or_is_lost() {
         let s = snap(&[(4.0, 5.0, 5.0, 0.0)]);
         let mut w = WalkMode::new(s.clone());
         let mut out = Vec::new();
@@ -459,15 +637,28 @@ mod tests {
         assert_eq!(out.len(), 1);
         // D turns the heading down at 120°/s; a frame's step at most 0.1 s.
         let fits = |_: f64, _: f64| true;
-        w.tick(0.0, false, &fits, &mut out);
-        w.key("d", true, false);
-        w.tick(500.0, false, &fits, &mut out);
+        w.tick(0.0, false, false, &fits, &mut out);
+        w.key("d", true, false, false);
+        w.tick(500.0, false, false, &fits, &mut out);
         let Some(Effect::WalkLook { heading, .. }) = out.last() else {
             panic!()
         };
         assert!((heading - (0.95 - TURN * 0.1)).abs() < 1e-12);
-        // Away: walk mode is lost.
+        // Off the map (in a car, at work): the view leaves their head once, and is back in it when they are.
         s.rows.borrow_mut()[4] = 1.0;
-        assert!(w.tick(600.0, false, &fits, &mut out));
+        out.clear();
+        assert_eq!(w.tick(600.0, false, false, &fits, &mut out), WalkTick::Away);
+        assert_eq!(w.tick(700.0, false, false, &fits, &mut out), WalkTick::Here);
+        assert_eq!(sent(&out), ["WalkView(None)"]);
+        s.rows.borrow_mut()[4] = 0.0;
+        out.clear();
+        assert_eq!(w.tick(800.0, false, false, &fits, &mut out), WalkTick::Back);
+        assert_eq!(
+            sent(&out[..2]),
+            ["Send(Hold { sim: 4.0, on: true })", "WalkView(Some(0))"]
+        );
+        // Gone for good: lost.
+        s.rows.borrow_mut()[4] = 1.0;
+        assert_eq!(w.tick(900.0, false, true, &fits, &mut out), WalkTick::Lost);
     }
 }

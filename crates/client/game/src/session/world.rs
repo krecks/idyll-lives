@@ -62,6 +62,10 @@ impl Session {
             self.on_ui(ui);
         }
         for message in &d.errors {
+            // (Walking: most likely a steer refused, not sent again until the keys or the way change.)
+            if self.game.people.walking.is_some() {
+                self.walk.refused();
+            }
             self.toast(message);
             if self.game.live.mode == GameMode::Build {
                 self.play("error");

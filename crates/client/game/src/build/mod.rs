@@ -953,6 +953,13 @@ fn send(out: &mut Vec<Effect>, c: Command) {
 }
 
 impl BuildMode for BuildBuy {
+    fn wall_across(&self, ax: f64, az: f64, bx: f64, bz: f64) -> bool {
+        matches!(
+            self.edge_between(ax, az, bx, bz),
+            EdgeKind::Wall | EdgeKind::Window
+        )
+    }
+
     fn cancel(&mut self, game: &mut Game, _out: &mut Vec<Effect>) -> bool {
         self.cancel_now(game)
     }
