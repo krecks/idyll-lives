@@ -1,6 +1,6 @@
 [package]
 name = "client-media"
-description = "Sound, voice and language-model rules ported from web/src/audio, voice, llm and talk. No browser code."
+description = "Sound, voice and language-model rules (ported from the TS client). No browser code."
 edition.workspace = true
 version.workspace = true
 license.workspace = true

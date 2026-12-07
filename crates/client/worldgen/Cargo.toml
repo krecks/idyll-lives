@@ -1,6 +1,6 @@
 [package]
 name = "client-worldgen"
-description = "World and town generation and the editors' rules, ported from web/src/game. Deterministic to the last bit. No browser code."
+description = "World and town generation and the editors' rules. Deterministic to the last bit. No browser code."
 edition.workspace = true
 version.workspace = true
 license.workspace = true

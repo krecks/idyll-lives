@@ -1,6 +1,6 @@
 [package]
 name = "client-logic"
-description = "Small game and interface logic ported from web/src/game and web/src/ui. No browser code."
+description = "Small game and interface logic (ported from the TS client). No browser code."
 edition.workspace = true
 version.workspace = true
 license.workspace = true

@@ -2,6 +2,10 @@
 
 All notable changes to Idyll Lives. Versions follow [semantic versioning](https://semver.org); each release is a git tag `vX.Y.Z`.
 
+## Unreleased
+
+- **The TypeScript client is gone:** the PlayCanvas and Svelte client that played at `/ts/` for one release, its tests, Vite and every npm package of the client are removed, with the Basis decoder and the simulation's, sounds' and voice's JavaScript bindings. The site is built by `cargo site` alone and `/` opens the Rust client as before. Saves are untouched.
+
 ## 0.10.0 — 2026-12-05
 
 - **The game is Rust now:** the whole game (simulation, renderer on WebGPU, interface, sounds, voices and language model) runs as Rust compiled to WebAssembly, and it is what the game's address opens. Saves and settings carry over: Continue picks up the last game played in the old client. The old TypeScript client (PlayCanvas, Svelte) still plays at `/ts/` for one more release, on the same saves.
