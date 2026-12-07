@@ -560,6 +560,7 @@
     },
     {
       "id": "rangeCooker",
+      "how": { "bake": "low" },
       "name": "Range cooker",
       "model": "model.rangeCooker",
       "footprint": [
@@ -703,6 +704,7 @@
     },
     {
       "id": "fridgeFrenchDoor",
+      "how": { "drink": "can" },
       "name": "French-door fridge",
       "model": "model.fridgeFrenchDoor",
       "stores": true,
@@ -811,6 +813,7 @@
     },
     {
       "id": "fridgeRetro",
+      "how": { "drink": "can" },
       "name": "Retro fridge",
       "model": "model.fridgeRetro",
       "stores": true,
@@ -882,6 +885,7 @@
     },
     {
       "id": "fridgeMiniRetro",
+      "how": { "drink": "can" },
       "name": "Retro mini fridge",
       "model": "model.fridgeMiniRetro",
       "stores": true,
@@ -953,6 +957,7 @@
     },
     {
       "id": "wineFridge",
+      "how": { "drink": "wine" },
       "name": "Wine fridge",
       "model": "model.wineFridge",
       "footprint": [
@@ -1000,6 +1005,7 @@
     },
     {
       "id": "dishwasherCompact",
+      "how": { "wash": "rack", "clean": "rack" },
       "name": "Stainless dishwasher",
       "model": "model.dishwasherCompact",
       "footprint": [
@@ -1118,6 +1124,7 @@
     },
     {
       "id": "wallCabinetGlass",
+      "how": { "fetch": "high" },
       "name": "Glazed wall cabinet",
       "model": "model.wallCabinetGlass",
       "stations": [
@@ -1138,6 +1145,7 @@
     },
     {
       "id": "wallCabinetCorner",
+      "how": { "fetch": "high" },
       "name": "Wall cabinet with end shelves",
       "model": "model.wallCabinetCorner",
       "stations": [
@@ -1203,6 +1211,89 @@
       "decor": 0.4,
       "description": "Two oak shelves with jars, plates and a pot of herbs.",
       "interactions": []
+    },
+    {
+      "id": "chestFreezer",
+      "how": { "fetch": "chest" },
+      "name": "Chest freezer",
+      "model": "model.chestFreezer",
+      "stores": true,
+      "footprint": [
+        2,
+        1
+      ],
+      "price": 550,
+      "category": "kitchen",
+      "fillsWall": true,
+      "group": "appliances",
+      "stations": [
+        "ingredients"
+      ],
+      "description": "A wide lid over a deep well of frozen food: room for a whole shop, if you can find it again.",
+      "sounds": {
+        "fetch": "lidThud"
+      },
+      "interactions": [
+        {
+          "id": "frozenTreat",
+          "publicCost": 4,
+          "label": "Get some ice cream",
+          "anim": "fetch",
+          "minutes": 2,
+          "eat": {
+            "item": "iceCream",
+            "minutes": 6
+          },
+          "effects": {
+            "hunger": 0.12,
+            "fun": 0.18
+          },
+          "tags": [
+            "food"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "uprightFreezer",
+      "name": "Upright freezer",
+      "model": "model.uprightFreezer",
+      "stores": true,
+      "footprint": [
+        1,
+        1
+      ],
+      "price": 750,
+      "category": "kitchen",
+      "fillsWall": true,
+      "group": "appliances",
+      "stations": [
+        "ingredients"
+      ],
+      "description": "Drawers of frozen food, standing where a second fridge would.",
+      "sounds": {
+        "fetch": "fridgeDoor"
+      },
+      "interactions": [
+        {
+          "id": "frozenTreat",
+          "publicCost": 4,
+          "label": "Get some ice cream",
+          "anim": "fetch",
+          "minutes": 2,
+          "eat": {
+            "item": "iceCream",
+            "minutes": 6
+          },
+          "effects": {
+            "hunger": 0.12,
+            "fun": 0.18
+          },
+          "tags": [
+            "food"
+          ]
+        }
+      ]
     }
   ]
 }

@@ -11,16 +11,20 @@
 //!   - the hanging plant sways when watered (`sway`);
 //!   - the fireplace's flames grow on the logs while a resident warms up (`flames`);
 //!   - the curtains are drawn closed (`close`, `motions.night`: held while the game has them drawn, sim-core
-//!     `curtains.rs`), on cloth tabs over the rail.
+//!     `curtains.rs`), on cloth tabs over the rail; the blinds' slats shut and the shutters swing closed the same
+//!     way (`close`).
 
 use artkit::family::{Family, Model, motions};
 use artkit::json::Json;
 
 mod clock;
 mod common;
+mod fittings;
+mod hangers;
 mod hearth;
-mod ornaments;
+mod statues;
 mod textiles;
+mod vases;
 mod wall;
 
 use common::M;
@@ -37,6 +41,11 @@ fn clock() -> Json {
 // the wall, by design (`cargo check-glb`'s `footprint`):
 const CURTAINS_ACCEPT: &str = "the rail runs past the window, its opening plus a gathered panel each side, so the open \
                                curtains stack on the wall beside the glass (decor.md, M-decor-02)";
+
+// Folded back by day, the shutters lie flat on the wall either side of the window, 0.39 m past their footprint each
+// side, as an open curtain's panels stack beside the glass (`cargo check-glb`'s `footprint`):
+const SHUTTERS_ACCEPT: &str = "folded back by day, the two panels lie flat on the wall either side of the window, past \
+                               the footprint, and swing shut over it at night";
 
 /// The family.
 pub fn family() -> Family {
@@ -95,32 +104,28 @@ pub fn family() -> Family {
             )))
             .draws(5)
             .paint(&[("walnut", "Case"), ("dial", "Face")]),
-            Model::new("vaseTall", ornaments::vase_tall, (0.329, 1.27, 0.224))
+            Model::new("vaseTall", vases::vase_tall, (0.329, 1.27, 0.224))
                 .key("model.vaseTall")
                 .paint(&[("ceramic", "Body")]),
-            Model::new(
-                "urnPorcelain",
-                ornaments::urn_porcelain,
-                (0.36, 0.62, 0.363),
-            )
-            .key("model.urnPorcelain")
-            .paint(&[("porcelain", "Body")]),
-            Model::new("vasePedestal", ornaments::vase_pedestal, (0.4, 1.6, 0.4))
+            Model::new("urnPorcelain", vases::urn_porcelain, (0.36, 0.62, 0.363))
+                .key("model.urnPorcelain")
+                .paint(&[("porcelain", "Body")]),
+            Model::new("vasePedestal", vases::vase_pedestal, (0.4, 1.6, 0.4))
                 .key("model.vasePedestal")
                 .paint(&[("vase_blue", "Vase"), ("stone", "Pedestal")]),
-            Model::new("bustMarble", ornaments::bust_marble, (0.44, 1.539, 0.44))
+            Model::new("bustMarble", statues::bust_marble, (0.44, 1.539, 0.44))
                 .key("model.bustMarble")
                 .paint(&[("marble", "Bust"), ("stone", "Plinth")]),
-            Model::new("statueCat", ornaments::statue_cat, (0.311, 0.598, 0.41))
+            Model::new("statueCat", statues::statue_cat, (0.311, 0.598, 0.40))
                 .key("model.statueCat")
                 .paint(&[("concrete", "Body")]),
-            Model::new("statueHorse", ornaments::statue_horse, (0.46, 1.41, 0.44))
+            Model::new("statueHorse", statues::statue_horse, (0.46, 1.41, 0.44))
                 .key("model.statueHorse")
                 .paint(&[("bronze", "Body")]),
-            Model::new("coatRack", ornaments::coat_rack, (0.431, 1.788, 0.355))
+            Model::new("coatRack", hangers::coat_rack, (0.431, 1.788, 0.355))
                 .key("model.coatRack")
                 .paint(&[("oak", "Body")]),
-            Model::new("hangingPlant", ornaments::hanging_plant, (0.46, 1.83, 0.46))
+            Model::new("hangingPlant", hangers::hanging_plant, (0.46, 1.83, 0.46))
                 .key("model.hangingPlant")
                 .on_wall()
                 .motions(motions(r#"{"uses": {"water": "sway"}, "hold": 0.8}"#))
@@ -172,10 +177,53 @@ pub fn family() -> Family {
             Model::new("rugPattern", textiles::rug_pattern, (2.84, 0.024, 1.86))
                 .key("model.rugPattern")
                 .paint(&[("rug_ground", "Rug")]),
+            Model::new("blinds", fittings::blinds, (0.90, 0.806, 0.070))
+                .key("model.blinds")
+                .centre(0.0, -0.395)
+                .on_wall()
+                .motions(night())
+                .paint(&[("blind_slat", "Slats"), ("blind_rail", "Head rail")]),
+            Model::new("coatHooks", fittings::coat_hooks, (0.90, 0.14, 0.111))
+                .key("model.coatHooks")
+                .centre(0.0, -0.3745)
+                .on_wall()
+                .paint(&[("hook_board", "Board"), ("gadget_chrome", "Hooks")]),
+            Model::new("doorbell", fittings::doorbell, (0.084, 0.084, 0.036))
+                .key("model.doorbell")
+                .centre(0.0, -0.412)
+                .on_wall()
+                .paint(&[("bell_brass", "Brass"), ("bell_push", "Button")]),
+            Model::new("burglarAlarm", fittings::burglar_alarm, (0.22, 0.28, 0.061))
+                .key("model.burglarAlarm")
+                .centre(0.0, -0.3995)
+                .on_wall()
+                .motions(motions(r#"{"idle": "blink"}"#))
+                .paint(&[("gadget_white", "Case"), ("gadget_dark", "Keypad")]),
+            Model::new("shutters", fittings::shutters, (1.765, 0.765, 0.050))
+                .key("model.shutters")
+                .centre(0.0, -0.395)
+                .on_wall()
+                .motions(night())
+                .paint(&[("blind_rail", "Panels"), ("hook_board", "Frame")])
+                .accept("footprint", SHUTTERS_ACCEPT),
+            Model::new("hallStand", fittings::hall_stand, (0.90, 1.80, 0.35))
+                .key("model.hallStand")
+                .centre(0.0, -0.255)
+                .on_wall()
+                .paint(&[
+                    ("oak", "Wood"),
+                    ("gadget_chrome", "Hooks"),
+                    ("hall_glass", "Mirror"),
+                ]),
+            Model::new("cctvCamera", fittings::cctv_camera, (0.11, 0.14, 0.351))
+                .key("model.cctvCamera")
+                .centre(0.0, -0.2545)
+                .on_wall()
+                .paint(&[("gadget_white", "Housing"), ("cam_lens", "Lens")]),
         ],
         "The decor (crates/art/rooms/src/decor, built by cargo art): wall art and clocks, ornaments, curtains and \
              rugs. Listed in the base manifest's packs. The materials map onto the game's finishes so a model costs one \
              draw call per finish group. The clocks' hands tell the game's time (`clock`); the hanging plant sways when \
-             watered, the fire burns while a resident warms up by it, and the curtains are drawn at night.",
+             watered, the fire burns while a resident warms up by it, and the curtains, blinds and shutters close at night.",
     )
 }

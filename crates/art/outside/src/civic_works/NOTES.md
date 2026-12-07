@@ -30,12 +30,14 @@ finishes: one draw.
 ## The car lift (3 × 5)
 
 A two-post lift (blue posts on foot plates, carriages, hydraulic rams, a control box with its buttons and cable, a
-chequer floor plate between the posts) holding a hatchback on its four arms, sills 1.27 m up. The car: a body drawn from
-the side with empty arches, a glasshouse of tinted glass leaning in to its roof (`tapered`) under a roof, spoiler and
-pillars in its colour, lamps, grille, plates (white at the front, yellow at the back), mirrors, door seams and handles;
-in its arches black liners, brake discs with red calipers, hubs with studs, struts and springs; under it an exhaust,
-silencer and tank. Its four wheels (alloys, five spokes, `alloy`): two stacked under its nose, one lying under its
-tail, one leaning on the right post. One draw.
+chequer floor plate between the posts) holding a hatchback on its four arms, sills 1.27 m up. The car (`car_shell`,
+`car_running_gear`, `car_ends_and_underside`): three lofts, smooth round sections along its length (`BODY`, `HOUSE`,
+`ROOF`: the body, the tinted glasshouse leaning in, the roof panel), lamps,
+grille, plates (white at the front, yellow at the back), mirrors, door seams and handles; on each flank a flat dark
+arch with a wheel in it (`alloy`: plain tyre, dished rim, cap; four on the car, hanging); under it an exhaust,
+silencer and tank. One draw. Redone 2026-11-28: the wheels went from the floor onto the car, so it reads as a car
+(arches with wheels); the brake discs, hubs, calipers and springs (hidden by the wheels), the roof wing and the
+detached pillar bars are gone; the roof panel is wider. 6,628 triangles, far 2,860.
 
 ## The printing press (2 × 2)
 
@@ -80,7 +82,7 @@ the two cylinders).
 | Model | Size (w × h × d) | Triangles (far) | Draws | Colour parts |
 |---|---|---|---|---|
 | `model.fireEngine` | 2.51 × 3.17 × 5.84 m | 11,880 (3,616) | 1 | Paint, Lockers, Stripes, Ladders |
-| `model.carLift` | 2.94 × 2.76 × 4.09 m | 10,772 (2,836) | 1 | Lift, Car, Wheels |
+| `model.carLift` | 2.94 × 2.75 × 3.98 m | 6,628 (2,860) | 1 | Lift, Car, Wheels |
 | `model.printingPress` | 1.72 × 1.51 × 1.86 m | 3,912 | 3 | Press |
 | `model.firePole` | 0.84 × 2.80 × 0.84 m | 2,612 | 1 | Pole, Mat |
 | `model.hoseRack` | 0.88 × 0.79 × 0.30 m | 2,328 | 1 | Rack, Hose, Second hose |
@@ -123,3 +125,16 @@ engine 13,532 → 11,972, tyre rack 8,452 → 7,876.
 
 The fire engine's ladder gantries are 1.0 m long (1.3) and 0.45 m apart (0.6), so they stop short of the suction
 hoses beside them (the nearer at x -0.82) instead of running through them.
+
+## Rounder and cheaper (2026-11-27)
+
+The car lift's car was a ~380-line hand-drawn side outline bevelled all round (11,956 triangles with the lift, worst
+chord 21 mm); now three lofts (`BODY`, `HOUSE`, `ROOF` tables of stations) and a flat dark arch each side: the lift
+7,592 triangles, its far version 3,136. The roof is the top of a tall ellipse standing in the glass and the lofts' ends
+shrink, so no flat cap shows a hard edge. The lift's disc, hub, spring, silencer and pads no longer take `eased` (a
+bevelled twelve-sided cylinder cost ten times its quads; the gate only asked it of the pillars, rims, exhaust, arches,
+ram, pivots and floor plate); the wheels' tyres are plain and their windows gone. The
+fire engine's tyres and rims are 24 round (chord 4.3 mm, was 9.6; 12,548 triangles). The tyre rack's tyres are an
+octagon-section revolve (`rack_tyre`: 45-degree turns, sixteen round, smooth, no `eased`): 7,876, the same as before
+with a rounder section. The cement mixer's drum and its crust are
+rounded with `smooth_outline` (6,288, was 5,264).

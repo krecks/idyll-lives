@@ -14,7 +14,9 @@ and fingerpost on one 1 m tile.
 
 ## The models
 
-- **Dry-stone wall** (`walls.rs`, 2,944 triangles, one draw): six courses of field stones narrowing from 0.6 m at the
+- **Dry-stone wall** (`walls.rs`, 1,764 triangles since 2026-11-27: five courses of larger stones, 0.22 to 0.55 m long, each
+  dropped or set back a little with a dark heart behind so the chinks read, and seven cap stones of different widths and
+  heights; its numbers are named at the top of the file. Earlier: six courses of field stones narrowing from 0.6 m at the
   foot to 0.36 m under the coping (the batter: the West of Scotland DSWA's training wall is 1.4 m high, 70 cm at the
   base, 35 cm at the top), each stone its own length, a little lower than its course or set back, in the boulders'
   weathered greys (`garden_decor`'s rock colours); a coping of stones set on edge; lichen patches on the front face.
@@ -27,8 +29,9 @@ and fingerpost on one 1 m tile.
 - **Five-bar gate** (`gates.rs`): two oak posts with caps, five bars, two stiles, a diagonal brace and three iron
   hinges with a latch. The leaf is fixed shut; it is scenery, not an animated gate. 1.9 m: a small field gate (they
   are made 5 to 14 ft wide).
-- **Stone stile** (`walls.rs`): a length of the wall a course lower (0.96 m), with two through-stones standing out of
-  each face as steps, 0.3 m apart (BS 5709's step) and staggered, so the climb goes up one side and down the other.
+- **Stone stile** (`walls.rs`, 856 triangles; redone 2026-11-28): a short wall (three courses, 0.75 m, a dark heart)
+  with a flat cap stone on each end pier and a wide flat slab between them to cross on, two stone blocks built up
+  against each face as steps (0.27 m each, the lower one deeper), and an oak hand post up through one pier.
 - **Fingerpost** (`gates.rs`): an iron post on a stone footing with a ball finial and three white arms with pointed
   ends, 2.1 to 2.5 m up, at a T junction: two along the lane (0° and 180°) and one down the side lane (90°, to the
   front). The arms reach 0.5 m from the post, so the two along the lane span its tile (a real one's are 0.6 m and
@@ -50,3 +53,12 @@ and fingerpost on one 1 m tile.
 - **The gate does not open.** No interaction or clip; it matches the static field-boundary set.
 - **Content group.** The five objects are in `web/public/content/countryside.json` under the existing `community` /
   `countryside` group, so no new group, content file or `base.json` include is needed.
+- **Stile redone (2026-11-28)** as above (the oak treads on legs and the on-edge coping were unclear). Earlier:
+  **reworked (2026-11-27).** A step stile over a low stone wall (two courses and a coping, 0.45 m): an oak post
+  at each end and an oak tread on legs against each face (0.25 m up, 0.25 m down). The through-stones are gone; the
+  model now also paints `oak` ("Wood").
+
+## Hedgerow (2026-11-27)
+
+The hedgerow's block is `hedge_block` with `rough = 1`: an uneven top of swollen clumps, five bare saplings with leaf
+sprays standing out of it to 1.45 m, and nine haws (red, on `foliage`). 3,006 triangles, one draw.

@@ -43,6 +43,9 @@ use std::path::{Path, PathBuf};
 
 /// The reference table, from the checkout's root.
 pub const REFERENCE: &str = "docs/review/reference.json";
+/// The baseline's sections (tools/art/gate-baseline.json) `cargo review uses` keeps (its own gate, not check-glb's).
+pub const USES_CHECKS: [&str; 4] = ["uses.manner", "uses.sound", "uses.shut", "uses.hands"];
+
 mod baseline;
 mod flags;
 mod main;
