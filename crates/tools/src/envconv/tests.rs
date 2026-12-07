@@ -404,3 +404,105 @@ fn committed_sky_is_the_hdri() {
         }
     }
 }
+
+#[test]
+fn a_small_panorama_maps_onto_the_cube_texel_for_texel() {
+    let pano = Panorama {
+        width: 8,
+        height: 4,
+        texels: (0..32).map(|i| [i as f32, 0.0, 0.0]).collect(),
+    };
+    let want: [[f32; 16]; 6] = [
+        [
+            5., 5., 6., 7., 13., 5., 6., 7., 13., 13., 14., 15., 13., 21., 22., 23.,
+        ],
+        [
+            1., 1., 2., 3., 9., 1., 2., 3., 9., 9., 10., 11., 9., 17., 18., 19.,
+        ],
+        [
+            1., 1., 7., 7., 1., 1., 7., 7., 2., 2., 4., 6., 3., 3., 4., 5.,
+        ],
+        [
+            19., 19., 20., 21., 19., 19., 20., 21., 18., 18., 28., 22., 17., 17., 23., 23.,
+        ],
+        [
+            3., 3., 4., 5., 11., 3., 4., 5., 11., 11., 12., 13., 11., 19., 20., 21.,
+        ],
+        [
+            7., 7., 7., 1., 15., 7., 7., 1., 15., 15., 15., 9., 15., 23., 23., 17.,
+        ],
+    ];
+    let cube = panorama_to_cube(&pano, 4);
+    let differ = (0..6)
+        .flat_map(|f| (0..16).map(move |i| (f, i)))
+        .filter(|&(f, i)| cube.faces[f][i][0] != want[f][i])
+        .count();
+    // (Ties between two texels may fall either way by the direction's rounding.)
+    assert!(differ <= 2, "{differ} texels differ");
+}
+
+#[test]
+fn the_polynomial_is_the_sky_smoothed_twice() {
+    let cube_of = |f: &dyn Fn([f64; 3]) -> f64| {
+        let n = 64;
+        Cube {
+            size: n,
+            faces: std::array::from_fn(|face| {
+                (0..n * n)
+                    .map(|i| {
+                        let s = (2 * (i % n) + 1) as f64 / n as f64 - 1.0;
+                        let t = (2 * (i / n) + 1) as f64 / n as f64 - 1.0;
+                        let v = f(face_dir(face, s, t)) as f32;
+                        [v, v, v]
+                    })
+                    .collect()
+            }),
+        }
+    };
+    let red = |f: &dyn Fn([f64; 3]) -> f64| cube_polynomial(&cube_of(f)).map(|c| c[0]);
+    let near = |a: [f64; 9], b: [f64; 9]| {
+        assert!(
+            a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 2e-4),
+            "{a:?} vs {b:?}"
+        )
+    };
+    near(red(&|_| 1.0), [0., 0., 0., 1., 1., 1., 0., 0., 0.]);
+    near(
+        red(&|d| 2.0 + d[0]),
+        [4. / 9., 0., 0., 2., 2., 2., 0., 0., 0.],
+    );
+    near(
+        red(&|d| 2.0 + d[0] * d[1]),
+        [0., 0., 0., 2., 2., 2., 0., 0., 1. / 16.],
+    );
+    near(
+        red(&|d| 2.0 + 3.0 * d[2] * d[2] - 1.0),
+        [0., 0., 0., 1.9375, 1.9375, 2.125, 0., 0., 0.],
+    );
+    near(
+        red(&|_| 5000.0),
+        [0., 0., 0., 4096., 4096., 4096., 0., 0., 0.],
+    );
+}
+
+#[test]
+fn the_irradiance_undoes_one_smoothing() {
+    let one = |k: usize, v: f64| {
+        let mut p = [[0.0; 3]; 9];
+        p[k] = [v; 3];
+        p
+    };
+    let red = |p: [[f64; 3]; 9]| babylon_irradiance(&p).map(|c| c[0]);
+    let mut constant = one(3, 1.0);
+    constant[4] = [1.0; 3];
+    constant[5] = [1.0; 3];
+    assert_eq!(red(constant), [0., 0., 0., 1., 1., 1., 0., 0., 0.]);
+    assert_eq!(red(one(1, 1.0)), [0., 1.5, 0., 0., 0., 0., 0., 0., 0.]);
+    assert_eq!(red(one(8, 1.0)), [0., 0., 0., 0., 0., 0., 0., 0., 4.]);
+    let xx = red(one(3, 1.0));
+    let want = [0., 0., 0., 3., -1., -1., 0., 0., 0.];
+    assert!(
+        xx.iter().zip(&want).all(|(a, b)| (a - b).abs() < 1e-12),
+        "{xx:?}"
+    );
+}

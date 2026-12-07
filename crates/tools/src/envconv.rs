@@ -242,12 +242,6 @@ pub fn babylon_sky(pano: &Panorama) -> BabylonSky {
 }
 
 type V3 = [f64; 3];
-fn add(a: V3, b: V3) -> V3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
 fn scale(a: V3, s: f64) -> V3 {
     [a[0] * s, a[1] * s, a[2] * s]
 }
@@ -262,14 +256,110 @@ fn normalize(v: V3) -> V3 {
 }
 
 /// The equirectangular panorama resampled into a cube of `size`² faces (nearest texel, sampled at texel corners).
-pub fn panorama_to_cube(_pano: &Panorama, _size: usize) -> Cube {
-    todo!("X-03 clean-room: see clean-room/spec/envconv.md")
+pub fn panorama_to_cube(pano: &Panorama, size: usize) -> Cube {
+    let (w, h) = (pano.width as f64, pano.height as f64);
+    let faces = std::array::from_fn(|f| {
+        let mut face = Vec::with_capacity(size * size);
+        for y in 0..size {
+            for x in 0..size {
+                let s = 2.0 * x as f64 / size as f64 - 1.0;
+                let t = 2.0 * y as f64 / size as f64 - 1.0;
+                let g = face_dir(f, s, t);
+                let v = [g[2], -g[1], g[0]];
+                // Equirectangular: longitude across, polar angle down; the image read bottom-up.
+                // (+ 0.0: a negative zero would put the seam's ties on the far side.)
+                let lon = (v[2] + 0.0).atan2(v[0] + 0.0);
+                let polar = v[1].clamp(-1.0, 1.0).acos();
+                let px =
+                    (((lon / (2.0 * PI) + 0.5) * w + 0.5).floor()).clamp(0.0, w - 1.0) as usize;
+                let py = ((polar / PI * h + 0.5).floor()).clamp(0.0, h - 1.0) as usize;
+                face.push(pano.texels[(pano.height - 1 - py) * pano.width + px]);
+            }
+        }
+        face
+    });
+    Cube { size, faces }
 }
 
 /// The cube's light as a polynomial per colour channel (x, y, z, xx, yy, zz, yz, zx, xy): its L2 spherical
 /// harmonics, smoothed twice by the cosine lobe over π (see clean-room/spec/envconv.md).
-pub fn cube_polynomial(_cube: &Cube) -> [[f64; 3]; 9] {
-    todo!("X-03 clean-room: see clean-room/spec/envconv.md")
+pub fn cube_polynomial(cube: &Cube) -> [[f64; 3]; 9] {
+    // Real L2 harmonics (Ramamoorthi & Hanrahan 2001), each texel weighted by its solid angle (Driscoll 2012).
+    let basis = |[x, y, z]: V3| -> [f64; 9] {
+        [
+            0.282_094_791_773_878_14,
+            0.488_602_511_902_919_9 * y,
+            0.488_602_511_902_919_9 * z,
+            0.488_602_511_902_919_9 * x,
+            1.092_548_430_592_079 * x * y,
+            1.092_548_430_592_079 * y * z,
+            0.315_391_565_252_520_05 * (3.0 * z * z - 1.0),
+            1.092_548_430_592_079 * x * z,
+            0.546_274_215_296_039_5 * (x * x - y * y),
+        ]
+    };
+    let corner = |s: f64, t: f64| (s * t).atan2((s * s + t * t + 1.0).sqrt());
+    let n = cube.size;
+    let mut coeffs = [[0.0; 3]; 9];
+    let mut total = 0.0;
+    for (f, face) in cube.faces.iter().enumerate() {
+        for y in 0..n {
+            for x in 0..n {
+                let at = |i: usize| 2.0 * i as f64 / n as f64 - 1.0;
+                let (s0, s1, t0, t1) = (at(x), at(x + 1), at(y), at(y + 1));
+                let weight = corner(s0, t0) - corner(s0, t1) - corner(s1, t0) + corner(s1, t1);
+                let d = face_dir(f, (s0 + s1) / 2.0, (t0 + t1) / 2.0);
+                let b = basis(d);
+                total += weight;
+                for ch in 0..3 {
+                    let v = face[y * n + x][ch] as f64;
+                    let v = if v.is_nan() {
+                        0.0
+                    } else {
+                        v.clamp(0.0, 4096.0)
+                    };
+                    for k in 0..9 {
+                        coeffs[k][ch] += b[k] * v * weight;
+                    }
+                }
+            }
+        }
+    }
+    // Weights summing to exactly 4π; the cosine lobe over π (bands × 1, 2/3, 1/4) applied twice.
+    let norm = 4.0 * PI / total;
+    let gains = [
+        1.0,
+        4.0 / 9.0,
+        4.0 / 9.0,
+        4.0 / 9.0,
+        1.0 / 16.0,
+        1.0 / 16.0,
+        1.0 / 16.0,
+        1.0 / 16.0,
+        1.0 / 16.0,
+    ];
+    let mut p = [[0.0; 3]; 9];
+    for ch in 0..3 {
+        let c: [f64; 9] = std::array::from_fn(|k| coeffs[k][ch] * norm * gains[k]);
+        let k1 = 0.488_602_511_902_919_9;
+        let (k2, k20, k22) = (
+            1.092_548_430_592_079,
+            0.315_391_565_252_520_05,
+            0.546_274_215_296_039_5,
+        );
+        let constant = c[0] * 0.282_094_791_773_878_14;
+        // 3z² − 1 = 2zz − xx − yy on the unit sphere; a constant is written into xx, yy and zz.
+        p[0][ch] = c[3] * k1;
+        p[1][ch] = c[1] * k1;
+        p[2][ch] = c[2] * k1;
+        p[3][ch] = constant - c[6] * k20 + c[8] * k22;
+        p[4][ch] = constant - c[6] * k20 - c[8] * k22;
+        p[5][ch] = constant + 2.0 * c[6] * k20;
+        p[6][ch] = c[5] * k2;
+        p[7][ch] = c[7] * k2;
+        p[8][ch] = c[4] * k2;
+    }
+    p
 }
 
 /// The direction through face `face` at (s, t) in -1..1 (the GPU's cube convention).
@@ -381,8 +471,20 @@ pub fn convert(sky: &BabylonSky, size: usize) -> PcEnv {
 
 /// The irradiance the look was calibrated on, as a polynomial of the same form as `cube_polynomial`'s: that
 /// polynomial with one of its two smoothings undone (bands × 1, 3/2, 4).
-pub fn babylon_irradiance(_p: &[[f64; 3]; 9]) -> [[f64; 3]; 9] {
-    todo!("X-03 clean-room: see clean-room/spec/envconv.md")
+pub fn babylon_irradiance(p: &[[f64; 3]; 9]) -> [[f64; 3]; 9] {
+    let mut out = [[0.0; 3]; 9];
+    for ch in 0..3 {
+        // xx, yy, zz: their mean is band 0, the rest (traceless) band 2.
+        let mean = (p[3][ch] + p[4][ch] + p[5][ch]) / 3.0;
+        for k in 0..9 {
+            out[k][ch] = match k {
+                0..3 => p[k][ch] * 1.5,
+                3..6 => mean + (p[k][ch] - mean) * 4.0,
+                _ => p[k][ch] * 4.0,
+            };
+        }
+    }
+    out
 }
 
 /// Babylon's irradiance polynomial at `m` (`computeEnvironmentIrradiance`).
