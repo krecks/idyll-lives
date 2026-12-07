@@ -2,7 +2,7 @@
 
 All notable changes to Idyll Lives. Versions follow [semantic versioning](https://semver.org); each release is a git tag `vX.Y.Z`.
 
-## Unreleased
+## 0.10.1 — 2026-12-07
 
 - **The TypeScript client is gone:** the PlayCanvas and Svelte client that played at `/ts/` for one release, its tests, Vite and every npm package of the client are removed, with the Basis decoder and the simulation's, sounds' and voice's JavaScript bindings. The site is built by `cargo site` alone and `/` opens the Rust client as before. Saves are untouched.
 - **Faster switching between lots:** moving the camera to another lot in a big world shows it in about 0.4 s instead of 2.5 s (0.55 s the first time a lot is visited). The world's land, its ground, plants and grass are no longer worked out again for every lot, and a lot's model files (its things', plants' and street's) are fetched together and read in the background.
