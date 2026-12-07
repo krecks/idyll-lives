@@ -762,9 +762,6 @@ impl ShellUi {
         wake: Rc<dyn Fn()>,
         keys: Vec<String>,
     ) -> Result<ShellUi, String> {
-        if let Some(script) = worker::get(files, "job-worker.js").as_string() {
-            lot_view::land_jobs(&script);
-        }
         let module = worker::get(files, "client.wasm").as_string();
         let assets = module
             .as_deref()

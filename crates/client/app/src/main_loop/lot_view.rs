@@ -1296,16 +1296,8 @@ async fn build(
         == Some(WorldSize::Big);
     let (shade_asked, grass_asked) = reach
         .filter(|_| big)
-        .and_then(|_| {
-            let input = serde_json::to_vec(&land_structure(&world)).ok()?;
-            LAND_JOBS.with(|j| {
-                let [shade, grass] = j.borrow().clone()?;
-                Some((
-                    shade.ask("land-shade", input.clone(), None),
-                    grass.ask("land-grass", input, None),
-                ))
-            })
-        })
+        .and_then(|_| land_parts(serde_json::to_vec(&land_structure(&world)).ok()?))
+        .map(|[shade, grass]| (shade, grass))
         .unzip();
     // The street first (R-17): its slots are every lot's first, so its groups' vertices go into any lot as made.
     if let Some(street) = &street {
@@ -1394,9 +1386,9 @@ async fn build(
     // the lot (H-05): the grass field (`client_render::lawn`) and its mesh, over the flat stand-in.
     let shaded = match shade_asked {
         Some(asked) => {
-            let got = asked.await;
+            let got = asked.get(0).await;
             turns.resumed();
-            got.ok()
+            got
         }
         None => None,
     };
@@ -1409,7 +1401,7 @@ async fn build(
             stone,
             reach,
             &quality,
-            shaded.as_deref(),
+            shaded.as_deref().map(Vec::as_slice),
         )
     });
     let mut lawn = land.is_none().then(|| lawn_parts(&world, centre, slot));
@@ -1578,10 +1570,9 @@ async fn build(
     if let Some((land, _)) = &land {
         let part = match grass_asked {
             Some(asked) => {
-                let got = asked.await;
+                let got = asked.get(1).await;
                 turns.resumed();
-                got.ok()
-                    .and_then(|b| client_scene::nature::render_data::grass_of_bytes(&b))
+                got
             }
             None => None,
         };
@@ -1612,6 +1603,8 @@ fn land_structure(world: &World) -> client_base::protocol_world::WorldStructure 
     s.junctions = world.junctions.as_deref().cloned();
     s.parking = world.parking.as_deref().cloned();
     s.car_parks = world.car_parks.as_deref().cloned();
+    // (The land reads no version: a world patched since, a door opened, is the same land, `land_parts` keeps it.)
+    s.version = 0.0;
     client_scene::nature::render_data::land_world(&s)
 }
 
@@ -1676,6 +1669,65 @@ thread_local! {
     /// The job workers a big world's grass field's land part and its ground tiles' shading are made in, side by side,
     /// while its lot builds (U-07T); None (a page without the shell's files): made on this thread.
     static LAND_JOBS: RefCell<Option<[client_web::jobs::Jobs; 2]>> = const { RefCell::new(None) };
+}
+
+/// A big world's land parts made in the job workers (its ground's shading, its grass field's land part), kept for the
+/// land they were made from: a focus switch on the same land asks for neither again (2 s of every switch otherwise).
+#[derive(Default)]
+struct LandMade {
+    input: Option<Rc<[u8]>>,
+    parts: [Option<Rc<Vec<u8>>>; 2],
+}
+
+thread_local! {
+    static LAND_MADE: RefCell<LandMade> = RefCell::default();
+}
+
+/// A land part: kept from an earlier build of the same land, or asked of a job worker (for this land's `input`).
+enum LandPart {
+    Kept(Rc<Vec<u8>>),
+    Asked(client_web::jobs::Answer, Rc<[u8]>),
+}
+
+impl LandPart {
+    /// The part's bytes (None: its job failed); one asked for is kept while the land is the last one asked for.
+    async fn get(self, k: usize) -> Option<Rc<Vec<u8>>> {
+        match self {
+            LandPart::Kept(b) => Some(b),
+            LandPart::Asked(answer, input) => {
+                let b = Rc::new(answer.await.ok()?);
+                LAND_MADE.with_borrow_mut(|m| {
+                    if m.input.as_ref().is_some_and(|i| Rc::ptr_eq(i, &input)) {
+                        m.parts[k] = Some(b.clone());
+                    }
+                });
+                Some(b)
+            }
+        }
+    }
+}
+
+/// The shading and the grass of the land `input` (`land_structure`'s, serialised), kept or asked of the job workers;
+/// None: no job workers (made on this thread).
+fn land_parts(input: Vec<u8>) -> Option<[LandPart; 2]> {
+    let jobs = LAND_JOBS.with(|j| j.borrow().clone());
+    LAND_MADE.with_borrow_mut(|m| {
+        if m.input.as_deref() != Some(&input[..]) {
+            *m = LandMade {
+                input: Some(input.into()),
+                parts: [None, None],
+            };
+        }
+        let input = m.input.clone()?;
+        let part = |k: usize, kind: &str| match &m.parts[k] {
+            Some(b) => Some(LandPart::Kept(b.clone())),
+            None => Some(LandPart::Asked(
+                jobs.as_ref()?[k].ask(kind, input.to_vec(), None),
+                input.clone(),
+            )),
+        };
+        Some([part(0, "land-shade")?, part(1, "land-grass")?])
+    })
 }
 
 /// Big worlds' grass (its land part) and ground shading made in job workers of `script` (`job-worker.js`) from now on.
@@ -1757,25 +1809,54 @@ fn lawn_parts(world: &World, centre: [f32; 3], slot: u16) -> LawnParts {
     }
 }
 
-/// A big world's lawn (`lawn_parts` there): the grass field alone, its land part from the job (`part`; None: made here
-/// from the ground's layout, the same land: `render_data`), its town mask made here, lowered by the lot's pad as the
-/// land is (the ground is the land's own: no mesh).
+thread_local! {
+    /// The last big world's grass field (its town part made, not lowered) and the land part it grew from (`LAND_MADE`'s):
+    /// the next lot's on the same land made again only round what changed on the lawn (a focus switch: nothing, or a
+    /// door; `lawn_changes`).
+    static TOWN_GRASS: RefCell<Option<(Rc<Vec<u8>>, client_scene::nature::grass::GrassField)>> =
+        const { RefCell::new(None) };
+}
+
+/// A big world's lawn (`lawn_parts` there): the grass field alone, its land part from the job (`part`, as
+/// `grass_bytes` wrote it; None: made here from the ground's layout, the same land: `render_data`), its town mask made
+/// here (or the last one's carried over: `TOWN_GRASS`), lowered by the lot's pad as the land is (the ground is the
+/// land's own: no mesh).
 fn lawn_on_land(
     world: &World,
     centre: [f32; 3],
     slot: u16,
     layout: &client_scene::nature::LandscapeLayout,
-    part: Option<client_scene::nature::grass::GrassField>,
+    part: Option<Rc<Vec<u8>>>,
 ) -> LawnParts {
-    use client_scene::nature::grass::grass_field;
-    use client_scene::nature::render_data::with_town_grass;
+    use client_scene::nature::grass::{grass_field, town_grass};
+    use client_scene::nature::render_data::{grass_of_bytes, with_town_grass};
+    use client_scene::nature::{LawnChange, lawn_changes};
     let t0 = js_sys::Date::now();
     let structure = lawn_structure(world);
     let from_job = part.is_some();
-    let mut field = match part {
-        Some(part) => with_town_grass(part, &structure),
-        None => grass_field(&structure, &layout.painter(), layout.ring),
+    let kept = TOWN_GRASS
+        .take()
+        .filter(|(b, _)| part.as_ref().is_some_and(|p| Rc::ptr_eq(p, b)));
+    let mut field = match kept {
+        Some((_, mut field))
+            if let Some(was) = field.made_for().cloned()
+                && let Some(rects) = lawn_changes(&was, &structure) =>
+        {
+            let change = LawnChange {
+                was: &was,
+                rects: &rects,
+            };
+            town_grass(&mut field, &structure, None, None, Some(&change));
+            field
+        }
+        _ => match part.as_deref().and_then(|b| grass_of_bytes(b)) {
+            Some(part) => with_town_grass(part, &structure),
+            None => grass_field(&structure, &layout.painter(), layout.ring),
+        },
     };
+    if let Some(part) = part {
+        TOWN_GRASS.set(Some((part, field.clone())));
+    }
     let (cx, cz) = (f64::from(centre[0]), f64::from(centre[2]));
     let datum = layout.pad_at(cx, cz).unwrap_or(0.0) as f32;
     for k in (0..field.ground.len()).step_by(3) {

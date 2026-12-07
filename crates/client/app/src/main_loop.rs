@@ -176,6 +176,10 @@ impl Client {
                 .unwrap_or_default(),
             reports: prefs.local.get(client_ml::devices::KEY).map(String::from),
         });
+        // (Every page with the site's files, the shell's or a bench's: a big world's land is made off this thread.)
+        if let Some(script) = worker::get(&start.files, "job-worker.js").as_string() {
+            lot_view::land_jobs(&script);
+        }
         Client {
             #[cfg(feature = "bench")]
             probe: probe::Probe::asked(&start.url),
