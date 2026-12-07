@@ -3,9 +3,9 @@
 //! Cross-origin isolation where the host cannot send the headers (GitHub Pages): the site's own responses get COOP,
 //! COEP and CORP, so the page gets `SharedArrayBuffer`. It also keeps what never changes under its URL:
 //!
-//! - `DATA` (kept across builds): the build's hashed files (`assets/<name>-<8>.<ext>`, not the voice's and model's
-//!   runtimes, which keep their own) and data asked for by its content hash (`?h=<12 hex>`). Once per start, when
-//!   the page reads this build's `bundle.json`, the kept files it no longer lists (`built`, `hashes`) are let go;
+//! - `DATA` (kept across builds): the build's hashed files (`assets/<name>-<8>.<ext>`) and data asked for by its
+//!   content hash (`?h=<12 hex>`). Once per start, when the page reads this build's `bundle.json`, the kept files it
+//!   no longer lists (`built`, `hashes`) are let go;
 //! - `littlelives-build-<id>`: data asked for with this build's query (`?v=<id>`); a new build deletes the old one's.
 //!
 //! The rest, the page included, comes from the network with the headers.
@@ -46,10 +46,9 @@ fn is_hash(value: &str) -> bool {
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// A build's file name directly under `assets/` (`HASHED`, `/^[^/]+-[\w-]{8}\.(?:js|css|wasm|woff2)$/`), not one
-/// kept elsewhere (`KEPT_ELSEWHERE`, `/^(?:ort-|voice_wasm_bg-)/`).
+/// A build's file name directly under `assets/` (`HASHED`, `/^[^/]+-[\w-]{8}\.(?:js|css|wasm|woff2)$/`).
 pub fn is_built_name(name: &str) -> bool {
-    if name.contains('/') || name.starts_with("ort-") || name.starts_with("voice_wasm_bg-") {
+    if name.contains('/') {
         return false;
     }
     let Some(stem) = [".js", ".css", ".wasm", ".woff2"]
@@ -413,7 +412,6 @@ mod tests {
         );
         assert_eq!(cache_of("assets/index-Ab_d1-34.js", false), None);
         assert_eq!(of("assets/models/held/mug.glb?h=0123456789ab&x=1"), None);
-        assert_eq!(of("assets/ort-wasm-Ab_d1-34.wasm"), None);
         assert_eq!(of("assets/models/held/mug.glb?h=0123456789AB"), None);
         // (`HASHED` edges: a sub-folder, an empty name before the hash, a 7-character hash, another extension.)
         for name in [
@@ -421,7 +419,6 @@ mod tests {
             "-Ab_d1-34.js",
             "a-Ab_d1-3.js",
             "a-Ab_d1-34.png",
-            "voice_wasm_bg-Ab_d1-34.wasm",
         ] {
             assert!(!is_built_name(name), "{name}");
         }

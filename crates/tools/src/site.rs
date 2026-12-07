@@ -308,7 +308,7 @@ pub fn build(root: &Path, out: &Path, opts: Loader, source: bool) -> Result<Stri
     let id = build_id(root);
     let public = root.join("web/public");
     let assets_out = root.join("web/.assets/out");
-    let (hashed, elsewhere) = worker_patterns();
+    let hashed = hashed_rule();
     // (No file of public/assets may look like a build's: the service worker would keep it for good.)
     for entry in
         std::fs::read_dir(public.join("assets")).map_err(|e| format!("public/assets: {e}"))?
@@ -381,7 +381,7 @@ pub fn build(root: &Path, out: &Path, opts: Loader, source: bool) -> Result<Stri
     }
     copy_tree(&root.join("web/.rs"), out, &["pkg"])?;
 
-    let bundle = bundle(out, &hashed, &elsewhere, source)?;
+    let bundle = bundle(out, &hashed, source)?;
     std::fs::write(out.join("bundle.json"), bundle).map_err(|e| format!("bundle.json: {e}"))?;
     let sw = out.join("isolation-sw.js");
     std::fs::write(&sw, stamp(&text(&sw)?, &id)?).map_err(|e| format!("isolation-sw.js: {e}"))?;
@@ -411,8 +411,8 @@ pub fn build(root: &Path, out: &Path, opts: Loader, source: bool) -> Result<Stri
 
 /// `bundle.json` of the site in `out`: `files`, the texts every start reads (`content/base.json` and what it
 /// includes, the house templates, the asset manifests and their packs, the copies' index) by their path below the site; `hashes`, the first 12 hex of the SHA-256 of every data file
-/// (`DATA_DIRS`) by its path as a URL spells it; `built`, the build's hashed files (`HASHED`, not `KEPT_ELSEWHERE`).
-fn bundle(out: &Path, hashed: &Regex, elsewhere: &Regex, source: bool) -> Result<String, String> {
+/// (`DATA_DIRS`) by its path as a URL spells it; `built`, the build's hashed files (`hashed_rule`).
+fn bundle(out: &Path, hashed: &Regex, source: bool) -> Result<String, String> {
     let mut files: Vec<(String, String)> = Vec::new();
     let mut add = |path: &str| -> Result<serde_json::Value, String> {
         let raw = text(&out.join(path))?;
@@ -451,7 +451,7 @@ fn bundle(out: &Path, hashed: &Regex, elsewhere: &Regex, source: bool) -> Result
         .collect();
     let mut built: Vec<String> = names
         .into_iter()
-        .filter(|n| hashed.is_match(n) && !elsewhere.is_match(n))
+        .filter(|n| hashed.is_match(n))
         .map(|n| format!("assets/{n}"))
         .collect();
     built.sort();
@@ -523,13 +523,10 @@ fn hash_all(files: &[(String, PathBuf)]) -> Result<Vec<String>, String> {
     })
 }
 
-/// The service worker's rules for a build's file (`client-sw`'s `built`): a name directly under `assets/` with an
-/// 8-character hash, and the names it keeps elsewhere.
-fn worker_patterns() -> (Regex, Regex) {
-    (
-        Regex::new(r"^[^/]+-[\w-]{8}\.(?:js|css|wasm|woff2)$").expect("HASHED"),
-        Regex::new(r"^(?:ort-|voice_wasm_bg-)").expect("KEPT_ELSEWHERE"),
-    )
+/// The service worker's rule for a build's file (`client-sw`'s `is_built_name`): a name directly under `assets/` with
+/// an 8-character hash.
+fn hashed_rule() -> Regex {
+    Regex::new(r"^[^/]+-[\w-]{8}\.(?:js|css|wasm|woff2)$").expect("HASHED")
 }
 
 /// The service worker with this build's id in place of `'dev'`.
@@ -820,13 +817,12 @@ mod tests {
 
     #[test]
     fn names_are_what_the_service_worker_keeps() {
-        let (hashed_rule, elsewhere) = worker_patterns();
+        let hashed_rule = hashed_rule();
         for name in [
             hashed("client-worker", "js", b"x"),
             hashed("client", "wasm", b"x"),
         ] {
             assert!(hashed_rule.is_match(&name), "{name}");
-            assert!(!elsewhere.is_match(&name), "{name}");
         }
         let name = hashed("client-worker", "js", b"x");
         assert_eq!(plain(&name), "client-worker.js");
@@ -835,7 +831,6 @@ mod tests {
             hashed("client", "wasm", b"b")
         );
         assert!(!hashed_rule.is_match("manifest.json"));
-        assert!(elsewhere.is_match("voice_wasm_bg-0a1b2c3d.wasm"));
         assert!(
             stamp("const BUILD = 'dev';", "abc1234-x")
                 .unwrap()
