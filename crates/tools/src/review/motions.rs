@@ -23,38 +23,25 @@ pub fn motions(paths: &Paths) -> Result<BTreeMap<String, Value>, String> {
     Ok(out)
 }
 
-/// The body of `const <name>… = {` in TypeScript `source`, up to its closing `};` at the start of a line.
-fn ts_block<'a>(source: &'a str, name: &str) -> Result<&'a str, String> {
-    let head = Regex::new(&format!(r"(?m)^(?:export )?const {name}\b[^=]*= \{{\n")).unwrap();
-    let start = head
-        .find(source)
-        .ok_or_else(|| format!("no `const {name} = {{` in the source"))?
-        .end();
-    let end = source[start..]
-        .find("\n};")
-        .ok_or_else(|| format!("`{name}` has no closing `}};`"))?;
-    Ok(&source[start..start + end])
+/// The animations the uses of `objects` name that the residents' runtime plays (`client-scene`'s `action`).
+pub fn known_actions(objects: &[Object]) -> BTreeSet<String> {
+    objects
+        .iter()
+        .flat_map(|o| &o.uses)
+        .filter(|u| action(&u.anim, "", 1.7, "", false, false).is_some())
+        .map(|u| u.anim.clone())
+        .collect()
 }
 
-/// The action tags the renderer animates: the top-level keys of `ACTIONS` in render/shared/characters/actions.ts (`source`).
-pub fn action_keys(source: &str) -> Result<BTreeSet<String>, String> {
-    let key = Regex::new(r"(?m)^  ([A-Za-z_$][\w$]*|'[^']+'): ").unwrap();
-    Ok(key
-        .captures_iter(ts_block(source, "ACTIONS")?)
-        .map(|c| c[1].trim_matches('\'').to_string())
-        .collect())
+/// {action tag: loop}: `client-media`'s `ACTION_SOUNDS`.
+pub fn action_sounds() -> BTreeMap<String, String> {
+    ACTION_SOUNDS
+        .iter()
+        .map(|(tag, sound)| (tag.to_string(), sound.to_string()))
+        .collect()
 }
 
-/// {action tag: loop}: `ACTION_SOUNDS` in audio/world.ts (`source`).
-pub fn action_sounds(source: &str) -> Result<BTreeMap<String, String>, String> {
-    let entry = Regex::new(r"(?m)^  ([A-Za-z_$][\w$]*): '([^']+)'").unwrap();
-    Ok(entry
-        .captures_iter(ts_block(source, "ACTION_SOUNDS")?)
-        .map(|c| (c[1].to_string(), c[2].to_string()))
-        .collect())
-}
-
-/// What a use sounds like (audio/world.ts `soundOf`): its own `sound`, else the object's for its animation
+/// What a use sounds like (`client-media`'s `world_sound_of`): its own `sound`, else the object's for its animation
 /// (`sounds`), else by the animation (`sounds`: `ACTION_SOUNDS`), with washing by what is washed (written out
 /// here, as there). A recipe's use sounds by its steps at this object (the rest are done elsewhere).
 pub fn sound_of(sounds: &BTreeMap<String, String>, o: &Object, u: &Use) -> Option<String> {

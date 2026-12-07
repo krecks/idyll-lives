@@ -1,27 +1,24 @@
 #!/usr/bin/env bun
 /**
  * The storey in view and the opening camera on the Rust client (FIX-P3-A; `render-plan/p3-fit.md` gap 1, `p3-check.md`
- * gap 2), on the save `rs-fit.mjs` continues, beside the TS client:
+ * gap 2), on the save `rs-fit.mjs` continues (`lib/browser.mjs` `villageSave`):
  *
- * 1. The TS client writes a save and continues it: where its camera stands as the game comes up, pictures of the
- *    storey it opens on and of the ground storey.
- * 2. The Rust client continues the same save: its camera stands where the TS's does; the storey the session has in
- *    view is the one drawn (the save opens upstairs); pictures at the same two moments.
- * 3. Upstairs: the things there are picked at their own places, and the floor under the pointer is the upper storey's.
- * 4. PageDown and PageUp: the storey drawn follows within a few frames and no lot is built for it; on the ground
+ * 1. The client continues the save: the storey the session has in view is the one drawn (the save opens upstairs);
+ *    a picture of it.
+ * 2. Upstairs: the things there are picked at their own places, and the floor under the pointer is the upper storey's.
+ * 3. PageDown and PageUp: the storey drawn follows within a few frames and no lot is built for it; on the ground
  *    storey nothing of the storey above is picked.
- * 5. The residents upstairs are drawn and a click picks one of them.
- * 6. Build mode upstairs: a thing in hand follows the pointer over the upper floor and a click buys it there.
+ * 4. The residents upstairs are drawn and a click picks one of them.
+ * 5. Build mode upstairs: a thing in hand follows the pointer over the upper floor and a click buys it there.
  *
  *   cargo client-loader --dev --bench && bun tools/bench/rs-storeys.mjs [--port 5560] [--url http://…] [--thread main] [--out <dir>] [--headed]
  *
  * Needs Playwright like render.mjs (`PLAYWRIGHT`) and `cargo assets`' output (web/.assets/out). Prints a line a check;
- * exits non-zero when one fails. The pictures (`ts-*.png`, `rs-*.png`, 1600 × 900) go to `--out`
- * (bench-results/rs-storeys): `cargo shots sheet` puts the pairs side by side.
+ * exits non-zero when one fails. The pictures (`rs-*.png`, 1600 × 900) go to `--out` (bench-results/rs-storeys).
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { devServer, launch, ROOT, SITE_STORAGE } from './lib/browser.mjs';
+import { devServer, launch, ROOT, SITE_STORAGE, villageSave } from './lib/browser.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -30,7 +27,7 @@ const flag = (name, fallback) => {
 };
 const thread = flag('thread', 'worker');
 const out = flag('out', join(ROOT, 'bench-results/rs-storeys'));
-for (const client of ['ts', 'rs']) mkdirSync(join(out, client), { recursive: true });
+mkdirSync(join(out, 'rs'), { recursive: true });
 const assets = join(ROOT, 'web/.assets/out');
 const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
 const files = Bun.serve({
@@ -75,8 +72,6 @@ async function until(test, ms = 10_000, every = 50) {
   return v;
 }
 const gameUp = (ms = 240_000) => page.waitForFunction(() => !!document.querySelector('.hud-root') && !document.querySelector('.loading'), null, { timeout: ms, polling: 50 });
-/** The storey the top bar names (the TS's; the Rust client's bar is drawn: the session's storey by the same names). */
-const named = async () => (await page.locator('.hud-root').innerText()).match(/Floor \d|Ground|Basement/)?.[0] ?? null;
 const storeyName = (k) => (k < 0 ? 'Basement' : k === 0 ? 'Ground' : `Floor ${k}`);
 /** The lots built so far (a bench build says it in the page's title). */
 const built = () => page.evaluate(() => JSON.parse(document.title).world.built).catch(() => null);
@@ -88,48 +83,22 @@ await page.goto(`${server.url}/menu/still.jpg`);
   await cdp.detach();
 }
 
-// ---- 1. The TS client: the save, where its camera opens, its pictures ----
-await page.goto(`${server.url}/?bench=village&secs=0&warmup=0`);
-await page.waitForFunction(() => !!window.__benchReady && !!window.__osw, null, { timeout: 240_000, polling: 250 });
-check('the TS client saved a game', (await page.evaluate(() => window.__osw.save('ts-slot'))) === 'ts-slot');
-await page.goto(`${server.url}/?debug`);
-await page.locator('button.continue').waitFor({ timeout: 120_000 });
-await wait(800);
-await page.locator('button.continue').click();
-await gameUp();
-const ts = await page.evaluate(() => window.__camera());
-// (Any input keeps the camera the player's: it would start watching on its own 2.5 s in.)
-await page.keyboard.press('Shift');
-const tsStorey = await until(async () => ((await named()) !== 'Ground' ? named() : null), 8000);
-await wait(3000);
-await shot('ts/open');
-for (let i = 0; i < 4 && (await named()) !== 'Ground'; i++) {
-  await page.keyboard.press(/Basement/.test(await named()) ? 'PageUp' : 'PageDown');
-  await wait(600);
-}
-await wait(1500);
-await shot('ts/ground');
-console.log(`     the TS client opens on ${tsStorey} at alpha ${ts.alpha.toFixed(4)}, beta ${ts.beta.toFixed(3)}, radius ${ts.radius.toFixed(2)}, target ${ts.target.map((v) => v.toFixed(2))}`);
+// ---- 1. The save ----
+check('the village saved as a game', (await villageSave(page, server.url)) === 'village');
 
-// ---- 2. The Rust client on the same save ----
+// ---- 2. The client continues it ----
 await page.goto(`${server.url}/rs/?${query}`);
 await page.locator('button.continue').waitFor({ timeout: 120_000 });
 await wait(800);
 await page.locator('button.continue').click();
 await gameUp();
-const rs = await hook('__camera');
+// (Any input keeps the camera the player's: it would start watching on its own 2.5 s in.)
 await page.keyboard.press('Shift');
-const near = (a, b, by) => Math.abs(a - b) <= by;
-check(
-  `the camera opens where the TS's does (alpha ${rs.alpha.toFixed(4)} against ${ts.alpha.toFixed(4)})`,
-  near(rs.alpha, ts.alpha, 0.002) && near(rs.beta, ts.beta, 0.002) && near(rs.radius, ts.radius, 0.05) && rs.target.every((v, i) => near(v, ts.target[i], 0.05)),
-  [rs, ts],
-);
 const opened = await until(async () => {
   const s = await session();
   return s.storey > 0 && s.storeyDrawn === s.storey ? s : null;
 }, 8000);
-check(`the storey the game opens on is drawn (${storeyName(opened?.storey)}, the TS's ${tsStorey})`, !!opened && storeyName(opened.storey) === tsStorey, [await session().then((s) => [s.storey, s.storeyDrawn]), tsStorey]);
+check(`the storey the game opens on is drawn (${storeyName(opened?.storey)})`, !!opened, await session().then((s) => [s.storey, s.storeyDrawn]));
 await wait(3000);
 await shot('rs/open');
 const lots = await built();

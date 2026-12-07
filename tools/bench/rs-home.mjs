@@ -1,21 +1,20 @@
 #!/usr/bin/env bun
 /**
- * Step 5's cost on either client (U-07Q): New game through to step 5 (the first card's Play), then three windows of
+ * Step 5's cost on the Rust client (U-07Q): New game through to step 5 (the first card's Play), then three windows of
  * `--secs` each: idle, the pointer swept over the stage (a lot hovered and its tag shown at every move), and the
  * homes' list opened with the pointer going down its rows (each row's home lit on the stage). For each window: the
- * page's frames (rAF), the main thread's busy time a frame (CDP `TaskDuration`: on the Rust client run it with
- * `--thread main`, so the client's work is on that thread too), and on the Rust client the step's fills (`fill` runs
+ * page's frames (rAF), the main thread's busy time a frame (CDP `TaskDuration`: run it with `--thread main`, so the
+ * client's work is on that thread too), the step's fills (`fill` runs
  * only on a change: `__shell.setup.fills`) and the interface's own work a frame it built (`&measure=1`: build, layout,
  * paint). Prints a line a window and a RESULT line.
  *
  * `--relot <rounds>` (U-07R) first times, `rounds` times each, "An empty lot", "The house" back, another garden size and
- * the first back: from the click to the chosen lot drawn again on the stage (the TS: the end of `menu: showTown
- * (renderer)` in `__perfReport()`; the RS: `__shell.setup.stage.drawnAt`, the frame its lot and street were drawn again,
- * on its own clock, as its report reaches the page some frames later);
+ * the first back: from the click to the chosen lot drawn again on the stage (`__shell.setup.stage.drawnAt`, the frame
+ * its lot and street were drawn again, on its own clock, as its report reaches the page some frames later);
  * then "An empty lot" once more and the windows with it. `--frames <dir>` (with `--relot`) shoots the chosen lot's light
  * beating (every 200 ms for 2 s) and a lot lit fading in as a list row is hovered with the whole world in view.
  *
- *   bun tools/bench/rs-home.mjs [--client rs] [--thread main] [--port 5947] [--secs 3] [--relot 3] [--url <a TS build's preview>]
+ *   bun tools/bench/rs-home.mjs [--thread main] [--port 5947] [--secs 3] [--relot 3] [--url <a running server>]
  */
 import { benchContext, devServer, launch, ROOT } from './lib/browser.mjs';
 import { join } from 'node:path';
@@ -25,21 +24,18 @@ const flag = (name, d) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? args[i + 1] : d;
 };
-const rs = flag('client', 'ts') === 'rs';
 const main = flag('thread', 'worker') === 'main';
 const secs = Number(flag('secs', '3'));
 const relot = Number(flag('relot', '0'));
-const files = rs
-  ? Bun.serve({
-      port: 0,
-      fetch(r) {
-        const p = decodeURIComponent(new URL(r.url).pathname);
-        const f = Bun.file(join(ROOT, 'web/.assets/out', p));
-        const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
-        return !p.includes('..') && f.size ? new Response(f, { headers }) : new Response('no', { status: 404, headers });
-      },
-    })
-  : null;
+const files = Bun.serve({
+  port: 0,
+  fetch(r) {
+    const p = decodeURIComponent(new URL(r.url).pathname);
+    const f = Bun.file(join(ROOT, 'web/.assets/out', p));
+    const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
+    return !p.includes('..') && f.size ? new Response(f, { headers }) : new Response('no', { status: 404, headers });
+  },
+});
 const server = flag('url') ? { url: flag('url'), stop() {} } : await devServer({ port: Number(flag('port', '5947')) });
 const { browser } = await launch({ headless: true });
 const size = { width: 1920, height: 1080 };
@@ -54,7 +50,7 @@ const enabled = (re) =>
   });
 const shell = () => page.evaluate(() => (window.__shell ? { fills: window.__shell.setup?.fills, m: window.__shell.measure } : null));
 try {
-  const q = rs ? `/rs/?${['measure=1', main ? 'thread=main' : '', 'random=7', `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}` : '/';
+  const q = `/rs/?${['measure=1', main ? 'thread=main' : '', 'random=7', `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}`;
   await page.goto(`${server.url}${q}`);
   await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 200 });
   await page.waitForTimeout(1500);
@@ -64,14 +60,14 @@ try {
     await page.getByRole('button', { name: step }).click();
   }
   await page.waitForFunction(() => document.querySelectorAll('.offer .card[data-home] .go').length > 0, null, { timeout: 120_000, polling: 100 });
-  const drawn0 = rs ? await page.evaluate(() => window.__shell?.setup?.stage?.drawn ?? 0) : 0;
+  const drawn0 = await page.evaluate(() => window.__shell?.setup?.stage?.drawn ?? 0);
   const t5 = await page.evaluate(() => performance.now());
   await page.locator('.offer .card[data-home] .go').first().click();
   await page.locator('.btn.move-in').waitFor({ timeout: 60_000 });
   await page.waitForTimeout(5000);
   // (Their own home, lived in, laid as the player's with their car in its drive (U-08B); the stage's lot in view when the
   // stage's household is theirs: taken on in place, the street drawing it.)
-  if (rs) {
+  {
     const s = await page.evaluate(() => ({ ...window.__shell?.setup?.stage, origin: performance.timeOrigin }));
     const ms = (s.drawn ?? 0) > drawn0 ? Math.round(s.drawnAt - s.origin - t5) : null;
     console.log(`rs-home: rs ${main ? 'main' : 'worker'} step 5 opened on their own home: drawn again ${ms ?? 'no'} ms after Play, the lot in view handed to the street: ${s?.handed}`);
@@ -84,7 +80,7 @@ try {
       const before = await page.evaluate(() => window.__shell?.setup?.stage?.drawn ?? 0);
       const radio = page.getByRole('radio', { name, exact: true });
       // (A choice the step does not show now, or shows disabled (a garden that does not fit), is not timed: a missing
-      // radio's `isEnabled` would wait out Playwright's 30 s and end the run, as it did once on the TS's "Snug".)
+      // radio's `isEnabled` would wait out Playwright's 30 s and end the run.)
       await radio.waitFor({ state: 'attached', timeout: 10_000 }).catch(() => {});
       if (!(await radio.count())) {
         console.log(`rs-home: "${name}" not offered, not timed`);
@@ -95,14 +91,12 @@ try {
       const t0 = await page.evaluate(() => performance.now());
       await radio.click();
       const h = await page.waitForFunction(
-        ({ t0, before, rs }) => {
-          // (The RS's own time of it: its report to the page comes a few frames later.)
+        ({ t0, before }) => {
+          // (The client's own time of it: its report to the page comes a few frames later.)
           const s = window.__shell?.setup?.stage;
-          if (rs) return (s?.drawn ?? 0) > before && s.drawnAt - performance.timeOrigin - t0;
-          const e = window.__perfReport?.().entries.find((e) => e.name === 'menu: showTown (renderer)' && e.start >= t0);
-          return e && e.start + e.ms - t0;
+          return (s?.drawn ?? 0) > before && s.drawnAt - performance.timeOrigin - t0;
         },
-        { t0, before, rs },
+        { t0, before },
         { timeout: 30_000, polling: 'raf' },
       ).catch(() => null);
       if (!h) {
@@ -111,13 +105,13 @@ try {
       }
       const ms = Math.round(await h.jsonValue());
       (relots[name] ??= []).push(ms);
-      console.log(`rs-home: ${rs ? `rs ${main ? 'main' : 'worker'}` : 'ts'} relot "${name}": ${ms} ms`);
+      console.log(`rs-home: rs ${main ? 'main' : 'worker'} relot "${name}": ${ms} ms`);
       await page.waitForTimeout(1500);
-      if (process.env.DEBUG) await page.screenshot({ path: `/tmp/u07r-${rs ? 'rs' : 'ts'}-${name}.png` });
+      if (process.env.DEBUG) await page.screenshot({ path: `/tmp/u07r-rs-${name}.png` });
       return ms;
     };
     // (A house for sale to start with: the list opened by its header and its rows tried till one has "An empty lot"
-    // and a garden. On the RS the side panel is wheeled to what is clicked: the mirror gives a clipped element no size.)
+    // and a garden. The side panel is wheeled to what is clicked: the mirror gives a clipped element no size.)
     const side = await page.locator('.side').first().boundingBox();
     const wheel = async (dy) => {
       if (side) await page.mouse.move(side.x + side.width / 2, side.y + side.height / 2);
@@ -137,17 +131,16 @@ try {
     const tried = new Set();
     for (let k = 0; k < 40; k++) {
       if ((await empty.count()) && (await page.getByRole('radio', { name: 'Roomy', exact: true }).count())) break;
-      // (A house's row: not their own, not too dear, not a flat; the TS's rows have no `data-home`, their `id` keys them.)
-      // (In view on the RS; the TS's rows are scrolled to by the click.)
-      const free = await page.evaluate((rs) =>
+      // (A house's row in view: not their own, not too dear, not a flat.)
+      const free = await page.evaluate(() =>
         [...document.querySelectorAll('.homes [role="option"]')]
           .map((o, i) => {
             const r = o.getBoundingClientRect();
             const key = o.getAttribute('data-home') ?? o.id;
-            const seen = !rs || (r.height > 0 && r.bottom <= innerHeight && r.top >= 0);
+            const seen = r.height > 0 && r.bottom <= innerHeight && r.top >= 0;
             return seen && !/\b(own|dear|unit)\b/.test(o.className) && !key.includes(':') ? [i, key] : null;
           })
-          .filter(Boolean), rs,
+          .filter(Boolean),
       );
       const at = free.find(([, h]) => !tried.has(h));
       if (!at) {
@@ -179,7 +172,7 @@ try {
       // (The chosen lot's light beating: the stage's middle shot every 200 ms for 2 s, a beat's length.)
       const { mkdirSync } = await import('node:fs');
       mkdirSync(dir, { recursive: true });
-      const who = rs ? 'rs' : 'ts';
+      const who = 'rs';
       const clip = { x: 560, y: 140, width: 1000, height: 640 };
       for (let k = 0; k < 10; k++) {
         await page.screenshot({ path: join(dir, `${who}-beat-${k}.png`), clip });
@@ -218,7 +211,7 @@ try {
     // (The windows then with the lot left empty: the stage's town is the simulation's with a lot laid otherwise.)
     await timed('An empty lot');
   }
-  if (process.env.DEBUG) await page.screenshot({ path: `/tmp/u07r-${rs ? 'rs' : 'ts'}-idle.png` });
+  if (process.env.DEBUG) await page.screenshot({ path: `/tmp/u07r-rs-idle.png` });
   const cdp = await context.newCDPSession(page);
   await cdp.send('Performance.enable');
   const busy = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value])).TaskDuration;
@@ -232,18 +225,18 @@ try {
   });
   const results = {};
   const window_ = async (name, act) => {
-    const [t0, f0, s0] = [await busy(), await page.evaluate(() => window.__raf), rs ? await shell() : null];
+    const [t0, f0, s0] = [await busy(), await page.evaluate(() => window.__raf), await shell()];
     const end = Date.now() + secs * 1000;
     let k = 0;
     while (Date.now() < end) {
       await act(k++);
       await page.waitForTimeout(16);
     }
-    await page.waitForTimeout(rs ? 600 : 50);
-    const [t1, f1, s1] = [await busy(), await page.evaluate(() => window.__raf), rs ? await shell() : null];
+    await page.waitForTimeout(600);
+    const [t1, f1, s1] = [await busy(), await page.evaluate(() => window.__raf), await shell()];
     const frames = f1 - f0;
     const r = { frames, busyMsAFrame: +(((t1 - t0) * 1000) / Math.max(1, frames)).toFixed(3) };
-    if (rs && s0 && s1) {
+    if (s0 && s1) {
       r.fills = (s1.fills?.count ?? 0) - (s0.fills?.count ?? 0);
       r.fillMs = +((s1.fills?.ms ?? 0) - (s0.fills?.ms ?? 0)).toFixed(2);
       const sum = (s) => (s?.m ? (s.m.build + s.m.layout + s.m.paint) * s.m.built : 0);
@@ -252,7 +245,7 @@ try {
       r.uiMsABuild = built > 0 ? +((sum(s1) - sum(s0)) / built).toFixed(3) : 0;
     }
     results[name] = r;
-    console.log(`rs-home: ${rs ? `rs ${main ? 'main' : 'worker'}` : 'ts'} ${name}: ${JSON.stringify(r)}`);
+    console.log(`rs-home: rs ${main ? 'main' : 'worker'} ${name}: ${JSON.stringify(r)}`);
   };
   await window_('idle', async () => {});
   // The pointer over the stage, back and forth across the town.
@@ -268,9 +261,9 @@ try {
   await window_('list', async (k) => {
     if (box) await page.mouse.move(box.x + box.width / 2, box.y + 10 + ((k * 9) % Math.max(1, box.height - 20)));
   });
-  console.log(`RESULT ${JSON.stringify({ client: rs ? `rs-${main ? 'main' : 'worker'}` : 'ts', ...results, ...(relot ? { relots } : {}) })}`);
+  console.log(`RESULT ${JSON.stringify({ client: `rs-${main ? 'main' : 'worker'}`, ...results, ...(relot ? { relots } : {}) })}`);
 } finally {
   await browser.close();
   server.stop();
-  files?.stop();
+  files.stop();
 }

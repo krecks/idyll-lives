@@ -1,9 +1,7 @@
-//! The measure of the GPU-driven core on a real mesh set (RUST-PLAN.md R-02, 2.2 "Draws"): a scene taken out of
-//! the TS client (`tools/bench/rs-gpu-capture.mjs`: every mesh instance of the village save, its cameras and sun)
-//! is put through the core and drawn in the ten views a frame can have (main, sun still, sun movers, four lamp
-//! layers, two mirrors, thumbnail), by indexed batches or by cluster pulling, with templates merged or not. The
-//! bench (`tools/bench/rs-gpu.mjs`, `?probe=gpu`) reads the draw commands a view, the GPU times and the glue calls
-//! from it, and checks the cull's lists against the CPU's.
+//! The measure of the GPU-driven core on a mesh set (RUST-PLAN.md R-02, 2.2 "Draws"): a scene (its meshes, their
+//! instances, cameras and sun) is put through the core and drawn in the ten views a frame can have (main, sun still,
+//! sun movers, four lamp layers, two mirrors, thumbnail), by indexed batches or by cluster pulling, with templates
+//! merged or not; the tests read the draw commands a view from it and check the cull's lists against the CPU's.
 //!
 //! The picture is a sun-lit vertex colour (`probe.wgsl`): the geometry's cost, not the game's shading.
 
@@ -41,7 +39,7 @@ pub struct SetDraw {
     pub instances: Vec<[[f32; 4]; 3]>,
 }
 
-/// A captured scene.
+/// A scene for the measure (the tests make theirs: `tests::scene`).
 #[derive(Clone, Debug, Default)]
 pub struct MeshSet {
     pub cameras: Vec<Camera>,
@@ -49,77 +47,6 @@ pub struct MeshSet {
     pub sun: [f32; 3],
     pub meshes: Vec<(Vec<Vertex>, Vec<u32>)>,
     pub draws: Vec<SetDraw>,
-}
-
-impl MeshSet {
-    /// The file `rs-gpu-capture.mjs` writes (its layout is described there).
-    pub fn parse(bytes: &[u8]) -> Result<MeshSet, String> {
-        let mut at = 0usize;
-        let mut take = |n: usize| -> Result<&[u8], String> {
-            let part = bytes.get(at..at + n).ok_or("the mesh set is cut short")?;
-            at += n;
-            Ok(part)
-        };
-        let head: Vec<u32> = bytemuck::pod_collect_to_vec(take(32)?);
-        if head[0] != 0x534d_4c4c || head[1] != 1 {
-            return Err("not a mesh set (version 1)".into());
-        }
-        let [meshes, draws, instances, vertices, indices, cameras] =
-            std::array::from_fn(|k| head[2 + k] as usize);
-        let cameras: Vec<f32> = bytemuck::pod_collect_to_vec(take(cameras * 64)?);
-        let sun: Vec<f32> = bytemuck::pod_collect_to_vec(take(16)?);
-        let mesh_rows: Vec<[u32; 4]> = bytemuck::pod_collect_to_vec(take(meshes * 16)?);
-        let draw_rows: Vec<[u32; 8]> = bytemuck::pod_collect_to_vec(take(draws * 32)?);
-        let vertices: Vec<Vertex> = bytemuck::pod_collect_to_vec(take(vertices * 32)?);
-        let indices: Vec<u32> = bytemuck::pod_collect_to_vec(take(indices * 4)?);
-        let rows: Vec<[[f32; 4]; 3]> = bytemuck::pod_collect_to_vec(take(instances * 48)?);
-        fn part<T: Clone>(list: &[T], first: u32, count: u32) -> Option<Vec<T>> {
-            list.get(first as usize..first as usize + count as usize)
-                .map(<[T]>::to_vec)
-        }
-        let mut set = MeshSet {
-            cameras: cameras
-                .as_chunks::<16>()
-                .0
-                .iter()
-                .map(|c| Camera {
-                    eye: [c[0], c[1], c[2]],
-                    forward: [c[3], c[4], c[5]],
-                    up: [c[6], c[7], c[8]],
-                    fov_y: c[9],
-                    near: c[11],
-                    far: c[12],
-                })
-                .collect(),
-            sun: [sun[0], sun[1], sun[2]],
-            ..MeshSet::default()
-        };
-        for [first_vertex, vertex_count, first_index, index_count] in mesh_rows {
-            let vertices = part(&vertices, first_vertex, vertex_count);
-            let indices = part(&indices, first_index, index_count);
-            let (Some(vertices), Some(indices)) = (vertices, indices) else {
-                return Err("a mesh reaches past the file".into());
-            };
-            if indices.iter().any(|i| *i >= vertex_count) {
-                return Err("an index reaches past its mesh".into());
-            }
-            set.meshes.push((vertices, indices));
-        }
-        for [mesh, first, count, flags, group, material, kind, _] in draw_rows {
-            if mesh as usize >= set.meshes.len() {
-                return Err("a draw of no mesh".into());
-            }
-            set.draws.push(SetDraw {
-                mesh,
-                flags,
-                group,
-                material,
-                kind,
-                instances: part(&rows, first, count).ok_or("a draw reaches past the file")?,
-            });
-        }
-        Ok(set)
-    }
 }
 
 /// How a scene is put through the core.
@@ -1323,76 +1250,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_mesh_set_file_reads_back() {
-        let set = scene(3);
-        // The file as the capture writes it.
-        let mut head = vec![
-            0x534d_4c4cu32,
-            1,
-            set.meshes.len() as u32,
-            set.draws.len() as u32,
-        ];
-        head.push(set.draws.iter().map(|d| d.instances.len() as u32).sum());
-        head.push(set.meshes.iter().map(|m| m.0.len() as u32).sum());
-        head.push(set.meshes.iter().map(|m| m.1.len() as u32).sum());
-        head.push(1);
-        let mut bytes: Vec<u8> = bytemuck::cast_slice(&head).to_vec();
-        let c = &set.cameras[0];
-        let camera = [
-            c.eye[0],
-            c.eye[1],
-            c.eye[2],
-            c.forward[0],
-            c.forward[1],
-            c.forward[2],
-            c.up[0],
-            c.up[1],
-            c.up[2],
-            c.fov_y,
-            1.5,
-            c.near,
-            c.far,
-            0.0,
-            0.0,
-            0.0,
-        ];
-        bytes.extend(bytemuck::cast_slice(&camera));
-        bytes.extend(bytemuck::cast_slice(&[
-            set.sun[0], set.sun[1], set.sun[2], 0.0,
-        ]));
-        let (mut v, mut i) = (0u32, 0u32);
-        for (vertices, indices) in &set.meshes {
-            let row = [v, vertices.len() as u32, i, indices.len() as u32];
-            bytes.extend(bytemuck::cast_slice(&row));
-            v += row[1];
-            i += row[3];
-        }
-        let mut first = 0u32;
-        for d in &set.draws {
-            let n = d.instances.len() as u32;
-            let row = [d.mesh, first, n, d.flags, d.group, d.material, d.kind, 0];
-            bytes.extend(bytemuck::cast_slice(&row));
-            first += n;
-        }
-        for (vertices, _) in &set.meshes {
-            bytes.extend(bytemuck::cast_slice::<Vertex, u8>(vertices));
-        }
-        for (_, indices) in &set.meshes {
-            bytes.extend(bytemuck::cast_slice::<u32, u8>(indices));
-        }
-        for d in &set.draws {
-            bytes.extend(bytemuck::cast_slice::<[[f32; 4]; 3], u8>(&d.instances));
-        }
-        let back = MeshSet::parse(&bytes).expect("parses");
-        assert_eq!(back.meshes, set.meshes);
-        assert_eq!(back.draws.len(), set.draws.len());
-        assert_eq!(back.draws[4].instances, set.draws[4].instances);
-        assert_eq!((back.sun, back.cameras[0].eye), (set.sun, c.eye));
-        assert!(MeshSet::parse(&bytes[..bytes.len() - 8]).is_err());
-        assert!(MeshSet::parse(&bytes[4..]).is_err());
-    }
-
-    #[test]
     fn counts_and_order_equal_the_cpu_cull_in_every_view_and_mode() {
         let Some(mut renderer) = renderer(640, 360) else {
             return;
@@ -1576,49 +1433,5 @@ pub(crate) mod tests {
         measure.core.draws.unplace(region, id);
         measure.core.instances.remove(id);
         assert_eq!(run(&mut renderer, &mut measure, 1).equal, Ok(0));
-    }
-
-    /// The real mesh set, where the capture is on disk (`LL_MESHSET`, or bench-results/rs-gpu/village.meshset).
-    #[test]
-    fn the_village_mesh_set_culls_like_the_cpu() {
-        let path = std::env::var("LL_MESHSET").unwrap_or_else(|_| {
-            concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../../bench-results/rs-gpu/village.meshset"
-            )
-            .into()
-        });
-        let Ok(bytes) = std::fs::read(&path) else {
-            eprintln!("skipped: no mesh set at {path} (tools/bench/rs-gpu-capture.mjs makes it)");
-            return;
-        };
-        let Some(mut renderer) = renderer(1920, 1080) else {
-            return;
-        };
-        let set = MeshSet::parse(&bytes).expect("a mesh set");
-        for mode in [
-            Mode {
-                camera: 1,
-                ..Mode::default()
-            },
-            Mode {
-                camera: 1,
-                cluster_tris: 128,
-                pulled: 0b11_1111_1110,
-                ..Mode::default()
-            },
-        ] {
-            let mut measure = Measure::new(&renderer.gpu, &set, mode);
-            let checked = run(&mut renderer, &mut measure, 3);
-            eprintln!(
-                "{mode:?}\n {:?}\n unsure {} equal {:?}",
-                measure.built, checked.unsure, checked.equal
-            );
-            for (v, seen) in checked.views.iter().enumerate() {
-                eprintln!("  {:10} {:?} {seen:?}", VIEWS[v], measure.issued[v]);
-            }
-            assert!(checked.equal.is_ok(), "{:?}", checked.equal);
-            assert!(checked.views[0].triangles > 100_000);
-        }
     }
 }

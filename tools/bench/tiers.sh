@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The sim's speed on the three city worlds (seaside, river, forest at town=city, villages=many) at
-# each fill tier (`web/src/game/people.ts` FillTier), over a game day: the big-world benchmark
+# each fill tier (`crates/client/worldgen/src/people.rs` FillTier), over a game day: the big-world benchmark
 # (`crates/sim-core/tests/big_world.rs`) run on each, best of ROUNDS, and a table of it.
 #
 #   tools/bench/tiers.sh [label[=binary] ...]
@@ -22,7 +22,7 @@
 #   PARALLEL=1              runs at once (the machine is shared with others: keep it low)
 #   TABLE_ONLY=1            only the table, from the runs already logged
 #
-# The worlds are made once into bench-results/tiers/tier-<tier>.json (`tools/worlds/sample.ts
+# The worlds are made once into bench-results/tiers/tier-<tier>.json (`cargo world-sample
 # --tier`); delete them to make them again (after a change to the generator). Each run's log goes
 # to bench-results/tiers/<label>/, the table to bench-results/tiers/<labels>.md.
 set -euo pipefail
@@ -43,7 +43,7 @@ labels=("$@")
 for t in $tiers; do
   if [ ! -f "$out/tier-$t.json" ]; then
     echo "making the $t worlds"
-    bun tools/worlds/sample.ts "$out/tier-$t.json" 1 --kinds seaside,river,forest --options town=city,villages=many --no-timing --tier "$t" > "$out/tier-$t.log"
+    cargo world-sample "$out/tier-$t.json" 1 --kinds seaside,river,forest --options town=city,villages=many --no-timing --tier "$t" > "$out/tier-$t.log"
   fi
 done
 

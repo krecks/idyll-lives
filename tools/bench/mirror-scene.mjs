@@ -1,14 +1,13 @@
 #!/usr/bin/env bun
 /**
  * The mirror bench's scene (R-12): the village save with a mirror on the home lot's ground storey (the home's own
- * mirrors are upstairs, which neither `cam=mirror` run reaches: the TS bench finds no mirror, the Rust lot draws the
- * ground storey only). The grandfather clock against the living room's wall becomes a standing mirror
+ * mirrors are upstairs, which the `cam=mirror` run does not reach: the lot draws the ground storey only). The
+ * grandfather clock against the living room's wall becomes a standing mirror
  * (`mirrorFloor`, the same place and turn). Writes web/public/bench/mirror.json.gz (not committed: made again from
  * the village save; delete it when done).
  *
  *   bun tools/bench/mirror-scene.mjs
- *   bun tools/bench/render.mjs --scene mirror --shots <dir> --poses mirror-day-0 …   (the TS client)
- *   bun tools/bench/rs-lot.mjs --poses mirror …                                       (the Rust client)
+ *   bun tools/bench/rs-lot.mjs --poses mirror …
  */
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { join } from 'node:path';

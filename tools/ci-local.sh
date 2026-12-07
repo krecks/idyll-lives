@@ -1,32 +1,29 @@
 #!/usr/bin/env bash
-# The CI jobs' steps, in one place: .github/workflows/ci.yml's four jobs run each as
+# The CI jobs' steps, in one place: .github/workflows/ci.yml's jobs run each as
 # `tools/ci-local.sh <step>`, and run here with no step they all go, before a push or a pull request,
 # so what goes up arrives green.
 #
 # The Bun steps run on the Bun CI pins (ci.yml's `bun-version`), fetched with bunx where the one
 # installed differs: another Bun can pass what CI's fails.
 #
-#   tools/ci-local.sh            every step, and `types`, the slow tests too (about 20 minutes)
-#   tools/ci-local.sh --quick    pins fmt clippy sim clips web chunks types
-#   tools/ci-local.sh web sim    those steps
+#   tools/ci-local.sh            every step, the slow tests too (about 20 minutes)
+#   tools/ci-local.sh --quick    pins fmt clippy sim clients clips
+#   tools/ci-local.sh clips sim  those steps
 #   SEED_BASE=3 tools/ci-local.sh generated
 #                                the generated-world checks over other sample worlds (default 0:
 #                                CI's). The same seed base makes the same worlds, so a failure
 #                                replays; the release gate runs `generated` over five seed bases.
-#   SLOW_TESTS=1 tools/ci-local.sh sim web
+#   SLOW_TESTS=1 tools/ci-local.sh sim
 #                                with the slow tests: the simulation's long runs (`slow-tests`
-#                                feature) and the renderer's town-building files (`*.slow.test.ts`).
-#                                A pull request's CI leaves them out; a tag's and a run by hand
-#                                have them, as does this script run with no step.
+#                                feature). A pull request's CI leaves them out; a tag's and a run by
+#                                hand have them, as does this script run with no step.
 #
-# Steps: pins fmt clippy sim clients generated clips web tools chunks sizes uses models built art wasm, and types (the web's types
-# and lint over fresh wasm builds of the sim, the sounds and the voice: not in CI's job, which builds no wasm, so run
-# only here).
+# Steps: pins fmt clippy sim clients generated clips tools sizes uses models built art wasm.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-all=(pins fmt clippy sim clients generated clips web tools chunks sizes uses models built art wasm types)
-quick=(pins fmt clippy sim clients clips web chunks types)
+all=(pins fmt clippy sim clients generated clips tools sizes uses models built art wasm)
+quick=(pins fmt clippy sim clients clips)
 
 pinned=$(sed -nE 's/^ *bun-version: *([0-9.]+).*/\1/p' .github/workflows/ci.yml | head -1)
 [[ -n "$pinned" ]] || { echo "No bun-version in .github/workflows/ci.yml" >&2; exit 1; }
@@ -48,12 +45,10 @@ step() {
     # tickbench, which `cargo test` only compiles, run once (the tests' build, so its timings are rough).
     sim)
       cargo test -p sim-core --locked ${SLOW_TESTS:+--features slow-tests}
-      # (The wasm layer's own tests: what the menu is told about a save decides whether it deletes it.)
-      cargo test -p sim-wasm --locked
       cargo run -p sim-core --example tickbench --locked ${SLOW_TESTS:+--features slow-tests}
       ;;
-    # The Rust client's crates (crates/client/*, the sim worker): their unit and golden tests, which read the
-    # TypeScript client's fixtures in web/tests and the content in web/public.
+    # The Rust client's crates (crates/client/*, the sim worker): their unit and golden tests (the goldens the
+    # TypeScript client recorded, kept as fixtures in the crates), which read the content in web/public.
     # cargo-nextest when installed: the 16 test binaries in parallel, 38 s where `cargo test` took 75 s (2026-12-01).
     # (It runs no doctests: these crates have none.)
     clients) $(command -v cargo-nextest >/dev/null && echo 'cargo nextest run' || echo 'cargo test') --locked -p client -p audio-engine -p client-audio -p client-base -p client-game -p client-logic -p client-media -p client-ml -p client-render -p client-scene -p client-shell -p client-sw -p client-ui -p client-web -p client-worldgen -p sim-worker ;;
@@ -80,16 +75,9 @@ step() {
       ;;
     # The residents' clips on both bodies at every life stage (known failures: tools/characters/clip-baseline.json).
     clips) cargo check-clips --body all --stage all ;;
-    # The renderer's engine-neutral tests.
-    # (The town-building files, `*.slow.test.ts`, only with SLOW_TESTS.)
-    # (The tests that make sounds load the sounds' wasm: `bun run sound` builds it.)
-    web) (cd web && "${bun_ci[@]}" install --frozen-lockfile && "${bun_ci[@]}" run sound && "${bun_ci[@]}" run test && if [[ -n "${SLOW_TESTS:-}" ]]; then "${bun_ci[@]}" run test:slow; fi) ;;
     # The character build, the object gate, the models' kernel, runner and families, and the content and
     # texture tools, in the build the aliases above and below run (Cargo.toml's `tools` profile).
     tools) cargo test -p ll-tools -p sound -p artkit -p ll-art -p art-nature -p art-wet -p art-rooms -p art-packs -p art-outside -p art-things --profile tools --locked ;;
-    # The PlayCanvas shader chunks' anchors and private names the renderer relies on (tools/render/chunks.json),
-    # in the release build the game imports: its package, then the tools' check.
-    chunks) (cd web && "${bun_ci[@]}" install --frozen-lockfile) && cargo check-chunks ;;
     # Every shipped model against the reference's kinds (what is outside held by tools/art/gate-baseline.json);
     # every use the renderer can play; every model at the gate, with the Khronos glTF validator (web/'s package,
     # about 10 s).
@@ -110,7 +98,6 @@ step() {
       for p in client shell sw audio ml simworker; do tools/wasm-cache.sh "$p"; done
       tools/ci-wasm-size.sh
       ;;
-    types) (cd web && bun run wasm && bun run sound && bun run voice:wasm && "${bun_ci[@]}" run check && "${bun_ci[@]}" run lint) ;;
     *)
       echo "unknown step: $1 (steps: ${all[*]})" >&2
       return 2

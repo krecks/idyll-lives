@@ -2,17 +2,16 @@
 /**
  * The same pictures in the soft look and in classic PBR, side by side: one sheet per dev page (and per game
  * pose), to judge a change to shading or art in both looks at once. It runs `render.mjs --shots` once per look
- * (`?look=soft|classic`, dev server only) and tiles each pair into one PNG with the looks' names over them.
+ * (`?look=soft|classic`) and tiles each pair into one PNG with the looks' names over them.
  *
  *   bun tools/bench/looks.mjs --port 5231 [options]
  *     --pages characters,characters-heads,…   the dev pages (`render.mjs` `PAGES`; default: the residents' sheets and the gallery's objects)
  *     --poses orbit-day-0,orbit-night-0        also the game's own pictures of the bench scene (`render.mjs` `POSES`; default none)
- *     --backends webgpu,webgl                  default webgpu
  *     --out <dir>                              default <repo>/bench-results/looks-<time>/: soft/, classic/ and pairs/
  *   bun tools/bench/looks.mjs --pair <dirA> <dirB> [--names before,after] --out <dir>
  *     tiles the pictures two folders share (before and after a change, two presets) the same way
  *
- * Needs what `render.mjs` needs (the wasm packages, Playwright).
+ * Needs what `render.mjs` needs (the client built, Playwright).
  */
 
 import { spawnSync } from 'node:child_process';
@@ -46,13 +45,12 @@ if (args.includes('--pair')) {
 const stamp = new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[:T]/g, '-');
 const out = flag('out', join(ROOT, 'bench-results', `looks-${stamp}`));
 const port = flag('port', '5231');
-const backends = flag('backends', 'webgpu');
 const pages = flag('pages', DEFAULT_PAGES);
 const poses = flag('poses', '');
 mkdirSync(out, { recursive: true });
 const LOOKS = ['soft', 'classic'];
 const jobs = LOOKS.flatMap((look) => {
-  const common = ['--port', port, '--backends', backends, '--extra', `look=${look}`];
+  const common = ['--port', port, '--extra', `look=${look}`];
   return [
     ['--shots', join(out, look), '--pages', pages, ...common],
     ...(poses ? [['--shots', join(out, look), '--poses', poses, ...common]] : []),

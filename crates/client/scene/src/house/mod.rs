@@ -401,6 +401,7 @@ pub struct HouseLook {
     pub roof_valley: f64,
 }
 
+// pin:HOUSE_LOOK begin
 pub static HOUSE_LOOK: LazyLock<HouseLook> = LazyLock::new(|| {
     let base = json!({
         "cap": "#8D877E", "floorWall": 0.34, "floorReach": 1.6, "floorMid": 0.95, "floorWear": 1, "floorWearReach": 1.7,
@@ -427,6 +428,7 @@ pub static HOUSE_LOOK: LazyLock<HouseLook> = LazyLock::new(|| {
         roof_valley: n("roofValley"),
     }
 });
+// pin:HOUSE_LOOK end
 
 /// `boards`: the boards of a room nobody has laid a floor in (`?tune=floor.boards:…`).
 static FLOOR_BOARDS: LazyLock<String> = LazyLock::new(|| {

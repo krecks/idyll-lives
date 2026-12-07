@@ -1,3 +1,7 @@
+// Holds code ported from Babylon.js 9.30: the spot falloff (`computeDirectionalLightFalloff_Physical`).
+// Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and notice are in
+// crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt.
+//
 // Rooms (RUST-PLAN.md 3 "Room lights", "Per-room bounce and sky share", "Lamp falloff and cones"; today's
 // shaders/roomLights.ts and the room parts of chunks.ts' patches; H-03): every lit fragment knows its room from the
 // lot's room mask (`room_mask`, a texel a tile on every storey shown, rg16uint: the tile's room, and a split tile's

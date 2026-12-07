@@ -56,15 +56,13 @@ pub fn main(args: &[String]) -> i32 {
                 let manifest = serde_json::from_str(&s.read(surfaces::MANIFEST)?)
                     .map_err(|e| format!("{}: {e}", surfaces::MANIFEST))?;
                 let surface_rows =
-                    surfaces::rows(&reference.surfaces, &manifest, &s.read(surfaces::ROADS)?)?;
+                    surfaces::rows(&reference.surfaces, &manifest, surfaces::kerb_height())?;
                 text.push_str(&surfaces::report(&surface_rows));
                 (text, files, code.max(baselined(&s.paths, &rows, args)?))
             }
             Some("uses") => {
-                let actions = action_keys(&s.read("web/src/render/shared/characters/actions.ts")?)
-                    .map_err(|e| format!("actions.ts: {e}"))?;
-                let sounds = action_sounds(&s.read("web/src/audio/world.ts")?)
-                    .map_err(|e| format!("world.ts: {e}"))?;
+                let actions = known_actions(&objects);
+                let sounds = action_sounds();
                 let motions = motions(&s.paths)?;
                 let (text, files, hard) =
                     uses(&objects, &motions, &actions, &sounds, reference.as_ref());

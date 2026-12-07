@@ -42,6 +42,7 @@ pub struct GroundShade {
 }
 
 /// `GROUND_SHADE`, `tuned('shade', ...)`.
+// pin:GROUND_SHADE begin
 pub static GROUND_SHADE: LazyLock<GroundShade> = LazyLock::new(|| {
     let base = json!({
         "wall": [0.65, 1.8],
@@ -70,6 +71,7 @@ pub static GROUND_SHADE: LazyLock<GroundShade> = LazyLock::new(|| {
         falloff: n("falloff"),
     }
 });
+// pin:GROUND_SHADE end
 
 /// Half a wall's and a fence's thickness (m).
 const HALF_WALL: f64 = 0.1;

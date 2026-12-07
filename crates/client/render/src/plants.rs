@@ -223,6 +223,27 @@ impl Plants {
         plants
     }
 
+    /// A copy of plants as `new` made them (no templates, cards or GPU yet), for another lot on the same land and
+    /// lawn, drawn lowered by its `datum`: what `new` would make for it.
+    pub fn unattached(&self, datum: f64) -> Plants {
+        Plants {
+            batches: self.batches.clone(),
+            squares: self.squares.clone(),
+            far: self.far,
+            casts: self.casts,
+            datum,
+            region: None,
+            framed: None,
+            cards: Vec::new(),
+            cells: Vec::new(),
+            baker: None,
+            instances: 0,
+            dug: Vec::new(),
+            lawn_hidden: Vec::new(),
+            whole: self.whole,
+        }
+    }
+
     /// The woods' models as batches (those of a part `off` leaves out not).
     fn add_woods(
         &mut self,

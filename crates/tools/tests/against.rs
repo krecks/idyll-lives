@@ -627,7 +627,7 @@ impl Checkout {
             "web/public/content/base.json",
             br#"{"objects": [], "items": []}"#,
         );
-        c.write("web/src/render/shared/characters/furniture.json", b"{}");
+        c.write("crates/client/scene/src/characters/furniture.json", b"{}");
         c.write(
             "web/public/assets/manifest.json",
             br#"{"version": 1, "packs": ["packs/fixture/manifest.json"], "entries": {

@@ -3,7 +3,7 @@
  * P3 end to end on the Rust client (RUST-PLAN.md 8.1, milestone P3: "a saved game plays from Continue"), in one page
  * as a player goes, through the ARIA mirror with the real mouse and keyboard:
  *
- * 1. The TS client writes a save (its bench page's `__osw.save`). On `/rs/` the menu offers Continue for it; Continue
+ * 1. A save of the village (`lib/browser.mjs` `villageSave`). On `/rs/` the menu offers Continue for it; Continue
  *    goes through the loading screen to the game.
  * 2. Session and HUD: the clock runs, a speed key moves `.speeds button[aria-pressed]`, Space holds time; a card opens
  *    its resident's panel; P opens the planner over the game, a block put on the week reaches the simulation, Escape
@@ -17,16 +17,15 @@
  * 6. Sound: the mixer runs, the world's sounds play.
  * 7. Voices: the speech loads; a resident on screen says a line: the clip on the voices' bus, their mouth through its
  *    shapes, the line in their speech bubble (the subtitle), gone when the line ends.
- * 8. And back (`--no-back` skips it): the TS client's Continue opens the Rust client's save and plays it.
  *
- *   cargo client-loader --dev --bench && bun tools/bench/rs-fit.mjs [--port 5560] [--url http://…] [--thread main] [--out <dir>] [--headed] [--no-back] [--no-voices] [--skip session,Build,saves,sound]
+ *   cargo client-loader --dev --bench && bun tools/bench/rs-fit.mjs [--port 5560] [--url http://…] [--thread main] [--out <dir>] [--headed] [--no-voices] [--skip session,Build,saves,sound]
  *
  * Needs Playwright like render.mjs (`PLAYWRIGHT`), `cargo assets`' output (web/.assets/out) and, for step 7, the voice
  * model under web/public/voice. Prints a line a check; exits non-zero when one fails.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { devServer, launch, ROOT, SITE_STORAGE } from './lib/browser.mjs';
+import { devServer, launch, ROOT, SITE_STORAGE, villageSave } from './lib/browser.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -129,14 +128,12 @@ await page.goto(`${server.url}/menu/still.jpg`);
   await cdp.detach();
 }
 
-// ---- 1. A save the TS client wrote, continued from the Rust client's menu ----
+// ---- 1. A save of the village, continued from the menu ----
 let opened = false;
 let upAt = 0;
 await part('continue', async () => {
-  await page.goto(`${server.url}/?bench=village&secs=0&warmup=0`);
-  await page.waitForFunction(() => !!window.__benchReady && !!window.__osw, null, { timeout: 240_000, polling: 250 });
-  const slot = await page.evaluate(() => window.__osw.save('ts-slot'));
-  check('the TS client saved a game', slot === 'ts-slot', slot);
+  const slot = await villageSave(page, server.url);
+  check('the village saved as a game', slot === 'village', slot);
   await page.goto(PAGE);
   await page.locator('button.continue').waitFor({ timeout: 120_000 });
   await wait(800);
@@ -388,17 +385,17 @@ await part('saves', async () => {
   await d.saveAs(file);
   const got = JSON.parse(readFileSync(file, 'utf8'));
   check(`Export downloads the save as a file (${d.suggestedFilename()})`, got.kind === 'idyll-lives-save' && got.name === 'Fit check' && got.data.length > 100_000, { name: got.name, kind: got.kind });
-  // Its picture: the Rust client's own (the game's view as it was saved), not the one the TS client's save came with.
-  const tsPicture = await page.evaluate(() => new Promise((resolve) => {
+  // Its picture: its own (the game's view as it was saved), not the one the village's save came with.
+  const seedPicture = await page.evaluate(() => new Promise((resolve) => {
     const open = indexedDB.open('open-sims-wasm');
     open.onsuccess = () => {
-      const get = open.result.transaction('meta').objectStore('meta').get('ts-slot');
+      const get = open.result.transaction('meta').objectStore('meta').get('village');
       get.onsuccess = () => resolve(get.result?.thumbnail ?? null);
       get.onerror = () => resolve(null);
     };
     open.onerror = () => resolve(null);
   }));
-  check('the save has a picture of its own (a JPEG of the game as it was saved)', /^data:image\/jpeg;base64,/.test(got.thumbnail ?? '') && got.thumbnail.length > 2000 && got.thumbnail !== tsPicture, [got.thumbnail?.slice(0, 40), got.thumbnail?.length, tsPicture?.length]);
+  check('the save has a picture of its own (a JPEG of the game as it was saved)', /^data:image\/jpeg;base64,/.test(got.thumbnail ?? '') && got.thumbnail.length > 2000 && got.thumbnail !== seedPicture, [got.thumbnail?.slice(0, 40), got.thumbnail?.length, seedPicture?.length]);
   if (got.thumbnail) writeFileSync(join(shots, '4-save-picture.jpg'), Buffer.from(got.thumbnail.split(',')[1], 'base64'));
   const listed = (await shell()).saves;
   const chooser = page.waitForEvent('filechooser', { timeout: 20_000 });
@@ -554,28 +551,6 @@ if (voicesWanted) {
 
 const bad = logs.filter((l) => /WebGPU:|panicked|mirror:|pageerror/.test(l));
 check('no WebGPU message, panic or mirror error in the console', bad.length === 0, bad.slice(0, 5));
-
-// ---- 8. And back: the TS client continues the Rust client's save ----
-if (!args.includes('--no-back')) {
-  await part('back', async () => {
-    await page.getByRole('button', { name: 'Pause menu' }).click();
-    await page.getByRole('dialog', { name: 'Pause menu' }).waitFor({ timeout: 10_000 });
-    // (The menu comes in over 320 ms: a press while it moves is a hover, not a click.)
-    await wait(700);
-    await page.getByRole('button', { name: 'Quit to main menu' }).click();
-    await page.getByRole('button', { name: 'Save and quit' }).click();
-    await until(async () => (await shell())?.screen === 'Menu', 30_000);
-    await page.goto(`${server.url}/`);
-    await page.locator('button.continue').waitFor({ timeout: 120_000 });
-    await page.locator('button.continue').click();
-    await gameUp(240_000);
-    await wait(2000);
-    const there = await page.evaluate((c) => (window.__osw && c ? window.__osw.objects().some((o) => o.def === c.def && o.x === c.x && o.z === c.z) : null), chair);
-    await shot('8-ts-continues');
-    check("the TS client's Continue opens the Rust client's save: its HUD up", true);
-    if (there !== null) check('with the chair the Rust client put down', there === true, chair);
-  });
-}
 
 await browser.close();
 files.stop(true);

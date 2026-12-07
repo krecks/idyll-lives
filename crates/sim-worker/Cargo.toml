@@ -1,6 +1,6 @@
 [package]
 name = "sim-worker"
-description = "The sim worker's loop (today web/src/core/sim.worker.ts) on sim-core."
+description = "The sim worker's loop on sim-core."
 edition.workspace = true
 version.workspace = true
 license.workspace = true

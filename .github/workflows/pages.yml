@@ -6,12 +6,12 @@
 # Run it by hand on main just before tagging: caches saved by a tag run can't be read by the next
 # tag, those saved on main can (and only main saves the Rust one, which is most of the size).
 #
-# The tests are CI's (ci.yml), not run again here: fmt, clippy, the simulation and the tools' tests,
-# the shader chunks and the renderer tests. A deploy waits for CI to pass on the same commit instead
-# (the `ci` job): on a tag the tag's own CI run, which has the generated worlds and the slow tests
-# too and runs beside this build; by hand with deploy, a CI run on the commit that passed (a push to
-# main, a pull request's or one by hand). What only a release build can check stays here: the
-# version, the voice's tests and check, the web's types and lint, the build and its size.
+# The tests are CI's (ci.yml), not run again here: fmt, clippy, the simulation's, the client's and
+# the tools' tests. A deploy waits for CI to pass on the same commit instead (the `ci` job): on a tag
+# the tag's own CI run, which has the generated worlds and the slow tests too and runs beside this
+# build; by hand with deploy, a CI run on the commit that passed (a push to main, a pull request's or
+# one by hand). What only a release build can check stays here: the version, the voice's tests, the
+# site (`cargo site`) and its size.
 name: Deploy to GitHub Pages
 
 on:
@@ -63,10 +63,6 @@ jobs:
         with:
           tool: wasm-bindgen-cli@0.2.130
 
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.4
-
       - name: Version check (web, Rust and Cargo.lock match; on a release tag, the tag and CHANGELOG.md too)
         env:
           REF_TYPE: ${{ github.ref_type }}
@@ -88,20 +84,6 @@ jobs:
           key: assets-rs-${{ hashFiles('crates/tools/src/assets.rs', 'crates/tools/src/assets/**', 'crates/tools/src/tex/jpeg.rs', 'crates/tools/src/tex/jpeg/**', 'Cargo.lock', 'web/public/assets/**') }}
           restore-keys: assets-rs-
 
-      # wasm-opt's results (each entry keyed by its input's SHA-256, binaryen's version and the
-      # flags), so a release doesn't spend a minute optimising the same wasm again; the named
-      # artifact below keeps its own entries in the same folder.
-      - uses: actions/cache@v6
-        with:
-          # (The two folders only: entries from before they existed stay behind.)
-          path: |
-            web/.assets/wasm-opt/release
-            web/.assets/wasm-opt/names
-          # (A new key every run: a cache hit on the exact key is never saved again, so new wasm
-          # builds' results would never be kept.)
-          key: wasm-opt-${{ github.run_id }}
-          restore-keys: wasm-opt-
-
       # The voice model and dictionary (about 400 MB from Hugging Face and GitHub, stored as
       # 87 MB) and the language model (about 200 MB), kept between runs so a release doesn't
       # depend on those sites. The fetch tools (cargo fetch-voice, cargo fetch-llm) check every
@@ -117,12 +99,8 @@ jobs:
           key: llm-${{ hashFiles('crates/tools/src/llmfetch.rs', 'crates/tools/src/llmslim.rs', 'crates/tools/src/download.rs') }}
           restore-keys: llm-
 
-      - name: Install
-        working-directory: web
-        run: bun install --frozen-lockfile
-
-      # binaryen's native wasm-opt (pinned by version and SHA-256, tools/ci-binaryen.sh) for the Rust client's wasm
-      # (tools/wasm-cache.sh finds it on PATH); the simulation's, the sounds' and the voice's still go through `cargo wasm-opt`.
+      # binaryen's native wasm-opt (pinned by version and SHA-256, tools/ci-binaryen.sh) for the client's wasm
+      # (tools/wasm-cache.sh finds it on PATH).
       - uses: actions/cache@v6
         with:
           path: ~/.cache/idyll-lives/binaryen-133
@@ -130,17 +108,13 @@ jobs:
       - name: Native wasm-opt
         run: tools/ci-binaryen.sh
 
-      # The Rust client's model packs (`cargo ml-pack`, made from the files fetched here; crates/client/ml/src/service.rs
-      # pins their size and SHA-256): only the gzipped packs and the tokenizer's table ship, the unpacked .llpk (344 MB) not.
-      # (Not `bun run rs`: the build below runs `cargo client-loader` itself, and in CI a second run optimised every module again.)
-      - name: WebAssembly, voice model and language model
-        working-directory: web
+      # The voice model and the language model fetched (each file's SHA-256 checked), then the client's model packs
+      # (`cargo ml-pack`; crates/client/ml/src/service.rs pins their size and SHA-256): only the gzipped packs and the
+      # tokenizer's table ship, the unpacked .llpk (344 MB) not.
+      - name: Voice model and language model
         run: |
-          bun run wasm
-          bun run sound
-          bun run voice
-          bun run llm
-          cd ..
+          cargo fetch-voice
+          cargo fetch-llm
           cargo ml-pack llm
           cargo ml-pack tokenizer
           cargo ml-pack tts
@@ -150,59 +124,28 @@ jobs:
       - name: Voice tests
         run: cargo test -p voice --release --locked
 
-      - name: Checks
-        working-directory: web
-        run: |
-          bun run check:voice
-          bun run check
-          bun run lint
-
-      # Also optimises the wasm (binaryen) and writes THIRD-PARTY-LICENSES.txt. Beside it, on the
-      # cores the build leaves idle, the same optimisations with the name section kept, so a crash
-      # stack from the site can be read with it (release review §4, P3-06; the wasm as wasm-bindgen
-      # made it has names but different function numbers, so it can't): one after the other they
-      # took 187 and 152 s, binaryen being one core a file.
-      - name: Build, and the wasm with names (for crash stacks)
-        working-directory: web
-        env:
-          REPO_NAME: ${{ github.event.repository.name }}
-        run: |
-          mkdir -p .assets/wasm-names
-          cp src/core/wasm-pkg/sim_wasm_bg.wasm .assets/wasm-names/sim_wasm_bg.wasm
-          cp src/voice/wasm-pkg/voice_wasm_bg.wasm .assets/wasm-names/voice_wasm_bg.wasm
-          cp src/audio/wasm-pkg/sound_wasm_bg.wasm .assets/wasm-names/sound_wasm_bg.wasm
-          cargo wasm-opt --names .assets/wasm-names/sim_wasm_bg.wasm .assets/wasm-names/voice_wasm_bg.wasm .assets/wasm-names/sound_wasm_bg.wasm > .assets/wasm-names.log 2>&1 &
-          names=$!
-          bunx vite build --base="/$REPO_NAME/"
-          status=0
-          wait "$names" || status=$?
-          cat .assets/wasm-names.log
-          if [ "$status" -ne 0 ]; then echo "::error::wasm-opt --names failed"; exit 1; fi
+      # The site (web/.site): the client's wasm (optimised by the wasm-opt above), the compressed assets, the
+      # service worker stamped with the build, THIRD-PARTY-LICENSES.txt.
+      - name: Build
+        run: cargo site
 
       # The Rust client's six wasm modules, as the build made them (web/.rs/pkg, native wasm-opt above).
       - name: Rust client size budgets
         run: tools/ci-wasm-size.sh
 
-      # Pages publishes at most 1 GB; the voice and language models are most of it, and both clients (the game, the
-      # Rust client: / sends players to rs/; the TS client at ts/ for one release) are in what is counted.
+      # Pages publishes at most 1 GB; the voice and language models are most of it.
       - name: Site size
         run: |
-          du -h --apparent-size --max-depth=1 web/dist | sort -h
-          find web/dist -type f -size +20M -printf '%s\t%p\n' | sort -n
-          size=$(du -sm --apparent-size web/dist | cut -f1)
-          echo "web/dist: $size MB"
-          if [ "$size" -gt 900 ]; then echo "::error::web/dist is $size MB, over the 900 MB kept below Pages' 1 GB limit"; exit 1; fi
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: wasm-with-names-${{ github.sha }}
-          path: web/.assets/wasm-names/*.wasm
-          retention-days: 90
+          du -h --apparent-size --max-depth=1 web/.site | sort -h
+          find web/.site -type f -size +20M -printf '%s\t%p\n' | sort -n
+          size=$(du -sm --apparent-size web/.site | cut -f1)
+          echo "web/.site: $size MB"
+          if [ "$size" -gt 900 ]; then echo "::error::web/.site is $size MB, over the 900 MB kept below Pages' 1 GB limit"; exit 1; fi
 
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: web/dist
+          path: web/.site
 
   # CI passed on this commit (see the top). On a tag, the CI run the tag's push started; by hand,
   # the newest CI run on the commit that passed, or else one still running, waited for. A run that

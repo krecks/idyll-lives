@@ -677,19 +677,12 @@ fn each_uses_flag() {
 }
 
 #[test]
-fn the_renderer_tables_are_read_from_its_source() {
-    let ts = "const HANDS = { grip: 0.1 };\nconst ACTIONS: Record<string, ActionAnim> = {\n  eat: { stand: ['eat', 'idle'], upper: 'eat' },\n  // A comment.\n  exercise: {\n    stand: (def) =>\n      def.includes('Bag') ? ['punchJab'] : ['jog'],\n    sit: 'sitHands',\n  },\n  'odd-key': { hands: 1 },\n};\nconst AFTER = { not: 1 };\n";
-    assert_eq!(
-        review::action_keys(ts).unwrap(),
-        ["eat", "exercise", "odd-key"]
+fn the_action_sounds_wash_by_what_is_washed() {
+    let sounds: std::collections::BTreeMap<String, String> =
+        [("cook", "sizzle"), ("chop", "chop"), ("wash", "tap")]
             .iter()
-            .map(|s| s.to_string())
-            .collect()
-    );
-    assert!(review::action_keys("const OTHER = {\n};\n").is_err());
-    let world = "const ACTION_SOUNDS: Record<string, LoopKind> = {\n  cook: 'sizzle',\n  // The cooking steps.\n  chop: 'chop',\n  wash: 'tap',\n};\n";
-    let sounds = review::action_sounds(world).unwrap();
-    assert_eq!(sounds.len(), 3);
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect();
     // `soundOf`'s washing: up, or at a basin.
     let thing = Object::default();
     let mut u = using("washUp", "wash", 5.0, &[]);
@@ -791,21 +784,12 @@ fn the_shipped_content_reads() {
     let motions = review::motions(&paths).unwrap();
     assert_eq!(motions["model.sofaBed"]["open"], "bed_out");
     let root = ll_tools::checkglb::repo_root();
-    let actions = review::action_keys(
-        &std::fs::read_to_string(format!(
-            "{root}/web/src/render/shared/characters/actions.ts"
-        ))
-        .unwrap(),
-    )
-    .unwrap();
+    let actions = review::known_actions(&objects);
     assert!(
-        actions.len() > 40 && actions.contains("serve") && !actions.contains("stand"),
+        actions.len() > 40 && actions.contains("cook") && !actions.contains("stand"),
         "{actions:?}"
     );
-    let sounds = review::action_sounds(
-        &std::fs::read_to_string(format!("{root}/web/src/audio/world.ts")).unwrap(),
-    )
-    .unwrap();
+    let sounds = review::action_sounds();
     assert_eq!(sounds.get("shower").map(String::as_str), Some("shower"));
     let (text, files, _) = review::uses(&objects, &motions, &actions, &sounds, None);
     assert!(text.contains("| **all** | 608 |"), "{text}");

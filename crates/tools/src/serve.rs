@@ -310,7 +310,7 @@ fn route(out: &mut TcpStream, config: &Config, req: &Request, keep: bool) -> std
             503,
             "text/plain",
             &[],
-            b"The Rust client is not built: cargo client-loader --dev (bun run rs:dev in web/).",
+            b"The Rust client is not built: cargo client-loader --dev.",
             head,
             keep,
         ),
@@ -923,7 +923,7 @@ mod tests {
 
     #[test]
     fn names_are_the_vite_servers() {
-        // Goldens: the expressions of web/vite.config.ts's debugReports run by `cd web && bun -e`.
+        // Goldens: the names the TS client's Vite dev server gave reports.
         assert_eq!(
             report_name("2026-11-30T12:34:56.789Z", "Car stuck — at the bridge!"),
             "2026-11-30-12-34-56-car-stuck-at-the-bridge"

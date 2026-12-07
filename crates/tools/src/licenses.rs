@@ -1,13 +1,10 @@
-//! `cargo licenses --header <text> --out <file> [--package <dir>…]`: `dist/THIRD-PARTY-LICENSES.txt`,
-//! written by production builds (vite.config.ts): what the game ships that others made, and their
-//! licence texts. (Was tools/release/licenses.mjs; its texts/ are now crates/tools/texts/.)
+//! `cargo licenses --header <text> --out <file>`: the site's `THIRD-PARTY-LICENSES.txt`, written by `cargo site`:
+//! what the game ships that others made, and their licence texts. (Was tools/release/licenses.mjs; its texts/ are
+//! now crates/tools/texts/.)
 //!
-//! - The npm packages bundled into its JavaScript, as the bundler saw them (the page and its
-//!   workers), with the licence files from each package.
-//! - The Rust crates compiled into the simulation's, the sounds' and the voice's WebAssembly: `cargo
-//!   metadata` for the dependencies of the wasm modules' crates (sim, sound, voice and the Rust client's five), the licence files from Cargo's
-//!   sources.
-//! - Files shipped as they are (the Inter font, the Basis Universal transcoder), work adapted into
+//! - The Rust crates compiled into the client's WebAssembly: `cargo metadata` for the dependencies of the wasm
+//!   modules' crates, the licence files from Cargo's sources.
+//! - Files shipped as they are (the Inter font), work adapted into
 //!   the game's own code (the parts of Babylon.js ported into the renderer, with Babylon's notice;
 //!   TalkingHead's expressions), and the licences that came with the voice model, the dictionary
 //!   and the language model (fetched next to them, see `cargo fetch-voice` and `cargo fetch-llm`).
@@ -31,34 +28,7 @@ pub struct Package {
     files: Vec<(String, String)>,
 }
 
-fn mit(copyright: &str) -> String {
-    format!(
-        "MIT License
-
-{copyright}
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the \"Software\"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-"
-    )
-}
-
-/// A shipped or adapted work with no npm package to read the licence from: its name, licence, where
+/// A work adapted into the game's code: its name, licence, where
 /// it comes from, and its texts as published, kept in crates/tools/texts/.
 type Kept = (
     &'static str,
@@ -66,13 +36,6 @@ type Kept = (
     &'static str,
     &'static [&'static str],
 );
-
-const KEPT: [Kept; 1] = [(
-    "Basis Universal transcoder (decoders/basis/, PlayCanvas's build)",
-    "Apache-2.0",
-    "https://github.com/BinomialLLC/basis_universal",
-    &["basis_universal-LICENSE"],
-)];
 
 /// Others' code rewritten into the game's own. Babylon.js: the renderer's camera controls, matrix
 /// maths, mesh builders, particles, image processing and a few shader formulas were ported from
@@ -86,33 +49,31 @@ const ADAPTED: [Kept; 2] = [
         &["Babylon.js-LICENSE", "Babylon.js-NOTICE"],
     ),
     (
-        "TalkingHead's emoji expressions, adapted for the residents' faces (render/shared/characters/face.ts)",
+        "TalkingHead's emoji expressions, adapted for the residents' faces (crates/client/scene/src/characters/face.rs)",
         "MIT",
         "https://github.com/met4citizen/TalkingHead",
         &["TalkingHead-LICENSE"],
     ),
 ];
 
-/// The files that hold code ported from Babylon.js, each with a header that says so and where its
+/// The files (Rust and WGSL) that hold code ported from Babylon.js, each with a header that says so and where its
 /// licence is (`ported_files_credit_babylon` keeps this list and the headers in step).
 #[cfg(test)]
-const BABYLON_PORTED: [&str; 16] = [
+const BABYLON_PORTED: [&str; 14] = [
+    "crates/client/render/src/wgsl/fog.wgsl",
+    "crates/client/render/src/wgsl/lit.wgsl",
+    "crates/client/render/src/wgsl/post.wgsl",
+    "crates/client/render/src/wgsl/post/fxaa.wgsl",
+    "crates/client/render/src/wgsl/rooms.wgsl",
+    "crates/client/scene/src/birds.rs",
+    "crates/client/scene/src/build_fx.rs",
+    "crates/client/scene/src/characters/rig.rs",
+    "crates/client/scene/src/image_processing.rs",
+    "crates/client/scene/src/math.rs",
+    "crates/client/scene/src/model_parts_a.rs",
+    "crates/client/scene/src/model_parts_b.rs",
+    "crates/client/scene/src/orbit.rs",
     "crates/tools/src/envconv.rs",
-    "web/src/render/pc/models.ts",
-    "web/src/render/pc/shaders/buildFx.ts",
-    "web/src/render/pc/shaders/envBrdf.ts",
-    "web/src/render/pc/shaders/fog.ts",
-    "web/src/render/pc/shaders/ghost.ts",
-    "web/src/render/pc/shaders/post.ts",
-    "web/src/render/pc/shaders/roomLights.ts",
-    "web/src/render/pc/sunShadows.ts",
-    "web/src/render/shared/birds.ts",
-    "web/src/render/shared/buildFx.ts",
-    "web/src/render/shared/characters/rig.ts",
-    "web/src/render/shared/imageProcessing.ts",
-    "web/src/render/shared/math.ts",
-    "web/src/render/shared/modelParts.ts",
-    "web/src/render/shared/orbit.ts",
 ];
 
 /// The model and dictionary licences, fetched next to what they cover.
@@ -181,97 +142,8 @@ fn license_files(dir: &Path) -> Vec<(String, String)> {
         .collect()
 }
 
-/// An npm package's entry, from its `package.json`.
-fn npm_package(dir: &Path) -> Result<Package, String> {
-    let manifest = dir.join("package.json");
-    let text = text_of(&manifest)?;
-    let pkg: serde_json::Value =
-        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", manifest.display()))?;
-    let license = match &pkg["license"] {
-        serde_json::Value::String(s) => s.clone(),
-        serde_json::Value::Object(o) => o
-            .get("type")
-            .and_then(|t| t.as_str())
-            .map(str::to_string)
-            .unwrap_or_else(|| {
-                pkg["licenses"]
-                    .as_array()
-                    .map(|l| {
-                        l.iter()
-                            .filter_map(|v| v["type"].as_str())
-                            .collect::<Vec<_>>()
-                            .join(" OR ")
-                    })
-                    .unwrap_or_default()
-            }),
-        _ => pkg["licenses"]
-            .as_array()
-            .map(|l| {
-                l.iter()
-                    .filter_map(|v| v["type"].as_str())
-                    .collect::<Vec<_>>()
-                    .join(" OR ")
-            })
-            .unwrap_or_default(),
-    };
-    let license = if license.is_empty() {
-        "unknown".to_string()
-    } else {
-        license
-    };
-    let repo = match &pkg["repository"] {
-        serde_json::Value::String(s) => Some(s.clone()),
-        other => other["url"].as_str().map(str::to_string),
-    };
-    let raw = pkg["homepage"]
-        .as_str()
-        .map(str::to_string)
-        .or(repo)
-        .unwrap_or_else(|| {
-            format!(
-                "https://www.npmjs.com/package/{}",
-                pkg["name"].as_str().unwrap_or("")
-            )
-        });
-    let url = github_url(&raw);
-    let files = license_files(dir);
-    let name = pkg["name"].as_str().unwrap_or("").to_string();
-    let files = if files.is_empty() {
-        // Packages whose npm release has no licence file: the text from their repository.
-        // ONNX Runtime: https://github.com/microsoft/onnxruntime/blob/main/LICENSE
-        match name.as_str() {
-            "onnxruntime-web" | "onnxruntime-common" => vec![(
-                "LICENSE (github.com/microsoft/onnxruntime)".to_string(),
-                mit("Copyright (c) Microsoft Corporation"),
-            )],
-            _ => Vec::new(),
-        }
-    } else {
-        files
-    };
-    Ok(Package {
-        name,
-        version: pkg["version"].as_str().unwrap_or("").to_string(),
-        license,
-        url,
-        files,
-    })
-}
-
-/// `github:user/repo`, `user/repo`, `git+https://…` and `….git` as a link.
-fn github_url(raw: &str) -> String {
-    let short = Regex::new(r"^(github:)?([\w.-]+/[\w.-]+)$").expect("valid regex");
-    let url = short.replace(raw, "https://github.com/$2").into_owned();
-    let url = url.strip_prefix("git+").unwrap_or(&url).to_string();
-    url.strip_suffix(".git").unwrap_or(&url).to_string()
-}
-
-/// The wasm modules' crates: the TypeScript client's three and the Rust client's six (client, shell, service worker,
-/// ML, audio engine, sim worker).
-const ROOTS: [&str; 9] = [
-    "sim-wasm",
-    "sound-wasm",
-    "voice-wasm",
+/// The wasm modules' crates: client, shell, service worker, ML, audio engine, sim worker.
+const ROOTS: [&str; 6] = [
     "client",
     "client-shell",
     "client-sw",
@@ -424,45 +296,22 @@ struct Text {
     users: Vec<String>,
 }
 
-/// The file's text, and what it lists. `package_dirs`: the npm packages the bundles hold; `header`:
-/// the first lines. Fails if something has no licence text at all.
-pub fn third_party_licenses(
-    package_dirs: &[String],
-    header: &str,
-) -> Result<(String, (usize, usize, usize)), String> {
+/// The file's text, and what it lists (crates, texts). `header`: the first lines. Fails if something has no licence
+/// text at all.
+pub fn third_party_licenses(header: &str) -> Result<(String, (usize, usize)), String> {
     let root = repo_root();
-    let web = root.join("web");
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    for dir in package_dirs {
-        let path = std::fs::canonicalize(dir).map_err(|e| format!("{dir}: {e}"))?;
-        if !dirs.contains(&path) {
-            dirs.push(path);
-        }
-    }
-    let mut npm = Vec::new();
-    for dir in &dirs {
-        npm.push(npm_package(dir)?);
-    }
-    npm.sort_by(|a, b| collate(&a.name, &b.name));
     let rust = rust_crates(&root)?;
 
-    let as_is = |name: &str, files: &str| -> Result<Package, String> {
-        let dir = std::fs::canonicalize(web.join("node_modules").join(name))
-            .map_err(|e| format!("web/node_modules/{name}: {e}"))?;
-        let pkg = npm_package(&dir)?;
-        Ok(Package {
-            name: format!("{name} {} ({files})", pkg.version),
-            version: String::new(),
-            ..pkg
-        })
-    };
-    let mut shipped = vec![as_is(
-        "@fontsource-variable/inter",
-        "the Inter font: assets/inter-*.woff2, its licence also in assets/inter-LICENSE.txt",
-    )?];
-    for k in KEPT {
-        shipped.push(kept(&root, k)?);
-    }
+    let shipped = vec![Package {
+        name: "Inter font (assets/fonts/Inter.ttf)".to_string(),
+        version: String::new(),
+        license: "OFL-1.1".to_string(),
+        url: "https://github.com/rsms/inter".to_string(),
+        files: vec![(
+            "LICENSE.txt".to_string(),
+            text_of(&root.join("web/public/assets/fonts/LICENSE.txt"))?,
+        )],
+    }];
     let mut data = Vec::new();
     for (name, license, url, file) in DATA {
         let path = root.join(file);
@@ -526,12 +375,7 @@ pub fn third_party_licenses(
         };
     section(
         &mut out,
-        "JavaScript bundled into assets/*.js (npm packages)",
-        &npm,
-    )?;
-    section(
-        &mut out,
-        "Rust crates compiled into the wasm modules (assets/*.wasm and the Rust client's, rs/)",
+        "Rust crates compiled into the wasm modules (assets/*.wasm)",
         &rust,
     )?;
     section(&mut out, "Files shipped as they are", &shipped)?;
@@ -554,7 +398,7 @@ pub fn third_party_licenses(
         out.push(String::new());
         out.push(String::new());
     }
-    Ok((out.join("\n"), (npm.len(), rust.len(), texts.len())))
+    Ok((out.join("\n"), (rust.len(), texts.len())))
 }
 
 /// A text with its whitespace runs squeezed, so the same licence in two files is one text.
@@ -563,46 +407,31 @@ fn normalize(text: &str) -> String {
 }
 
 pub fn main_with(args: &[String]) -> i32 {
+    const USAGE: &str = "usage: cargo licenses --header <text> --out <file>";
     let mut header = String::new();
     let mut out_path: Option<PathBuf> = None;
-    let mut dirs: Vec<String> = Vec::new();
     let mut i = 0;
     while i < args.len() {
-        match args[i].as_str() {
-            "--header" => {
-                header = args.get(i + 1).cloned().unwrap_or_default();
-                i += 2;
-            }
-            "--out" => {
-                out_path = args.get(i + 1).map(PathBuf::from);
-                i += 2;
-            }
-            "--package" => {
-                if let Some(d) = args.get(i + 1) {
-                    dirs.push(d.clone());
-                }
-                i += 2;
-            }
-            other => {
-                eprintln!(
-                    "usage: cargo licenses --header <text> --out <file> [--package <dir>…] (not {other})"
-                );
+        match (args[i].as_str(), args.get(i + 1)) {
+            ("--header", Some(h)) => header = h.clone(),
+            ("--out", Some(o)) => out_path = Some(PathBuf::from(o)),
+            _ => {
+                eprintln!("{USAGE} (not {})", args[i]);
                 return 2;
             }
         }
+        i += 2;
     }
     let Some(out_path) = out_path else {
-        eprintln!("usage: cargo licenses --header <text> --out <file> [--package <dir>…]");
+        eprintln!("{USAGE}");
         return 2;
     };
-    match third_party_licenses(&dirs, &header).and_then(|(text, counts)| {
+    match third_party_licenses(&header).and_then(|(text, counts)| {
         crate::download::write(&out_path, text.as_bytes())?;
         Ok(counts)
     }) {
-        Ok((npm, rust, texts)) => {
-            println!(
-                "THIRD-PARTY-LICENSES.txt: {npm} npm packages, {rust} Rust crates, {texts} licence texts"
-            );
+        Ok((rust, texts)) => {
+            println!("THIRD-PARTY-LICENSES.txt: {rust} Rust crates, {texts} licence texts");
             0
         }
         Err(e) => {
@@ -615,17 +444,6 @@ pub fn main_with(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn urls_are_links() {
-        assert_eq!(github_url("github:foo/bar"), "https://github.com/foo/bar");
-        assert_eq!(github_url("foo/bar"), "https://github.com/foo/bar");
-        assert_eq!(
-            github_url("git+https://github.com/foo/bar.git"),
-            "https://github.com/foo/bar"
-        );
-        assert_eq!(github_url("https://example.com/x"), "https://example.com/x");
-    }
 
     #[test]
     fn licence_files_are_recognised() {
@@ -654,33 +472,16 @@ mod tests {
     /// The order `localeCompare` gives: `@` and `-` before letters, whatever the case.
     #[test]
     fn names_collate_as_locale_compare_does() {
-        let mut names = vec![
-            "svelte",
-            "@huggingface/tokenizers",
-            "onnxruntime-web",
-            "@fontsource-variable/inter",
-            "binaryen",
-            "playcanvas",
-        ];
+        let mut names = vec!["wgpu", "@scope/b", "Serde", "a-b", "-x"];
         names.sort_by(|a, b| collate(a, b));
-        assert_eq!(
-            names,
-            [
-                "@fontsource-variable/inter",
-                "@huggingface/tokenizers",
-                "binaryen",
-                "onnxruntime-web",
-                "playcanvas",
-                "svelte"
-            ]
-        );
+        assert_eq!(names, ["-x", "@scope/b", "a-b", "Serde", "wgpu"]);
     }
 
-    /// Every kept text is there; Babylon.js's are the Apache License 2.0 and its notice.
+    /// Every adapted work's text is there; Babylon.js's are the Apache License 2.0 and its notice.
     #[test]
     fn kept_texts_are_there() {
         let root = repo_root();
-        for k in KEPT.into_iter().chain(ADAPTED) {
+        for k in ADAPTED {
             let p = kept(&root, k).unwrap_or_else(|e| panic!("{}: {e}", k.0));
             assert!(
                 p.files.iter().all(|(_, text)| !text.trim().is_empty()),
@@ -709,18 +510,14 @@ mod tests {
                 let path = entry.path();
                 if path.is_dir() {
                     walk(&path, out);
-                } else if path
-                    .extension()
-                    .is_some_and(|e| e == "ts" || e == "rs" || e == "svelte")
-                {
+                } else if path.extension().is_some_and(|e| e == "rs" || e == "wgsl") {
                     out.push(path);
                 }
             }
         }
         let root = repo_root();
         let mut files = Vec::new();
-        walk(&root.join("web").join("src"), &mut files);
-        walk(&root.join("crates").join("tools").join("src"), &mut files);
+        walk(&root.join("crates"), &mut files);
         let marker = ["crates/tools/texts/", "Babylon.js-LICENSE"].concat();
         let mut credited: Vec<String> = files
             .iter()

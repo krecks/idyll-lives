@@ -170,6 +170,7 @@ enum Draw {
 }
 
 /// The canvas calls the maps are painted with, recorded (see the file's comment). `w` × `h` pixels.
+#[derive(Clone)]
 pub struct Canvas {
     pub w: u32,
     pub h: u32,

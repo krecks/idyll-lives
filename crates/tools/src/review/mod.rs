@@ -24,8 +24,8 @@
 //! `leaves` and its tags in order). Sizes and heights are `cargo check-glb`'s (`checkglb::measures`), with what
 //! the review measures besides: a top its kind has and its content hasn't, a table's H without its seats and a
 //! stair's top step (`h_of`). The manifests give each model's
-//! `motions`; the renderer's `ACTIONS` (render/shared/characters/actions.ts) and action sounds (audio/world.ts) are read from its
-//! source. A category is the object's buy category, or `packs` for a personality
+//! `motions`; the residents' animations (`client-scene`'s `characters::actions::action`) and action sounds
+//! (`client-media`'s `ACTION_SOUNDS`) are the client's own. A category is the object's buy category, or `packs` for a personality
 //! pack's objects.
 
 pub mod surfaces;
@@ -33,7 +33,8 @@ pub mod surfaces;
 use crate::checkglb::baseline::{Baseline, Counts, Verdict};
 use crate::checkglb::{self, Height, Measure, Paths};
 use crate::species::{self, Atlas, Shape, Species};
-use regex::Regex;
+use client_media::world_sound_of::ACTION_SOUNDS;
+use client_scene::characters::actions::action;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};

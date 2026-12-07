@@ -5,7 +5,6 @@
 
 use super::within;
 use crate::tex::synth;
-use regex::Regex;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -13,8 +12,6 @@ use std::fmt::Write as _;
 
 /// The manifest, whose materials give each set its `uvScale`.
 pub const MANIFEST: &str = "web/public/assets/manifest.json";
-/// The street's geometry: the levels of the kerb's top and the road.
-pub const ROADS: &str = "web/src/render/shared/roads.ts";
 /// What a kind names in `of` for the street's geometry rather than a texture set.
 const STREET: &str = "street";
 
@@ -23,7 +20,7 @@ const STREET: &str = "street";
 pub struct SurfaceKind {
     #[serde(default)]
     pub label: String,
-    /// Texture sets by name, or `street` (the kerb, `roads.ts`).
+    /// Texture sets by name, or `street` (the kerb, `client-scene`'s `road_meshes`).
     #[serde(default)]
     pub of: Vec<String>,
     #[serde(default)]
@@ -53,16 +50,10 @@ impl Row {
     }
 }
 
-/// The kerb's face over the road (m), from `roads.ts`' levels of the kerb's top and the road.
-pub fn kerb_height(roads: &str) -> Result<f64, String> {
-    let level = |name: &str| -> Result<f64, String> {
-        let re =
-            Regex::new(&format!(r"export const {name} = ([0-9.]+);")).map_err(|e| e.to_string())?;
-        re.captures(roads)
-            .and_then(|c| c[1].parse().ok())
-            .ok_or_else(|| format!("{ROADS}: no `export const {name}`"))
-    };
-    Ok(level("KERB_Y")? - level("ROAD_Y")?)
+/// The kerb's face over the road (m): the levels of the kerb's top and the road (`client-scene`'s `road_meshes`).
+pub fn kerb_height() -> f64 {
+    use client_scene::roads::road_meshes::{KERB_Y, ROAD_Y};
+    KERB_Y - ROAD_Y
 }
 
 /// Every kind's sizes against what the textures (through the manifest's materials) and the street draw. An
@@ -70,7 +61,7 @@ pub fn kerb_height(roads: &str) -> Result<f64, String> {
 pub fn rows(
     kinds: &BTreeMap<String, SurfaceKind>,
     manifest: &Value,
-    roads: &str,
+    kerb: f64,
 ) -> Result<Vec<Row>, String> {
     let materials: Vec<(&str, &str, f64)> = manifest["entries"]
         .as_object()
@@ -103,7 +94,7 @@ pub fn rows(
                             "{kind}: the street has a `height` (the kerb's), not `{feature}`"
                         ));
                     }
-                    rows.push(row("", feature, kerb_height(roads)?, range));
+                    rows.push(row("", feature, kerb, range));
                 }
                 continue;
             }
@@ -166,8 +157,8 @@ mod tests {
         serde_json::from_value(v).unwrap()
     }
 
-    const ROADS_TS: &str =
-        "export const KERB = 0.14;\nexport const KERB_Y = 0.15;\nexport const ROAD_Y = 0.01;\n";
+    /// A kerb 0.14 m over the road.
+    const KERB: f64 = 0.14;
 
     #[test]
     fn a_size_is_its_share_of_the_tile_over_each_material_s_uv_scale() {
@@ -177,7 +168,7 @@ mod tests {
             "material.plain": {"type": "material", "color": "#FFFFFF"},
         }});
         let k = kinds(json!({"brick": {"of": ["brick"], "length": [0.18, 0.2]}}));
-        let rows = rows(&k, &manifest, ROADS_TS).unwrap();
+        let rows = rows(&k, &manifest, KERB).unwrap();
         assert_eq!(rows.len(), 2);
         let at = |m: &str| rows.iter().find(|r| r.material == m).unwrap();
         // 190 mm at the 1 m tile it is drawn at; shown at 2 m, 380.
@@ -196,10 +187,9 @@ mod tests {
 
     #[test]
     fn the_kerb_is_its_top_over_the_road() {
-        assert!((kerb_height(ROADS_TS).unwrap() - 0.14).abs() < 1e-12);
-        assert!(kerb_height("export const KERB = 0.14;").is_err());
+        assert!(kerb_height() > 0.0);
         let k = kinds(json!({"kerb": {"of": ["street"], "height": [0.1, 0.15]}}));
-        let rows = rows(&k, &json!({"entries": {}}), ROADS_TS).unwrap();
+        let rows = rows(&k, &json!({"entries": {}}), KERB).unwrap();
         assert_eq!(rows.len(), 1);
         assert!(rows[0].inside() && rows[0].material.is_empty());
     }
@@ -227,7 +217,7 @@ mod tests {
                 "the street has a",
             ),
         ] {
-            let e = rows(&kinds(bad), &manifest, ROADS_TS).unwrap_err();
+            let e = rows(&kinds(bad), &manifest, KERB).unwrap_err();
             assert!(e.contains(why), "{e}");
         }
     }
@@ -240,7 +230,7 @@ mod tests {
         let read = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap();
         let reference = Reference::parse(&read(REFERENCE)).unwrap();
         let manifest: Value = serde_json::from_str(&read(MANIFEST)).unwrap();
-        let rows = rows(&reference.surfaces, &manifest, &read(ROADS)).unwrap();
+        let rows = rows(&reference.surfaces, &manifest, kerb_height()).unwrap();
         for set in synth::SETS {
             for (feature, _) in synth::features(set.name) {
                 let held = reference

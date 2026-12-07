@@ -1,3 +1,8 @@
+// Holds code ported from Babylon.js 9.30: the image processing (`imageProcessingFunctions.fx`: `ACESFitted`,
+// the vignette, contrast and colour curves).
+// Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and notice are in
+// crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt.
+//
 // The picture after the light (RUST-PLAN.md 2.1 passes 13 and 14, H-01; today's shaders/post.ts, ported from
 // Babylon.js's image processing): the scene's linear colour to the display's. In the original's order: exposure;
 // the vignette (multiplied, before tone mapping); ACES (Stephen Hill's fit); to gamma space by pow(x, 1 / 2.2), not

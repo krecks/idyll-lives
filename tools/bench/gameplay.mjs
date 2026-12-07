@@ -7,8 +7,8 @@
  *
  * Stages, each timed on the wall clock from just before the browser launch:
  * - `startup`: browser launch → the main menu shown (the loading screen gone);
- * - `entry`: "New game" → "Lay out the streets" → "Build the town" → "Choose a household" → that
- *   household's "Play" → step 5's "Move in" → the game interface up (`.hud-root`, the loading screen gone);
+ * - `entry`: the village bench save imported through Load game, then Continue → the game interface up
+ *   (`.hud-root`, the loading screen gone);
  * - `steady`: `--secs` seconds from the entry (default 150), sampled every second.
  *
  * What is sampled:
@@ -44,21 +44,15 @@
  * - the entry's peak: the renderer's RSS and the page's and workers' heaps twice a second through it;
  * - the renderer's census (`window.__memCensus()`): CPU copies of GPU buffers, typed-array texture
  *   levels, the model files' decoded pieces, the scene's geometry by owner;
- * - `--heapprofile`: V8's sampling heap profile from "New game" to the entry (collected objects
- *   included: what the entry allocated), then through the steady window (what it kept);
- * - `--memtrace`: the page's typed arrays of 64 KB or more by allocation site (`?memtrace`, dev only).
+ * - `--heapprofile`: V8's sampling heap profile from the entry's start to the game up (collected objects
+ *   included: what the entry allocated), then through the steady window (what it kept).
  *
  *   bun tools/bench/gameplay.mjs [options]
  *     --runs 2                 full runs (each in a fresh context), compared at the end
  *     --secs 150               steady state after the household is entered
  *     --seed 7                 the page's Math.random seed
- *     --code country-lrstm-7   the world's code (`?code=`): the countryside as a new player gets it, at seed 7
- *     --world country --options town=city   step 1's place and options instead of a code
- *     --home house             the household's home: a `house`, a `flat`, or `any`
- *     --household 0            which household's Play is pressed (its index among those of that home)
  *     --reads 30,70,110,140    the collected reads, seconds of play into the steady window (`none`: no reads)
  *     --preset medium          graphics preset (low, medium, high)
- *     --renderer webgpu        or webgl
  *     --hud 1                  the interface shown
  *     --warm                   prime the context with a first load (default: cold, nothing kept)
  *     --headed                 in a window (default headless: the real GPU either way)
@@ -67,20 +61,15 @@
  *     --steady-grace 30        seconds the steady state may overrun `--secs` before it fails
  *     --out <dir>              default bench-results/gameplay-<time>/
  *     --heapprofile            V8's sampling heap profile (entry: allocated; steady: kept)
- *     --memtrace               large typed arrays by site (`?memtrace`)
  *     --no-dumps               no memory-infra dumps (they pause the processes for a moment)
  *     --voices                 the residents' voices on (the setting; off by default)
- *     --prod                   a production build made for the benchmark (`lib/build.mjs`: `VITE_BENCH=1`, kept in
- *                              bench-results/.dist and reused while web/ is the same), served by `vite preview`; its
- *                              textures are the sources unless `--assets prod`
+ *     --prod                   a site built for the benchmark (`lib/build.mjs`: `cargo site --bench`, kept in
+ *                              bench-results/.dist and reused while its inputs are the same), served by `cargo serve --dir`;
+ *                              its textures are the sources unless `--assets prod`
  *
- * Needs the dev server (the `?gpustats` hook is a debug hook), so `--url` must point at one; or `--prod` (a build that keeps
- * the debug hooks).
- *
- * `--client rs`: the Rust client (`/rs/`, a bench build: `cargo client-loader --dev --bench`; its models served from
- * `web/.assets/out`). Until its New game (P4, U-07) the entry is the village bench save imported through Load game and
- * continued (`--world`, `--code`, `--home` and `--household` do not apply); the steady stage is the same steps with the
- * same selectors (`.hud-root`, `.speeds button`, the speed keys, `__gameStats`, `__osw`, `__memCensus`).
+ * The client's page (`/rs/`, a bench build: `cargo client-loader --dev --bench`, or `--prod`; its models served from
+ * `web/.assets/out`). The steady stage reads `.hud-root`, `.speeds button`, the speed keys, `__gameStats`, `__osw` and
+ * `__memCensus`.
  */
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -89,8 +78,7 @@ import { cpus } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { quiet } from './quiet.mjs';
-import { worldFlags } from './worldFlags.mjs';
-import { answers, CLIENT, devServer, freePort, launch, playwright, seeded, serve } from './lib/browser.mjs';
+import { answers, devServer, freePort, launch, playwright, seeded, serve } from './lib/browser.mjs';
 import { benchBuild } from './lib/build.mjs';
 import { median } from './lib/stats.mjs';
 
@@ -106,26 +94,14 @@ const has = (name) => args.includes(`--${name}`);
 const runs = Number(flag('runs', '2'));
 const secs = Number(flag('secs', '150'));
 const seed = Number(flag('seed', '7'));
-const pick = Number(flag('household', '0'));
-// The world: a code (the same land, town and people on every build that reads codes alike), or step 1's
-// place and options; none given: the countryside as a new player gets it, at seed 7 (its defaults:
-// large, rolling, some woods, a town and many villages).
-const made = flag('world', null) ? worldFlags(flag, null) : { world: null, query: '' };
-const code = made.world ? flag('code', null) : flag('code', 'country-lrstm-7');
-const worldQuery = [made.world ? `world=${made.world}` : '', made.query ? `options=${made.query}` : '', code ? `code=${encodeURIComponent(code)}` : ''];
-/** The kind of home the household played lives in: `house` (a house's lot), `flat`, or `any`. */
-const homeKind = flag('home', 'house');
 /** The collected reads, seconds of play into the steady window. */
 const readsFlag = flag('reads', '30,70,110,140');
 const readsAt = readsFlag === 'none' ? [] : readsFlag.split(',').map(Number);
 const preset = flag('preset', 'medium');
-const renderer = flag('renderer', 'webgpu');
 const hud = flag('hud', '1');
 const warm = has('warm');
-/** Sample the JS heap from "New game" (writes `heapprofile-entry.json` and `heapprofile.json`, reports the biggest sites). */
+/** Sample the JS heap from the entry (writes `heapprofile-entry.json` and `heapprofile.json`, reports the biggest sites). */
 const profileHeap = has('heapprofile');
-/** The page's large typed arrays by site (`?memtrace`). */
-const memtrace = has('memtrace');
 /** Chrome's memory-infra dumps at the boundaries. */
 const dumps = !has('no-dumps');
 /** The residents' voices on (the player's setting, off by default). */
@@ -145,20 +121,14 @@ if (has('help') || args.includes('-h')) {
   --runs 2                 full runs (each in a fresh context), compared at the end
   --secs 150               steady state after the household is entered
   --seed 7                 the page's Math.random seed
-  --code country-lrstm-7   the world's code (?code=): the countryside as a new player gets it, at seed 7
-  --world country --options town=city   step 1's place and options instead of a code
-  --home house             the household's home: a house, a flat, or any
-  --household 0            which household's Play is pressed (its index among those of that home)
   --reads 30,70,110,140    the collected reads (paused, collected, then measured), seconds into the steady window; none: no reads
   --preset medium          graphics preset (low, medium, high)
-  --renderer webgpu        or webgl
   --hud 1                  the interface shown (0 hides it)
   --warm                   prime the context with a first load (default: cold)
-  --heapprofile            sample the JS heap from New game (entry: allocated, steady: kept; top sites in the report)
-  --memtrace               the page's typed arrays of 64 kB or more by site (?memtrace)
+  --heapprofile            sample the JS heap from the entry (entry: allocated, steady: kept; top sites in the report)
   --no-dumps               no memory-infra dumps at the boundaries
   --voices                 the residents' voices on (the setting; off by default)
-  --prod                   a production build with the benchmark's hooks (VITE_BENCH=1, lib/build.mjs), served by vite preview
+  --prod                   a site built with the benchmark's hooks (cargo site --bench, lib/build.mjs), served by cargo serve --dir
   --assets source|prod     --prod's textures: the sources (default) or what players get
   --headed                 in a window (default headless: the real GPU either way)
   --port 5222 | --url <u>  a dev server on the port (started if none answers), or one already running
@@ -177,10 +147,7 @@ const bad = (msg) => {
 if (!Number.isInteger(runs) || runs < 1) bad(`--runs must be a positive integer, not ${JSON.stringify(flag('runs', '2'))}`);
 if (!(secs > 0)) bad(`--secs must be a positive number, not ${JSON.stringify(flag('secs', '150'))}`);
 if (!Number.isInteger(seed)) bad(`--seed must be an integer, not ${JSON.stringify(flag('seed', '7'))}`);
-if (!Number.isInteger(pick) || pick < 0) bad(`--household must be a non-negative index, not ${JSON.stringify(flag('household', '0'))}`);
 if (!['low', 'medium', 'high'].includes(preset)) bad(`--preset must be low, medium or high, not ${preset}`);
-if (!['webgpu', 'webgl'].includes(renderer)) bad(`--renderer must be webgpu or webgl, not ${renderer}`);
-if (!['house', 'flat', 'any'].includes(homeKind)) bad(`--home must be house, flat or any, not ${homeKind}`);
 if (!readsAt.every((s) => Number.isFinite(s) && s >= 0)) bad(`--reads must be seconds (30,90,…) or none, not ${readsFlag}`);
 if (readsAt.some((s) => s >= secs)) bad(`--reads: every read must come before the steady window ends (--secs ${secs})`);
 if (!['0', '1'].includes(hud)) bad(`--hud must be 0 or 1, not ${hud}`);
@@ -207,7 +174,7 @@ let serverMode = 'reused';
 let base = flag('url', null) ?? `http://localhost:${port}`;
 let serverReadyAt = STARTED;
 if (prod) {
-  // This tree's build for the benchmark (`lib/build.mjs`: `VITE_BENCH=1`, made once while web/ is the same), served as a release is.
+  // This tree's site for the benchmark (`lib/build.mjs`: `cargo site --bench`, made once while its inputs are the same), served as a release is.
   let dist;
   try {
     dist = (await benchBuild({ assets: flag('assets', 'source') })).dir;
@@ -215,8 +182,8 @@ if (prod) {
     bad(`the --prod build failed: ${err.message}`);
   }
   if (await answers(base)) bad(`--prod: something already answers on ${base} (pick a free --port)`);
-  serverMode = 'preview';
-  server = await serve({ mode: 'preview', port, outDir: dist });
+  serverMode = 'prod';
+  server = await serve({ port, dir: dist });
   base = server.url;
   serverReadyAt = Date.now();
 } else {
@@ -589,8 +556,8 @@ async function runOnce(n) {
   let resources = [];
   /** The collected reads through the steady window (`--reads`). */
   const reads = [];
-  /** The world played: its code as step 1 showed it, and the home and household chosen. */
-  const played = { code: null, home: null, household: null, homeKind };
+  /** The world played: the village bench save's home and household. */
+  const played = { home: 'village', household: 'Novak' };
   const launchAt = Date.now();
   const devtoolsPort = await freePort();
   // (A new browser every run, nothing kept: a cold start unless `--warm` primes it.)
@@ -627,21 +594,6 @@ async function runOnce(n) {
     try {
       renderCensus = await page.evaluate(async () => (await window.__memCensus?.()) ?? null);
     } catch {}
-    let traced = null;
-    try {
-      traced = CLIENT === 'ts' ? await page.evaluate(() => window.__memtrace?.(30) ?? null) : null;
-    } catch {}
-    // (With the voices on: whether the engine is up and has spoken, from its own module: dev server only.)
-    let voice = null;
-    if (voices) {
-      try {
-        voice = await page.evaluate(async () => {
-          const m = await import('/src/voice/service.svelte.ts');
-          const t = m.voiceThreadStats();
-          return { state: t.state, device: t.device, lines: t.lines, loadMs: Math.round(t.loadMs) };
-        });
-      } catch {}
-    }
     let dump = null;
     if (dumps && devtools) {
       try {
@@ -678,8 +630,6 @@ async function runOnce(n) {
       workersHeapMB: workersSum(workerHeaps, 'usedMB'),
       workersBackingMB: workersSum(workerHeaps, 'backingMB'),
       census: renderCensus,
-      memtrace: traced,
-      voice,
       dump,
     };
     boundaries.push(b);
@@ -707,17 +657,12 @@ async function runOnce(n) {
       'counts',
       page.evaluate(async () => {
         const osw = window.__osw;
-        let town = null;
-        try {
-          // (The dev server's module, the same instance the game uses.)
-          town = (await import('/src/ui/app.svelte.ts')).app.town;
-        } catch {}
-        // (Awaited: the Rust client's hooks answer with a Promise.)
+        // (Awaited: the hooks answer with a Promise.)
         const home = (await osw?.home?.()) ?? null;
         const sims = (await osw?.sims?.()) ?? null;
         return {
-          plots: town?.slots?.length ?? null,
-          households: town ? town.households.length + 1 : null,
+          plots: null,
+          households: null,
           residents: sims?.length ?? null,
           // (The household's residents on its own lot just then: the rest are out.)
           atHome: sims && home ? sims.filter((s) => s.plot === home.id).length : null,
@@ -861,8 +806,7 @@ async function runOnce(n) {
     raw({ type: 'net', ...r, failed: e.errorText });
   });
 
-  const query = ['profile', 'gpustats', `quality=${preset}`, `hud=${hud}`, renderer === 'webgl' ? 'renderer=webgl' : '', memtrace ? 'memtrace' : '', ...worldQuery].filter(Boolean).join('&');
-  const url = rs ? `${base.replace(/\/rs\/?$/, '')}/rs/?${new URLSearchParams({ opt: rs.opt })}&gpustats` : `${base}/?${query}`;
+  const url = `${base.replace(/\/rs\/?$/, '')}/rs/?${new URLSearchParams({ opt: rs.opt })}&gpustats`;
   const menuUp = () => page.waitForFunction(() => !!document.querySelector('.main-menu, .menu') && !document.querySelector('.loading'), null, { timeout: startupTimeout * 1000, polling: 100 });
 
   try {
@@ -883,16 +827,13 @@ async function runOnce(n) {
     await boundary('startup');
     if (pageErrors.length) fail(`page error during startup: ${pageErrors.join('; ')}`);
 
-    // ---- entry: "New game" → step 1's land → "Lay out the streets" → step 2's layout → "Build the town" →
-    // step 3's town → "Choose a household" → step 4's cards (their portraits drawn) → that household's
-    // "Play" → step 5's home → its way on
-    // ("Move in", or "Play the …s" for a household staying in its own home) → the game up. The entry
-    // stage is timed from "New game"; `entryMs` from the way on pressed in step 5 to the game up.
+    // ---- entry: the village save imported through Load game, then Continue → the game up. The entry stage is
+    // timed from Load game; `entryMs` from Continue pressed to the game up.
     stage = 'entry';
     const entryFrom = Date.now();
     raw({ type: 'stage', stage: 'entry', event: 'begin', at: since() });
     if (profileHeap) {
-      // (From "New game" on, the objects collected meanwhile too: what the entry allocated, not what it kept.)
+      // (From the entry's start on, the objects collected meanwhile too: what the entry allocated, not what it kept.)
       try {
         await cdp.send('HeapProfiler.enable');
         await cdp.send('HeapProfiler.startSampling', { samplingInterval: 32768, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
@@ -927,67 +868,16 @@ async function runOnce(n) {
       }
     })();
     const wait = { timeout: entryTimeout * 1000, polling: 100 };
-    if (rs) {
-      // The Rust client: the village save imported through Load game, then Continue (its New game is P4's).
-      await page.getByRole('button', { name: 'Load game' }).click({ timeout: entryTimeout * 1000 });
-      const chooser = page.waitForEvent('filechooser', { timeout: 20_000 });
-      await page.getByRole('button', { name: 'Import a save…' }).click();
-      await (await chooser).setFiles(rs.save);
-      await page.locator('button.continue').waitFor({ timeout: entryTimeout * 1000 });
-      await page.keyboard.press('Escape');
-      await page.waitForTimeout(500);
-      played.home = 'village';
-      played.household = 'Novak';
-    }
-    const enabled = (label) => page.waitForFunction((src) => [...document.querySelectorAll('button')].some((b) => new RegExp(src).test(b.textContent ?? '') && !b.disabled), label.source, wait);
-    const pressedAt0 = Date.now();
-    if (rs) await page.locator('button.continue').click();
-    else await page.getByText('New game', { exact: true }).click({ timeout: entryTimeout * 1000 });
-    for (const label of rs ? [] : [/Lay out the streets/, /Build the town/, /Choose a household/]) {
-      const button = page.getByRole('button', { name: label });
-      await button.waitFor({ timeout: entryTimeout * 1000 });
-      await enabled(label);
-      await page.waitForTimeout(500);
-      // (Step 1's code field: the world as this build reads the code, recorded so two builds' runs can be held to the same one.)
-      if (!played.code) played.code = await page.evaluate(() => document.querySelector('input.code')?.value ?? null);
-      await button.click();
-    }
-    let cards = [];
-    let count = 1;
-    let pressedAt = pressedAt0;
-    if (!rs) {
-      await page.waitForFunction(
-        () => {
-          const faces = [...document.querySelectorAll('.offer .face')];
-          return faces.length > 0 && faces.every((f) => f.querySelector('img'));
-        },
-        null,
-        { timeout: entryTimeout * 1000, polling: 50 },
-      );
-      await page.waitForTimeout(500);
-      // The households whose home is of the kind asked for: a card's `data-home` is "12" for a house's lot and
-      // "12:3" for a flat (builds before flats name the lot alone, `data-slot`).
-      cards = await page.evaluate(() =>
-        [...document.querySelectorAll('.offer .card[data-home], .offer .card[data-slot]')].map((c) => ({ home: c.getAttribute('data-home') ?? c.getAttribute('data-slot'), name: c.querySelector('.info b')?.textContent?.trim() ?? '' })),
-      );
-      const fitting = cards.map((c, i) => ({ ...c, i })).filter((c) => homeKind === 'any' || (homeKind === 'flat') === c.home.includes(':'));
-      count = fitting.length;
-      if (!count) fail(`no household living in a ${homeKind} to Play (of ${cards.length} offered)`);
-      const chosen = fitting[Math.min(pick, count - 1)];
-      played.home = chosen.home;
-      played.household = chosen.name;
-      await page.locator('.offer .card[data-home] .go, .offer .card[data-slot] .go').nth(chosen.i).click({ timeout: entryTimeout * 1000 });
-      const moveIn = page.locator('.btn.move-in');
-      await moveIn.waitFor({ timeout: entryTimeout * 1000 });
-      await page.waitForFunction(() => !!document.querySelector('.btn.move-in:not(:disabled)'), null, wait);
-      await page.waitForTimeout(500);
-      pressedAt = Date.now();
-      await moveIn.click();
-    }
-    // (Fewer beds than sleepers: step 5 asks first, and is answered.)
-    const asked = () => [...document.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Move in anyway');
-    await page.waitForFunction(`(${asked})() || (!!document.querySelector('.hud-root') && !document.querySelector('.loading'))`, null, wait);
-    if (await page.evaluate(asked)) await page.getByRole('button', { name: 'Move in anyway' }).click();
+    // The village save imported through Load game, then Continue.
+    await page.getByRole('button', { name: 'Load game' }).click({ timeout: entryTimeout * 1000 });
+    const chooser = page.waitForEvent('filechooser', { timeout: 20_000 });
+    await page.getByRole('button', { name: 'Import a save…' }).click();
+    await (await chooser).setFiles(rs.save);
+    await page.locator('button.continue').waitFor({ timeout: entryTimeout * 1000 });
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+    const pressedAt = Date.now();
+    await page.locator('button.continue').click();
     await page.waitForFunction(() => !!document.querySelector('.hud-root') && !document.querySelector('.loading'), null, wait);
     const enteredAt = Date.now();
     sampling = false;
@@ -1005,10 +895,8 @@ async function runOnce(n) {
     timeline.entryMs = enteredAt - pressedAt;
     timeline.entryStageMs = enteredAt - entryFrom;
     timeline.pageMarks.entered = await page.evaluate(() => performance.now());
-    timeline.household = Math.min(pick, count - 1);
-    timeline.households = cards.length;
     stagesSeen.entry = enteredAt;
-    raw({ type: 'stage', stage: 'entry', event: 'end', at: since(), ms: timeline.entryMs, households: count, frames: (await drainFrames(page, frames, 'entry')).length });
+    raw({ type: 'stage', stage: 'entry', event: 'end', at: since(), ms: timeline.entryMs, frames: (await drainFrames(page, frames, 'entry')).length });
     await boundary('entry');
     if (pageErrors.length) fail(`page error during entry: ${pageErrors.join('; ')}`);
 
@@ -1317,14 +1205,10 @@ async function runOnce(n) {
     finishedAt: new Date().toISOString(),
     url,
     seed,
-    code,
-    world: made.world ? { place: made.world, options: made.query } : null,
     played,
     preset,
-    renderer,
     hud,
     viewport: '1280x720@1',
-    household: timeline.household,
     timeline,
     backend: last.backend ?? null,
     presetDrawn: last.preset ?? null,
@@ -1369,7 +1253,7 @@ function readKeys(r) {
     'workers JS heap': r.workersHeapMB,
     'workers JS external': r.workersBackingMB,
     'sim WASM': r.simWasmMB,
-    'VRAM (PlayCanvas)': r.vramMB,
+    'VRAM (client)': r.vramMB,
   };
   const part = /^(v8\/(main|workers)|partition_alloc\/partitions\/(array_buffer|buffer|fast_malloc|layout)|gpu\/(gl|dawn|shared_images|transfer_cache)|malloc\/allocated_objects)$/;
   for (const [who, d] of [['renderer', r.renderer], ['gpu process', r.gpu]]) {
@@ -1447,14 +1331,14 @@ function censusSection(summaries) {
   ];
 }
 
-/** The memory attribution: the entry's peaks, the workers, Chrome's dumps, the renderer's census, the tracer's sites. */
+/** The memory attribution: the entry's peaks, the workers, Chrome's dumps, the renderer's census. */
 function attributionSections(summaries) {
   const lines = [];
   const f = (x) => (x == null ? '—' : x);
   lines.push(
     '## Entry peak',
     '',
-    'Sampled twice a second from "New game" to the game up (`ps` and `Runtime.getHeapUsage`): the highest each reached.',
+    'Sampled twice a second from Load game to the game up (`ps` and `Runtime.getHeapUsage`): the highest each reached.',
     '',
     '| run | samples | renderer RSS | renderers RSS | GPU proc RSS | JS heap | JS external | workers heap | workers external | entry (ms) |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
@@ -1466,8 +1350,6 @@ function attributionSections(summaries) {
     'Steady peaks: ' + summaries.map((x, i) => `run ${i + 1}: renderer ${f(x.memory.rendererPeakMB)} MB, JS external ${f(x.memory.backingPeakMB)} MB, JS heap ${f(x.memory.heapPeakMB)} MB, workers heap ${f(x.memory.workersHeapPeakMB)} MB, VRAM ${f(x.memory.vramPeakMB)} MB`).join('; ') + '.',
     '',
   );
-  const voiceRows = summaries.flatMap((x, i) => (x.memory.boundaries ?? []).filter((b) => b.voice).map((b) => `| run ${i + 1} | ${b.stage} | ${b.voice.state} | ${b.voice.device ?? '—'} | ${b.voice.lines} | ${b.voice.loadMs} |`));
-  if (voiceRows.length) lines.push('## Voices', '', '| run | boundary | engine | device | lines made | load (ms) |', '| --- | --- | --- | --- | --- | --- |', ...voiceRows, '');
   const seenRows = summaries.flatMap((x, i) => (x.workersSeen ?? []).map((w) => `| run ${i + 1} | ${w.worker} | ${w.stage} | ${(w.at / 1000).toFixed(1)} |`));
   if (seenRows.length) lines.push('## Workers started', '', '| run | worker | stage | at (s from launch) |', '| --- | --- | --- | --- |', ...seenRows, '');
   const workerRows = summaries.flatMap((x, i) => (x.memory.boundaries ?? []).flatMap((b) => (b.workers ?? []).map((w) => `| run ${i + 1} | ${b.stage} | ${w.worker} | ${w.usedMB} | ${w.totalMB} | ${w.backingMB} |`)));
@@ -1524,22 +1406,11 @@ function attributionSections(summaries) {
       '',
     );
   }
-  const traceRows = summaries.flatMap((x, i) =>
-    (x.memory.boundaries ?? [])
-      .filter((b) => b.memtrace)
-      .flatMap((b) => [
-        `| run ${i + 1} | ${b.stage} | **all** | ${mb(b.memtrace.bytes)} | ${mb(b.memtrace.live)} | ${b.memtrace.count} |`,
-        ...b.memtrace.sites.slice(0, 15).map((t) => `| run ${i + 1} | ${b.stage} | \`${t.stack.slice(0, 220)}\` | ${mb(t.bytes)} | ${mb(t.live)} | ${t.count} |`),
-      ]),
-  );
-  if (traceRows.length) {
-    lines.push('## Large typed arrays by site (`--memtrace`)', '', 'Made since the page loaded (64 kB or more each), and still alive at the boundary.', '', '| run | boundary | site | made (MB) | alive (MB) | count |', '| --- | --- | --- | --- | --- | --- |', ...traceRows, '');
-  }
   if (summaries.some((x) => x.entryHeapSites?.length)) {
     lines.push(
       '## Heap profile of the entry (allocated, collected included)',
       '',
-      'Sampled at 32 kB from "New game" to the game up, with the objects collected meanwhile: the JS heap the entry allocated, by site (typed arrays\' contents are outside it).',
+      'Sampled at 32 kB from Load game to the game up, with the objects collected meanwhile: the JS heap the entry allocated, by site (typed arrays\' contents are outside it).',
       '',
       '| run | site | MB |',
       '| --- | --- | --- |',
@@ -1624,7 +1495,7 @@ const countBy = (list, key) => {
 };
 
 /** Allocations a drawn frame made between two `__gameStats().frameAllocs` reads (`{mean, frames}`: their sum over
- * their count), or null (the TS client, or no frame drawn between them). */
+ * their count), or null (no frame drawn between them). */
 function frameAllocsSince(before, now) {
   if (!now) return null;
   const sum = (a) => (a ? a.mean * a.frames : 0);
@@ -1632,10 +1503,9 @@ function frameAllocsSince(before, now) {
   return frames > 0 ? +((sum(now) - sum(before)) / frames).toFixed(1) : null;
 }
 
-/** The Rust client: its models served from this tree, the village save as a file to import (as `loading.mjs`). */
+/** The client's models served from this tree, the village save as a file to import (as `loading.mjs`). */
 let rs = null;
-if (CLIENT === 'rs') {
-  if (prod) bad('--prod is the TS client\'s build: the Rust client is a `cargo client-loader --bench` build on the dev server');
+{
   const assets = join(ROOT, 'web/.assets/out');
   const files = Bun.serve({
     port: 0,
@@ -1670,7 +1540,7 @@ const environment = {
   serverMode,
   serverReadyMs: serverReadyAt - STARTED,
   runType: warm ? 'warm' : 'cold',
-  flags: { runs, secs, seed, code, world: made.world, options: made.query, home: homeKind, reads: readsAt, household: pick, preset, renderer, hud, warm, headed: has('headed'), startupTimeout, entryTimeout, steadyGrace, heapprofile: profileHeap, memtrace, dumps, voices, prod },
+  flags: { runs, secs, seed, reads: readsAt, preset, hud, warm, headed: has('headed'), startupTimeout, entryTimeout, steadyGrace, heapprofile: profileHeap, dumps, voices, prod },
 };
 
 // ---------------------------------------------------------------- the runs
@@ -1680,7 +1550,7 @@ await playwright();
 const summaries = [];
 try {
   for (let n = 1; n <= runs; n++) {
-    console.log(`run ${n}/${runs}: ${warm ? 'warm' : 'cold'}, ${preset}/${renderer}, ${secs} s steady …`);
+    console.log(`run ${n}/${runs}: ${warm ? 'warm' : 'cold'}, ${preset}, ${secs} s steady …`);
     const summary = await runOnce(n);
     summaries.push(summary);
     const st = summary.stages.steady;
@@ -1692,7 +1562,7 @@ try {
     );
     const fp = summary.memory.collected?.['renderer footprint'];
     console.log(
-      `  world ${summary.played.code ?? '?'} · home ${summary.played.home} (${summary.played.household}) · collected renderer footprint ${fp ? `${fp.median} MB (${fp.min}–${fp.max})` : 'not read'}`,
+      `  home ${summary.played.home} (${summary.played.household}) · collected renderer footprint ${fp ? `${fp.median} MB (${fp.min}–${fp.max})` : 'not read'}`,
     );
   }
 } finally {
@@ -1780,7 +1650,7 @@ for (const [i, x] of summaries.entries()) {
 }
 
 const md = [
-  `# Gameplay baseline: ${summaries.length} run${summaries.length === 1 ? '' : 's'}, ${preset}/${renderer}, seed ${seed}, ${secs} s steady`,
+  `# Gameplay baseline: ${summaries.length} run${summaries.length === 1 ? '' : 's'}, ${preset}, seed ${seed}, ${secs} s steady`,
   '',
   `${env.machine}, ${env.cpu}, ${env.cores} cores, ${env.ramGB} GB RAM, ${env.gpu}, ${env.os}`,
   '',
@@ -1789,14 +1659,14 @@ const md = [
   '## Command',
   '',
   '```',
-  `bun tools/bench/gameplay.mjs --runs ${runs} --secs ${secs} --seed ${seed}${code ? ` --code ${code}` : ''}${made.world ? ` --world ${made.world}${made.query ? ` --options ${made.query.replaceAll(':', '=')}` : ''}` : ''} --home ${homeKind} --household ${pick} --reads ${readsFlag} --preset ${preset} --renderer ${renderer} --hud ${hud}${warm ? ' --warm' : ''}${has('headed') ? ' --headed' : ''}${profileHeap ? ' --heapprofile' : ''}${memtrace ? ' --memtrace' : ''}${dumps ? '' : ' --no-dumps'}${voices ? ' --voices' : ''}${prod ? ' --prod' : ''}${CLIENT === 'rs' ? ' --client rs' : ''}`,
+  `bun tools/bench/gameplay.mjs --runs ${runs} --secs ${secs} --seed ${seed} --reads ${readsFlag} --preset ${preset} --hud ${hud}${warm ? ' --warm' : ''}${has('headed') ? ' --headed' : ''}${profileHeap ? ' --heapprofile' : ''}${dumps ? '' : ' --no-dumps'}${voices ? ' --voices' : ''}${prod ? ' --prod' : ''}`,
   '```',
   '',
   `Expected runtime: ~${Math.round((secs + 40) * runs / 60)} min (${secs} s steady + ~40 s startup/entry/shutdown per run).`,
   '',
   '## Stage timeline',
   '',
-  '| run | launch | startup (launch → menu) | entry (Move in → game) | steady | frames | samples |',
+  '| run | launch | startup (launch → menu) | entry (Continue → game) | steady | frames | samples |',
   '| --- | --- | --- | --- | --- | --- | --- |',
   ...summaries.map((x, i) => `| run ${i + 1} | ${x.timeline.launchMs} ms | ${x.timeline.startupMs} ms | ${x.timeline.entryMs} ms (stage ${x.timeline.entryStageMs} ms) | ${(x.timeline.steadyMs / 1000).toFixed(1)} s | ${x.stages.steady.frames} | ${x.samples} |`),
   '',
@@ -1846,7 +1716,7 @@ const md = [
   ...censusSection(summaries),
   '## GPU memory and the simulation',
   '',
-  '`GPU memory` is PlayCanvas\'s own counter for what the device holds (textures, vertex, index, uniform and',
+  '`GPU memory` is the client\'s own counter for what the device holds (textures, vertex, index, uniform and',
   'storage buffers); `textures` is the share of it textures take (asset textures and render targets alike).',
   '`sim WASM` is the sim worker\'s linear memory as the worker reports it once a second: the main thread',
   'cannot read another thread\'s memory, so this is the only way to see it. `renderers RSS` is every renderer',

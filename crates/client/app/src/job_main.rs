@@ -38,6 +38,8 @@ fn run(kind: &str, pass: &mut Pass, input: &[u8]) -> Result<Vec<u8>, Stop> {
         // (A big world's grass field's land part, while the client builds the rest of the lot: U-07T.)
         "land-grass" => client_scene::nature::render_data::grass_job(input).map_err(Stop::Failed),
         "land-shade" => client_render::ground::shade_job(input).map_err(Stop::Failed),
+        // (A lot's model files, read while the client builds the rest of the lot.)
+        "model-read" => client_render::assets::model::read_job(input).map_err(Stop::Failed),
         #[cfg(feature = "bench")]
         "probe" => probe(pass, input),
         _ => {

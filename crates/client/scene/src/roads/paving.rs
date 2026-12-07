@@ -208,6 +208,7 @@ fn street_base() -> Value {
     })
 }
 
+// pin:STREET_LOOK begin
 pub static STREET_LOOK: LazyLock<StreetLook> = LazyLock::new(|| {
     let base = street_base();
     let v = tuned("street", &base);
@@ -234,6 +235,7 @@ pub static STREET_LOOK: LazyLock<StreetLook> = LazyLock::new(|| {
         gutter_shade: n("gutterShade"),
     }
 });
+// pin:STREET_LOOK end
 
 /// Paths at least this wide are drives (`game/town.ts` `DRIVEWAY_MIN_WIDTH`), and half the width of a wheel's track on one (m).
 const DRIVE: f64 = 1.8;

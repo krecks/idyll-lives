@@ -54,9 +54,8 @@ to read first.
    (tools/art/README.md, "The gate").
 5. **Wire it in** when the object is new (below), and run `cargo test -p sim-core --test sim shipped_content::`
    (`cargo test -p sim-core` if you touched the sim).
-6. **Look in the game.** The inspector and the gallery, then your own dev server driven headless (below): WebGPU and
-   `&renderer=webgl`, at rest and with each clip playing, by day and at night. Judge it at the play camera
-   (`check.mjs gallery --camera game`), where a player sees it; objects.md, "What reads at the play camera", says
+6. **Look in the game.** The gallery and the clips bench, then your own server driven headless (below): at rest and
+   with each clip playing, by day and at night. Judge it at the play camera (`check.mjs play`), where a player sees it; objects.md, "What reads at the play camera", says
    what shows there and what does not.
 7. **Finish up.** `cargo art <family> --check` (the same bytes again), `cargo review sizes --check` and
    `cargo review uses --check`; the model's line in `NOTES.md` and in `web/public/assets/CREDITS.md`. A build gives
@@ -87,9 +86,9 @@ the measured size and centre to copy. `--preview` builds in memory and draws eac
 reads it: `<id>.png` (the front three-quarter), `<id>@<clip>.png` (each clip where it is most open),
 `<id>.far.png`, `<id>@perches.png` and `.top`; `--sheet` adds `<id>.sheet.png` (four sides and the baked
 shading, then a row a clip at 0, 25, 50, 75 and 100 %). The pictures draw faces from the front only, as the game
-does: one built inside out shows as a hole. The lit, textured view is the game's: `bun run dev` in `web/`, then
-`/inspect.html?key=model.<id>` (from any side, with its footprint, clips and gate report, rebuilt each time
-`cargo art` writes it) and `/gallery.html?keys=model.<id>`.
+does: one built inside out shows as a hole. The lit, textured view is the game's: build the client (`cargo client-loader --dev`),
+`cargo serve`, then `/rs/?gallery=1&keys=model.<id>` (the model as the game draws it) and
+`/rs/?dev=clips&keys=model.<id>` (its clips).
 
 `tools/art/centres.json` holds each model's `centre` (key → `[x, depth]`; `[0, 0]`, the middle, for most): where
 `settle` centred it, so the gate can tell a file that is off it (a stale build, a part moved). The game doesn't
@@ -122,7 +121,7 @@ rewrites the models, the pack and centres.json in the tree.
     own place and facing (content `places`: a picnic table's two benches). Build the seats where the places are.
   - Lying, the head is about 0.84 m behind that middle and the feet 0.86 m in front, whatever the footprint.
   - A bed's mattress is wherever its footprint's middle is. Its height is the renderer's `beds` table in
-    `web/src/render/shared/characters/furniture.json` (default 0.5 m), not the model's.
+    `crates/client/scene/src/characters/furniture.json` (default 0.5 m), not the model's.
 
 ## A new family
 
@@ -269,13 +268,13 @@ rewrites the models, the pack and centres.json in the tree.
   anything with a `sleep` tag makes its room a bedroom; only `nap`, as on the sofa bed, leaves a living room one.
 - **Opening and closing.** For something that opens and stays open (the wall bed), the interaction fields `when`
   and `leaves`, and the model's `motions.open` (below).
-- **Renderer tables** (`web/src/render/shared/characters/seats.ts`), by object id: `BEDS` (from furniture.json's
-  `beds`: the mattress top's height, for anything residents lie on); `BLANKET_BEDS` (sleepers get a blanket: then
+- **Renderer tables** (`crates/client/scene/src/characters/seats.rs`), by object id: `beds()` (from furniture.json's
+  `beds`: the mattress top's height, for anything residents lie on); `blanket_beds()` (sleepers get a blanket: then
   don't model a full duvet, it shows doubled).
 - **Tests.** `cargo test -p sim-core --test sim shipped_content::` checks that every object's and item's model has
   its file (and its `far` file) once the manifests are stacked (a pack left out of `packs` fails it), every
   interaction has an animation, and the categories and groups exist. Changed the sim? `cargo test -p sim-core`,
-  then `bun run wasm` in `web/` before testing in the browser.
+  then `cargo client-loader --dev` before testing in the browser.
 
 ## A moving part (door, lid, drawer, fold-down bed)
 
@@ -333,7 +332,7 @@ How the parts work:
     end where it starts. Make `every` a hair under the clip's length so the rounds run on without a pause.
   - `{"clip": "turn_down_upper", "slot": 1}`: only for the resident in that slot.
   - `{"clip": "door_open", "delay": 0.3, "hold": 2.4, "out": 1.6}`: opens again for 1.6 s when the use ends (the
-    phone box's door; `STEP_IN` in `web/src/render/shared/characters/actions.ts` times the steps to it).
+    phone box's door; `STEP_IN` in `crates/client/scene/src/characters/actions.rs` times the steps to it).
   - `{"loops": {"relax": "rocking"}}`, `{"ride": "rocking"}`, `{"idle": "blades_turn"}`, `{"running": ..}`,
     `{"night": "close"}`, `{"clock": {"hour": .., "minute": .., "at": 610}}`, `{"growth": "grow"}`,
     `{"open": "bed_down"}`: a loop while the use lasts, the part riders move with, always near the camera (not
@@ -352,38 +351,32 @@ How the parts work:
   is a warning to check. A part a clip grows is measured grown; one flattened to nothing at rest fails if its flat
   shape shows (traps).
 - **Pictures.** `--preview` draws each clip open (`<id>@<clip>.png`), `--sheet` each along its length;
-  `/clips.html?keys=model.<id>` plays every clip as the game does.
+  `/rs/?dev=clips&keys=model.<id>` plays every clip as the game does.
 - **Examples.** The template (`src/template.rs`): a lid and a drawer. `crates/art/wet/src/kitchen`: the fridge's
   doors, played by uses. `crates/art/rooms/src/living`: the wall bed, built open, folded to rest, held down while
   open.
 
 ## Checking in the game (headless)
 
-`tools/bench/check.mjs` takes the usual pictures in one go, headless on the real GPU and at 1 % volume, with its own
-dev server on a port you give it (options and the rules for ports and scratch folders:
-[tools/bench/README.md](../../tools/bench/README.md)). Pictures go to `bench-results/check-<time>/` or `--out`:
+`tools/bench/check.mjs play` takes the usual pictures of a model in use in one go, headless on the real GPU and at
+1 % volume, with its own `cargo serve` on a port you give it (a bench build: `cargo client-loader --dev --bench`;
+options and the rules for ports and scratch folders: [tools/bench/README.md](../../tools/bench/README.md)). Pictures
+go to `bench-results/check-<time>/` or `--out`:
 
 ```sh
-bun tools/bench/check.mjs gallery --port 5227 --keys model.<id> --cols 4
-bun tools/bench/check.mjs clips --port 5227 --keys model.<id> --times 0,0.3,0.6,1,99
 bun tools/bench/check.mjs play --port 5227 --object <id> --at 23,14,0 --use <interaction> --shots 6
 ```
 
-Add `--renderer webgl` for WebGL2 and `--quality low` for the Low preset. By hand, start your own dev server from
-your checkout (`cd web && bunx vite --port <free port> --strictPort`, never one that's already running) and drive
-Playwright headless with full Chrome for Testing, at 1 % volume (`page.addInitScript(quiet)` from
-`tools/bench/quiet.mjs`):
+Add `--quality low` for the Low preset. By hand, start your own server from your checkout (`cargo serve --port
+<free port>`, never one that's already running) and drive Playwright headless with full Chrome for Testing, at 1 %
+volume (`page.addInitScript(quiet)` from `tools/bench/quiet.mjs`):
 
-- **Inspector.** `/inspect.html?key=model.<id>`: `&clip=<name>&t=0.4` holds a clip there,
-  `&show=wire,box,foot,radius,axes,scale,far` turns overlays on, `&alpha=…&beta=…&radius=…` move the camera.
-  `window.__inspect` has `select(key)`, `set(t)`, `play()` and `solo(name)`.
-- **Gallery.** `/gallery.html?keys=model.<id>&cols=4`, from the front right; `&alpha`, `&beta`, `&radius`,
-  `&target=1.4` (or `x,y,z`) move the camera; `&scale=adult` (`child`, `all`) stands residents beside it;
-  `&camera=game` looks from as far as players do.
-- **Clips bench.** `/clips.html?keys=model.<id>` plays every clip in turn as the game does; `&clip=<name>` one,
-  `&t=0.5` holds every clip there (`&t=99`: open), `&colors=body:%23hex`, `&renderer=webgl`. Without `keys`,
-  every model with `motions`.
-- **A house.** `/?state=bathroom-check&debug`: resident 0 at home, needs at 0.8, plenty of money (`needy-check`,
+- **Gallery.** `/rs/?gallery=1&keys=model.<id>&cols=4`, from the front right; `&alpha`, `&beta`, `&radius`,
+  `&target=1.4` (or `x,y,z`) move the camera; `&scale=adult` (`child`, `all`; a `--dev` build) stands residents
+  beside it.
+- **Clips bench.** `/rs/?dev=clips&keys=model.<id>` (a `--dev` build) plays every clip in turn as the game does;
+  `&clip=<name>` one, `&t=0.5` holds every clip there (`&t=99`: open). Without `keys`, every model with `motions`.
+- **A house.** `/rs/?lot=1&state=bathroom-check&debug` (a bench build): resident 0 at home, needs at 0.8, plenty of money (`needy-check`,
   `office-night`, `town-things` too; made by `DUMP_STATES=1 cargo test -p sim-core --test sim check_states::`
   into `debug-states/`).
   - Wait until `__sims()` answers and the strip shows "House 0"; turn free will off with

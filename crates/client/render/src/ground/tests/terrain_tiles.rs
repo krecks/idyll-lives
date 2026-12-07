@@ -272,3 +272,41 @@ fn the_land_shade_jobs_tiles_are_the_clients() {
     // (Not this frame's tiles: nothing taken.)
     assert!(!Tiles::new(&page, [150.0, 350.0]).shade_from(&shaded[..shaded.len() - 1]));
 }
+
+/// A ground kept for another lot on the same land (`Ground::unattached`, a focus switch) is the one made for that
+/// lot's slots and pad: its tiles, pads and mask as made afresh.
+#[test]
+fn a_ground_copied_for_another_lot_is_the_one_made_for_it() {
+    use crate::ground::{Ground, Looks};
+    // (A land its town follows, so the lots have pads: `golden.rs`' "follow".)
+    let mut world = plain();
+    let mut baked = bake_land(&LandscapeLayout::new(&world, Growth::default()), SIDE, SIDE);
+    let cols = baked.cols as usize;
+    for j in 0..baked.rows as usize {
+        for i in 0..cols {
+            baked.h[j * cols + i] += (i as f64 * 2.0 + j as f64 * 1.5).round() as i16;
+        }
+    }
+    baked.seeded = "follow".into();
+    world.meta.as_mut().unwrap().land = Some(client_worldgen::land::encode_land(&baked, None));
+    let looks = |slot: u16, stone: u16, datum: f64| Looks {
+        slot,
+        stone,
+        datum,
+        reach: [150.0, 350.0],
+    };
+    let first = Ground::new(
+        LandscapeLayout::new(&world, Growth::default()),
+        looks(3, 4, 0.0),
+    );
+    let copy = first.unattached(looks(7, 9, 1.5));
+    let fresh = Ground::new(
+        LandscapeLayout::new(&world, Growth::default()),
+        looks(7, 9, 1.5),
+    );
+    assert_eq!(format!("{:?}", copy.tiles), format!("{:?}", fresh.tiles));
+    assert_eq!(format!("{:?}", copy.pads), format!("{:?}", fresh.pads));
+    assert_eq!(format!("{:?}", copy.looks), format!("{:?}", fresh.looks));
+    assert_eq!(copy.mask, fresh.mask);
+    assert!(!fresh.pads.tiles.is_empty());
+}

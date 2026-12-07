@@ -373,7 +373,7 @@ const SQUINT: f64 = 1.0;
 /// Visemes that close or nearly close the lips (kept at full strength in quiet speech).
 const CLOSED_VISEMES: [usize; 2] = [1, 2];
 
-const UNITS: [&str; 35] = [
+pub const UNITS: [&str; 35] = [
     "mouthSmileLeft",
     "mouthSmileRight",
     "cheekSquintLeft",

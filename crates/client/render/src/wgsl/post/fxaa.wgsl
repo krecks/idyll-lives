@@ -1,3 +1,7 @@
+// Holds code ported from Babylon.js 9.30: FXAA (`fxaa.fragment.fx`).
+// Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and notice are in
+// crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt.
+//
 // FXAA 3.11, quality preset 12 (RUST-PLAN.md 2.1 pass 13, R-10; today's `shaders/post.ts` `FXAA`, the original's
 // `fxaa.fragment.fx`, verbatim but for its reads): Low's anti-aliasing, on the composed 8-bit picture (`compose`),
 // onto the canvas, with the night grade at its end (the order: image processing, FXAA, grade). The `MALI` variant is

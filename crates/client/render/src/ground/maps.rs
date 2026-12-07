@@ -502,6 +502,7 @@ pub fn field_map(layout: &LandscapeLayout) -> Option<(Canvas, [f32; 4])> {
 }
 
 /// The two maps: as canvases until drawn, then on the GPU.
+#[derive(Clone)]
 pub struct Maps {
     pub field: Option<Canvas>,
     pub town: Option<Canvas>,

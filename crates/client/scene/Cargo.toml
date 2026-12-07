@@ -1,6 +1,6 @@
 [package]
 name = "client-scene"
-description = "Engine-free scene logic ported from web/src/render/shared: geometry, cameras, light by the hour, land and model data. No GPU code."
+description = "Engine-free scene logic: geometry, cameras, light by the hour, land and model data. No GPU code."
 edition.workspace = true
 version.workspace = true
 license.workspace = true

@@ -1,25 +1,20 @@
 #!/usr/bin/env bun
 /**
- * The rendering benchmark (`web/src/debug/bench.ts`) over a matrix: starts Vite, opens
- * `?bench=<scene>` in Chromium on the real GPU (WebGPU, and WebGL2 with `&renderer=webgl`)
- * at 1920×1080, device pixel ratio 1, once per preset × backend × scenario × CPU slow-down ×
- * diagnostic, and writes every result as JSON and a markdown table (medians when `--runs` > 1).
+ * The rendering benchmark (`crates/client/app/src/bench`) over a matrix: starts `cargo serve`, opens
+ * `/rs/?bench=<scene>` (a build with the bench hooks: `cargo client-loader --bench`) in Chromium on the real GPU
+ * (WebGPU) at 1920×1080, device pixel ratio 1, once per preset × scenario × CPU slow-down × diagnostic, and writes
+ * every result as JSON and a markdown table (medians when `--runs` > 1).
  *
  *   bun tools/bench/render.mjs [options]
- *     --port 5221              Vite's port (it starts its own; `--url http://localhost:5221` uses a running one)
- *     --preview                the production build (`vite preview` of web/dist: compressed textures and
- *                              models, minified code; what players get) instead of the dev server; `--build` builds it first
- *     --prod                   a production build made for the benchmark (`lib/build.mjs`: `VITE_BENCH=1`, kept in
- *                              bench-results/.dist/<key> and reused while web/ is the same), served by `vite preview`;
+ *     --port 5221              the server's port (it starts its own `cargo serve`; `--url http://localhost:5221` uses a running one)
+ *     --prod                   a site built for the benchmark (`lib/build.mjs`: `cargo site --bench`, kept in
+ *                              bench-results/.dist/<key> and reused while its inputs are the same), served by `cargo serve --dir`;
  *                              its textures are the sources unless `--assets prod` (pictures compare with the dev server's)
  *     --attach [keep|<port>]   the pages a kept browser holds loaded (`keep.mjs`; `--url` picks the build), used as
  *                              they are and reset after: no game load
  *     --scene village          web/public/bench/<scene>.json(.gz)
  *     --presets low,medium,high
- *     --client ts|rs           the TypeScript client (default, `/`) or the Rust client (`/rs/`, a build with the bench hooks:
- *                              `--prod`, or `cargo client-loader --bench` behind a dev server); rs has no backend axis and
- *                              runs without `--enable-unsafe-webgpu`. Every row of results.json says its `client` and `schema`
- *     --backends webgpu        (ts only; `--backends webgpu,webgl` for both: rs is WebGPU alone)
+ *                              Every row of results.json says its `client` (rs) and `schema`
  *     --table <results.json>   the table of a results file again (an older one too: no `client`, schema 1 are read as ts)
  *     --scenarios orbit-day,orbit-night,dusk,build,wide   (also roam: a loop over the town at 12 m/s, the
  *                              street streaming and the focus lot changing as it goes; mirror-day, mirror-night, mirror-still:
@@ -48,20 +43,20 @@
  *                              `town`: the town view, over the main town's centre and over the home from 150, 400
  *                              and 900 m at midday, at dusk and by night, the game in its `town-day|dusk|night` scenes
  *                              with the interface, or `--scene bigworld` for the drawing alone)
- *     --census                 with --client rs: beside each picture the draw commands of every view by kind
+ *     --census                 beside each picture the draw commands of every view by kind
  *                              (`__bench.draws()`, `<picture>.census.json`), and the renderer's memory (`__memCensus()`, `.mem.json`)
  *     --reload-per-pose        a page for every picture (as before 2026-11-20) instead of one page per scene stepped
- *                              through its poses and hours (`window.__bench`, `web/src/debug/bench.ts`)
+ *                              through its poses and hours (`window.__bench`)
  *     --pages [gallery,…]      with --shots: the dev pages instead (`PAGES`: the gallery, clips, residents and
- *                              poses benches, each held still), one PNG per page × backend × diag
+ *                              poses benches, each held still, as `/rs/?gallery=1` or `/rs/?dev=<page>`), one PNG per page × diag
  *   --compare <dirA> <dirB>    pixel differences between two shot folders (and `--out` for the difference images):
  *                              `cargo shots compare`, which can be run by itself
  *   --headless / --headed      without or with a window (see below)
  *   --jobs <file.json>         several runs in one go: a JSON list of command lines (each an array of the
- *                              options above), sharing one Vite server per mode and one browser per kind
+ *                              options above), sharing one server per kind (dev, --prod) and one browser per kind
  *   --fresh                    a new browser context per page, nothing cached (see below)
  *
- * Needs `bun run wasm` first, and Playwright: `PLAYWRIGHT=<path to playwright/index.mjs>` if it isn't
+ * Needs the client built (`cargo client-loader --bench`) and `cargo assets`' output, and Playwright: `PLAYWRIGHT=<path to playwright/index.mjs>` if it isn't
  * installed, `CHROME=<executable>` for a browser of your own.
  *
  * Measurements run in windows (far off to the right, `--left`): their timing is the real
@@ -81,7 +76,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { attach, benchContext, CLIENT, keepInfo, launch, newWindow, openBench, ROOT, SCHEMA, serve, step, twoFrames, WEB } from './lib/browser.mjs';
+import { attach, benchContext, CLIENT, keepInfo, launch, newWindow, openBench, ROOT, SCHEMA, serve, step, twoFrames } from './lib/browser.mjs';
 import { benchBuild } from './lib/build.mjs';
 import { worldFlags } from './worldFlags.mjs';
 
@@ -189,7 +184,7 @@ const POSES = {
  * the home, from 150 m (just into the town view), 400 m (the full town view) and 900 m (as far out as it goes), at
  * midday, at dusk and by night. Each is the game as a player has it there: a Big town with its residents, a household
  * of the player's and the interface (the town tags, the day bar), from a scene saved at that hour (`town-day`,
- * `town-dusk`, `town-night`: `scene.mjs` makes them, see its header). With `--scene` (`bigworld`, say) they are
+ * `town-dusk`, `town-night`: `cargo state --scene … --bench` makes them). With `--scene` (`bigworld`, say) they are
  * of that scene instead, the interface hidden as in every other set.
  */
 const TOWN_HOURS = { day: 13, dusk: 19.5, night: 23 };
@@ -223,62 +218,62 @@ const NAMED_ONLY = /^(mirror|play|up|down|street|town|day|close|garden|ref|sky|w
 
 /**
  * Dev pages for `--shots --pages`: each held still (no wind, clips at a set time, residents' time
- * stepped by hand) so the same build draws the same picture. `webgl`: whether the page can draw
- * with WebGL2 (`renderer=webgl`); `prepare`: run in the page once it is ready (residents posed).
+ * stepped by hand) so the same build draws the same picture. `path` names the client's page (`/gallery.html`:
+ * `/rs/?gallery=1`, `/<page>.html`: `/rs/?dev=<page>`).
  */
 const PAGES = {
-  'gallery-objects': { path: '/gallery.html', query: 'keys=model.sofa,model.armchair,model.bedDouble,model.fridge,model.bathtub,model.bookcaseTall,model.wardrobe,model.toilet,model.mirror,model.tableLamp&scale=adult&still', webgl: true },
-  'gallery-nature': { path: '/gallery.html', query: 'still', webgl: true },
+  'gallery-objects': { path: '/gallery.html', query: 'keys=model.sofa,model.armchair,model.bedDouble,model.fridge,model.bathtub,model.bookcaseTall,model.wardrobe,model.toilet,model.mirror,model.tableLamp&scale=adult&still' },
+  'gallery-nature': { path: '/gallery.html', query: 'still' },
   // A few things close up, without labels: the furniture's finishes and the trees' foliage (the sheets to judge a look by).
-  'gallery-furniture': { path: '/gallery.html', query: 'keys=model.sofa,model.armchair,model.fridge,model.bedDouble,model.bathtub,model.bookcaseTall&cols=3&labels=0&still', webgl: true },
-  'gallery-trees': { path: '/gallery.html', query: 'keys=model.tree,model.tree.maple,model.tree.birch,model.pine,model.bush,model.hedge&cols=3&labels=0&still', webgl: true },
+  'gallery-furniture': { path: '/gallery.html', query: 'keys=model.sofa,model.armchair,model.fridge,model.bedDouble,model.bathtub,model.bookcaseTall&cols=3&labels=0&still' },
+  'gallery-trees': { path: '/gallery.html', query: 'keys=model.tree,model.tree.maple,model.tree.birch,model.pine,model.bush,model.hedge&cols=3&labels=0&still' },
   // The broadleaved trees, whose crowns are leaf cards (`--extra 'camera=game&at=model.tree.birch'`: one from the game's camera; `--extra far`: their far versions).
-  'gallery-broadleaves': { path: '/gallery.html', query: 'keys=model.tree,model.tree.maple,model.tree.birch,model.tree.blossom,model.tree.fruit,model.tree.japaneseMaple,model.tree.magnolia,model.tree.willow,model.garden.lemonTree&cols=3&labels=0&still', webgl: true },
+  'gallery-broadleaves': { path: '/gallery.html', query: 'keys=model.tree,model.tree.maple,model.tree.birch,model.tree.blossom,model.tree.fruit,model.tree.japaneseMaple,model.tree.magnolia,model.tree.willow,model.garden.lemonTree&cols=3&labels=0&still' },
   // Six things each, close up and without labels: seats and beds (cushions, bedding), draped and stuffed things, wooden
   // furniture, plain-finished appliances and fittings, the shrubs and hedges, and the conifers. The sheets a change to a
   // texture set, a soft form, a plain finish or the planting is judged by.
-  'gallery-soft': { path: '/gallery.html', query: 'keys=model.sofa,model.sofaThree,model.armchairWingback,model.armchairLeather,model.bedDouble,model.bedKing&cols=3&labels=0&still', webgl: true },
-  'gallery-drape': { path: '/gallery.html', query: 'keys=model.curtains,model.towelRail,model.towelStack,model.beanBag,model.floorCushion,model.bedCanopy&cols=3&labels=0&still', webgl: true },
-  'gallery-wood': { path: '/gallery.html', query: 'keys=model.diningTable,model.chairWindsor,model.bookcaseTall,model.dresser,model.deskWriting,model.chinaCabinet&cols=3&labels=0&still', webgl: true },
-  'gallery-plain': { path: '/gallery.html', query: 'keys=model.fridge,model.laundryWasher,model.wallOven,model.wardrobe,model.bathtub,model.toilet&cols=3&labels=0&still', webgl: true },
-  'gallery-shrubs': { path: '/gallery.html', query: 'keys=model.bush,model.bush.flowering,model.bush.small,model.hedge,model.garden.hedge,model.garden.topiaryCone&cols=3&labels=0&still', webgl: true },
-  'gallery-conifers': { path: '/gallery.html', query: 'keys=model.pine,model.spruce,model.cypress&cols=3&labels=0&still', webgl: true },
-  clips: { path: '/clips.html', query: 'keys=model.fridge,model.sofa,model.wardrobe,model.shower&t=0.6', webgl: true },
-  characters: { path: '/characters.html', query: 'manual', webgl: true },
+  'gallery-soft': { path: '/gallery.html', query: 'keys=model.sofa,model.sofaThree,model.armchairWingback,model.armchairLeather,model.bedDouble,model.bedKing&cols=3&labels=0&still' },
+  'gallery-drape': { path: '/gallery.html', query: 'keys=model.curtains,model.towelRail,model.towelStack,model.beanBag,model.floorCushion,model.bedCanopy&cols=3&labels=0&still' },
+  'gallery-wood': { path: '/gallery.html', query: 'keys=model.diningTable,model.chairWindsor,model.bookcaseTall,model.dresser,model.deskWriting,model.chinaCabinet&cols=3&labels=0&still' },
+  'gallery-plain': { path: '/gallery.html', query: 'keys=model.fridge,model.laundryWasher,model.wallOven,model.wardrobe,model.bathtub,model.toilet&cols=3&labels=0&still' },
+  'gallery-shrubs': { path: '/gallery.html', query: 'keys=model.bush,model.bush.flowering,model.bush.small,model.hedge,model.garden.hedge,model.garden.topiaryCone&cols=3&labels=0&still' },
+  'gallery-conifers': { path: '/gallery.html', query: 'keys=model.pine,model.spruce,model.cypress&cols=3&labels=0&still' },
+  clips: { path: '/clips.html', query: 'keys=model.fridge,model.sofa,model.wardrobe,model.shower&t=0.6' },
+  characters: { path: '/characters.html', query: 'manual' },
   // The residents' sheets (`characters.ts`): from the side, the heads close up, every skin, hairstyle, garment and
   // build, and the stages from the game's camera as a game opens (24 m) and zoomed all the way in (6 m).
-  'characters-side': { path: '/characters.html', query: 'manual&view=side&labels=0', webgl: true },
-  'characters-heads': { path: '/characters.html', query: 'manual&closeup=1&labels=0', webgl: true },
-  'characters-close': { path: '/characters.html', query: 'manual&builds=all&closeup=1&labels=0&radius=1.3', webgl: true },
-  'characters-hands': { path: '/characters.html', query: 'manual&builds=all&family=male&closeup=1&gap=0.9&radius=0.75&y=0.84&labels=0', webgl: true },
-  'characters-feet': { path: '/characters.html', query: 'manual&builds=all&family=female&closeup=1&gap=0.9&radius=0.8&y=0.1&beta=1.15&alpha=1.0&labels=0', webgl: true },
-  'characters-skins': { path: '/characters.html', query: 'manual&skins=all&closeup=1&labels=0', webgl: true },
-  'characters-hair': { path: '/characters.html', query: 'manual&hair=all&labels=0', webgl: true },
-  'characters-tops': { path: '/characters.html', query: 'manual&tops=all&labels=0', webgl: true },
-  'characters-builds': { path: '/characters.html', query: 'manual&builds=all&labels=0', webgl: true },
-  'characters-game': { path: '/characters.html', query: 'manual&camera=game&labels=0', webgl: true },
-  'characters-near': { path: '/characters.html', query: 'manual&camera=near&labels=0', webgl: true },
+  'characters-side': { path: '/characters.html', query: 'manual&view=side&labels=0' },
+  'characters-heads': { path: '/characters.html', query: 'manual&closeup=1&labels=0' },
+  'characters-close': { path: '/characters.html', query: 'manual&builds=all&closeup=1&labels=0&radius=1.3' },
+  'characters-hands': { path: '/characters.html', query: 'manual&builds=all&family=male&closeup=1&gap=0.9&radius=0.75&y=0.84&labels=0' },
+  'characters-feet': { path: '/characters.html', query: 'manual&builds=all&family=female&closeup=1&gap=0.9&radius=0.8&y=0.1&beta=1.15&alpha=1.0&labels=0' },
+  'characters-skins': { path: '/characters.html', query: 'manual&skins=all&closeup=1&labels=0' },
+  'characters-hair': { path: '/characters.html', query: 'manual&hair=all&labels=0' },
+  'characters-tops': { path: '/characters.html', query: 'manual&tops=all&labels=0' },
+  'characters-builds': { path: '/characters.html', query: 'manual&builds=all&labels=0' },
+  'characters-game': { path: '/characters.html', query: 'manual&camera=game&labels=0' },
+  'characters-near': { path: '/characters.html', query: 'manual&camera=near&labels=0' },
   // One resident as the household creator's face view frames them (half a metre of face down the picture), bald, to
   // judge the head's outline: `--extra hd=1` draws the close-up body the creator's stage draws, without it the body.
-  'characters-creator': { path: '/characters.html', query: 'manual&family=male&stage=youngAdult&closeup=1&labels=0&fov=0.46&radius=1.07&skin=%23F3D6C2&hairStyle=none&t=0', webgl: true },
-  'characters-creator-female': { path: '/characters.html', query: 'manual&family=female&stage=youngAdult&closeup=1&labels=0&fov=0.46&radius=1.07&skin=%23F3D6C2&hairStyle=none&t=0', webgl: true },
-  'characters-faces': { path: '/characters.html', query: 'manual&face=moods&family=female&cols=6&closeup=1&labels=0', webgl: true },
+  'characters-creator': { path: '/characters.html', query: 'manual&family=male&stage=youngAdult&closeup=1&labels=0&fov=0.46&radius=1.07&skin=%23F3D6C2&hairStyle=none&t=0' },
+  'characters-creator-female': { path: '/characters.html', query: 'manual&family=female&stage=youngAdult&closeup=1&labels=0&fov=0.46&radius=1.07&skin=%23F3D6C2&hairStyle=none&t=0' },
+  'characters-faces': { path: '/characters.html', query: 'manual&face=moods&family=female&cols=6&closeup=1&labels=0' },
   // The faces of their own (the identity channels): the shared face, then each channel at -1 and at +1, four channels
   // a line, and a line of random faces (`--extra only=jawWidth,chinLength&per=2&radius=1.6`: a few of them, larger).
-  'characters-identity': { path: '/characters.html', query: 'manual&faces=all&family=male&closeup=1&t=0', webgl: true },
-  'characters-identity-female': { path: '/characters.html', query: 'manual&faces=all&family=female&closeup=1&t=0', webgl: true },
+  'characters-identity': { path: '/characters.html', query: 'manual&faces=all&family=male&closeup=1&t=0' },
+  'characters-identity-female': { path: '/characters.html', query: 'manual&faces=all&family=female&closeup=1&t=0' },
   // Random faces alone, eight men and eight women (`--extra family=male`: one family, larger).
-  'characters-identity-random': { path: '/characters.html', query: 'manual&faces=random&closeup=1&t=0&cols=4', webgl: true },
+  'characters-identity-random': { path: '/characters.html', query: 'manual&faces=random&closeup=1&t=0&cols=4' },
   // The sliders' corners: every channel at -1, at +1, and at one end or the other (the furthest a face goes).
-  'characters-identity-ends': { path: '/characters.html', query: 'manual&faces=ends&closeup=1&t=0&cols=5', webgl: true },
-  poses: { path: '/poses.html', query: 'manual&labels=0', webgl: true, prepare: () => window.__poses.advance(2) },
-  previews: { path: '/previews.html', query: '', webgl: true },
+  'characters-identity-ends': { path: '/characters.html', query: 'manual&faces=ends&closeup=1&t=0&cols=5' },
+  poses: { path: '/poses.html', query: 'manual&labels=0' },
+  previews: { path: '/previews.html', query: '' },
   // The catalog's pictures of a fixed set of things: soft, wooden, plain-finished and planted, as Buy mode shows them.
-  'previews-catalogue': { path: '/previews.html', query: 'ids=sofa,armchairWingback,armchairLeather,bedDouble,towelRail,curtains,diningTable,chairWindsor,bookcaseTall,dresser,fridge,laundryWasher,wardrobe,bathtub,tableLamp,rugLarge,bush,garden.hedge,garden.topiary,pine', webgl: true },
+  'previews-catalogue': { path: '/previews.html', query: 'ids=sofa,armchairWingback,armchairLeather,bedDouble,towelRail,curtains,diningTable,chairWindsor,bookcaseTall,dresser,fridge,laundryWasher,wardrobe,bathtub,tableLamp,rugLarge,bush,garden.hedge,garden.topiary,pine' },
   // The household creator's stage itself, at its face view (`--extra hd=0`: with the body, where it draws the close-up body).
-  'previews-stage': { path: '/previews.html', query: 'stage=male&zoom=1&bald', webgl: true },
-  'previews-stage-female': { path: '/previews.html', query: 'stage=female&zoom=1&bald', webgl: true },
-  'poses-close': { path: '/poses.html', query: 'manual&only=sofa,sleep,cook,bath,piano,hug&cols=3&labels=0', webgl: true, prepare: () => window.__poses.advance(2) },
+  'previews-stage': { path: '/previews.html', query: 'stage=male&zoom=1&bald' },
+  'previews-stage-female': { path: '/previews.html', query: 'stage=female&zoom=1&bald' },
+  'poses-close': { path: '/poses.html', query: 'manual&only=sofa,sleep,cook,bath,piano,hug&cols=3&labels=0' },
 };
 
 /** One run's options, from its command line or from one job of `--jobs`. */
@@ -298,8 +293,6 @@ function optionsOf(args) {
     list,
     port: Number(flag('port', '5221')),
     url: flag('url', null),
-    preview: has('preview'),
-    build: has('build'),
     prod: has('prod'),
     assets: flag('assets', 'source'),
     attach: has('attach') ? flag('attach', 'keep') : null,
@@ -307,7 +300,7 @@ function optionsOf(args) {
     fresh: has('fresh'),
     scene: flag('scene', 'village'),
     presets: list('presets', shots ? 'medium' : 'low,medium,high'),
-    backends: CLIENT === 'rs' ? ['webgpu'] : list('backends', 'webgpu'),
+    backends: ['webgpu'],
     scenarios: list('scenarios', 'orbit-day,orbit-night,dusk,build,wide'),
     throttles: list('throttle', '1').map(Number),
     diags: list('diags', 'none'),
@@ -327,7 +320,7 @@ function optionsOf(args) {
 }
 
 /**
- * What all the jobs of one invocation share: a Vite server per mode (dev, preview), started on first
+ * What all the jobs of one invocation share: a server per kind (dev, prod), started on first
  * use, and a browser per kind (headless, a window, a window without vsync), each launched once and
  * kept until the end. A browser keeps its profile in `bench-results/.browser/<kind>-<port>/`, so its
  * HTTP cache and its compiled GPU shaders carry over from page to page and from one invocation to the
@@ -336,7 +329,6 @@ function optionsOf(args) {
  */
 const servers = new Map();
 const browsers = new Map();
-let built = false;
 let nextPort = null;
 /** The port the browser profiles are named by: the first job's. */
 let profilePort = null;
@@ -345,7 +337,7 @@ process.on('exit', () => {
   for (const kill of quit) kill();
 });
 
-/** The base URL of the server a job's pages come from (building `web/dist` first for `--build`, once). */
+/** The base URL of the server a job's pages come from (building the `--prod` site first, once). */
 async function serverFor(o) {
   profilePort ??= o.port;
   if (o.url) return o.url;
@@ -358,7 +350,7 @@ async function serverFor(o) {
       servers.set(
         'prod',
         benchBuild({ assets: o.assets }).then(async ({ dir }) => {
-          const { url, stop } = await serve({ mode: 'preview', port, outDir: dir });
+          const { url, stop } = await serve({ port, dir });
           quit.push(stop);
           return url;
         }),
@@ -366,24 +358,18 @@ async function serverFor(o) {
     }
     return servers.get('prod');
   }
-  if (o.build && !built) {
-    const build = spawn(`${WEB}node_modules/.bin/vite`, ['build'], { cwd: WEB, stdio: ['ignore', 'ignore', 'inherit'] });
-    await new Promise((resolve, reject) => build.on('exit', (code) => (code ? reject(new Error(`vite build failed (${code})`)) : resolve())));
-    built = true;
-  }
-  const mode = o.preview ? 'preview' : 'dev';
-  if (!servers.has(mode)) {
+  if (!servers.has('dev')) {
     nextPort ??= o.port;
     const port = nextPort++;
     servers.set(
-      mode,
-      serve({ mode, port }).then(({ url, stop }) => {
+      'dev',
+      serve({ port }).then(({ url, stop }) => {
         quit.push(stop);
         return url;
       }),
     );
   }
-  return servers.get(mode);
+  return servers.get('dev');
 }
 
 
@@ -647,7 +633,7 @@ async function shots(o) {
             // Two more frames, then the picture.
             await twoFrames(page);
             await page.screenshot({ path: join(out, file(p)) });
-            if (o.has('census') && CLIENT === 'rs') {
+            if (o.has('census')) {
               writeFileSync(join(out, file(p).replace(/\.png$/, '.census.json')), JSON.stringify(await page.evaluate(() => window.__bench.draws())));
               writeFileSync(join(out, file(p).replace(/\.png$/, '.mem.json')), JSON.stringify(await page.evaluate(async () => (await window.__memCensus?.()) ?? null)));
             }
@@ -672,53 +658,13 @@ async function shots(o) {
   console.log(`${taken} shots in ${out} in ${((performance.now() - started) / 1000).toFixed(1)} s`);
 }
 
-/** The dev pages (`PAGES`), drawn still: one picture per page × backend × diag (the page's `__ready`). */
-async function pageShots(o) {
-  if (CLIENT === 'rs') return rsPageShots(o);
-  const { backends, diags, extra, out } = o;
-  const names = o.list('pages', Object.keys(PAGES).join(','));
-  for (const backend of backends) {
-    for (const name of names) {
-      const p = PAGES[name];
-      if (!p) {
-        console.log(`no page ${name} (${Object.keys(PAGES).join(', ')})`);
-        continue;
-      }
-      if (backend === 'webgl' && !p.webgl) continue;
-      for (const diag of diags) {
-        const file = `${name}-${backend}${diag === 'none' ? '' : `-${diag}`}.png`;
-        process.stdout.write(`${file} … `);
-        const query = [p.query, backend === 'webgl' ? 'renderer=webgl' : '', diag === 'none' ? '' : `diag=${diag.replaceAll('+', ',')}`, extra].filter(Boolean).join('&');
-        let opened = null;
-        try {
-          opened = await open(o, query, 1, '__ready', 240_000, p.path);
-          const { page } = opened;
-          if (p.prepare) await page.evaluate(p.prepare);
-          // A moment for late loads (hair, props), then two more frames, then the picture.
-          await page.waitForTimeout(1500);
-          await twoFrames(page);
-          await page.screenshot({ path: join(out, file) });
-          console.log('ok');
-        } catch (err) {
-          failed++;
-          console.log(`failed: ${err}`);
-        } finally {
-          await opened?.done();
-        }
-      }
-    }
-  }
-  console.log(`page shots in ${out}`);
-}
-
-
 /**
- * The Rust client's dev pages (`--client rs --shots --pages`, D-03; a `dev` build): each of `PAGES` is the client's
+ * The dev pages (`--shots --pages`, D-03; a `dev` build): each of `PAGES` is the client's
  * own page, `/rs/?gallery=1` or `/rs/?dev=<page>` with the same flags (`still`, `labels` and the rest), drawn at the
  * same size and waited for until its lot has drawn (the page's title says so), then a moment for late loads. The
  * compressed assets (`web/.assets/out`) are served beside the page as `?opt=` (`cargo assets`).
  */
-async function rsPageShots(o) {
+async function pageShots(o) {
   const { diags, extra, out } = o;
   const assets = join(ROOT, 'web/.assets/out');
   if (!existsSync(join(assets, 'optimized.json'))) throw new Error(`${assets}: no optimized.json (cargo assets makes it)`);

@@ -631,8 +631,8 @@ mod tests {
     use client_base::js::{number_to_string, to_fixed};
     use serde_json::Value;
 
-    const FIXTURE: &str = include_str!("../../../../web/tests/fixtures/babylon/buildFx.json");
-    const SNAPSHOT: &str = include_str!("../../../../web/tests/__snapshots__/buildFx.test.ts.snap");
+    const FIXTURE: &str = include_str!("../tests/golden/babylon/buildFx.json");
+    const SNAPSHOT: &str = include_str!("../tests/golden/buildFx.snap");
 
     /// A fixed sequence of numbers in 0..1 (the same every run): `tests/support/numbers.ts`.
     fn numbers(seed: u32) -> impl FnMut() -> f64 {

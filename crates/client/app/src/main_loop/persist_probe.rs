@@ -10,7 +10,8 @@
 //! - `export`: the round trip's save downloaded as a file.
 //! - `still`: a menu still kept and read back.
 //!
-//! What each step did goes into the page's title as JSON (`phase` `done` at the end).
+//! What each step did goes into the page's title as JSON (`phase` `done` at the end), with `read`: the settings and
+//! tag filter the client read as it started.
 
 use super::Loop;
 use client_base::protocol_ui::UiUpdate;
@@ -62,7 +63,16 @@ pub async fn run(looped: Rc<Loop>) {
         let c = looped.client.borrow();
         (c.url.clone(), c.saves.clone())
     };
-    let mut report = json!({ "phase": "running" });
+    // (What the client read of the settings and the tag filter as it started.)
+    let read = {
+        let prefs = &looped.client.borrow().prefs;
+        let tags: serde_json::Map<String, Value> = ["names", "sale", "farms", "people"]
+            .into_iter()
+            .map(|k| (k.to_string(), json!(prefs.tag_shown(k))))
+            .collect();
+        json!({ "settings": prefs.settings, "tags": tags })
+    };
+    let mut report = json!({ "phase": "running", "read": read });
     say(&looped, &report);
     for step in param(&url, "do").unwrap_or("list").split(',') {
         let got = match step {

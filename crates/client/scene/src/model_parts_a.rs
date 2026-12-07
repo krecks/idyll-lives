@@ -1,4 +1,6 @@
 //! Primitive part builders: a port of web/src/render/shared/modelParts.ts:1-625 (W0-072).
+//! Holds code ported from Babylon.js 9.30 (Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and
+//! notice are in crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt).
 
 use client_base::js;
 use client_base::noise::clamp;
@@ -1040,10 +1042,7 @@ mod tests {
     }
 
     fn fixture() -> Value {
-        serde_json::from_str(include_str!(
-            "../../../../web/tests/fixtures/babylon/modelParts.json"
-        ))
-        .unwrap()
+        serde_json::from_str(include_str!("../tests/golden/babylon/modelParts.json")).unwrap()
     }
 
     fn same(ours: &VData, theirs: &Value) {

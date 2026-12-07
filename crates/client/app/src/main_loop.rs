@@ -19,7 +19,6 @@ use wasm_bindgen::prelude::*;
 #[cfg(feature = "bench")]
 mod assets_probe;
 #[cfg(feature = "bench")]
-mod gpu_probe;
 #[cfg(feature = "bench")]
 mod jobs_probe;
 #[cfg(feature = "bench")]
@@ -177,6 +176,10 @@ impl Client {
                 .unwrap_or_default(),
             reports: prefs.local.get(client_ml::devices::KEY).map(String::from),
         });
+        // (Every page with the site's files, the shell's or a bench's: a big world's land is made off this thread.)
+        if let Some(script) = worker::get(&start.files, "job-worker.js").as_string() {
+            lot_view::land_jobs(&script);
+        }
         Client {
             #[cfg(feature = "bench")]
             probe: probe::Probe::asked(&start.url),
@@ -456,10 +459,6 @@ impl Client {
                 device_probe::event(renderer, &event);
             }
             #[cfg(feature = "bench")]
-            if let (Some(renderer), true) = (&mut self.renderer, gpu_probe::asked(&self.url)) {
-                gpu_probe::event(renderer, &event);
-            }
-            #[cfg(feature = "bench")]
             if let (Some(renderer), Some(ui)) = (&mut self.renderer, &mut self.ui) {
                 ui.event(&event, renderer);
             }
@@ -657,13 +656,9 @@ impl Client {
             let dev_words = &mut self.dev_words;
             let (render_width, render_height, _) = renderer.render_size();
             let ratio = self.size.pixel_ratio;
-            // (`?probe=gpu` draws its scene in the frame's place; the lot once it is made, with the shell's screens
-            // over it, else the screens over the cleared canvas, else the clear.)
+            // (The lot once it is made, with the shell's screens over it, else the screens over the cleared canvas,
+            // else the clear.)
             let draw = |frame: &mut Frame| {
-                #[cfg(feature = "bench")]
-                if gpu_probe::draw(frame) {
-                    return;
-                }
                 let drawn = match shell.as_mut() {
                     Some(shell) => {
                         let mut top = shell.over((render_width, render_height), ratio);
@@ -751,10 +746,6 @@ impl Client {
             #[cfg(feature = "bench")]
             if renderer.stats.frames != drawn && device_probe::asked(&self.url) {
                 more |= device_probe::report(&self.link, renderer);
-            }
-            #[cfg(feature = "bench")]
-            if renderer.stats.frames != drawn && gpu_probe::asked(&self.url) {
-                more |= gpu_probe::report(&self.link, renderer);
             }
             #[cfg(feature = "bench")]
             {
@@ -985,10 +976,7 @@ async fn start_renderer(looped: Rc<Loop>) {
         .into(),
     );
     #[cfg(feature = "bench")]
-    if device_probe::asked(&url)
-        || gpu_probe::timed(&url)
-        || query.split('&').any(|p| p == "measure=1")
-    {
+    if device_probe::asked(&url) || query.split('&').any(|p| p == "measure=1") {
         renderer.measure_gpu(true);
     }
     // Every pipeline of the session's set, made in parallel while the rest starts (`?diag=shaders` logs each).
@@ -1128,9 +1116,7 @@ async fn start_renderer(looped: Rc<Loop>) {
     drop(client);
     wake(&looped);
     #[cfg(feature = "bench")]
-    if gpu_probe::asked(&url) {
-        wasm_bindgen_futures::spawn_local(gpu_probe::load(looped, url));
-    } else if assets_probe::asked(&url) {
+    if assets_probe::asked(&url) {
         wasm_bindgen_futures::spawn_local(assets_probe::load(looped, url));
     }
 }

@@ -1,4 +1,6 @@
 //! Orbit camera motion: a port of web/src/render/shared/orbit.ts (W0-064).
+//! Holds code ported from Babylon.js 9.30 (Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and
+//! notice are in crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt).
 
 // Ported from Babylon.js 9.30: `ArcRotateCamera`'s input and motion (`arcRotateCamera.ts`,
 // `cameraMovement.ts`, `arcRotateCameraMovement.ts`, the pointer, wheel and keyboard inputs). Changed

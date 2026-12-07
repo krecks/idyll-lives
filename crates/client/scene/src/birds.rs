@@ -1,6 +1,8 @@
 //! Garden birds about the viewed lot: a port of web/src/render/shared/birds.ts (S-09). Blue tits, chaffinches,
 //! warblers, blackbirds and collared doves living in its trees, bushes and hedges (and the street's and the woods'
 //! near it). Presentation only: nothing of them is in the simulation or the save.
+//! Holds code ported from Babylon.js 9.30 (Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and
+//! notice are in crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt).
 //!
 //! Engine-neutral, as the TS: every number drawn (each part's matrix, 16 floats, translation at 12, 13, 14, in game
 //! space) is here, written into per-species buffers; the engine (`BirdView`: R-18's `movers`) builds each species'

@@ -9,8 +9,8 @@ use serde_json::{Value, json};
 use std::cell::Cell;
 use std::collections::HashMap;
 
-const SNAPSHOT: &str = include_str!("../../../../../web/tests/__snapshots__/birds.test.ts.snap");
-const FIXTURE: &str = include_str!("../../../../../web/tests/fixtures/babylon/birds.json");
+const SNAPSHOT: &str = include_str!("../../tests/golden/birds.snap");
+const FIXTURE: &str = include_str!("../../tests/golden/babylon/birds.json");
 
 /// A fixed sequence of numbers in 0..1 (the same every run): `tests/support/numbers.ts`.
 fn numbers(seed: u32) -> Box<dyn FnMut() -> f64> {

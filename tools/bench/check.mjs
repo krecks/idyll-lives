@@ -1,26 +1,18 @@
 #!/usr/bin/env bun
 /**
  * Checking a model in a real browser, headless on the real GPU, at 1 % volume: the screenshots each
- * object task takes. Starts its own Vite from this checkout on the port given (or uses `--url`, a
- * server you started yourself from this checkout), and writes PNGs (and a JSON log) to `--out`.
+ * object task takes. Starts its own `cargo serve` from this checkout on the port given (or uses `--url`, a
+ * server you started yourself from this checkout), and writes PNGs (and a JSON log) to `--out`. The page is the
+ * client's `/rs/?lot=1&…` (a bench build: `cargo client-loader --dev --bench`), the game opened straight from
+ * `?state=`, its compressed assets served beside it as `?opt=`.
  *
  *   bun tools/bench/check.mjs <what> --port 5227 [options]
  *
- *   gallery   the gallery (`/gallery.html`)
- *               --keys model.sofa,model.lamp   which models (required)
- *               --each   one picture per key (`gallery-<key>.png`) on one page, else all in one
- *               --cols 4  --alpha 0.97 --beta 1.15 --radius 4 --target 1.4   the gallery's camera
- *               --scale adult|child|all   residents beside each model, for scale
- *               --camera game   the game's Live camera: one picture per model, aimed at it
- *   clips     the clips bench (`/clips.html`) held at set times, one picture per time
- *               --keys model.fridge (required)  --clip door_open  --times 0,0.3,0.6,1,99
- *               --each   each key on its own (`clips-<key>-<clip>-t<t>.png`), one page for all
- *               --colors body:#c46b4a  --target 1.6  --alpha/--beta/--radius
  *   play      buy and use in play: opens `?state=<state>&debug`, free will off, buys each object,
  *             sends each use, waits until the resident is at it and using it, takes pictures
  *             framing the object, then sells it and goes on to the next, all on one page. In the
  *             page, every animation frame, it logs the clips playing on the object
- *             (`__renderer.objectClips`, `RendererDebugHooks` in web/src/render/types.ts) and the resident's pose and animation (`__sims()`). One JSON
+ *             (`__renderer.objectClips`) and the resident's pose and animation (`__sims()`). One JSON
  *             line per use goes to `<out>/play-<run>.jsonl`.
  *               --objects toilet,fridge@23,14,0   which objects (`def` or `def@x,z,rot`), or
  *               --objects-file <path>   one a line (`#` comments), each
@@ -58,7 +50,7 @@
  *             The old single object: --object deskSimple --at 23,14,0 (corner and rot) --use sit
  *               (default 0) --shots 6 --every 500; the camera follows the resident as before.
  *
- *   places    the named places' lots (`web/src/debug/places.ts`): opens `?state=<state>&debug` paused,
+ *   places    the named places' lots: opens `?state=<state>&debug` paused,
  *             lists every place with a lot of its own (`__places()`, with the layout each was stamped
  *             from), and for one place per layout (or the ones named) takes it closed from outside,
  *             `<layout>-closed-<tag>` (the lot in view, not looked into: drawn as its kind's building),
@@ -88,19 +80,18 @@
  *                 folder's `../lists/<folder>.txt` or `.models.txt`, else the ids in backticks that
  *                 open the rows of its `index.md`)  --out (default <folder>/sheets)
  *
- *   Common:  --port <n> (its own Vite, --strictPort: a port in use is an error, never someone
+ *   Common:  --port <n> (its own `cargo serve`: a port in use is an error, never someone
  *            else's server) | --url http://localhost:<n>;  --out <dir> (default
  *            <repo>/bench-results/check-<time>);  --name <run> (the run's log is
  *            `<what>-<run>.json`, default the time it started, so runs into one `--out` keep theirs;
- *            given, `play`'s pictures start with it too);  --quality low|medium|high;  --renderer webgl;
+ *            given, `play`'s pictures start with it too);  --quality low|medium|high;
  *            --size 1280x800;  --extra 'k=v&k=v' (more URL flags);  --headed (a window: only to
  *            measure timing);  --fresh (no kept browser profile: nothing cached between pages or runs).
  *
- * The setup fails loudly: the wasm and the asset manifest are fetched through the server first
- * (each must answer 200), and every HTTP error, failed request, page error and console error is
+ * The setup fails loudly: the asset manifest is fetched through the server first (it must answer 200), and every HTTP error, failed request, page error and console error is
  * logged with the job it happened in (`<what>-<run>.json`, `play-<run>.jsonl`).
  *
- * Needs `bun run wasm` first (play), and Playwright: `PLAYWRIGHT=<path to playwright/index.mjs>` if it
+ * Needs Playwright: `PLAYWRIGHT=<path to playwright/index.mjs>` if it
  * isn't installed in web/, `CHROME=<executable>` for a browser of your own (Chrome or Chrome for
  * Testing, not `chrome-headless-shell`, which draws in software). See tools/bench/README.md.
  */
@@ -108,7 +99,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { basename, join, resolve, sep } from 'node:path';
-import { assetServer, CLIENT, launchArgs, newWindow, playwright, ROOT, serve, SITE_STORAGE, WEB } from './lib/browser.mjs';
+import { assetServer, launchArgs, newWindow, playwright, ROOT, serve, SITE_STORAGE, WEB } from './lib/browser.mjs';
 import { quiet } from './quiet.mjs';
 
 const [what, ...args] = process.argv.slice(2);
@@ -138,7 +129,7 @@ async function until(page, test, arg, { timeout = 30_000, polling = 100 } = {}) 
   }
 }
 
-if (!['gallery', 'clips', 'play', 'places', 'sheet'].includes(what)) fail('say what to check: gallery, clips, play, places or sheet (options at the top of tools/bench/check.mjs)');
+if (!['play', 'places', 'sheet'].includes(what)) fail('say what to check: play, places or sheet (options at the top of tools/bench/check.mjs)');
 /** Every command but `sheet` opens the game's pages from a server. */
 const served = what !== 'sheet';
 const url = flag('url', null);
@@ -154,7 +145,6 @@ const [width, height] = flag('size', '1280x800').split('x').map(Number);
 /** URL flags every page gets. */
 const common = new URLSearchParams(flag('extra', ''));
 if (flag('quality')) common.set('quality', flag('quality'));
-if (flag('renderer')) common.set('renderer', flag('renderer'));
 const log = { what, run, args, setup: {}, jobs: [], shots: [] };
 const started = Date.now();
 const since = () => Math.round((Date.now() - started) / 100) / 10;
@@ -165,29 +155,24 @@ const portTaken = (p) =>
     socket.on('error', () => resolve(false));
   });
 
-let vite = null;
+let server = null;
 if (served && !url) {
   if (await portTaken(port)) fail(`port ${port} is in use (someone else's server?): pick a free one`);
-  vite = await serve({ port });
+  server = await serve({ port });
 }
-// (`--client rs`: the Rust client's page, `/rs/?lot=1&…`, a bench build: the game opened straight from `?state=`.)
-const base = `${(url ?? vite?.url ?? `http://localhost:${port}`).replace(/\/(rs\/?)?$/, '')}${CLIENT === 'rs' ? '/rs' : ''}`;
-// (The Rust client's compressed assets, `?opt=`: D-02B.)
-const assets = CLIENT === 'rs' ? assetServer() : null;
-if (CLIENT === 'rs') (common.set('lot', '1'), common.set('opt', decodeURIComponent(assets.opt.slice(4))));
+// (The client's page, `/rs/?lot=1&…`, a bench build: the game opened straight from `?state=`.)
+const base = `${(url ?? server?.url ?? `http://localhost:${port}`).replace(/\/(rs\/?)?$/, '')}/rs`;
+// (The compressed assets, `?opt=`: D-02B.)
+const assets = served ? assetServer() : null;
+if (served) (common.set('lot', '1'), common.set('opt', decodeURIComponent(assets.opt.slice(4))));
 
-// Fail loudly when the server can't give what the pages need: a wasm package that is missing, or
-// linked from outside the server's allowed folders (403), leaves pictures of an empty scene.
-for (const [name, path, needed] of served
-  ? [
-      ...(CLIENT === 'rs' ? [] : [['wasm', '/src/core/wasm-pkg/sim_wasm_bg.wasm', what === 'play' || what === 'places']]),
-      ['manifest', `${CLIENT === 'rs' ? '/..' : ''}/assets/manifest.json`, true],
-    ]
-  : []) {
+// Fail loudly when the server can't give what the pages need: a manifest that is missing leaves pictures of an
+// empty scene.
+if (served) {
+  const path = '/../assets/manifest.json';
   const answer = await fetch(base + path).then((r) => r.status, (err) => String(err));
-  log.setup[name] = answer;
-  if (answer !== 200 && needed) fail(`${base}${path} answered ${answer}, not 200 (copy the wasm packages into this checkout, run \`bun run wasm\`; see tools/bench/README.md)`);
-  if (answer !== 200) console.warn(`check: ${base}${path} answered ${answer}`);
+  log.setup.manifest = answer;
+  if (answer !== 200) fail(`${base}${path} answered ${answer}, not 200 (see tools/bench/README.md)`);
 }
 
 const { chromium } = await playwright();
@@ -339,8 +324,8 @@ function pageHelpers() {
   };
   requestAnimationFrame(frame);
   window.__check = {
-    /** The content: the Rust client's `__content()` / `__content('object', id)`, the TS client's object and its `.object(id)`. */
-    content: async (...a) => (typeof window.__content === 'function' ? window.__content(...a) : a[0] === 'object' ? window.__content.object(a[1]) ?? null : window.__content),
+    /** The content: `__content()` / `__content('object', id)`. */
+    content: async (...a) => window.__content(...a),
     loading,
     bounds,
     fit,
@@ -425,64 +410,9 @@ async function shot(page, name, extra = {}) {
 }
 
 const settle = (page, ms) => page.waitForTimeout(ms);
-const camera = () => ({ alpha: flag('alpha'), beta: flag('beta'), radius: flag('radius'), target: flag('target') });
 /** A file name part from a model key or content id. */
 const slug = (s) => s.replace(/^model\./, '').replace(/[^A-Za-z0-9_.-]+/g, '_');
 
-/** Opens a page of the benches and waits until it says it's drawn (`__ready`). */
-async function openBench(page, path, params) {
-  await page.goto(pageUrl(path, params), { timeout: 90_000 });
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
-}
-
-if (what === 'gallery') {
-  const keys = need('keys');
-  const params = { cols: flag('cols'), scale: flag('scale'), camera: flag('camera'), ...camera() };
-  const game = flag('camera') === 'game';
-  const page = await newPage();
-  // With the game camera every model gets its own picture, aimed at it in turn.
-  for (const key of has('each') ? keys.split(',') : [keys]) {
-    const name = has('each') ? `gallery-${slug(key)}` : `gallery-${keys.replace(/model\./g, '').replace(/,/g, '+')}`.slice(0, 120);
-    startJob(name);
-    try {
-      await openBench(page, '/gallery.html', { keys: key, ...params });
-      await settle(page, 1500);
-      if (game) {
-        // As far off as players see things.
-        for (const [n, k] of key.split(',').entries()) {
-          await page.evaluate((i) => window.__gallery.aim(i), n);
-          await settle(page, 500);
-          await shot(page, `gallery-game-${slug(k)}`, { kind: 'model', key: k, camera: 'game' });
-        }
-      } else {
-        await shot(page, name, { kind: 'model', key });
-      }
-    } catch (err) {
-      noteError(`no picture: ${err.message.split('\n')[0]}`);
-    }
-  }
-}
-
-if (what === 'clips') {
-  const keys = need('keys');
-  const times = list('times', '0,0.3,0.6,1,99');
-  const page = await newPage();
-  for (const key of has('each') ? keys.split(',') : [keys]) {
-    const name = has('each') ? `clips-${slug(key)}` : `clips-${keys.replace(/model\./g, '').replace(/,/g, '+')}`.slice(0, 100);
-    startJob(name);
-    try {
-      // One page a key, held at each time in turn (`__clips.set`), from its first.
-      await openBench(page, '/clips.html', { keys: key, clip: flag('clip'), t: times[0], colors: flag('colors'), cols: flag('cols'), ...camera() });
-      for (const t of times) {
-        await page.evaluate((t) => window.__clips.set(t), Number(t));
-        await settle(page, 800);
-        await shot(page, `${name}-${flag('clip') ?? 'all'}-t${t}`, { key, t });
-      }
-    } catch (err) {
-      noteError(`no picture: ${err.message.split('\n')[0]}`);
-    }
-  }
-}
 
 if (what === 'play') {
   const state = flag('state', 'bathroom-check');
@@ -1257,8 +1187,8 @@ if (what === 'places') {
     );
   const ready = async () => {
     await settle(page, 1500);
-    // (The Rust client has no TS modules to import: its bench's `settle` waits for the street and the builds.)
-    await page.evaluate(async (rs) => (rs ? window.__bench.settle() : (await import('/src/assets/stream.ts')).whenStreamSettled()), CLIENT === 'rs').catch(() => {});
+    // (The bench's `settle` waits for the street and the builds.)
+    await page.evaluate(() => window.__bench.settle()).catch(() => {});
     await page.waitForFunction(() => !window.__check.loading(), null, { timeout: 60_000, polling: 250 }).catch(() => {});
     await settle(page, 1000);
   };
@@ -1342,9 +1272,9 @@ if (what === 'sheet') {
   const pngs = readdirSync(dir, { recursive: true })
     .filter((rel) => rel.endsWith('.png') && !rel.split(sep).includes('sheets') && !resolve(dir, rel).startsWith(out + sep))
     .map((rel) => ({ rel, name: basename(rel), dirs: rel.split(sep).slice(0, -1), time: statSync(join(dir, rel)).mtimeMs }));
-  // `poses.html`'s own stations, whose shots are named by label ("feed baby": the crib's): label → object.
+  // The poses page's own stations, whose shots are named by label ("feed baby": the crib's): label → object.
   const bare = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const stationDefs = new Map([...readFileSync(join(WEB, 'src/debug/poses.ts'), 'utf8').matchAll(/\{ label: '([^']+)', def: '([^']+)'/g)].map(([, label, def]) => [bare(label), def]));
+  const stationDefs = new Map([...readFileSync(join(ROOT, 'crates/client/app/src/dev/poses.rs'), 'utf8').matchAll(/^\s*\("([^"]+)", "([^"]+)", "[^"]*", "[^"]*"\),/gm)].map(([, label, def]) => [bare(label), def]));
   /** Whether a pose shot is of object `id`: the station its name ends with ("…-2-sleep-two"), else an id in its name ("poses-seats-teen-sofa"). */
   function posedOn(stem, id, names) {
     const words = stem.split(/[-_]/);
@@ -1480,5 +1410,5 @@ if (what === 'sheet') {
 writeFileSync(join(out, `${what}-${run}.json`), JSON.stringify(log, null, 2));
 console.log(`check: ${join(out, `${what}-${run}.json`)}`);
 await (kept ?? browser).close();
-vite?.stop();
+server?.stop();
 assets?.stop();
