@@ -2,11 +2,12 @@
 /**
  * Checks the Rust client's persistence (RUST-PLAN.md A-06) in Chromium:
  *
- * 1. A round trip: a save of the village (`lib/browser.mjs` `villageSave`), a key a later build would add written
- *    into the settings and a tag filter. The client's probe (`/rs/?probe=persist`, a bench build:
- *    `crates/client/app/src/main_loop/persist_probe.rs`) continues that save, plays it, saves it into a new slot and
- *    the game's autosave, keeps the home as a blueprint, changes two settings and a filter, exports the save and keeps
- *    a menu still; the unknown keys are kept.
+ * 1. A round trip: a save of the village (`lib/browser.mjs` `villageSave`), two settings and a tag filter as the
+ *    game stores them and a key a later build would add written into them. The client's probe (`/rs/?probe=persist`,
+ *    a bench build: `crates/client/app/src/main_loop/persist_probe.rs`) reports what it read of them, continues that
+ *    save, plays it, saves it into a new slot and the game's autosave, keeps the home as a blueprint, changes two
+ *    settings and a filter, exports the save and keeps a menu still; the unknown keys are kept, and a reloaded page
+ *    reads the changes back.
  * 2. Two tabs, each thread mode: an open tab of an older database version blocks the open (the game's words); another
  *    tab asking for a newer version is not blocked (the connection lets go), and the next call fails alike.
  *
@@ -79,12 +80,12 @@ for (const thread of threads) {
     page.on('pageerror', (e) => logs.push(`${who} pageerror: ${e.message}`));
   };
 
-  // The save, and a key of each a later build would add.
+  // The save, two settings and a tag filter as the game stores them, and a key of each a later build would add.
   const seed = await context.newPage();
   watch(seed, 'seed');
   check('the village saved as a game', (await villageSave(seed, base)) === 'village');
   await seed.evaluate(([s, t]) => {
-    localStorage.setItem(s, JSON.stringify({ ...JSON.parse(localStorage.getItem(s) ?? '{}'), fromLater: { a: 1 } }));
+    localStorage.setItem(s, JSON.stringify({ ...JSON.parse(localStorage.getItem(s) ?? '{}'), showFps: true, autosaveMinutes: 10, fromLater: { a: 1 } }));
     localStorage.setItem(t, JSON.stringify({ ...JSON.parse(localStorage.getItem(t) ?? '{}'), sale: false, farms: false }));
   }, [SETTINGS, TAGS]);
   await seed.close();
@@ -97,6 +98,8 @@ for (const thread of threads) {
   const p = await probe(rs, "p.phase === 'done'", 180_000);
   const rt = p?.roundtrip ?? {};
   const seeded = p?.list?.find?.((s) => s.id === 'village');
+  const read = p?.read ?? {};
+  check('the Rust client read the stored settings and filter', read.settings?.showFps === true && read.settings?.autosaveMinutes === 10 && read.tags?.sale === false && read.tags?.farms === false && read.tags?.names === true, read);
   check('the Rust client lists the save', !!seeded?.household, p?.list ?? logs);
   check('the Rust client continues the newest save', rt.household === seeded?.household && !rt.error && !rt.refused, rt);
   check('the game plays in the Rust client (world in, steps on)', rt.ready === true && rt.steps?.[1] > rt.steps?.[0] && rt.bytes?.[1] > 0, rt);
@@ -108,12 +111,20 @@ for (const thread of threads) {
   check('the still reads back in the Rust client', p?.still?.name === 'Ålby-on-Sea · Nord' && p?.still?.bytes?.length === 7, p?.still);
   const after = await stored(rs);
   const s = JSON.parse(after[SETTINGS] ?? '{}');
-  check('settings: the Rust client wrote its change, the later key kept', s.clock24h === true && s.uiScale === 1.25 && s.fromLater?.a === 1, s);
+  check('settings: the Rust client wrote its change, the later key kept', s.clock24h === !read.settings?.clock24h && s.uiScale === 1.25 && s.showFps === true && s.fromLater?.a === 1, s);
   const t = JSON.parse(after[TAGS] ?? '{}');
   check('tag filter: the Rust client hid names, the filter before and the unknown kind kept', t.names === false && t.sale === false && t.farms === false && t.people === true, t);
   const b = JSON.parse(after[BLUEPRINTS] ?? '[]');
   check('blueprints: the Rust client’s kept', b.length === 1 && b[0].walls === rt.blueprint?.walls && /^bp-[0-9a-z]+-[0-9a-z]{4}$/.test(b[0].id), b.map(({ data, ...x }) => x));
   await rs.close();
+
+  // Reloaded, the client reads back what it wrote.
+  const again = await context.newPage();
+  watch(again, 'again');
+  await again.goto(rsPage(thread, 'probe=persist&do=list'));
+  const back = (await probe(again, "p.phase === 'done'", 60_000))?.read ?? {};
+  check('reloaded: the Rust client reads its own settings and filter back', back.settings?.clock24h === s.clock24h && back.settings?.uiScale === 1.25 && back.settings?.showFps === true && back.tags?.names === false && back.tags?.sale === false, back);
+  await again.close();
 
   console.log(`       measure: a ${(rt.bytes?.[1] / 1e6).toFixed(1)} M-character save: Rust open (read + list) ${rt.ms?.open?.toFixed(0)} ms, write ${rt.ms?.write?.toFixed(0)} ms`);
   if (failed) console.log(logs.filter((l) => /error|fail|warn|\[saves\]/i.test(l)).slice(-30).join('\n'));
