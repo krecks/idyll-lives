@@ -777,10 +777,7 @@ mod tests {
     }
 
     fn fixture() -> Value {
-        serde_json::from_str(include_str!(
-            "../tests/golden/babylon/modelParts.json"
-        ))
-        .unwrap()
+        serde_json::from_str(include_str!("../tests/golden/babylon/modelParts.json")).unwrap()
     }
 
     /// The part of a fixture case, with its shape (the manifest's lacks `torus` and `lathe`) and extras.

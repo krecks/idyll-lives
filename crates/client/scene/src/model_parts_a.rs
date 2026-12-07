@@ -1042,10 +1042,7 @@ mod tests {
     }
 
     fn fixture() -> Value {
-        serde_json::from_str(include_str!(
-            "../tests/golden/babylon/modelParts.json"
-        ))
-        .unwrap()
+        serde_json::from_str(include_str!("../tests/golden/babylon/modelParts.json")).unwrap()
     }
 
     fn same(ours: &VData, theirs: &Value) {

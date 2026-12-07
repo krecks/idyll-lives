@@ -259,10 +259,7 @@ mod tests {
     }
 
     fn fixture() -> Fixture {
-        serde_json::from_str(include_str!(
-            "../tests/golden/babylon/imageProcessing.json"
-        ))
-        .unwrap()
+        serde_json::from_str(include_str!("../tests/golden/babylon/imageProcessing.json")).unwrap()
     }
 
     fn close(a: &[f32], b: &[f64]) {

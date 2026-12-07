@@ -678,10 +678,11 @@ fn each_uses_flag() {
 
 #[test]
 fn the_action_sounds_wash_by_what_is_washed() {
-    let sounds: std::collections::BTreeMap<String, String> = [("cook", "sizzle"), ("chop", "chop"), ("wash", "tap")]
-        .iter()
-        .map(|(a, b)| (a.to_string(), b.to_string()))
-        .collect();
+    let sounds: std::collections::BTreeMap<String, String> =
+        [("cook", "sizzle"), ("chop", "chop"), ("wash", "tap")]
+            .iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect();
     // `soundOf`'s washing: up, or at a basin.
     let thing = Object::default();
     let mut u = using("washUp", "wash", 5.0, &[]);

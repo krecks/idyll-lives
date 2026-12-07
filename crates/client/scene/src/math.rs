@@ -249,10 +249,7 @@ mod tests {
     use serde_json::Value;
 
     fn fixture() -> Value {
-        serde_json::from_str(include_str!(
-            "../tests/golden/babylon/math.json"
-        ))
-        .unwrap()
+        serde_json::from_str(include_str!("../tests/golden/babylon/math.json")).unwrap()
     }
     fn nums(v: &Value) -> Vec<f64> {
         v.as_array()
