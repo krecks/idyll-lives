@@ -815,7 +815,17 @@ fn put(pose: &Mat4, base: &Mat4, buffer: &mut [f32], o: usize) {
 /// The rotation matrix (no scale, no translation) of a yaw, pitch and roll: its quaternion's
 /// (`quat_yaw_pitch_roll`), each element kept in 32 bits.
 fn rotation_yaw_pitch_roll(yaw: f64, pitch: f64, roll: f64, out: &mut Mat4) {
-    todo!("X-03 clean-room: see clean-room/spec/birds.md")
+    compose(
+        1.0,
+        1.0,
+        1.0,
+        &quat_yaw_pitch_roll(yaw, pitch, roll),
+        0.0,
+        0.0,
+        0.0,
+        out,
+    );
+    r32(out);
 }
 
 /// What the birds did, for `debug()`: flights, hops, visits to the lawn and the roof, scares (by a resident, the
