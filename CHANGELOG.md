@@ -2,7 +2,7 @@
 
 All notable changes to Idyll Lives. Versions follow [semantic versioning](https://semver.org); each release is a git tag `vX.Y.Z`.
 
-## Unreleased
+## 0.10.2 — 2026-12-07
 
 - **The renderer is all the game's own:** the camera controls, matrix maths, mesh builders, particles, image processing, FXAA and the sky's lighting are rewritten from scratch from the textbook methods, so no third-party engine code is left in the game.
 
