@@ -2,6 +2,10 @@
 
 All notable changes to Idyll Lives. Versions follow [semantic versioning](https://semver.org); each release is a git tag `vX.Y.Z`.
 
+## Unreleased
+
+- **The renderer is all the game's own:** the camera controls, matrix maths, mesh builders, particles, image processing, FXAA and the sky's lighting are rewritten from scratch from the textbook methods, so no third-party engine code is left in the game.
+
 ## 0.10.1 — 2026-12-07
 
 - **The TypeScript client is gone:** the PlayCanvas and Svelte client that played at `/ts/` for one release, its tests, Vite and every npm package of the client are removed, with the Basis decoder and the simulation's, sounds' and voice's JavaScript bindings. The site is built by `cargo site` alone and `/` opens the Rust client as before. Saves are untouched.

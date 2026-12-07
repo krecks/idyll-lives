@@ -118,7 +118,7 @@ pub fn bake_data<'a>(data: &'a mut VData, m: &[f64]) -> &'a mut VData {
 
 /// Turns every triangle round.
 pub fn flip_faces<T>(indices: &mut [T]) {
-    for tri in indices.chunks_exact_mut(3) {
+    for tri in indices.as_chunks_mut::<3>().0 {
         tri.swap(1, 2);
     }
 }
@@ -131,8 +131,8 @@ pub fn compute_normals(positions: &[f64], indices: &[u32], normals: &mut Vec<f64
     }
     normals[..n].fill(0.0);
     let at = |v: usize| [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]];
-    for tri in indices.chunks_exact(3) {
-        let [a, b, c] = [tri[0], tri[1], tri[2]].map(|v| v as usize);
+    for tri in indices.as_chunks::<3>().0 {
+        let [a, b, c] = tri.map(|v| v as usize);
         let (p1, p2, p3) = (at(a), at(b), at(c));
         let e1 = [p1[0] - p2[0], p1[1] - p2[1], p1[2] - p2[2]];
         let e2 = [p3[0] - p2[0], p3[1] - p2[1], p3[2] - p2[2]];
@@ -146,7 +146,7 @@ pub fn compute_normals(positions: &[f64], indices: &[u32], normals: &mut Vec<f64
             (0..3).for_each(|k| normals[v * 3 + k] += face[k]);
         }
     }
-    for v in normals[..n].chunks_exact_mut(3) {
+    for v in normals[..n].as_chunks_mut::<3>().0 {
         normalize3(v);
     }
 }
@@ -832,7 +832,7 @@ mod tests {
         out
     }
 
-    /// `numbers` of tests/fixtures/babylon.ts.
+    /// A recorded run of numbers (`{ f32 }`, `{ f64 }`, `{ u32 }` base64, or a plain array).
     fn numbers(n: &Value) -> Vec<f64> {
         if let Some(a) = n.as_array() {
             return a.iter().map(|x| x.as_f64().unwrap()).collect();
@@ -865,7 +865,7 @@ mod tests {
     }
 
     fn fixture() -> Value {
-        serde_json::from_str(include_str!("../tests/golden/babylon/modelParts.json")).unwrap()
+        serde_json::from_str(include_str!("../tests/golden/recorded/modelParts.json")).unwrap()
     }
 
     fn same(ours: &VData, theirs: &Value) {
@@ -965,6 +965,5 @@ mod tests {
         }
     }
 
-    // not ported: modelParts.test.ts "primitive parts match the Babylon renderer" (every part case and "mirror faces") needs
-    // model_parts_b (`partData`, `mirrorSurface`).
+    // (Every part case and "mirror faces" are in model_parts_b's tests.)
 }

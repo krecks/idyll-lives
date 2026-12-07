@@ -18,7 +18,7 @@ The build is deterministic (seeded noise only): the same code gives the same byt
 
 ## Conventions
 
-- The game's left-handed space (Babylon's, which the renderer keeps under its mirrored world
+- The game's left-handed space (which the renderer keeps under its mirrored world
   root), metres, y up. A resident faces +z; their left is -x.
 - Every rest local rotation is the identity. A bone's frame at rest is model space, and its local
   translation is the offset from its parent's joint. `restQ`, `pre`, `post` and `sourceRestQ` are

@@ -1,6 +1,6 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
-exports[`build effects the rings spread and fade, the pop springs as Babylon's did 1`] = `
+exports[`build effects the rings spread and fade, the pop springs 1`] = `
 [
   "place 0 place 4 2.8449999999999998 5.5",
   "emit sparkle 40",

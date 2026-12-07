@@ -1,5 +1,5 @@
 //! The residents' tests: web/tests/residents.test.ts (its record as `tests/golden/residents.json`, made from the TS by
-//! `make_residents.ts`, and the Babylon fixture), residentsCost, residentsGround, bikeRide, carRide, riderReveal,
+//! `make_residents.ts`, and the recorded matrix maths), residentsCost, residentsGround, bikeRide, carRide, riderReveal,
 //! parkedBike's resident case, and the `Characters` halves of blend and closeUp (S-03's notes).
 
 use super::*;
@@ -444,7 +444,7 @@ fn f32s(text: &str) -> Vec<f32> {
 // ---------------------------------------------------------------------------------------------------------------
 // residents.test.ts
 
-/// `fixtures/babylon.ts` `numbers`: a recorded run of numbers (`{ f32 }`, `{ f64 }` base64, or a plain array).
+/// A recorded run of numbers (`{ f32 }`, `{ f64 }` base64, or a plain array).
 fn numbers(v: &serde_json::Value) -> Vec<f64> {
     if let Some(a) = v.as_array() {
         return a.iter().map(|x| x.as_f64().unwrap()).collect();
@@ -483,12 +483,12 @@ fn a_second_user_of_the_set_fetches_nothing_and_shares_its_clips() {
     assert!(a.iter().zip(b).all(|((_, x), (_, y))| Rc::ptr_eq(x, y)));
 }
 
-/// The Babylon matrix maths the residents' code uses (`compose`, `multiply`, `rotation_of`, `bind_y`) against
-/// Babylon's own, number for number (`fixtures/babylon/residents.json`).
+/// The matrix maths the residents' code uses (`compose`, `multiply`, `rotation_of`, `bind_y`) against the recorded
+/// numbers, number for number (`tests/golden/recorded/residents.json`).
 #[test]
-fn babylon_matrix_maths_the_residents_code_uses() {
+fn the_matrix_maths_the_residents_code_uses() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden/babylon/residents.json");
+        .join("tests/golden/recorded/residents.json");
     let b: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     let cases = b["cases"].as_u64().unwrap() as usize;
     assert_eq!(cases, 200);
@@ -496,7 +496,7 @@ fn babylon_matrix_maths_the_residents_code_uses() {
     let [q, t, ride, composed, multiplied, rotation] =
         ["q", "t", "ride", "composed", "multiplied", "rotation"].map(|k| numbers(&c[k]));
     for n in 0..cases {
-        // A placement carried by a ride, as Babylon composes, multiplies and decomposes it (in float32 matrices).
+        // A placement carried by a ride, composed, multiplied and decomposed (in float32 matrices).
         let mut m = [0f64; 16];
         let f = |v: f64| v;
         crate::math::compose(
@@ -536,7 +536,7 @@ fn babylon_matrix_maths_the_residents_code_uses() {
             "rotation {n}"
         );
     }
-    // A bone's height at rest, as Babylon inverts the inverse bind matrix.
+    // A bone's height at rest, from the inverse of its inverse bind matrix.
     let inverse = numbers(&b["bindY"]["inverseBinds"]);
     let heights = numbers(&b["bindY"]["heights"]);
     let mut m = vec![0f32; 32];
@@ -904,7 +904,7 @@ fn write_snapshot(lot: &Lot, layout: &SnapshotLayout, snap: &mut [f32], t: f64) 
     }
 }
 
-/// A rocking horse's ride (`setRide`: as Babylon's `Matrix.Compose`, in a float32 matrix).
+/// A rocking horse's ride (`setRide`: `math::compose`, in a float32 matrix).
 fn rock(t: f64) -> [f32; 16] {
     let q = crate::math::quat_yaw_pitch_roll(0.0, 0.2 * (t * 3.0).sin(), 0.0)
         .map(|v| f64::from(v as f32));

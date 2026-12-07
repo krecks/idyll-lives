@@ -831,7 +831,8 @@ mod tests {
     #[test]
     fn a_turn_glides_the_same_at_any_frame_rate() {
         // (frame time, [(frames, alpha, beta)])
-        let cases: [(f64, &[(usize, f64, f64)]); 3] = [
+        type Frames = &'static [(usize, f64, f64)];
+        let cases: [(f64, Frames); 3] = [
             (
                 F,
                 &[

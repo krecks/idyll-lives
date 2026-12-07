@@ -1,6 +1,6 @@
 //! Buy mode's feedback in the world (`pc/buildFx.ts`, `pc/shaders/buildFx.ts`; inventory tools.md 6): what plays
 //! when, the rings' spread, the pops' spring and the particles' simulation are wave 0's `client_scene::build_fx`
-//! (the Babylon port, its fixture test); here they are drawn: the rings flat over the footprint, the sparkles and
+//! (and its tests); here they are drawn: the rings flat over the footprint, the sparkles and
 //! dust as camera-facing quads turned by their angle, all in the `veil` list (sparkles added, the rest blended over),
 //! the shapes the shader's (`unlit.wgsl`) in place of today's Canvas2D textures. A pop scales the placed thing's
 //! instances (`Lot::set_matrix`, the caller's). Idle, nothing runs.

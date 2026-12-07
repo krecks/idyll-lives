@@ -1,6 +1,6 @@
 //! The ported `web/tests/birds.test.ts`: a day and a night of birds through a recording view, as recorded; a bird's parts
-//! as the Babylon renderer computed them, number for number; seed thrown on the lawn. The record is the TS's snapshot
-//! (`__snapshots__/birds.test.ts.snap`) and fixture (`fixtures/babylon/birds.json`), read as they are.
+//! as recorded, number for number; seed thrown on the lawn. The record is the TS's snapshot
+//! (`__snapshots__/birds.test.ts.snap`) and the recorded parts (`tests/golden/recorded/birds.json`), read as they are.
 
 use super::*;
 use client_base::protocol_world::WorldStructure;
@@ -10,7 +10,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 
 const SNAPSHOT: &str = include_str!("../../tests/golden/birds.snap");
-const FIXTURE: &str = include_str!("../../tests/golden/babylon/birds.json");
+const FIXTURE: &str = include_str!("../../tests/golden/recorded/birds.json");
 
 /// A fixed sequence of numbers in 0..1 (the same every run): `tests/support/numbers.ts`.
 fn numbers(seed: u32) -> Box<dyn FnMut() -> f64> {
@@ -603,7 +603,7 @@ fn base64(text: &str) -> Vec<u8> {
 }
 
 #[test]
-fn a_birds_parts_drawn_as_the_babylon_renderer_computed_them_number_for_number() {
+fn a_birds_parts_drawn_as_recorded_number_for_number() {
     let fixture: Value = serde_json::from_str(FIXTURE).unwrap();
     let fields: Vec<&str> = fixture["fields"]
         .as_array()

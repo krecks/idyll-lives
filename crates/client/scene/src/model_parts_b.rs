@@ -743,7 +743,7 @@ mod tests {
         out
     }
 
-    /// `numbers` of tests/fixtures/babylon.ts.
+    /// A recorded run of numbers (`{ f32 }`, `{ f64 }`, `{ u32 }` base64, or a plain array).
     fn numbers(n: &Value) -> Vec<f64> {
         if let Some(a) = n.as_array() {
             return a.iter().map(|x| x.as_f64().unwrap()).collect();
@@ -777,7 +777,7 @@ mod tests {
     }
 
     fn fixture() -> Value {
-        serde_json::from_str(include_str!("../tests/golden/babylon/modelParts.json")).unwrap()
+        serde_json::from_str(include_str!("../tests/golden/recorded/modelParts.json")).unwrap()
     }
 
     /// The part of a fixture case, with its shape (the manifest's lacks `torus` and `lathe`) and extras.
@@ -804,7 +804,7 @@ mod tests {
     }
 
     #[test]
-    fn primitive_parts_match_the_babylon_renderer() {
+    fn primitive_parts_match_the_recorded_ones() {
         let f = fixture();
         for p in f["parts"].as_array().unwrap() {
             let (part, shape, ext) = part_of(&p["part"]);

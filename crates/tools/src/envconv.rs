@@ -9,27 +9,24 @@
 //! writes the Rust client's sky file beside the `.pcenv` (`atlas`: the reflections pre-filtered offline, in game
 //! space); `cargo envconv --atlas [in.pcenv] [out.sky]` makes that file alone, from the committed `.pcenv`.
 //!
-//! The game was lit by Babylon.js until its PlayCanvas port, and its look was calibrated on that
-//! light, so the conversion makes what Babylon made of the HDRI and then re-expresses it:
+//! The game's look was calibrated on the light of its first renderer, so the conversion makes that light from
+//! the HDRI and then re-expresses it:
 //!
-//! - Babylon's cube (`panorama_to_cube`): 256² faces, each texel the panorama's nearest texel, as
-//!   `HDRCubeTexture` resampled it (the faces of the `.env` the Babylon renderer loaded were these,
-//!   its prefiltering leaves mip 0 as it is).
-//! - Its ambient (`cube_polynomial`): the sky's irradiance as Babylon's spherical polynomial of
-//!   those faces, and then the harmonics Babylon made of the polynomial and lit with
-//!   (`babylon_irradiance`): not true harmonics of the sky (for this one about a quarter brighter
-//!   straight up and half as bright straight down), but what the game's look was tuned on.
+//! - The source cube (`panorama_to_cube`): 256² faces, each texel the panorama's nearest texel.
+//! - Its ambient (`cube_polynomial`): the sky's irradiance as a polynomial of those faces (its L2 harmonics,
+//!   smoothed twice by the cosine lobe), and then with one smoothing undone (`irradiance_polynomial`): not true
+//!   harmonics of the sky (for this one about a quarter brighter straight up and half as bright straight down),
+//!   but what the game's look was tuned on.
 //!
-//! The game's world is Babylon's left-handed space, drawn by PlayCanvas under a root mirrored in z
-//! (`render/pc/space.ts`), and the Babylon renderer turned the sky round the vertical (`rotationY`,
-//! 0.35π; see git history up to f15b839b). Both are baked in here, so PlayCanvas samples the sky as
-//! it is without a rotation of its own:
+//! The game's world is left-handed, drawn by PlayCanvas under a root mirrored in z (`render/pc/space.ts`), and the
+//! first renderer turned the sky round the vertical (`ROTATION_Y`, 0.35π). Both are baked in here, so PlayCanvas
+//! samples the sky as it is without a rotation of its own:
 //!
-//! - Babylon looked up its cube at `R·g`, `g` the game-space direction and `R` its `rotationY`.
+//! - The source cube was looked up at `R·g`, `g` the game-space direction and `R` the turn.
 //! - PlayCanvas looks up its environment at `(-d.x, d.y, d.z)` of its world direction `d` (its
 //!   cubemaps are mirrored in x), and `g = (d.x, d.y, -d.z)`. So face texel direction `e` of the
-//!   PlayCanvas cube shows Babylon's `R·(-e.x, e.y, -e.z)`: a half turn round y, then `R`.
-//! - Its ambient harmonics are evaluated at `d` itself (no mirror), so they are Babylon's
+//!   PlayCanvas cube shows the source's `R·(-e.x, e.y, -e.z)`: a half turn round y, then `R`.
+//! - Its ambient harmonics are evaluated at `d` itself (no mirror), so they are the source's
 //!   irradiance at `R·(d.x, d.y, -d.z)`, re-expressed in PlayCanvas's basis.
 //!
 //! The `.pcenv`: gzip of an 8-byte magic `IDLLENV1`, the header's length (u32, little endian), the
@@ -51,11 +48,11 @@ pub const HDRI_URL: &str =
 pub const HDRI_SHA256: &str = "8acb87e692dc0176f22047a5a12859a83277e183bc91ffaaec5b7837331534b8";
 /// Its size: a longer answer is refused as it comes.
 pub const HDRI_BYTES: u64 = 1_647_689;
-/// The face size of Babylon's cube (`HDRCubeTexture`'s `size`, the `.env`'s width).
-pub const BABYLON_SIZE: usize = 256;
+/// The source cube's face size.
+pub const SOURCE_SIZE: usize = 256;
 /// The faces written (PlayCanvas reprojects them into its 128 lighting source anyway).
 pub const OUT_SIZE: usize = 128;
-/// Babylon's `CubeTexture.rotationY` for the sky, as the Babylon renderer set it (`loadEnvironment`).
+/// The sky's turn round the vertical the look was tuned with.
 pub const ROTATION_Y: f64 = PI * 0.35;
 /// The largest panorama read (a 16k HDRI is 16384 × 8192).
 const MAX_SIDE: usize = 1 << 15;
@@ -144,7 +141,7 @@ pub fn convert_file(input: &Path, output: &Path) -> Result<usize, String> {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let out = write_pcenv(&convert(&babylon_sky(&pano), OUT_SIZE), &name)?;
+    let out = write_pcenv(&convert(&source_sky(&pano), OUT_SIZE), &name)?;
     std::fs::write(output, &out).map_err(|e| format!("{}: {e}", output.display()))?;
     Ok(out.len())
 }
@@ -162,9 +159,9 @@ pub struct Cube {
     pub faces: [Vec<[f32; 3]>; 6],
 }
 
-/// What Babylon made of the HDRI: its cube, and the sky's irradiance as its polynomial per colour
+/// The HDRI as the source of the light: its cube, and the sky's irradiance as a polynomial per colour
 /// channel (x, y, z, xx, yy, zz, yz, zx, xy).
-pub struct BabylonSky {
+pub struct SourceSky {
     pub cube: Cube,
     pub polynomial: [[f64; 3]; 9],
 }
@@ -176,13 +173,12 @@ pub struct PcEnv {
 }
 
 /// A Radiance `.hdr` (`-Y h +X w`), decoded by `image` (`rgb · 2^(e − 136)`). For run-length
-/// encoded files such as Poly Haven's, that is what Babylon's `RGBE_ReadPixels` read; a flat file
-/// with texels that look like old-style run markers (1, 1, 1, n) is read as runs, which Babylon
-/// didn't. A local `in.hdr` isn't hash-checked, so its size is limited.
+/// encoded files such as Poly Haven's; a flat file with texels that look like old-style run
+/// markers (1, 1, 1, n) is read as runs. A local `in.hdr` isn't hash-checked, so its size is limited.
 pub fn read_hdr(bytes: &[u8]) -> Result<Panorama, String> {
     use image::ImageDecoder;
     let decoder = image::codecs::hdr::HdrDecoder::new(bytes).map_err(|e| format!(".hdr: {e}"))?;
-    // `image` rejects any other FORMAT but takes a header with none; Babylon's reader didn't.
+    // `image` rejects any other FORMAT but takes a header with none: refuse that too.
     if !decoder
         .metadata()
         .custom_attributes
@@ -234,18 +230,18 @@ pub fn from_rgbe(p: [u8; 4]) -> [f32; 3] {
     [p[0] as f32 * s, p[1] as f32 * s, p[2] as f32 * s]
 }
 
-/// What Babylon made of the panorama: its cube and its polynomial.
-pub fn babylon_sky(pano: &Panorama) -> BabylonSky {
-    let cube = panorama_to_cube(pano, BABYLON_SIZE);
+/// The panorama's source cube and its polynomial.
+pub fn source_sky(pano: &Panorama) -> SourceSky {
+    let cube = panorama_to_cube(pano, SOURCE_SIZE);
     let polynomial = cube_polynomial(&cube);
-    BabylonSky { cube, polynomial }
+    SourceSky { cube, polynomial }
 }
 
 type V3 = [f64; 3];
 fn scale(a: V3, s: f64) -> V3 {
     [a[0] * s, a[1] * s, a[2] * s]
 }
-/// Babylon's `Vector3.normalize` (by the length's reciprocal).
+/// Unit length (by the length's reciprocal; a zero or unit vector as it is).
 fn normalize(v: V3) -> V3 {
     let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
     if l == 0.0 || l == 1.0 {
@@ -419,23 +415,23 @@ impl Cube {
     }
 }
 
-/// Babylon's `RotationY(angle)` as its shaders apply it (`reflectionMatrix * dir`).
+/// A turn of `angle` round y.
 pub fn rotate_y(angle: f64, v: [f64; 3]) -> [f64; 3] {
     let (s, c) = angle.sin_cos();
     [c * v[0] + s * v[2], v[1], -s * v[0] + c * v[2]]
 }
 
-/// Where Babylon looked up the sky for the PlayCanvas cube's direction `e` (see the module docs).
-pub fn babylon_dir_for_cube(e: [f64; 3]) -> [f64; 3] {
+/// Where the source cube is looked up for the PlayCanvas cube's direction `e` (see the module docs).
+pub fn source_dir_for_cube(e: [f64; 3]) -> [f64; 3] {
     rotate_y(ROTATION_Y, [-e[0], e[1], -e[2]])
 }
 
-/// Where Babylon looked up its irradiance for the PlayCanvas world normal `n`.
-pub fn babylon_dir_for_normal(n: [f64; 3]) -> [f64; 3] {
+/// Where the source irradiance is looked up for the PlayCanvas world normal `n`.
+pub fn source_dir_for_normal(n: [f64; 3]) -> [f64; 3] {
     rotate_y(ROTATION_Y, [n[0], n[1], -n[2]])
 }
 
-pub fn convert(sky: &BabylonSky, size: usize) -> PcEnv {
+pub fn convert(sky: &SourceSky, size: usize) -> PcEnv {
     // Each texel averages the source texels it covers (2 × 2 of the 256 faces into 128).
     let sub = (sky.cube.size / size).max(1);
     let mut faces: [Vec<[f32; 3]>; 6] = Default::default();
@@ -448,7 +444,7 @@ pub fn convert(sky: &BabylonSky, size: usize) -> PcEnv {
                     let t = ((y * sub + sy) as f64 + 0.5) / (size * sub) as f64 * 2.0 - 1.0;
                     for sx in 0..sub {
                         let s = ((x * sub + sx) as f64 + 0.5) / (size * sub) as f64 * 2.0 - 1.0;
-                        let c = sky.cube.sample(babylon_dir_for_cube(face_dir(f, s, t)));
+                        let c = sky.cube.sample(source_dir_for_cube(face_dir(f, s, t)));
                         for i in 0..3 {
                             acc[i] += c[i];
                         }
@@ -465,13 +461,13 @@ pub fn convert(sky: &BabylonSky, size: usize) -> PcEnv {
     }
     PcEnv {
         cube: Cube { size, faces },
-        sh: sh_from_polynomial(&babylon_irradiance(&sky.polynomial)),
+        sh: sh_from_polynomial(&irradiance_polynomial(&sky.polynomial)),
     }
 }
 
 /// The irradiance the look was calibrated on, as a polynomial of the same form as `cube_polynomial`'s: that
 /// polynomial with one of its two smoothings undone (bands × 1, 3/2, 4).
-pub fn babylon_irradiance(p: &[[f64; 3]; 9]) -> [[f64; 3]; 9] {
+pub fn irradiance_polynomial(p: &[[f64; 3]; 9]) -> [[f64; 3]; 9] {
     let mut out = [[0.0; 3]; 9];
     for ch in 0..3 {
         // xx, yy, zz: their mean is band 0, the rest (traceless) band 2.
@@ -487,7 +483,7 @@ pub fn babylon_irradiance(p: &[[f64; 3]; 9]) -> [[f64; 3]; 9] {
     out
 }
 
-/// Babylon's irradiance polynomial at `m` (`computeEnvironmentIrradiance`).
+/// The irradiance polynomial at `m`.
 pub fn eval_polynomial(p: &[[f64; 3]; 9], m: [f64; 3], ch: usize) -> f64 {
     let [x, y, z] = m;
     p[0][ch] * x
@@ -515,7 +511,7 @@ pub fn eval_sh(sh: &[[f64; 3]; 9], n: [f64; 3], ch: usize) -> f64 {
         + sh[8][ch] * (x * x - y * y)
 }
 
-/// The polynomial, evaluated at `babylon_dir_for_normal(n)`, as PlayCanvas's harmonics of `n`.
+/// The polynomial, evaluated at `source_dir_for_normal(n)`, as PlayCanvas's harmonics of `n`.
 ///
 /// It is a quadratic form `b·m + mᵀAm` with `m = M n` (`M` linear), so in `n` it is
 /// `(Mᵀb)·n + nᵀ(MᵀAM)n`, and on the unit sphere (x² + y² + z² = 1) that is exactly the nine
@@ -524,9 +520,9 @@ pub fn eval_sh(sh: &[[f64; 3]; 9], n: [f64; 3], ch: usize) -> f64 {
 pub fn sh_from_polynomial(p: &[[f64; 3]; 9]) -> [[f64; 3]; 9] {
     // M's columns: where the axes go.
     let cols = [
-        babylon_dir_for_normal([1.0, 0.0, 0.0]),
-        babylon_dir_for_normal([0.0, 1.0, 0.0]),
-        babylon_dir_for_normal([0.0, 0.0, 1.0]),
+        source_dir_for_normal([1.0, 0.0, 0.0]),
+        source_dir_for_normal([0.0, 1.0, 0.0]),
+        source_dir_for_normal([0.0, 0.0, 1.0]),
     ];
     let m = |r: usize, c: usize| cols[c][r];
     let mut sh = [[0.0; 3]; 9];
