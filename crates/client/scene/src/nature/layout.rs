@@ -198,6 +198,7 @@ fn lerp(a: RGB, b: RGB, t: f64, out: &mut RGB) {
 }
 
 /// The terrain's colours: a world's four greens, and the rest.
+#[derive(Clone)]
 struct TerrainPalette {
     lush: RGB,
     grass: RGB,
@@ -472,6 +473,7 @@ fn relief_sum(cols: f64, rows: f64, h: &[f64]) -> String {
 }
 
 /// A big world's relief grid in metres over the built level, and how steeply the land may rise from what is built.
+#[derive(Clone)]
 struct ReliefGrid {
     cell: f64,
     cols: f64,
@@ -594,6 +596,7 @@ pub struct Relaid {
 }
 
 /// The land round a town and what grows on it, as the renderer builds it (see the file's comment).
+#[derive(Clone)]
 pub struct LandscapeLayout<'w> {
     seed: f64,
     w: f64,
@@ -651,6 +654,7 @@ pub struct LandscapeLayout<'w> {
 }
 
 /// What `measure_land` makes of the height field (and the built field's zones).
+#[derive(Clone)]
 struct Measures {
     wet_sd: Option<Vec<f32>>,
     edge_wet: Option<Vec<u8>>,

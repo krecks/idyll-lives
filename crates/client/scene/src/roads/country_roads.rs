@@ -105,7 +105,7 @@ fn cell_key(cx: i64, cz: i64) -> i64 {
     (cx + 32768) * 65536 + (cz + 32768)
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct CountryRoads {
     /// Country roads, each from the town's edge outwards.
     pub roads: Vec<Vec<Point>>,

@@ -33,6 +33,7 @@ fn mirror(v: f64, size: f64) -> f64 {
 
 type Poly = [f64; 2];
 
+#[derive(Clone)]
 pub struct ZoneField {
     gw: usize,
     gd: usize,

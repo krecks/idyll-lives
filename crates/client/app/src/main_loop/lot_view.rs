@@ -1392,7 +1392,7 @@ async fn build(
         }
         None => None,
     };
-    let mut land = reach.filter(|_| big).map(|reach| {
+    let land = reach.filter(|_| big).map(|reach| {
         let stone = scene.surface(Surface::of(&or_white("material.wall.stone"), layers));
         land_ground(
             &world,
@@ -1404,6 +1404,9 @@ async fn build(
             shaded.as_deref().map(Vec::as_slice),
         )
     });
+    // (A ground made afresh is kept once its plants are laid out on it, below.)
+    let made_ground = land.as_ref().is_some_and(|l| l.1);
+    let mut land = land.map(|l| l.0);
     let mut lawn = land.is_none().then(|| lawn_parts(&world, centre, slot));
     if let Some(lawn) = &lawn {
         let below = lawn
@@ -1431,8 +1434,18 @@ async fn build(
             let s = house::structure(&world);
             let mask = client_scene::nature::lawn_mask(&s, None, None);
             let datum = ground.looks.datum;
-            let mut plants =
-                Plants::new(&mut ground.layout, &s, Some(&mask), &quality, diag, datum);
+            if made_ground {
+                keep_ground(ground, &quality);
+            }
+            let mut plants = match kept_plants(&mask, &quality, diag, datum) {
+                Some(plants) => plants,
+                None => {
+                    let plants =
+                        Plants::new(&mut ground.layout, &s, Some(&mask), &quality, diag, datum);
+                    keep_plants(mask, diag, &plants);
+                    plants
+                }
+            };
             for (key, lod) in plants.models() {
                 if let Some(t) =
                     plant_template(&mut scene, &assets, &key, lod == 1, &mut made).await
@@ -1608,10 +1621,77 @@ fn land_structure(world: &World) -> client_base::protocol_world::WorldStructure 
     client_scene::nature::render_data::land_world(&s)
 }
 
+/// The last big world's ground and plants as made (off the GPU), with the land (`LAND_MADE`'s input) and growth they
+/// were made for, the plants with the lawn's mask and the `?diag=` they were made with: another lot's on the same land
+/// is a copy, with that lot's slots and pad (a focus switch: half a second of this thread otherwise).
+struct KeptLand {
+    land: Rc<[u8]>,
+    growth: client_scene::nature::Growth,
+    ground: Ground<'static>,
+    plants: Option<(client_scene::nature::LawnMask, Diag, Plants)>,
+}
+
+thread_local! {
+    static GROUND_KEPT: RefCell<Option<KeptLand>> = const { RefCell::new(None) };
+}
+
+/// The kept plants (`GROUND_KEPT`) for the lawn `mask`, `quality` and `diag` (on the kept ground's land), lowered by
+/// `datum`.
+fn kept_plants(
+    mask: &client_scene::nature::LawnMask,
+    quality: &QualitySettings,
+    diag: Diag,
+    datum: f64,
+) -> Option<Plants> {
+    let land = LAND_MADE.with_borrow(|m| m.input.clone())?;
+    GROUND_KEPT.with_borrow(|k| {
+        let k = k.as_ref().filter(|k| Rc::ptr_eq(&k.land, &land))?;
+        let (m, d, plants) = k.plants.as_ref()?;
+        let far = [quality.open_world.woods_far, quality.open_world.flowers_far];
+        (m == mask && *d == diag && plants.far == far && plants.casts == quality.landscape_shadows)
+            .then(|| plants.unattached(datum))
+    })
+}
+
+/// `plants` (made afresh on the kept ground's land, with `mask` and `diag`) kept for the next lot.
+fn keep_plants(mask: client_scene::nature::LawnMask, diag: Diag, plants: &Plants) {
+    let Some(land) = LAND_MADE.with_borrow(|m| m.input.clone()) else {
+        return;
+    };
+    GROUND_KEPT.with_borrow_mut(|k| {
+        if let Some(k) = k.as_mut().filter(|k| Rc::ptr_eq(&k.land, &land)) {
+            k.plants = Some((mask, diag, plants.unattached(plants.datum)));
+        }
+    });
+}
+
+/// The preset's growth: the lawn's share, the woods' squares (R-15's plants grow from the layout made with it).
+fn growth(quality: &QualitySettings) -> client_scene::nature::Growth {
+    client_scene::nature::Growth {
+        lawn_density: quality.lawn_density,
+        lawn_lod: quality.street_lod,
+        woods_cell: quality.woods_cell,
+        big_woods_cell: quality.open_world.woods_cell,
+    }
+}
+
+/// `ground` (made afresh by `land_ground` for the land `LAND_MADE` has) kept for the next lot, its plants not yet.
+fn keep_ground(ground: &Ground<'static>, quality: &QualitySettings) {
+    let Some(land) = LAND_MADE.with_borrow(|m| m.input.clone()) else {
+        return;
+    };
+    GROUND_KEPT.set(Some(KeptLand {
+        land,
+        growth: growth(quality),
+        ground: ground.unattached(ground.looks),
+        plants: None,
+    }));
+}
+
 /// A big world's ground (R-13): its land laid out (the world's size, lots, meta and junctions: `land_world`), every
-/// tile shaded, the pads drawn; `home`: the viewed plot's middle, whose pad is the datum. shortcut: the land's world is
-/// leaked (the layout borrows it for as long as the lot lives; one a load here), until the session (G-10) keeps the
-/// world the landscape is laid from.
+/// tile shaded, the pads drawn; `home`: the viewed plot's middle, whose pad is the datum. Or the one kept for the same
+/// land (`GROUND_KEPT`) copied. True: made afresh. shortcut: the land's world is leaked (the layout borrows it for as
+/// long as the lot lives; one a land here), until the session (G-10) keeps the world the landscape is laid from.
 fn land_ground(
     world: &World,
     home: [f64; 2],
@@ -1620,32 +1700,45 @@ fn land_ground(
     reach: [f64; 2],
     quality: &QualitySettings,
     shaded: Option<&[u8]>,
-) -> Land {
-    let land: &'static client_base::protocol_world::WorldStructure =
-        Box::leak(Box::new(land_structure(world)));
-    // (The preset's growth: the lawn's share, the woods' squares; R-15's plants grow from this layout.)
-    let growth = client_scene::nature::Growth {
-        lawn_density: quality.lawn_density,
-        lawn_lod: quality.street_lod,
-        woods_cell: quality.woods_cell,
-        big_woods_cell: quality.open_world.woods_cell,
-    };
-    let layout = client_scene::nature::LandscapeLayout::new(land, growth);
-    let datum = layout.pad_at(home[0], home[1]).unwrap_or(0.0);
-    // (Its tiles' shading made in a job worker meanwhile, where it was: the same land, `Ground::shaded`.)
-    let ground = Ground::shaded(
-        layout,
-        Looks {
+) -> (Land, bool) {
+    let growth = growth(quality);
+    let land = LAND_MADE.with_borrow(|m| m.input.clone());
+    let kept = GROUND_KEPT.with_borrow(|k| {
+        let KeptLand { ground, .. } = k.as_ref().filter(|k| {
+            land.as_ref().is_some_and(|land| Rc::ptr_eq(&k.land, land))
+                && k.growth == growth
+                && k.ground.looks.reach == reach
+        })?;
+        let datum = ground.layout.pad_at(home[0], home[1]).unwrap_or(0.0);
+        Some(ground.unattached(Looks {
             slot,
             stone,
             datum,
             reach,
-        },
-        shaded,
-    );
+        }))
+    });
+    let made = kept.is_none();
+    let ground = kept.unwrap_or_else(|| {
+        let land: &'static client_base::protocol_world::WorldStructure =
+            Box::leak(Box::new(land_structure(world)));
+        let layout = client_scene::nature::LandscapeLayout::new(land, growth);
+        let datum = layout.pad_at(home[0], home[1]).unwrap_or(0.0);
+        // (Its tiles' shading made in a job worker meanwhile, where it was: the same land, `Ground::shaded`.)
+        Ground::shaded(
+            layout,
+            Looks {
+                slot,
+                stone,
+                datum,
+                reach,
+            },
+            shaded,
+        )
+    });
     // Its water (R-16): the flow worked out, the sheet, the ponds; the clouds' band's picture.
+    let datum = ground.looks.datum;
     let water = Water::new(&ground.layout, ground.tiles.frame.expect("laid"), datum);
-    (ground, water, client_render::sky::clouds_rgba())
+    ((ground, water, client_render::sky::clouds_rgba()), made)
 }
 
 /// The world as the lawn reads it: the house's copy with what it leaves out (fences' damp feet and shade, the roads'

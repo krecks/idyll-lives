@@ -153,6 +153,37 @@ impl<'w> Ground<'w> {
         }
     }
 
+    /// A copy off any GPU, as made (before `attach`), for another lot on the same land and reach, with that lot's
+    /// `looks` (its slots, its pad): what `shaded` would make for it.
+    pub fn unattached(&self, looks: Looks) -> Ground<'w> {
+        let mut pads = self.pads.clone();
+        if (looks.slot, looks.stone) != (self.looks.slot, self.looks.stone) {
+            for t in pads.tiles.values_mut() {
+                t.slabs
+                    .vertices
+                    .iter_mut()
+                    .for_each(|v| v.slot = looks.slot);
+                t.edges
+                    .vertices
+                    .iter_mut()
+                    .for_each(|v| v.slot = looks.stone);
+            }
+        }
+        Ground {
+            layout: self.layout.clone(),
+            tiles: self.tiles.clone(),
+            pads,
+            looks,
+            block: self.block,
+            mask: self.mask.clone(),
+            maps: self.maps.clone(),
+            gpu: None,
+            block_dirty: true,
+            painter: paths::Painter::default(),
+            maps_waiting: false,
+        }
+    }
+
     fn frame_of(&self) -> TileFrame {
         self.tiles.frame.expect("laid")
     }
