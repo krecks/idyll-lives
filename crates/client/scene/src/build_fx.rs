@@ -419,8 +419,8 @@ pub const DUST: ParticleSettings = ParticleSettings {
 };
 
 /// The animation ratio for a frame of `ms`: 1 for a frame at 60 fps.
-pub fn animation_ratio(_ms: f64) -> f64 {
-    todo!("X-03 clean-room: see clean-room/spec/particles.md")
+pub fn animation_ratio(ms: f64) -> f64 {
+    ms * 60.0 / 1000.0
 }
 
 /// Floats per particle in `ParticleSim.data` (the slots not drawn are the simulation's own).
@@ -430,6 +430,12 @@ const PX: usize = 0;
 const CR: usize = 6;
 const SIZE: usize = 16;
 const ANGLE: usize = 17;
+// The simulation's own: velocity, colour per second, life, spin, age.
+const VX: usize = 3;
+const CSTEP: usize = 10;
+const LIFE: usize = 14;
+const SPIN: usize = 18;
+const AGE: usize = 19;
 
 /// The CPU particle system for one `ParticleSettings`, its living particles packed in `data` (`PARTICLE.stride` floats
 /// each, `count` alive). Allocation-free once made.
@@ -438,27 +444,128 @@ pub struct ParticleSim {
     pub count: usize,
     pub bursts: Bursts,
     pub settings: ParticleSettings,
+    /// The particles in f64, laid out as `data`.
+    state: Vec<f64>,
+    queued: usize,
 }
 
 impl ParticleSim {
-    pub fn new(_settings: ParticleSettings) -> Self {
-        todo!("X-03 clean-room: see clean-room/spec/particles.md")
+    pub fn new(settings: ParticleSettings) -> Self {
+        Self {
+            data: vec![0.0; settings.capacity * P],
+            count: 0,
+            bursts: Bursts::new(),
+            state: vec![0.0; settings.capacity * P],
+            queued: 0,
+            settings,
+        }
     }
 
     /// Queues `count` particles in the effect's footprint (`Bursts.add`), made at the next step.
-    pub fn emit(&mut self, _fx: &BuildEffect, _count: usize, _y0: f64, _y1: f64) {
-        todo!("X-03 clean-room: see clean-room/spec/particles.md")
+    pub fn emit(&mut self, fx: &BuildEffect, count: usize, y0: f64, y1: f64) {
+        self.bursts.add(fx, count, y0, y1);
+        self.queued += count;
     }
 
     pub fn alive(&self) -> bool {
-        todo!("X-03 clean-room: see clean-room/spec/particles.md")
+        self.count > 0 || self.queued > 0
     }
 
     /// One step (a frame): the living particles move on (those whose life is over go), then those queued are made.
     /// `data` then has them as drawn. `ratio`: the animation ratio (`animation_ratio`).
-    pub fn step(&mut self, _ratio: f64, _rng: &mut dyn FnMut() -> f64) {
-        todo!("X-03 clean-room: see clean-room/spec/particles.md")
+    pub fn step(&mut self, ratio: f64, rng: &mut dyn FnMut() -> f64) {
+        let seconds = self.settings.update_speed * ratio;
+        let mut i = 0;
+        while i < self.count {
+            if self.advance(i, seconds) {
+                i += 1;
+            } else {
+                // Dead: the last one takes its slot (and is advanced there, as `i` stays).
+                self.count -= 1;
+                let (o, last) = (i * P, self.count * P);
+                self.state.copy_within(last..last + P, o);
+            }
+        }
+        while self.queued > 0 && self.count < self.settings.capacity {
+            self.queued -= 1;
+            self.create(self.count, rng);
+            self.count += 1;
+        }
+        if self.queued > 0 {
+            self.queued = 0;
+            self.bursts = Bursts::new();
+        }
+        for (d, s) in self.data.iter_mut().zip(&self.state[..self.count * P]) {
+            *d = *s as f32;
+        }
     }
+
+    /// Moves particle `i` on by `seconds`: false if its life ended in it.
+    fn advance(&mut self, i: usize, seconds: f64) -> bool {
+        let p = &mut self.state[i * P..(i + 1) * P];
+        let (age, life) = (p[AGE], p[LIFE]);
+        let dt = seconds.min(life - age);
+        let g = self.settings.gravity;
+        for k in 0..3 {
+            p[PX + k] += p[VX + k] * dt;
+            p[VX + k] += g[k] * dt;
+        }
+        for k in 0..4 {
+            p[CR + k] += p[CSTEP + k] * seconds;
+        }
+        p[CR + 3] = p[CR + 3].max(0.0);
+        p[ANGLE] += p[SPIN] * seconds;
+        p[AGE] = age + seconds;
+        if let Some(gradient) = self.settings.size_gradients {
+            p[SIZE] = size_at(gradient, (p[AGE] / life).min(1.0));
+        }
+        p[AGE] < life
+    }
+
+    /// A new particle in slot `i`.
+    fn create(&mut self, i: usize, rng: &mut dyn FnMut() -> f64) {
+        let s = &self.settings;
+        let mut range = |a: f64, b: f64| a + rng() * (b - a);
+        let life = range(s.min_life_time, s.max_life_time);
+        let power = range(s.min_emit_power, s.max_emit_power);
+        let velocity: [f64; 3] =
+            std::array::from_fn(|k| range(s.direction1[k], s.direction2[k]) * power);
+        let size = match s.size_gradients {
+            Some(gradient) => gradient[0][1],
+            None => range(s.min_size, s.max_size),
+        };
+        let spin = range(s.min_angular_speed, s.max_angular_speed);
+        let t = range(0.0, 1.0);
+        let mut at = [0.0; 3];
+        self.bursts.start(&mut at, rng);
+        let p = &mut self.state[i * P..(i + 1) * P];
+        p.fill(0.0);
+        p[PX..PX + 3].copy_from_slice(&at);
+        p[VX..VX + 3].copy_from_slice(&velocity);
+        for k in 0..4 {
+            let colour = s.color1[k] + (s.color2[k] - s.color1[k]) * t;
+            p[CR + k] = colour;
+            p[CSTEP + k] = (s.color_dead[k] - colour) / life;
+        }
+        p[SIZE] = size;
+        p[LIFE] = life;
+        p[SPIN] = spin;
+    }
+}
+
+/// A size gradient (`[ratio, size]`, ascending) at `ratio` of the life: linear between its points, flat outside.
+fn size_at(gradient: &[[f64; 2]], ratio: f64) -> f64 {
+    let first = gradient[0];
+    if ratio <= first[0] {
+        return first[1];
+    }
+    for w in gradient.windows(2) {
+        let ([r0, s0], [r1, s1]) = (w[0], w[1]);
+        if ratio <= r1 {
+            return s0 + (s1 - s0) * (ratio - r0) / (r1 - r0);
+        }
+    }
+    gradient[gradient.len() - 1][1]
 }
 
 /// Where a particle's values are in `ParticleSim.data` (an engine reads them to draw).
@@ -600,5 +707,183 @@ mod tests {
             );
         }
         assert_eq!(fx.host.drawn, expected);
+    }
+
+    fn place() -> BuildEffect {
+        BuildEffect {
+            kind: BuildEffectKind::Place,
+            x: 3.0,
+            z: 5.0,
+            w: 2.0,
+            d: 1.0,
+            object_id: None,
+            y: Some(2.8),
+        }
+    }
+
+    #[test]
+    fn particles_rise_fade_and_die_as_set() {
+        // (settings, rng, [(frame, count, particle 0's x y z r g b a size angle)])
+        type Frames = &'static [(usize, usize, [f64; 9])];
+        let cases: [(ParticleSettings, f64, Frames); 4] = [
+            (
+                SPARKLES,
+                0.5,
+                &[
+                    (0, 2, [4.0, 3.225, 5.5, 1.0, 0.93, 0.65, 1.0, 0.19, 0.0]),
+                    (
+                        1,
+                        2,
+                        [
+                            4.0, 3.264746, 5.5, 1.0, 0.931508, 0.657542, 0.978452, 0.19, 0.0,
+                        ],
+                    ),
+                    (
+                        3,
+                        2,
+                        [
+                            4.0, 3.417256, 5.5, 1.0, 0.937533, 0.687665, 0.892387, 0.19, 0.0,
+                        ],
+                    ),
+                    (
+                        30,
+                        2,
+                        [
+                            4.0, 4.056812, 5.5, 1.0, 0.978259, 0.891297, 0.310581, 0.19, 0.0,
+                        ],
+                    ),
+                    (45, 0, [0.0; 9]),
+                ],
+            ),
+            (
+                SPARKLES,
+                0.0,
+                &[
+                    (
+                        10,
+                        2,
+                        [
+                            2.93991, 3.154214, 4.93991, 1.0, 0.928072, 0.67033, 0.5994, 0.1,
+                            -0.4006,
+                        ],
+                    ),
+                    (30, 0, [0.0; 9]),
+                ],
+            ),
+            (
+                DUST,
+                0.25,
+                &[
+                    (
+                        1,
+                        2,
+                        [
+                            3.496451, 3.093178, 5.246451, 0.859748, 0.830504, 0.776891, 0.511766,
+                            0.527728, -0.00835,
+                        ],
+                    ),
+                    (
+                        30,
+                        2,
+                        [
+                            3.386461, 3.296651, 5.136461, 0.851935, 0.84613, 0.835487, 0.101592,
+                            1.38714, -0.26715,
+                        ],
+                    ),
+                    (45, 0, [0.0; 9]),
+                ],
+            ),
+            (
+                DUST,
+                0.0,
+                &[(
+                    30,
+                    2,
+                    [
+                        2.83971, 3.073663, 4.83971, 0.850856, 0.849715, 0.847431, 0.0157, 1.5686,
+                        -0.5343,
+                    ],
+                )],
+            ),
+        ];
+        for (settings, r, frames) in cases {
+            let name = settings.name;
+            let mut sim = ParticleSim::new(settings);
+            sim.emit(&place(), 2, 0.15, 0.7);
+            let mut rng = || r;
+            for f in 0..80 {
+                sim.step(animation_ratio(if f == 3 { 50.0 } else { 16.7 }), &mut rng);
+                if let Some((_, n, want)) = frames.iter().find(|w| w.0 == f) {
+                    assert_eq!(sim.count, *n, "{name} rng {r} frame {f}");
+                    if *n > 0 {
+                        let d = &sim.data;
+                        let got = [d[0], d[1], d[2], d[6], d[7], d[8], d[9], d[16], d[17]];
+                        for k in 0..9 {
+                            assert!(
+                                (got[k] as f64 - want[k]).abs() < 1e-5,
+                                "{} rng {r} frame {f}: {got:?} vs {want:?}",
+                                name
+                            );
+                        }
+                    }
+                }
+            }
+            assert!(!sim.alive());
+        }
+    }
+
+    #[test]
+    fn particles_start_in_their_box_die_at_their_life_and_keep_to_the_capacity() {
+        let mut sim = ParticleSim::new(SPARKLES);
+        sim.emit(&place(), 300, 0.0, 1.0);
+        sim.step(1.0, &mut || 0.5);
+        assert_eq!(sim.count, 256);
+        assert!(sim.alive());
+        sim.step(1.0, &mut || 0.5);
+        assert_eq!(sim.count, 256);
+
+        let mut seed = 7u32;
+        let mut rng = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed as f64 / 4294967296.0
+        };
+        let mut sim = ParticleSim::new(DUST);
+        sim.emit(&place(), 50, 0.15, 0.7);
+        sim.step(1.0, &mut rng);
+        for i in 0..sim.count {
+            let p = &sim.data[i * P..];
+            assert!(
+                (3.0..=5.0).contains(&p[0])
+                    && (2.95..=3.5).contains(&p[1])
+                    && (5.0..=6.0).contains(&p[2])
+            );
+        }
+        // Every particle goes in the step its age reaches its life, its alpha then the dead colour's.
+        let mut steps = 0;
+        while sim.alive() {
+            let ages: Vec<(f64, f64)> = (0..sim.count)
+                .map(|i| (sim.state[i * P + AGE], sim.state[i * P + LIFE]))
+                .collect();
+            sim.step(1.0, &mut rng);
+            steps += 1;
+            let ending = ages.iter().filter(|(a, l)| a + 1.0 / 60.0 >= *l).count();
+            assert_eq!(sim.count, ages.len() - ending);
+            for i in 0..sim.count {
+                assert!(sim.state[i * P + AGE] < sim.state[i * P + LIFE]);
+            }
+        }
+        assert!(steps <= 61);
+        let mut one = ParticleSim::new(SPARKLES);
+        one.emit(&place(), 1, 0.0, 1.0);
+        one.step(1.0, &mut || 0.0);
+        let life = one.state[LIFE];
+        one.step(life * 60.0 * (1.0 - 1e-9), &mut || 0.0);
+        assert!(
+            one.state[CR + 3].abs() < 1e-6,
+            "alpha {} at its life",
+            one.state[CR + 3]
+        );
     }
 }
