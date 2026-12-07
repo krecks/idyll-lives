@@ -1,4 +1,4 @@
-//! The sound of what a resident does: a port of web/src/audio/world.ts:60-140 (W0-095).
+//! The sound of what a resident does: a port of web/src/audio/world.ts:60-140 (W0-095), with `knocks` and `shut_sound_of`.
 
 use std::sync::Mutex;
 
@@ -74,6 +74,9 @@ pub fn sound_of(
     recipe: i32,
     plate: &str,
 ) -> Option<&'static str> {
+    if let Some(own) = own_sound(content, tag, def, interaction, recipe) {
+        return sound_kind(&own);
+    }
     let object = if def >= 0 {
         content.object_list.get(def as usize)
     } else {
@@ -84,29 +87,6 @@ pub fn sound_of(
     } else {
         None
     };
-    let step = if recipe > 0 {
-        content.recipes.get(recipe as usize - 1).and_then(|r| {
-            r.steps
-                .iter()
-                .find(|s| s.anim.as_deref() == Some(tag) && s.sound.is_some())
-        })
-    } else {
-        None
-    };
-    let from_use = match use_def {
-        Some(u) if u.recipe.as_deref().is_some_and(|r| !r.is_empty()) => None,
-        _ => use_sounds(use_def, Some(tag)).sound,
-    };
-    let own = from_use
-        .or_else(|| step.and_then(|s| s.sound.clone()))
-        .or_else(|| {
-            object
-                .and_then(|o| o.sounds.as_ref())
-                .and_then(|m| m.get(tag).cloned())
-        });
-    if let Some(own) = own {
-        return sound_kind(&own);
-    }
     if tag == "wash" {
         // Clearing away after a meal washes up at the sink without an interaction of its own; at a
         // dishwasher (no washing interaction) it's loaded without a sound.
@@ -148,6 +128,72 @@ pub fn sound_of(
     action_sound(tag)
 }
 
+/// The content's own sound key for an action (`sound_of`'s first choices, `none` included), if it names one: the
+/// use's `sound`, the cooking step's, the object's for that animation.
+fn own_sound(
+    content: &Content,
+    tag: &str,
+    def: i32,
+    interaction: i32,
+    recipe: i32,
+) -> Option<String> {
+    let object = if def >= 0 {
+        content.object_list.get(def as usize)
+    } else {
+        None
+    };
+    let use_def = if interaction >= 0 {
+        object.and_then(|o| o.interactions.get(interaction as usize))
+    } else {
+        None
+    };
+    let step = if recipe > 0 {
+        content.recipes.get(recipe as usize - 1).and_then(|r| {
+            r.steps
+                .iter()
+                .find(|s| s.anim.as_deref() == Some(tag) && s.sound.is_some())
+        })
+    } else {
+        None
+    };
+    let from_use = match use_def {
+        Some(u) if u.recipe.as_deref().is_some_and(|r| !r.is_empty()) => None,
+        _ => use_sounds(use_def, Some(tag)).sound,
+    };
+    from_use
+        .or_else(|| step.and_then(|s| s.sound.clone()))
+        .or_else(|| {
+            object
+                .and_then(|o| o.sounds.as_ref())
+                .and_then(|m| m.get(tag).cloned())
+        })
+}
+
+/// A knock at the door (the visitor's, `knock`, played again while they wait) unless the content names a sound of its
+/// own for it: a doorbell rings.
+pub fn knocks(content: &Content, tag: &str, def: i32, interaction: i32) -> bool {
+    tag == "knock" && own_sound(content, tag, def, interaction, 0).is_none()
+}
+
+/// What curtains drawn or opened sound like: the object's `sounds.shut`, else `curtain` (blinds' slats; `none`, an
+/// awning, is silent).
+pub fn shut_sound_of(content: &Content, def: i32) -> Option<&'static str> {
+    let key = usize::try_from(def)
+        .ok()
+        .and_then(|d| content.object_list.get(d))
+        .and_then(|o| o.sounds.as_ref())
+        .and_then(|m| m.get("shut").cloned());
+    once_or_silent(key.as_deref().unwrap_or("curtain"))
+}
+
+/// A content sound key played once (`none`: silence); unknown keys are silent (and said once).
+fn once_or_silent(key: &str) -> Option<&'static str> {
+    if key == SILENT {
+        return None;
+    }
+    once_kind(key).or_else(|| unknown_sound(key))
+}
+
 /// The sound played once as the use ends, done as animation `tag` (content `endSound`: a toilet's flush; a self-serve's own: `use_sounds`), if any.
 pub fn end_sound_of(
     content: &Content,
@@ -164,10 +210,7 @@ pub fn end_sound_of(
     } else {
         None
     }?;
-    match once_kind(&key) {
-        Some(k) => Some(k),
-        None => unknown_sound(&key),
-    }
+    once_or_silent(&key)
 }
 
 /// A content sound key as a world sound (`none`: silence); unknown keys are silent (and said once).
@@ -318,5 +361,32 @@ mod tests {
             sound_of(&c, "prune", def(&c, "hedge"), 0, 0, ""),
             Some("shears")
         );
+    }
+
+    /// The shipped content: a doorbell rung chimes instead of knocking, the rowing machine rows, blinds and shutters
+    /// clatter shut, an awning is silent and curtains sound as curtains.
+    #[test]
+    fn the_new_things_sound_by_their_content() {
+        let c = Content::new(merged_content()).unwrap();
+        let def = |id: &str| def(&c, id);
+        assert!(!knocks(&c, "knock", def("doorbell"), 0));
+        assert_eq!(
+            sound_of(&c, "knock", def("doorbell"), 0, 0, ""),
+            Some("doorbell")
+        );
+        assert!(knocks(&c, "knock", -1, -1));
+        assert_eq!(
+            sound_of(&c, "exercise", def("rowingMachine"), 0, 0, ""),
+            Some("rower")
+        );
+        assert_eq!(
+            sound_of(&c, "fetch", def("chestFreezer"), 0, 0, ""),
+            Some("lidThud")
+        );
+        assert_eq!(shut_sound_of(&c, def("blinds")), Some("slats"));
+        assert_eq!(shut_sound_of(&c, def("shutters")), Some("slats"));
+        assert_eq!(shut_sound_of(&c, def("awning")), None);
+        assert_eq!(shut_sound_of(&c, def("curtains")), Some("curtain"));
+        assert_eq!(shut_sound_of(&c, -1), Some("curtain"));
     }
 }

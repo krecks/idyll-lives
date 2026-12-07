@@ -24,9 +24,10 @@ pub const WATER: [&str; 11] = [
 pub const ONCE: [&str; 1] = ["flush"];
 
 /// The things' sounds (`things.rs`); those played once as something happens.
-pub const THINGS: [&str; 34] = [
+pub const THINGS: [&str; 37] = [
     "treadmill",
     "bike",
+    "rower",
     "tools",
     "bikeTools",
     "pool",
@@ -51,23 +52,27 @@ pub const THINGS: [&str; 34] = [
     "punchBag",
     "smash",
     "fridgeDoor",
+    "lidThud",
     "binLid",
     "vendSnack",
     "vendCan",
     "phoneBox",
     "hangUp",
     "ping",
+    "doorbell",
     "toastPop",
     "pour",
 ];
-pub const ONCE_THINGS: [&str; 9] = [
+pub const ONCE_THINGS: [&str; 11] = [
     "fridgeDoor",
+    "lidThud",
     "binLid",
     "vendSnack",
     "vendCan",
     "phoneBox",
     "hangUp",
     "ping",
+    "doorbell",
     "toastPop",
     "pour",
 ];
@@ -92,20 +97,22 @@ pub const HOME_THINGS: [&str; 14] = [
 pub const ONCE_HOME: [&str; 1] = ["kettleOff"];
 
 /// The sounds of things happening (`things/events.rs`), all played once.
-pub const EVENT_THINGS: [&str; 8] = [
+pub const EVENT_THINGS: [&str; 9] = [
     "doorOpen",
     "doorClose",
     "curtain",
+    "slats",
     "carDoor",
     "carStart",
     "letterbox",
     "till",
     "drawer",
 ];
-pub const ONCE_EVENTS: [&str; 8] = [
+pub const ONCE_EVENTS: [&str; 9] = [
     "doorOpen",
     "doorClose",
     "curtain",
+    "slats",
     "carDoor",
     "carStart",
     "letterbox",
@@ -299,7 +306,7 @@ mod tests {
         assert_eq!(STEP_VERSIONS, sound::steps::STEP_VERSIONS);
         let music: Vec<&str> = sound::music::PIECES.iter().map(|p| p.0).collect();
         assert_eq!(MUSIC.to_vec(), music);
-        assert_eq!(made().len(), 11 + 34 + 14 + 8);
+        assert_eq!(made().len(), 11 + 37 + 14 + 9);
     }
 
     #[test]

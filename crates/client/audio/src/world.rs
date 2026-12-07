@@ -35,7 +35,9 @@ use client_media::acoustics::{Acoustics, RoomMap, distance_cutoff, distance_gain
 use client_media::audio_catalog::{AMBIENCE, EVENTS, LOOPS, once_kinds, once_level, piece_at};
 use client_media::audio_events::{changed, door_may};
 use client_media::audio_kinds::{MUSIC, ROOM_SIZES, WATER};
-use client_media::world_sound_of::{BATH_FILL, end_sound_of, once_kind, sound_kind, sound_of};
+use client_media::world_sound_of::{
+    BATH_FILL, end_sound_of, knocks, once_kind, shut_sound_of, sound_kind, sound_of,
+};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
@@ -762,7 +764,7 @@ impl WorldSound {
                 continue;
             };
             let pan = pan_at(view, head);
-            if tag == "knock" {
+            if knocks(&self.content, tag, def as i32, interaction as i32) {
                 seen.insert(id);
                 let next = self.knocking.get(&id).copied().unwrap_or(0.0);
                 if !paused
@@ -980,9 +982,17 @@ impl WorldSound {
         }
         let (w, h) = view.screen();
         let (w, h) = (w.max(1.0), h.max(1.0));
-        let mut near: Vec<(Kind, f64, f64, f64, f64)> = Vec::new();
+        let mut near: Vec<(Kind, &'static str, f64, f64, f64, f64)> = Vec::new();
         for hp in happened {
-            let Some(tiles) = self.tiles_of.get(&hp.id).copied() else {
+            // (Curtains by the object's `sounds.shut`: blinds' slats, an awning silent.)
+            let sound = match hp.kind {
+                Kind::Curtain => shut_sound_of(
+                    &self.content,
+                    self.def_of.get(&hp.id).copied().unwrap_or(-1) as i32,
+                ),
+                Kind::Letterbox => Some("letterbox"),
+            };
+            let (Some(tiles), Some(sound)) = (self.tiles_of.get(&hp.id).copied(), sound) else {
                 continue;
             };
             let (x, row) = (tiles.x + tiles.w / 2.0, tiles.z + tiles.d / 2.0);
@@ -994,15 +1004,16 @@ impl WorldSound {
             };
             near.push((
                 hp.kind,
+                sound,
                 x,
                 row,
                 pan,
                 (px[0] / w - 0.5).hypot(px[1] / h - 0.5),
             ));
         }
-        near.sort_by(|a, b| a.4.total_cmp(&b.4));
+        near.sort_by(|a, b| a.5.total_cmp(&b.5));
         let (mut curtains, mut post) = (0.0, 0);
-        for (kind, x, row, pan, _) in near {
+        for (kind, name, x, row, pan, _) in near {
             let full = if kind == Kind::Curtain {
                 curtains >= EVENTS.curtain.most
             } else {
@@ -1011,11 +1022,6 @@ impl WorldSound {
             if full {
                 continue;
             }
-            let name = if kind == Kind::Curtain {
-                "curtain"
-            } else {
-                "letterbox"
-            };
             let Some(made) = self.made(mixer, name) else {
                 continue;
             };

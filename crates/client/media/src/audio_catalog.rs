@@ -33,7 +33,7 @@ const MUSIC_LEVEL: f64 = 0.235;
 /// The loops of things in use, by the key the content names them with (`sound`, `sounds`, `ambient`). `music` is
 /// whichever piece suits the hour and the dancing (`pieceAt`); a thing can name a piece of its own (`musicSlow`
 /// for a gramophone's waltz). In the order of the TypeScript's object.
-pub const LOOPS: [(&str, LoopDef); 56] = [
+pub const LOOPS: [(&str, LoopDef); 57] = [
     (
         "sizzle",
         LoopDef {
@@ -172,6 +172,13 @@ pub const LOOPS: [(&str, LoopDef); 56] = [
         LoopDef {
             level: 0.2,
             drift: Some(0.04),
+        },
+    ),
+    (
+        "rower",
+        LoopDef {
+            level: 0.2,
+            drift: Some(0.03),
         },
     ),
     (
@@ -458,21 +465,24 @@ pub fn piece_at(hour: f64, dancing: bool) -> &'static str {
 }
 
 /// Levels of the sounds played once.
-pub const ONCE_LEVEL: [(&str, f64); 19] = [
+pub const ONCE_LEVEL: [(&str, f64); 22] = [
     ("flush", 0.3),
     ("fridgeDoor", 0.27),
+    ("lidThud", 0.24),
     ("binLid", 0.29),
     ("vendSnack", 0.25),
     ("vendCan", 0.25),
     ("phoneBox", 0.23),
     ("hangUp", 0.23),
     ("ping", 0.21),
+    ("doorbell", 0.2),
     ("toastPop", 0.27),
     ("pour", 0.21),
     ("kettleOff", 0.295),
     ("doorOpen", 0.22),
     ("doorClose", 0.135),
     ("curtain", 0.067),
+    ("slats", 0.13),
     ("carDoor", 0.34),
     ("carStart", 0.105),
     ("letterbox", 0.17),
