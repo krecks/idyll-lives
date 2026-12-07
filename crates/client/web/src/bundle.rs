@@ -267,7 +267,7 @@ fn fetch_manifests(url: Url) -> LocalFut<Result<Vec<(Url, Manifest)>, String>> {
 }
 
 /// Awaits every future, all in flight together; results in order.
-async fn join_all<T>(futs: Vec<LocalFut<T>>) -> Vec<T> {
+pub async fn join_all<T>(futs: Vec<LocalFut<T>>) -> Vec<T> {
     let mut slots: Vec<(LocalFut<T>, Option<T>)> = futs.into_iter().map(|f| (f, None)).collect();
     std::future::poll_fn(|cx| {
         let mut pending = false;

@@ -1501,17 +1501,28 @@ async fn build(
     let keys = contents::models(&lot, items, &content, &entry, &view)
         .into_iter()
         .chain(ride_keys);
-    for key in keys {
-        if assets.files.borrow().contains_key(&key) {
-            continue;
-        }
-        let Some(url) = entry(&key).and_then(|e| e.entry.url.clone()) else {
-            continue;
-        };
-        let copy = assets.copies.get(&url).cloned().unwrap_or(url);
-        let got = bytes(&copy).await;
-        // (The frames went on while the file came.)
-        turns.resumed();
+    // (The files not read yet, fetched all at once: a lot seen for the first time has dozens.)
+    let mut seen = HashSet::new();
+    let wanted: Vec<(String, String)> = keys
+        .filter(|key| !assets.files.borrow().contains_key(key) && seen.insert(key.clone()))
+        .filter_map(|key| {
+            let url = entry(&key)?.entry.url.clone()?;
+            Some((key, assets.copies.get(&url).cloned().unwrap_or(url)))
+        })
+        .collect();
+    let fetched = client_web::bundle::join_all(
+        wanted
+            .iter()
+            .map(|(_, copy)| -> client_web::stream::LocalFut<_> {
+                let copy = copy.clone();
+                Box::pin(async move { bytes(&copy).await })
+            })
+            .collect(),
+    )
+    .await;
+    // (The frames went on while the files came.)
+    turns.resumed();
+    for ((key, _), got) in wanted.into_iter().zip(fetched) {
         match got.and_then(|b| model::read(&b)) {
             Ok(file) => {
                 assets.files.borrow_mut().insert(key, file);
@@ -2001,19 +2012,26 @@ pub(super) async fn plant_template(
         if let Some(&t) = made.get(&url) {
             return Some(t);
         }
-        let copy = assets
-            .copies
-            .get(&url)
-            .cloned()
-            .unwrap_or_else(|| url.clone());
-        match bytes(&copy).await.and_then(|b| model::read(&b)) {
-            Ok(file) => {
-                let t = scene.template(&entry, &file, &material);
-                made.insert(url, t);
-                return Some(t);
+        // (Read once a session, kept by its address: every lot's build makes its templates from it.)
+        if !assets.files.borrow().contains_key(&url) {
+            let copy = assets
+                .copies
+                .get(&url)
+                .cloned()
+                .unwrap_or_else(|| url.clone());
+            match bytes(&copy).await.and_then(|b| model::read(&b)) {
+                Ok(file) => {
+                    assets.files.borrow_mut().insert(url.clone(), file);
+                }
+                Err(why) => {
+                    web_sys::console::warn_1(&format!("[client] {key} ({url}): {why}").into());
+                    continue;
+                }
             }
-            Err(why) => web_sys::console::warn_1(&format!("[client] {key} ({url}): {why}").into()),
         }
+        let t = scene.template(&entry, &assets.files.borrow()[&url], &material);
+        made.insert(url, t);
+        return Some(t);
     }
     None
 }
