@@ -1,21 +1,13 @@
 //! Orbit camera motion: a port of web/src/render/shared/orbit.ts (W0-064).
-//! Holds code ported from Babylon.js 9.30 (Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and
-//! notice are in crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt).
-
-// Ported from Babylon.js 9.30: `ArcRotateCamera`'s input and motion (`arcRotateCamera.ts`,
-// `cameraMovement.ts`, `arcRotateCameraMovement.ts`, the pointer, wheel and keyboard inputs). Changed
-// for Idyll Lives: an engine-neutral controller that owns the pose; touch, pointer lock, stored state,
-// interpolation and the limits the game doesn't set are left out.
-// Babylon.js: Copyright 2023 The Babylon.js team, under the Apache License 2.0.
 
 // The TS `attach(element)` (DOM listeners) is not ported: its handlers are the plain methods
 // `pointer_down`, `pointer_move`, `pointer_up`, `wheel_event`, `key_event` and `blur`; the caller wires events to them.
 
-/// Inertia below this stops (the original's `Epsilon`).
+/// Leftover motion smaller than this stops.
 const EPSILON: f64 = 0.001;
-/// `CameraMovement.referenceFrameRate`: inertia is per frame at this rate, whatever the frame rate.
+/// The reference frame rate: inertia is given per frame at this rate, whatever the frame rate.
 const REFERENCE_FPS: f64 = 60.0;
-/// A wheel delta in lines, in pixels (the original's `FfMultiplier`, Firefox).
+/// A wheel delta in lines, in pixels (a browser line).
 const LINE_PIXELS: f64 = 40.0;
 
 const KEY_UP: [i32; 1] = [38];
@@ -44,7 +36,7 @@ pub enum Interaction {
     Zoom,
 }
 
-/// What a pointer drag does: Ctrl+left pans, left turns, right pans (the original's default input
+/// What a pointer drag does: Ctrl+left pans, left turns, right pans (the usual orbit
 /// map), and the middle button turns too: it's how the camera turns while the left button draws walls.
 pub fn pointer_interaction(button: i32, ctrl: bool) -> Option<Interaction> {
     if button == 0 {
@@ -66,17 +58,7 @@ pub fn pointer_interaction(button: i32, ctrl: bool) -> Option<Interaction> {
 
 /// What a held key does: + and - zoom, Ctrl+arrows pan, Alt+arrows zoom, arrows turn.
 fn key_interaction(key: i32, ctrl: bool, alt: bool) -> Interaction {
-    if KEY_ZOOM_IN.contains(&key) || KEY_ZOOM_OUT.contains(&key) {
-        return Interaction::Zoom;
-    }
-    if ctrl {
-        return Interaction::Pan;
-    }
-    if alt {
-        Interaction::Zoom
-    } else {
-        Interaction::Rotate
-    }
+    todo!("X-03 clean-room: see clean-room/spec/orbit.md")
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -85,7 +67,7 @@ struct Xy {
     y: f64,
 }
 
-/// The camera's movement (the original's `CameraMovement`): input in pixels becomes a velocity with inertia, the same at any frame rate.
+/// The camera's movement: input in pixels becomes a velocity with inertia, the same at any frame rate.
 struct Movement {
     rotation_inertia: f64,
     zoom_inertia: f64,
@@ -127,93 +109,23 @@ impl Movement {
 
     /// This frame's deltas from the input since the last (`computeCurrentFrameDeltas`); `dt_ms`: the frame's time (0: unknown).
     fn compute_deltas(&mut self, dt_ms: f64) {
-        self.dt_ms = dt_ms;
-        let dt = self.effective_ms(dt_ms);
-        let (rv, pv, ra, pa) = (
-            self.rotation_velocity,
-            self.pan_velocity,
-            self.rotation_accumulated,
-            self.pan_accumulated,
-        );
-        if self.zoom_velocity == 0.0
-            && self.zoom_accumulated == 0.0
-            && pv.x == 0.0
-            && pv.y == 0.0
-            && pa.x == 0.0
-            && pa.y == 0.0
-            && rv.x == 0.0
-            && rv.y == 0.0
-            && ra.x == 0.0
-            && ra.y == 0.0
-            && !self.active_input
-        {
-            self.pan_delta = Xy::default();
-            self.rotation_delta = Xy::default();
-            self.zoom_delta = 0.0;
-            if dt_ms > 0.0 {
-                self.prev_frame_ms = dt_ms;
-            }
-            return;
-        }
-        self.pan_velocity.x = self.velocity(pv.x, pa.x, self.pan_inertia);
-        self.pan_velocity.y = self.velocity(pv.y, pa.y, self.pan_inertia);
-        self.pan_delta.x = self.pan_velocity.x * dt;
-        self.pan_delta.y = self.pan_velocity.y * dt;
-        self.rotation_velocity.x = self.velocity(rv.x, ra.x, self.rotation_inertia);
-        self.rotation_velocity.y = self.velocity(rv.y, ra.y, self.rotation_inertia);
-        self.rotation_delta.x = self.rotation_velocity.x * dt;
-        self.rotation_delta.y = self.rotation_velocity.y * dt;
-        self.zoom_velocity =
-            self.velocity(self.zoom_velocity, self.zoom_accumulated, self.zoom_inertia);
-        self.zoom_delta = self.zoom_velocity * dt;
-        if dt_ms > 0.0 {
-            self.prev_frame_ms = dt_ms;
-        }
-        self.zoom_accumulated = 0.0;
-        self.pan_accumulated = Xy::default();
-        self.rotation_accumulated = Xy::default();
-        self.active_input = false;
+        todo!("X-03 clean-room: see clean-room/spec/orbit.md")
     }
 
     fn reset_rotation(&mut self) {
-        self.rotation_velocity = Xy::default();
-        self.rotation_accumulated = Xy::default();
+        todo!("X-03 clean-room: see clean-room/spec/orbit.md")
     }
 
     fn reset_zoom(&mut self) {
-        self.zoom_velocity = 0.0;
-        self.zoom_accumulated = 0.0;
+        todo!("X-03 clean-room: see clean-room/spec/orbit.md")
     }
 
     fn effective_ms(&self, dt_ms: f64) -> f64 {
-        if dt_ms > 0.0 {
-            return dt_ms;
-        }
-        if self.prev_frame_ms > 0.0 {
-            return self.prev_frame_ms;
-        }
-        1000.0 / REFERENCE_FPS
+        todo!("X-03 clean-room: see clean-room/spec/orbit.md")
     }
 
     fn velocity(&self, velocity: f64, pixels: f64, inertia: f64) -> f64 {
-        let dt = self.effective_ms(self.dt_ms);
-        if dt == 0.0 {
-            return velocity;
-        }
-        let decay = libm::pow(inertia, dt / (1000.0 / REFERENCE_FPS));
-        let mut v = velocity * decay;
-        if pixels != 0.0 || self.active_input {
-            let one_minus = 1.0 - inertia;
-            v += (pixels / dt)
-                * if one_minus > 0.0 {
-                    (1.0 - decay) / one_minus
-                } else {
-                    1.0
-                };
-        } else if v.abs() < 1e-6 {
-            v = 0.0;
-        }
-        v
+        todo!("X-03 clean-room: see clean-room/spec/orbit.md")
     }
 }
 
@@ -241,7 +153,7 @@ pub struct Target {
     pub z: f64,
 }
 
-/// How the orbit changes with its distance (not the original's: the town view, `townCamera.ts`), each for a camera
+/// How the orbit changes with its distance (the town view, `townCamera.ts`), each for a camera
 /// `radius` m out. An orbit without one is the same at any distance.
 pub trait OrbitShape {
     /// The tilt's limits there, into `out`; `limits`: the orbit's own.
@@ -294,7 +206,7 @@ pub struct OrbitControls {
     pub buttons: Vec<i32>,
     /// Input taken (dragging, the wheel, the keys); off: the pose stays wherever it is set.
     pub enabled: bool,
-    /// Legacy-style panning inertia (the original's `inertialPanningX/Y`): what is left of a pan, applied and decayed each frame.
+    /// Leftover panning applied and decayed each frame (per frame, not per time).
     pub inertial_panning_x: f64,
     pub inertial_panning_y: f64,
 
@@ -380,56 +292,26 @@ impl OrbitControls {
         self.movement.pan_inertia = value;
     }
 
-    /// Turning, zooming and panning that are left over (the original's `inertialAlphaOffset` & co.):
-    /// setting one to 0 also stops that part of the input's motion, as the original's setters do
-    /// (panning's doesn't: `inertial_panning_x/y` are plain fields there too).
+    /// Turning, zooming and panning that are left over:
+    /// setting one to 0 also stops that part of the input's motion
+    /// (panning's doesn't: `inertial_panning_x/y` are plain fields).
     pub fn inertial_alpha_offset(&self) -> f64 {
-        let m = &self.movement;
-        if self.inertial_alpha != 0.0 {
-            self.inertial_alpha
-        } else if m.rotation_accumulated.x != 0.0 {
-            m.rotation_accumulated.x
-        } else {
-            small(m.rotation_delta.x)
-        }
+        todo!("X-03 clean-room: see clean-room/spec/orbit.md")
     }
     pub fn set_inertial_alpha_offset(&mut self, value: f64) {
-        self.inertial_alpha = value;
-        if value == 0.0 {
-            self.movement.reset_rotation();
-        }
+        todo!("X-03 clean-room: see clean-room/spec/orbit.md")
     }
     pub fn inertial_beta_offset(&self) -> f64 {
-        let m = &self.movement;
-        if self.inertial_beta != 0.0 {
-            self.inertial_beta
-        } else if m.rotation_accumulated.y != 0.0 {
-            m.rotation_accumulated.y
-        } else {
-            small(m.rotation_delta.y)
-        }
+        todo!("X-03 clean-room: see clean-room/spec/orbit.md")
     }
     pub fn set_inertial_beta_offset(&mut self, value: f64) {
-        self.inertial_beta = value;
-        if value == 0.0 {
-            self.movement.reset_rotation();
-        }
+        todo!("X-03 clean-room: see clean-room/spec/orbit.md")
     }
     pub fn inertial_radius_offset(&self) -> f64 {
-        let m = &self.movement;
-        if self.inertial_radius != 0.0 {
-            self.inertial_radius
-        } else if m.zoom_accumulated != 0.0 {
-            m.zoom_accumulated
-        } else {
-            small(m.zoom_delta)
-        }
+        todo!("X-03 clean-room: see clean-room/spec/orbit.md")
     }
     pub fn set_inertial_radius_offset(&mut self, value: f64) {
-        self.inertial_radius = value;
-        if value == 0.0 {
-            self.movement.reset_zoom();
-        }
+        todo!("X-03 clean-room: see clean-room/spec/orbit.md")
     }
 
     /// Whether the player has panned or zoomed (not turned) since this was last asked: a flight under way ends on it.
@@ -437,7 +319,7 @@ impl OrbitControls {
         std::mem::take(&mut self.moved)
     }
 
-    /// Stops what is left of the player's last turn, zoom and pan (as zeroing the original's inertial offsets does).
+    /// Stops what is left of the player's last turn, zoom and pan.
     pub fn stop_inertia(&mut self) {
         self.set_inertial_alpha_offset(0.0);
         self.set_inertial_beta_offset(0.0);
@@ -470,40 +352,7 @@ impl OrbitControls {
 
     /// A pointer move (`attach`'s `pointermove`).
     pub fn pointer_move(&mut self, pointer_id: i32, x: f64, y: f64) {
-        let Some(d) = self.drag.as_mut() else { return };
-        if d.id != pointer_id {
-            return;
-        }
-        let dx = x - d.x;
-        let dy = y - d.y;
-        d.x = x;
-        d.y = y;
-        let interaction = d.interaction;
-        if !self.enabled {
-            return;
-        }
-        let m = &mut self.movement;
-        match interaction {
-            Some(Interaction::Pan) => {
-                let scale = if self.panning_sensibility != 0.0 {
-                    1.0 / self.panning_sensibility
-                } else {
-                    0.0
-                };
-                if scale != 0.0 {
-                    m.active_input = true;
-                    m.pan_accumulated.x += -dx * scale;
-                    m.pan_accumulated.y += dy * scale;
-                    self.moved = true;
-                }
-            }
-            Some(Interaction::Rotate) => {
-                m.active_input = true;
-                m.rotation_accumulated.x += -dx / self.angular_sensibility_x;
-                m.rotation_accumulated.y += -dy / self.angular_sensibility_y;
-            }
-            _ => {}
-        }
+        todo!("X-03 clean-room: see clean-room/spec/orbit.md")
     }
 
     /// A pointer release, cancel or lost capture (`attach`'s `up`). Returns whether it ended the drag (the caller then releases the capture).
@@ -532,83 +381,17 @@ impl OrbitControls {
 
     /// A key press (`down`) or release: `key_code` as `KeyboardEvent.keyCode`.
     pub fn key_event(&mut self, key_code: i32, ctrl: bool, alt: bool, meta: bool, down: bool) {
-        if meta {
-            return;
-        }
-        // Every key press updates the modifiers (Ctrl pressed while an arrow is held turns it into panning).
-        if down {
-            self.ctrl_key = ctrl;
-            self.alt_key = alt;
-        }
-        if !is_all_keys(key_code) {
-            return;
-        }
-        if down {
-            if !self.keys.contains(&key_code) {
-                self.keys.push(key_code);
-            }
-        } else if let Some(i) = self.keys.iter().position(|k| *k == key_code) {
-            self.keys.remove(i);
-        }
+        todo!("X-03 clean-room: see clean-room/spec/orbit.md")
     }
 
     /// One frame: the held keys' input, then the input's motion, then what is left of earlier
     /// motion, then the limits. `dt_ms`: the frame's time (0: unknown, as the frame before).
     /// `key_scale` scales the keys' nudges (1 at 60 fps; the renderer keeps them as fast at any rate).
     pub fn step(&mut self, dt_ms: f64, key_scale: f64) {
-        if self.enabled {
-            self.check_keys(key_scale);
-        }
-        // Panning moves along the view as it was drawn last (the last frame's view matrix), before this frame's turn.
-        self.view_alpha = self.alpha;
-        self.view_beta = self.beta;
-        self.movement.compute_deltas(dt_ms);
-        let (rd, pd, zd) = (
-            self.movement.rotation_delta,
-            self.movement.pan_delta,
-            self.movement.zoom_delta,
-        );
-        if rd.x != 0.0 || rd.y != 0.0 || zd != 0.0 {
-            self.rotate_and_zoom(rd.x, rd.y, zd);
-        }
-        if pd.x != 0.0 || pd.y != 0.0 {
-            self.pan(pd.x, pd.y);
-        }
-        if self.inertial_alpha != 0.0 || self.inertial_beta != 0.0 || self.inertial_radius != 0.0 {
-            self.rotate_and_zoom(
-                self.inertial_alpha,
-                self.inertial_beta,
-                self.inertial_radius,
-            );
-            let k = self.inertia();
-            self.inertial_alpha *= k;
-            self.inertial_beta *= k;
-            self.inertial_radius *= k;
-            if self.inertial_alpha.abs() < EPSILON {
-                self.inertial_alpha = 0.0;
-            }
-            if self.inertial_beta.abs() < EPSILON {
-                self.inertial_beta = 0.0;
-            }
-            if self.inertial_radius.abs() < EPSILON {
-                self.inertial_radius = 0.0;
-            }
-        }
-        if self.inertial_panning_x != 0.0 || self.inertial_panning_y != 0.0 {
-            self.pan(self.inertial_panning_x, self.inertial_panning_y);
-            self.inertial_panning_x *= self.panning_inertia();
-            self.inertial_panning_y *= self.panning_inertia();
-            if self.inertial_panning_x.abs() < EPSILON {
-                self.inertial_panning_x = 0.0;
-            }
-            if self.inertial_panning_y.abs() < EPSILON {
-                self.inertial_panning_y = 0.0;
-            }
-        }
-        self.check_limits();
+        todo!("X-03 clean-room: see clean-room/spec/orbit.md")
     }
 
-    /// Keeps beta and the radius within the limits (a radius held at one stops zooming, as the original's `_checkLimits`),
+    /// Keeps beta and the radius within the limits (a radius held at one stops zooming),
     /// and the target within its bounds. With a `shape`, the tilt's limits and the bounds are those for the radius, and
     /// a tilt or target they hold back is kept (`own_beta`, `own_target`) and comes back as they let go.
     pub fn check_limits(&mut self) {
@@ -682,167 +465,32 @@ impl OrbitControls {
     }
 
     fn rotate_and_zoom(&mut self, alpha: f64, beta: f64, radius: f64) {
-        // (Left-handed: the original's handedness multiplier is 1.)
-        self.alpha += if self.beta < 0.0 { -alpha } else { alpha };
-        self.beta += beta;
-        self.radius -= radius;
+        todo!("X-03 clean-room: see clean-room/spec/orbit.md")
     }
 
     /// Moves the target by (x, y) in the camera's own axes (right, up); on the ground with `map_panning`.
-    fn pan(&mut self, mut x: f64, mut y: f64) {
-        if let Some(pr) = self.pan_radius
-            && pr != 0.0
-        {
-            let k = (self.radius / pr).max(1.0);
-            x *= k;
-            y *= k;
-        }
-        let sa = libm::sin(self.view_alpha);
-        let ca = libm::cos(self.view_alpha);
-        let sb = libm::sin(self.view_beta);
-        let cb = libm::cos(self.view_beta);
-        // The camera's forward (target - eye), right (up x forward, normalized) and up (forward x right), as a left-handed look-at (`LookAtLH`).
-        let fx = -ca * sb;
-        let fy = -cb;
-        let fz = -sa * sb;
-        let mut rx = fz;
-        let mut rz = -fx;
-        let mut rl = libm::hypot(rx, rz);
-        if rl == 0.0 || rl.is_nan() {
-            rl = 1.0;
-        }
-        rx /= rl;
-        rz /= rl;
-        let ux = fy * rz;
-        let uy = fz * rx - fx * rz;
-        let uz = -fy * rx;
-        // (`panningAxis` (1, 1, 0): no movement along the view.)
-        let dx = x * rx + y * ux;
-        let mut dy = y * uy;
-        let dz = x * rz + y * uz;
-        // `map_panning`: the horizontal part only.
-        if self.map_panning {
-            dy = 0.0;
-        }
-        self.target.x += dx;
-        self.target.y += dy;
-        self.target.z += dz;
+    fn pan(&mut self, x: f64, y: f64) {
+        todo!("X-03 clean-room: see clean-room/spec/orbit.md")
     }
 
     fn wheel(&mut self, delta_y: f64, line_mode: bool) {
-        let wheel_delta = -(delta_y * if line_mode { LINE_PIXELS } else { 1.0 });
-        let mut delta: f64;
-        if self.wheel_delta_percentage != 0.0 {
-            delta = self.wheel_zoom(wheel_delta, self.radius);
-            if delta > 0.0 {
-                // Zooming in: as far as the radius will have come by the time this zoom's inertia runs out.
-                let mut estimated = self.radius;
-                let mut inertia = self.inertial_radius_offset() + delta;
-                for _ in 0..20 {
-                    if estimated <= inertia {
-                        break;
-                    }
-                    if (inertia * self.inertia()).abs() < 0.001 {
-                        break;
-                    }
-                    estimated -= inertia;
-                    inertia *= self.inertia();
-                }
-                delta = self.wheel_zoom(wheel_delta, estimated.max(0.0));
-            }
-        } else {
-            delta = wheel_delta / (self.wheel_precision * 40.0);
-        }
-        if delta != 0.0 && !delta.is_nan() {
-            self.movement.zoom_accumulated += delta;
-            self.moved = true;
-        }
+        todo!("X-03 clean-room: see clean-room/spec/orbit.md")
     }
 
-    /// A wheel event's zoom (the original's `_computeDeltaFromMouseWheelLegacyEvent`): a share of the radius, a little less going in than out.
+    /// A wheel event's zoom: a share of the radius, a little less going in than out.
     fn wheel_zoom(&self, wheel_delta: f64, radius: f64) -> f64 {
-        // (With a shape: its share more of the radius, far out.)
-        let d = wheel_delta
-            * 0.01
-            * self.wheel_delta_percentage
-            * radius
-            * self.shape.as_ref().map_or(1.0, |s| s.wheel(radius));
-        if wheel_delta > 0.0 {
-            d / (1.0 + self.wheel_delta_percentage)
-        } else {
-            d * (1.0 + self.wheel_delta_percentage)
-        }
+        todo!("X-03 clean-room: see clean-room/spec/orbit.md")
     }
 
-    /// The held keys' input this frame (the original keyboard input's `checkInputs`).
+    /// The held keys' input this frame.
     fn check_keys(&mut self, scale: f64) {
-        if self.keys.is_empty() {
-            return;
-        }
-        let (mut rx, mut ry, mut px, mut py) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
-        let mut rotate_speed = 0.0f64;
-        let mut pan_speed = 0.0f64;
-        for i in 0..self.keys.len() {
-            let key = self.keys[i];
-            if key == KEY_BACKSLASH {
-                continue;
-            }
-            let interaction = key_interaction(key, self.ctrl_key, self.alt_key);
-            match interaction {
-                Interaction::Pan => {
-                    self.moved = true;
-                    pan_speed = pan_speed.max(1.0 / (self.key_panning_sensibility / scale));
-                    if KEY_LEFT.contains(&key) {
-                        px -= 1.0;
-                    } else if KEY_RIGHT.contains(&key) {
-                        px += 1.0;
-                    } else if KEY_UP.contains(&key) {
-                        py += 1.0;
-                    } else if KEY_DOWN.contains(&key) {
-                        py -= 1.0;
-                    }
-                }
-                Interaction::Zoom => {
-                    self.moved = true;
-                    let speed = (1.0 / (self.key_zooming_sensibility / scale))
-                        * self.shape.as_ref().map_or(1.0, |s| s.key_zoom(self.radius));
-                    if KEY_UP.contains(&key) || KEY_ZOOM_IN.contains(&key) {
-                        self.movement.zoom_accumulated += speed;
-                    } else if KEY_DOWN.contains(&key) || KEY_ZOOM_OUT.contains(&key) {
-                        self.movement.zoom_accumulated -= speed;
-                    }
-                }
-                Interaction::Rotate => {
-                    rotate_speed = rotate_speed.max(self.key_angular_speed * scale);
-                    if KEY_LEFT.contains(&key) {
-                        rx -= 1.0;
-                    } else if KEY_RIGHT.contains(&key) {
-                        rx += 1.0;
-                    } else if KEY_UP.contains(&key) {
-                        ry -= 1.0;
-                    } else if KEY_DOWN.contains(&key) {
-                        ry += 1.0;
-                    }
-                }
-            }
-        }
-        let m = &mut self.movement;
-        if rx != 0.0 || ry != 0.0 {
-            let l = libm::hypot(rx, ry);
-            m.rotation_accumulated.x += (rx / l) * rotate_speed;
-            m.rotation_accumulated.y += (ry / l) * rotate_speed;
-        }
-        if px != 0.0 || py != 0.0 {
-            let l = libm::hypot(px, py);
-            m.pan_accumulated.x += (px / l) * pan_speed;
-            m.pan_accumulated.y += (py / l) * pan_speed;
-        }
+        todo!("X-03 clean-room: see clean-room/spec/orbit.md")
     }
 }
 
-/// As the original's inertial-offset getters: a current-frame delta under `Epsilon` is rounded to 0.
+/// A current-frame delta under `EPSILON` reads as 0.
 fn small(delta: f64) -> f64 {
-    if delta.abs() < EPSILON { 0.0 } else { delta }
+    todo!("X-03 clean-room: see clean-room/spec/orbit.md")
 }
 
 #[cfg(test)]

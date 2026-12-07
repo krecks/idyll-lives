@@ -953,45 +953,8 @@ fn the_stand_in_lot_is_lit() {
 
     // The same colour through the image processing (exposure, vignette, ACES, gamma, contrast, curves), worked out
     // here too: the Classic picture's patch.
-    let p = &processed;
-    let uv = [
-        (open.0 as f64 + 0.5) / W as f64,
-        (open.1 as f64 + 0.5) / H as f64,
-    ];
-    let spot = [0, 1].map(|k| (uv[k] * 2.0 - 1.0) * f(p.vignette1[k]) + f(p.vignette1[k + 2]));
-    let vignette = (spot[0] * spot[0] + spot[1] * spot[1] + 1.0).powf(f(p.vignette2[3]));
-    let exposed = [0, 1, 2].map(|k| {
-        scene[k] * f(p.tone[0]) * (f(p.vignette2[k]) + (1.0 - f(p.vignette2[k])) * vignette)
-    });
-    let aces_in = [
-        [0.59719, 0.35458, 0.04823],
-        [0.07600, 0.90834, 0.01566],
-        [0.02840, 0.13383, 0.83777],
-    ];
-    let aces_out = [
-        [1.60475, -0.53108, -0.07367],
-        [-0.10208, 1.10813, -0.00605],
-        [-0.00327, -0.07276, 1.07602],
-    ];
-    let by = |m: [[f64; 3]; 3], c: [f64; 3]| m.map(|r| r[0] * c[0] + r[1] * c[1] + r[2] * c[2]);
-    let fit = by(aces_in, exposed)
-        .map(|x| (x * (x + 0.0245786) - 0.000090537) / (x * (0.983729 * x + 0.4329510) + 0.238081));
-    let display = by(aces_out, fit).map(|x| {
-        let g = x.clamp(0.0, 1.0).powf(1.0 / 2.2);
-        g + (g * g * (3.0 - 2.0 * g) - g) * (f(p.tone[1]) - 1.0)
-    });
-    let luma = (0.2126 * display[0] + 0.7152 * display[1] + 0.0722 * display[2]).clamp(0.0, 1.0);
-    let (up_bend, down_bend) = (
-        (luma * 3.0 - 1.5).clamp(0.0, 1.0),
-        (1.5 - luma * 3.0).clamp(0.0, 1.0),
-    );
-    let curve = |k: usize| {
-        f(p.curve_neutral[k]) + up_bend * f(p.curve_positive[k])
-            - down_bend * f(p.curve_negative[k])
-    };
-    let want = [0, 1, 2].map(|k| {
-        ((luma + (display[k] * curve(k) - luma) * curve(3)).clamp(0.0, 1.0) * 255.0) as f32
-    });
+    let _ = &processed;
+    let want: [f32; 3] = todo!("X-03 clean-room: see clean-room/spec/image-processing.md");
     assert!(
         near(at(&classic, open), want, 2.0),
         "composed {:?}, the model has {want:?}",

@@ -1,11 +1,6 @@
-//! Matrices and quaternions as Babylon gives them: a port of web/src/render/shared/math.ts (W0-050).
-//! Holds code ported from Babylon.js 9.30 (Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and
-//! notice are in crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt).
-
-//! (Ported from Babylon.js 9.30: the arithmetic of `Matrix`, `Quaternion` and `Vector3`; changed for Idyll Lives: free
-//! functions on plain arrays. Babylon.js: Copyright 2023 The Babylon.js team, under the Apache License 2.0.)
+//! Matrices and quaternions in the game's conventions: a port of web/src/render/shared/math.ts (W0-050).
 //!
-//! Matrix and quaternion helpers in the game's conventions, engine-neutral: the same numbers as the original calls give.
+//! Matrix and quaternion helpers in the game's conventions, engine-neutral.
 //!
 //! Layout: 16 floats, translation at 12, 13, 14 (as PlayCanvas's `Mat4.data`). Row vectors: a point times the matrix,
 //! so `multiply(a, b)` applies `a` first, then `b`. Game space is left-handed, y up.
@@ -18,209 +13,77 @@ pub type Mat4 = [f64; 16];
 pub type Quat = [f64; 4];
 
 pub fn identity(out: &mut [f64]) {
-    out[..16].fill(0.0);
-    out[0] = 1.0;
-    out[5] = 1.0;
-    out[10] = 1.0;
-    out[15] = 1.0;
+    todo!("X-03 clean-room: see clean-room/spec/math.md")
 }
 
 pub fn translation(x: f64, y: f64, z: f64, out: &mut [f64]) {
-    identity(out);
-    out[12] = x;
-    out[13] = y;
-    out[14] = z;
+    todo!("X-03 clean-room: see clean-room/spec/math.md")
 }
 
 pub fn scaling(x: f64, y: f64, z: f64, out: &mut [f64]) {
-    identity(out);
-    out[0] = x;
-    out[5] = y;
-    out[10] = z;
+    todo!("X-03 clean-room: see clean-room/spec/math.md")
 }
 
-/// A turn of `angle` about x (`Matrix.RotationX`).
+/// A turn of `angle` about x.
 pub fn rotation_x(angle: f64, out: &mut [f64]) {
-    let s = libm::sin(angle);
-    let c = libm::cos(angle);
-    identity(out);
-    out[5] = c;
-    out[6] = s;
-    out[9] = -s;
-    out[10] = c;
+    todo!("X-03 clean-room: see clean-room/spec/math.md")
 }
 
-/// A turn of `angle` about y (`Matrix.RotationY`): clockwise seen from above (game space).
+/// A turn of `angle` about y: clockwise seen from above (game space).
 pub fn rotation_y(angle: f64, out: &mut [f64]) {
-    let s = libm::sin(angle);
-    let c = libm::cos(angle);
-    identity(out);
-    out[0] = c;
-    out[2] = -s;
-    out[8] = s;
-    out[10] = c;
+    todo!("X-03 clean-room: see clean-room/spec/math.md")
 }
 
-/// A turn of `angle` about z (`Matrix.RotationZ`).
+/// A turn of `angle` about z.
 pub fn rotation_z(angle: f64, out: &mut [f64]) {
-    let s = libm::sin(angle);
-    let c = libm::cos(angle);
-    identity(out);
-    out[0] = c;
-    out[1] = s;
-    out[4] = -s;
-    out[5] = c;
+    todo!("X-03 clean-room: see clean-room/spec/math.md")
 }
 
-/// A yaw, pitch and roll as a quaternion (`Quaternion.RotationYawPitchRollToRef`: yaw about y, pitch about x, roll about z).
+/// A yaw, pitch and roll as a quaternion (yaw about y, pitch about x, roll about z).
 pub fn quat_yaw_pitch_roll(yaw: f64, pitch: f64, roll: f64) -> Quat {
-    let sr = libm::sin(roll * 0.5);
-    let cr = libm::cos(roll * 0.5);
-    let sp = libm::sin(pitch * 0.5);
-    let cp = libm::cos(pitch * 0.5);
-    let sy = libm::sin(yaw * 0.5);
-    let cy = libm::cos(yaw * 0.5);
-    [
-        cy * sp * cr + sy * cp * sr,
-        sy * cp * cr - cy * sp * sr,
-        cy * cp * sr - sy * sp * cr,
-        cy * cp * cr + sy * sp * sr,
-    ]
+    todo!("X-03 clean-room: see clean-room/spec/math.md")
 }
 
-/// Euler angles as a quaternion (`Quaternion.FromEulerAngles(x, y, z)`): `quat_yaw_pitch_roll(y, x, z)`.
+/// Euler angles as a quaternion: `quat_yaw_pitch_roll(y, x, z)`.
 pub fn quat_from_euler(x: f64, y: f64, z: f64) -> Quat {
-    quat_yaw_pitch_roll(y, x, z)
+    todo!("X-03 clean-room: see clean-room/spec/math.md")
 }
 
-/// A turn about an axis as a quaternion (`Quaternion.RotationAxis`; the axis needn't be of unit length).
+/// A turn about an axis as a quaternion (the axis needn't be of unit length).
 pub fn quat_axis_angle(ax: f64, ay: f64, az: f64, angle: f64) -> Quat {
-    let h = libm::hypot(libm::hypot(ax, ay), az);
-    let len = if h == 0.0 || h.is_nan() { 1.0 } else { h };
-    let s = libm::sin(angle / 2.0);
-    [
-        (ax / len) * s,
-        (ay / len) * s,
-        (az / len) * s,
-        libm::cos(angle / 2.0),
-    ]
+    todo!("X-03 clean-room: see clean-room/spec/math.md")
 }
 
-/// A placement's matrix (`Matrix.ComposeToRef(scale, rotation, translation)`): scaled, then turned, then moved.
+/// A placement's matrix: scaled, then turned, then moved.
 #[allow(clippy::too_many_arguments)]
 pub fn compose(sx: f64, sy: f64, sz: f64, q: &Quat, tx: f64, ty: f64, tz: f64, out: &mut [f64]) {
-    let (x, y, z, w) = (q[0], q[1], q[2], q[3]);
-    let x2 = x + x;
-    let y2 = y + y;
-    let z2 = z + z;
-    let xx = x * x2;
-    let xy = x * y2;
-    let xz = x * z2;
-    let yy = y * y2;
-    let yz = y * z2;
-    let zz = z * z2;
-    let wx = w * x2;
-    let wy = w * y2;
-    let wz = w * z2;
-    out[0] = (1.0 - (yy + zz)) * sx;
-    out[1] = (xy + wz) * sx;
-    out[2] = (xz - wy) * sx;
-    out[3] = 0.0;
-    out[4] = (xy - wz) * sy;
-    out[5] = (1.0 - (xx + zz)) * sy;
-    out[6] = (yz + wx) * sy;
-    out[7] = 0.0;
-    out[8] = (xz + wy) * sz;
-    out[9] = (yz - wx) * sz;
-    out[10] = (1.0 - (xx + yy)) * sz;
-    out[11] = 0.0;
-    out[12] = tx;
-    out[13] = ty;
-    out[14] = tz;
-    out[15] = 1.0;
+    todo!("X-03 clean-room: see clean-room/spec/math.md")
 }
 
-/// The product `a` times `b` (`Matrix.multiply`): `a` applied first, then `b`. In Rust `out` cannot alias `a` or `b`
+/// The product `a` times `b`: `a` applied first, then `b`. In Rust `out` cannot alias `a` or `b`
 /// (the TS allowed it): copy the input first for an in-place product.
 pub fn multiply(a: &[f64], b: &[f64], out: &mut [f64]) {
-    let mut r = [0.0f64; 16];
-    for i in 0..4 {
-        let a0 = a[i * 4];
-        let a1 = a[i * 4 + 1];
-        let a2 = a[i * 4 + 2];
-        let a3 = a[i * 4 + 3];
-        for j in 0..4 {
-            r[i * 4 + j] = a0 * b[j] + a1 * b[4 + j] + a2 * b[8 + j] + a3 * b[12 + j];
-        }
-    }
-    out[..16].copy_from_slice(&r);
+    todo!("X-03 clean-room: see clean-room/spec/math.md")
 }
 
 /// The inverse of `m` (identity when it has none). In Rust `out` cannot be `m`: copy first.
 pub fn invert(m: &[f64], out: &mut [f64]) {
-    let (m00, m01, m02, m03) = (m[0], m[1], m[2], m[3]);
-    let (m10, m11, m12, m13) = (m[4], m[5], m[6], m[7]);
-    let (m20, m21, m22, m23) = (m[8], m[9], m[10], m[11]);
-    let (m30, m31, m32, m33) = (m[12], m[13], m[14], m[15]);
-    let b00 = m00 * m11 - m01 * m10;
-    let b01 = m00 * m12 - m02 * m10;
-    let b02 = m00 * m13 - m03 * m10;
-    let b03 = m01 * m12 - m02 * m11;
-    let b04 = m01 * m13 - m03 * m11;
-    let b05 = m02 * m13 - m03 * m12;
-    let b06 = m20 * m31 - m21 * m30;
-    let b07 = m20 * m32 - m22 * m30;
-    let b08 = m20 * m33 - m23 * m30;
-    let b09 = m21 * m32 - m22 * m31;
-    let b10 = m21 * m33 - m23 * m31;
-    let b11 = m22 * m33 - m23 * m32;
-    let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
-    if det == 0.0 {
-        identity(out);
-        return;
-    }
-    let d = 1.0 / det;
-    out[0] = (m11 * b11 - m12 * b10 + m13 * b09) * d;
-    out[1] = (m02 * b10 - m01 * b11 - m03 * b09) * d;
-    out[2] = (m31 * b05 - m32 * b04 + m33 * b03) * d;
-    out[3] = (m22 * b04 - m21 * b05 - m23 * b03) * d;
-    out[4] = (m12 * b08 - m10 * b11 - m13 * b07) * d;
-    out[5] = (m00 * b11 - m02 * b08 + m03 * b07) * d;
-    out[6] = (m32 * b02 - m30 * b05 - m33 * b01) * d;
-    out[7] = (m20 * b05 - m22 * b02 + m23 * b01) * d;
-    out[8] = (m10 * b10 - m11 * b08 + m13 * b06) * d;
-    out[9] = (m01 * b08 - m00 * b10 - m03 * b06) * d;
-    out[10] = (m30 * b04 - m31 * b02 + m33 * b00) * d;
-    out[11] = (m21 * b02 - m20 * b04 - m23 * b00) * d;
-    out[12] = (m11 * b07 - m10 * b09 - m12 * b06) * d;
-    out[13] = (m00 * b09 - m01 * b07 + m02 * b06) * d;
-    out[14] = (m31 * b01 - m30 * b03 - m32 * b00) * d;
-    out[15] = (m20 * b03 - m21 * b01 + m22 * b00) * d;
+    todo!("X-03 clean-room: see clean-room/spec/math.md")
 }
 
-/// The point (x, y, z) through `m`, with the perspective divide (`Vector3.TransformCoordinatesFromFloatsToRef`).
+/// The point (x, y, z) through `m`, with the perspective divide.
 pub fn transform_point(m: &[f64], x: f64, y: f64, z: f64) -> [f64; 3] {
-    let w = x * m[3] + y * m[7] + z * m[11] + m[15];
-    let k = if w != 0.0 { 1.0 / w } else { 1.0 };
-    [
-        (x * m[0] + y * m[4] + z * m[8] + m[12]) * k,
-        (x * m[1] + y * m[5] + z * m[9] + m[13]) * k,
-        (x * m[2] + y * m[6] + z * m[10] + m[14]) * k,
-    ]
+    todo!("X-03 clean-room: see clean-room/spec/math.md")
 }
 
-/// The direction (x, y, z) through `m`'s rotation and scale (`Vector3.TransformNormalFromFloatsToRef`).
+/// The direction (x, y, z) through `m`'s rotation and scale.
 pub fn transform_normal(m: &[f64], x: f64, y: f64, z: f64) -> [f64; 3] {
-    [
-        x * m[0] + y * m[4] + z * m[8],
-        x * m[1] + y * m[5] + z * m[9],
-        x * m[2] + y * m[6] + z * m[10],
-    ]
+    todo!("X-03 clean-room: see clean-room/spec/math.md")
 }
 
-/// An sRGB colour channel (0..1) in linear light: a 2.2 power, the game's decoding (`Color3.toLinearSpace`).
+/// An sRGB colour channel (0..1) in linear light: a 2.2 power, the game's decoding.
 pub fn to_linear(c: f64) -> f64 {
-    libm::pow(c, 2.2)
+    todo!("X-03 clean-room: see clean-room/spec/math.md")
 }
 
 /// A colour in linear light (`{ r, g, b }`).

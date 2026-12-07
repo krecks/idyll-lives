@@ -1,7 +1,3 @@
-// Holds code ported from Babylon.js 9.30: the sun map's edge fade (the shadows' `computeFallOff`).
-// Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and notice are in
-// crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt.
-//
 // The lit core (RUST-PLAN.md 3, H-01): the light on a surface, with the intermediate terms the look hooks into kept
 // apart (`Light`: the sky's fill, the direct light, the ambient, the highlights, the reflection), as today's
 // PlayCanvas standard material with the game's patches has them (render-plan/inventory/materials.md 1, 4, 8 to 10):
@@ -240,7 +236,8 @@ fn shadow_pcf3(uv_in: vec2f, z: f32) -> f32 {
 fn sun_shadow(world: vec3f, ng: vec3f) -> f32 {
     let lift = frame.sun_map.y * saturate(1.0 - dot(ng, frame.sun_dir.xyz));
     let c = frame.sun_proj * vec4f(world + ng * lift, 1.0);
-    let fade = smoothstep(1.0 - frame.sun_map.z, 1.00000012, saturate(dot(c.xy, c.xy)));
+    // X-03 clean-room stub: see clean-room/spec/lights.md
+    let fade = 0.0;
     // No map, or past its edge: lit, without the four reads (PERF-1: the wide view's main pass 6 % shorter. Other
     // skips of reads behind a branch, tried there, were slower than the reads: measure build against build).
     if (frame.sun_dir.w <= 0.0 || fade >= 1.0) {

@@ -7,7 +7,7 @@ struct Post {
     // x: exposure. y: contrast. z: the night grade's amount (0: none). w: 1 for the colour itself (no image
     // processing or grade: `?diag=linear`, `albedo`, `normals`), else 0.
     tone: vec4f,
-    // The vignette (Babylon's `vignetteSettings1`, `2`): the view position's scale and offset; the colour and power.
+    // The vignette: the view position's scale and offset; the colour and power.
     vignette1: vec4f,
     vignette2: vec4f,
     // The colour curves (`vCameraColorCurveNeutral`, `Positive`, `Negative`).

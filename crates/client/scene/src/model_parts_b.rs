@@ -1,6 +1,4 @@
 //! Box UVs, restyle, resize, placement: a port of web/src/render/shared/modelParts.ts:626-1052 (W0-073).
-//! Holds code ported from Babylon.js 9.30 (Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and
-//! notice are in crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt).
 
 use client_base::assets_types::{PartShape, PrimitivePart};
 use client_base::js;
@@ -706,14 +704,9 @@ pub fn glow_data(pieces: &[GlowPiece]) -> VData {
 
 // ---- small math helpers -------------------------------------------------------------
 
-/// A hex colour as 0..1 channels (sRGB; black for anything but `#rrggbb`, as `Color3.FromHexString`).
+/// A hex colour as 0..1 channels (sRGB; black for anything but `#rrggbb`).
 pub fn hex_color(hex: &str) -> [f64; 3] {
-    let c: Vec<char> = hex.chars().collect();
-    if hex.encode_utf16().count() != 7 || c.len() != 7 || c.first() != Some(&'#') {
-        return [0.0, 0.0, 0.0];
-    }
-    let part = |a: usize| js::parse_int(&c[a..a + 2].iter().collect::<String>(), 16) / 255.0;
-    [part(1), part(3), part(5)]
+    todo!("X-03 clean-room: see clean-room/spec/model-parts.md")
 }
 
 #[cfg(test)]

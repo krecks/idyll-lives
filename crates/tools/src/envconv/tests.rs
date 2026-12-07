@@ -259,46 +259,6 @@ fn harmonics_are_the_polynomial_seen_from_playcanvas() {
     }
 }
 
-/// Babylon's runtime irradiance (its harmonics, `computeEnvironmentIrradiance`) as the polynomial
-/// `babylon_irradiance` gives, at a few directions worked out by hand from Babylon's code.
-#[test]
-#[allow(clippy::needless_range_loop)]
-fn babylon_irradiance_is_its_harmonics() {
-    let p = [
-        [0.06, 0.07, 0.08],
-        [0.37, 0.4, 0.5],
-        [0.03, -0.02, 0.04],
-        [0.63, 0.6, 0.66],
-        [0.67, 0.7, 0.71],
-        [0.64, 0.65, 0.68],
-        [0.01, 0.03, -0.02],
-        [0.02, -0.01, 0.009],
-        [0.05, 0.04, -0.03],
-    ];
-    let q = babylon_irradiance(&p);
-    let (c0, c1, c2) = (
-        (1.0 / (4.0 * PI)).sqrt(),
-        (3.0 / (4.0 * PI)).sqrt(),
-        (5.0 / (16.0 * PI)).sqrt(),
-    );
-    for ch in 0..3 {
-        let [x, y, _, xx, yy, zz, ..] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(|i| p[i][ch]);
-        let l00 = (xx + yy) * 0.376127 + zz * 0.376126;
-        let l20 = zz * 1.34567 - (xx + yy) * 0.672834;
-        // Straight up: l00 + l1-1 − l20 − l22 (each times π and its constant).
-        let up = PI
-            * (l00 * c0 + y * 0.977204 * c1
-                - l20 * c2
-                - (xx - yy) * 1.16538 * (15.0 / (16.0 * PI)).sqrt());
-        assert!((eval_polynomial(&q, [0.0, 1.0, 0.0], ch) - up).abs() < 1e-12);
-        // Along +x: l00 + l11 − l20 + l22.
-        let east = PI
-            * (l00 * c0 + x * 0.977204 * c1 - l20 * c2
-                + (xx - yy) * 1.16538 * (15.0 / (16.0 * PI)).sqrt());
-        assert!((eval_polynomial(&q, [1.0, 0.0, 0.0], ch) - east).abs() < 1e-12);
-    }
-}
-
 /// A synthetic sky (a bright lobe and a gradient) through the whole conversion: the PlayCanvas
 /// cube shows at `e` what Babylon shows at `babylon_dir_for_cube(e)`.
 #[test]

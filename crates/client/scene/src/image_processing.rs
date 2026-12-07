@@ -1,6 +1,4 @@
 //! Image processing uniforms: a port of web/src/render/shared/imageProcessing.ts (W0-060).
-//! Holds code ported from Babylon.js 9.30 (Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and
-//! notice are in crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt).
 
 use serde::Deserialize;
 
@@ -46,7 +44,7 @@ pub const NEUTRAL_CURVES: ColorCurveSettings = ColorCurveSettings {
     shadows_exposure: 0.0,
 };
 
-/// The curves' three uniforms (`vCameraColorCurveNeutral`, `...Positive`, `...Negative`), RGBA each.
+/// The curves' three uniforms (neutral, positive, negative), RGBA each.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct CurveUniforms {
     pub neutral: [f32; 4],
@@ -55,6 +53,7 @@ pub struct CurveUniforms {
 }
 
 // JS `Math.min(Math.max(v, min), max)` (NaN in, NaN out).
+#[allow(dead_code)] // X-03: unused until the clean-room rewrite
 fn clamp(v: f64, min: f64, max: f64) -> f64 {
     let a = if v.is_nan() || min.is_nan() {
         f64::NAN
@@ -68,144 +67,31 @@ fn clamp(v: f64, min: f64, max: f64) -> f64 {
     }
 }
 
-/// `ColorCurves._ApplyColorGradingSliderNonlinear`: finer control near 0.
-fn slider_nonlinear(value: f64) -> f64 {
-    let value = value / 100.0;
-    let mut x = libm::pow(value.abs(), 2.0);
-    if value < 0.0 {
-        x *= -1.0;
-    }
-    x * 100.0
-}
-
-/// `ColorCurves._FromHSBToRef` (alpha 1).
-fn from_hsb(hue: f64, saturation: f64, brightness: f64, out: &mut [f64; 4]) {
-    let mut h = clamp(hue, 0.0, 360.0);
-    let s = clamp(saturation / 100.0, 0.0, 1.0);
-    let v = clamp(brightness / 100.0, 0.0, 1.0);
-    if s == 0.0 {
-        out[0] = v;
-        out[1] = v;
-        out[2] = v;
-    } else {
-        h /= 60.0;
-        let i = h.floor();
-        let f = h - i;
-        let p = v * (1.0 - s);
-        let q = v * (1.0 - s * f);
-        let t = v * (1.0 - s * (1.0 - f));
-        let rgb = if i == 0.0 {
-            [v, t, p]
-        } else if i == 1.0 {
-            [q, v, p]
-        } else if i == 2.0 {
-            [p, v, t]
-        } else if i == 3.0 {
-            [p, q, v]
-        } else if i == 4.0 {
-            [t, p, v]
-        } else {
-            [v, p, q]
-        };
-        out[0] = rgb[0];
-        out[1] = rgb[1];
-        out[2] = rgb[2];
-    }
-    out[3] = 1.0;
-}
-
-/// `ColorCurves._getColorGradingDataToRef`: one band's filter colour (RGB) and saturation (A).
-fn band(hue: f64, density: f64, saturation: f64, exposure: f64, out: &mut [f64; 4]) {
-    let mut hue = clamp(hue, 0.0, 360.0);
-    let mut density = clamp(density, -100.0, 100.0);
-    let saturation = clamp(saturation, -100.0, 100.0);
-    let mut exposure = clamp(exposure, -100.0, 100.0);
-    // At most a 50 % filter, finer for small values.
-    density = slider_nonlinear(density) * 0.5;
-    exposure = slider_nonlinear(exposure);
-    if density < 0.0 {
-        density *= -1.0;
-        hue = (hue + 180.0) % 360.0;
-    }
-    from_hsb(hue, density, 50.0 + 0.25 * exposure, out);
-    out[0] *= 2.0;
-    out[1] *= 2.0;
-    out[2] *= 2.0;
-    out[3] = 1.0 + 0.01 * saturation;
-}
-
-/// The colour curves' uniforms for `c` (`ColorCurves._bind`): midtones as neutral, the highlights' and shadows' differences from it.
+/// The colour curves' uniforms for `c`: midtones as neutral, the highlights' and shadows' differences from it.
 pub fn curve_uniforms<'a>(
     c: &ColorCurveSettings,
     out: &'a mut CurveUniforms,
 ) -> &'a mut CurveUniforms {
-    let mut global = [0.0; 4];
-    let mut tmp = [0.0; 4];
-    let mut high = [0.0; 4];
-    let mut mid = [0.0; 4];
-    let mut low = [0.0; 4];
-    band(
-        c.global_hue,
-        c.global_density,
-        c.global_saturation,
-        c.global_exposure,
-        &mut global,
-    );
-    band(
-        c.highlights_hue,
-        c.highlights_density,
-        c.highlights_saturation,
-        c.highlights_exposure,
-        &mut tmp,
-    );
-    for i in 0..4 {
-        high[i] = tmp[i] * global[i];
-    }
-    band(
-        c.midtones_hue,
-        c.midtones_density,
-        c.midtones_saturation,
-        c.midtones_exposure,
-        &mut tmp,
-    );
-    for i in 0..4 {
-        mid[i] = tmp[i] * global[i];
-    }
-    band(
-        c.shadows_hue,
-        c.shadows_density,
-        c.shadows_saturation,
-        c.shadows_exposure,
-        &mut tmp,
-    );
-    for i in 0..4 {
-        low[i] = tmp[i] * global[i];
-    }
-    for i in 0..4 {
-        out.neutral[i] = mid[i] as f32;
-        out.positive[i] = (high[i] - mid[i]) as f32;
-        out.negative[i] = (mid[i] - low[i]) as f32;
-    }
-    out
+    todo!("X-03 clean-room: see clean-room/spec/image-processing.md")
 }
 
 /// The vignette (multiply blend).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VignetteSettings {
-    /// Strength (`vignetteWeight`, 1.5 by default); 0 leaves the picture as it is.
+    /// Strength (1.5 by default); 0 leaves the picture as it is.
     pub weight: f64,
-    /// 0: an ellipse with the picture's proportions .. 1: a circle (`vignetteStretch`).
+    /// 0: an ellipse with the picture's proportions .. 1: a circle.
     pub stretch: f64,
     /// The colour the corners turn towards (linear, multiplied in before tone mapping).
     pub color: [f64; 3],
-    /// `vignetteCameraFov`: 0.5 rad by default (the original's default), not the camera's own.
+    /// The virtual camera's field of view: 0.5 rad by default, not the game camera's own.
     pub camera_fov: Option<f64>,
     pub center_x: Option<f64>,
     pub center_y: Option<f64>,
 }
 
-/// The vignette's uniforms for a picture `width` × `height` pixels (`vignetteSettings1`: scale and
-/// offset of the centred view position; `vignetteSettings2`: colour and power).
+/// The vignette's uniforms for a picture `width` × `height` pixels (`vignette1`, `vignette2` of
+/// `post.wgsl`'s `Post`).
 pub fn vignette_uniforms(
     width: f64,
     height: f64,
@@ -213,20 +99,7 @@ pub fn vignette_uniforms(
     out1: &mut [f32; 4],
     out2: &mut [f32; 4],
 ) {
-    let aspect = width / height.max(1.0);
-    let mut scale_y = libm::tan(v.camera_fov.unwrap_or(0.5) * 0.5);
-    let mut scale_x = scale_y * aspect;
-    let mean = (scale_x * scale_y).sqrt();
-    scale_x = scale_x * (1.0 - v.stretch) + mean * v.stretch;
-    scale_y = scale_y * (1.0 - v.stretch) + mean * v.stretch;
-    out1[0] = scale_x as f32;
-    out1[1] = scale_y as f32;
-    out1[2] = (-scale_x * v.center_x.unwrap_or(0.0)) as f32;
-    out1[3] = (-scale_y * v.center_y.unwrap_or(0.0)) as f32;
-    out2[0] = v.color[0] as f32;
-    out2[1] = v.color[1] as f32;
-    out2[2] = v.color[2] as f32;
-    out2[3] = (-2.0 * v.weight) as f32;
+    todo!("X-03 clean-room: see clean-room/spec/image-processing.md")
 }
 
 #[cfg(test)]

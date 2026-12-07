@@ -1,8 +1,6 @@
 //! A resident's animation state (`SimRig`, one per resident row) and its clip players, with the small helpers the
 //! residents' code shares: a port of characters/rig.ts (S-03). The constructor (`SimRig::new`) is the initial record
 //! `residents.ts` `build` makes.
-//! Holds code ported from Babylon.js 9.30 (Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and
-//! notice are in crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt).
 
 use super::actions::StepIn;
 use super::data::{BodyData, Clip};
@@ -707,99 +705,15 @@ pub fn along_way(pl: &mut Placement, ax: f64, az: f64, bx: f64, bz: f64, cx: f64
     }
 }
 
-// The ported matrix maths as the residents' code uses it, number for number (the same float32 matrices, the same
-// order of operations), so residents stand where they did up to 0.3.2: a placement carried by a ride
-// (`Characters.riding`) and a bone's height at rest (`bind_y`).
-
-/// The 4x4 cofactors of the first row (the original's `determinant`, `InvertMatrixToArray`).
-fn cofactors(m: &[f32]) -> [f64; 4] {
-    let g = |i: usize| f64::from(m[i]);
-    let (m10, m11, m12, m13) = (g(4), g(5), g(6), g(7));
-    let (m20, m21, m22, m23) = (g(8), g(9), g(10), g(11));
-    let (m30, m31, m32, m33) = (g(12), g(13), g(14), g(15));
-    let det_22_33 = m22 * m33 - m32 * m23;
-    let det_21_33 = m21 * m33 - m31 * m23;
-    let det_21_32 = m21 * m32 - m31 * m22;
-    let det_20_33 = m20 * m33 - m30 * m23;
-    let det_20_32 = m20 * m32 - m22 * m30;
-    let det_20_31 = m20 * m31 - m30 * m21;
-    [
-        m11 * det_22_33 - m12 * det_21_33 + m13 * det_21_32,
-        -(m10 * det_22_33 - m12 * det_20_33 + m13 * det_20_32),
-        m10 * det_21_33 - m11 * det_20_33 + m13 * det_20_31,
-        -(m10 * det_21_32 - m11 * det_20_32 + m12 * det_20_31),
-    ]
-}
-
-/// The rotation of `m` (the original's `Matrix.decompose` with no scaling node: the scale taken out, `y` negated when
-/// mirrored) as a quaternion (x, y, z, w).
+/// The rotation of `m` (the scale taken out, `y` negated when mirrored) as a quaternion (x, y, z, w).
 pub fn rotation_of(m: &[f32; 16]) -> [f64; 4] {
-    let g = |i: usize| f64::from(m[i]);
-    let mut sx = (g(0) * g(0) + g(1) * g(1) + g(2) * g(2)).sqrt();
-    let mut sy = (g(4) * g(4) + g(5) * g(5) + g(6) * g(6)).sqrt();
-    let mut sz = (g(8) * g(8) + g(9) * g(9) + g(10) * g(10)).sqrt();
-    let c = cofactors(m);
-    if g(0) * c[0] + g(1) * c[1] + g(2) * c[2] + g(3) * c[3] <= 0.0 {
-        sy *= -1.0;
-    }
-    if sx == 0.0 || sy == 0.0 || sz == 0.0 {
-        return [0.0, 0.0, 0.0, 1.0];
-    }
-    sx = 1.0 / sx;
-    sy = 1.0 / sy;
-    sz = 1.0 / sz;
-    // (Through a float32 matrix, as the original's `MathTmp.Matrix[0]`.)
-    let mut r = [0f32; 16];
-    r[0] = (g(0) * sx) as f32;
-    r[1] = (g(1) * sx) as f32;
-    r[2] = (g(2) * sx) as f32;
-    r[4] = (g(4) * sy) as f32;
-    r[5] = (g(5) * sy) as f32;
-    r[6] = (g(6) * sy) as f32;
-    r[8] = (g(8) * sz) as f32;
-    r[9] = (g(9) * sz) as f32;
-    r[10] = (g(10) * sz) as f32;
-    // The rotation matrix's quaternion (the original's `Quaternion.FromRotationMatrixToRef`).
-    let rr = |i: usize| f64::from(r[i]);
-    let (m11, m12, m13) = (rr(0), rr(4), rr(8));
-    let (m21, m22, m23) = (rr(1), rr(5), rr(9));
-    let (m31, m32, m33) = (rr(2), rr(6), rr(10));
-    let trace = m11 + m22 + m33;
-    if trace > 0.0 {
-        let s = 0.5 / (trace + 1.0).sqrt();
-        [(m32 - m23) * s, (m13 - m31) * s, (m21 - m12) * s, 0.25 / s]
-    } else if m11 > m22 && m11 > m33 {
-        let s = 2.0 * (1.0 + m11 - m22 - m33).sqrt();
-        [0.25 * s, (m12 + m21) / s, (m13 + m31) / s, (m32 - m23) / s]
-    } else if m22 > m33 {
-        let s = 2.0 * (1.0 + m22 - m11 - m33).sqrt();
-        [(m12 + m21) / s, 0.25 * s, (m23 + m32) / s, (m13 - m31) / s]
-    } else {
-        let s = 2.0 * (1.0 + m33 - m11 - m22).sqrt();
-        [(m13 + m31) / s, (m23 + m32) / s, 0.25 * s, (m21 - m12) / s]
-    }
+    todo!("X-03 clean-room: see clean-room/spec/rig.md")
 }
 
 /// The height of bone `b`'s joint at rest, from a body's inverse bind matrices (`m`, 16 floats a bone): the inverse's
-/// translation y, as the original's `Matrix.FromArray(m, b * 16).invert().m[13]` (float32).
+/// translation y (float32).
 pub fn bind_y(m: &[f32], b: usize) -> f64 {
-    let o = b * 16;
-    let a: Vec<f32> = m[o..o + 16].to_vec();
-    let c = cofactors(&a);
-    let g = |i: usize| f64::from(a[i]);
-    let det = g(0) * c[0] + g(1) * c[1] + g(2) * c[2] + g(3) * c[3];
-    // (Not invertible: the matrix is kept as it was, as the original's `invert` does.)
-    if det == 0.0 {
-        return g(13);
-    }
-    // The original's `cofact_13` of `InvertMatrixToArray`.
-    let (m20, m21, m22) = (g(8), g(9), g(10));
-    let (m30, m31, m32) = (g(12), g(13), g(14));
-    let det_21_32 = m21 * m32 - m31 * m22;
-    let det_20_32 = m20 * m32 - m22 * m30;
-    let det_20_31 = m20 * m31 - m30 * m21;
-    let cofact13 = g(0) * det_21_32 - g(1) * det_20_32 + g(2) * det_20_31;
-    f64::from((cofact13 * (1.0 / det)) as f32)
+    todo!("X-03 clean-room: see clean-room/spec/rig.md")
 }
 
 #[cfg(test)]
@@ -807,7 +721,7 @@ mod tests {
     use super::*;
     use crate::characters::data::golden::{misc, set_with_child};
 
-    /// The ported matrix maths and the small helpers against the TS's (tests/golden/make_misc.ts `rig`).
+    /// The matrix maths and the small helpers against the TS's (tests/golden/make_misc.ts `rig`).
     #[test]
     fn rig_helpers_equal_the_ts() {
         let g = &misc()["rig"];

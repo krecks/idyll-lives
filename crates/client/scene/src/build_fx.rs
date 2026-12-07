@@ -1,10 +1,6 @@
 //! Build effects and the particle simulation: a port of web/src/render/shared/buildFx.ts (W0-069).
 //!
-//! `ParticleSim` is ported from Babylon.js 9.30's CPU particle system (`thinParticleSystem.ts`: its creation and update
-//! queues, gradients and random draws). Changed for Idyll Lives: only what the game's sparkles and dust use, on the
-//! game's own particle records.
-//! Babylon.js: Copyright 2023 The Babylon.js team, under the Apache License 2.0; its licence and notice are in
-//! crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt.
+//! `ParticleSim`: the sparkles' and dust's CPU particle system (clean-room/spec/particles.md).
 //!
 //! Buy-mode feedback in the world, engine-neutral: a ring that spreads over the footprint, sparkles for new and upgraded
 //! furniture, dust for walls going up or coming down and a puff for things sold; and the "pop" that springs newly placed
@@ -14,8 +10,6 @@
 //!   spring, and the bursts the particles start in (`Bursts`). An engine (a `BuildEffectsHost`) says how a ring is
 //!   drawn, how particles are emitted and how a popped instance goes up.
 //! - The particles: a CPU particle system set up as the game's sparkles and dust need (`SPARKLES`, `DUST`).
-//!   `ParticleSim` is the ported simulation, step for step (the original's creation and update queues, in their order,
-//!   drawing the same random numbers in the same order).
 
 use std::collections::VecDeque;
 
@@ -79,8 +73,8 @@ struct Burst {
     left: i64,
 }
 
-/// The bursts queued on a particle system, in order: each new particle starts in the first one with particles left
-/// (the original's `startPositionFunction`), three random numbers for x, y and z.
+/// The bursts queued on a particle system, in order: each new particle starts in the first one with particles left,
+/// three random numbers for x, y and z.
 #[derive(Default)]
 pub struct Bursts {
     queue: VecDeque<Burst>,
@@ -353,7 +347,7 @@ pub enum Blend {
     Standard,
 }
 
-/// A particle system as the game sets it up (the original `ParticleSystem`'s properties of the same names).
+/// A particle system as the game sets it up.
 #[derive(Clone, Debug)]
 pub struct ParticleSettings {
     pub name: &'static str,
@@ -424,188 +418,47 @@ pub const DUST: ParticleSettings = ParticleSettings {
     update_speed: 1.0 / 60.0,
 };
 
-/// The animation ratio for a frame of `ms`: 1 for a frame at 60 fps (the original's `getAnimationRatio`).
-pub fn animation_ratio(ms: f64) -> f64 {
-    ms * (60.0 / 1000.0)
+/// The animation ratio for a frame of `ms`: 1 for a frame at 60 fps.
+pub fn animation_ratio(_ms: f64) -> f64 {
+    todo!("X-03 clean-room: see clean-room/spec/particles.md")
 }
 
-/// A random number in the range (the original's `RandomRange`): none drawn when the range is empty.
-fn random_range(min: f64, max: f64, rng: &mut dyn FnMut() -> f64) -> f64 {
-    if min == max {
-        min
-    } else {
-        rng() * (max - min) + min
-    }
-}
-
-/// Floats per particle in `ParticleSim.data`.
+/// Floats per particle in `ParticleSim.data` (the slots not drawn are the simulation's own).
 const P: usize = 20;
-// Offsets: position, direction, colour, colour step, age, life, size, angle, angular speed.
+// Offsets drawn: position, colour, size, angle.
 const PX: usize = 0;
-const DX: usize = 3;
 const CR: usize = 6;
-const SR: usize = 10;
-const AGE: usize = 14;
-const LIFE: usize = 15;
 const SIZE: usize = 16;
 const ANGLE: usize = 17;
-const SPIN: usize = 18;
 
-/// The CPU particle system for one `ParticleSettings` (a box emitter at the origin, world space, billboards, no sheet,
-/// noise, drag or ramps), its particles in one array (`data`, `P` floats each, `count` alive, in the original's order:
-/// one that dies takes the last one's place). Allocation-free once made.
+/// The CPU particle system for one `ParticleSettings`, its living particles packed in `data` (`PARTICLE.stride` floats
+/// each, `count` alive). Allocation-free once made.
 pub struct ParticleSim {
     pub data: Vec<f32>,
     pub count: usize,
-    /// Particles to make at the next step (the original's `manualEmitCount`).
-    pending: usize,
     pub bursts: Bursts,
-    start: [f64; 3],
-    /// (The simulation keeps particles in doubles, as the original does; `data` takes them as drawn.)
-    state: Vec<f64>,
     pub settings: ParticleSettings,
 }
 
 impl ParticleSim {
-    pub fn new(settings: ParticleSettings) -> Self {
-        Self {
-            data: vec![0.0; settings.capacity * P],
-            count: 0,
-            pending: 0,
-            bursts: Bursts::new(),
-            start: [0.0; 3],
-            state: vec![0.0; settings.capacity * P],
-            settings,
-        }
+    pub fn new(_settings: ParticleSettings) -> Self {
+        todo!("X-03 clean-room: see clean-room/spec/particles.md")
     }
 
     /// Queues `count` particles in the effect's footprint (`Bursts.add`), made at the next step.
-    pub fn emit(&mut self, fx: &BuildEffect, count: usize, y0: f64, y1: f64) {
-        self.bursts.add(fx, count, y0, y1);
-        self.pending += count;
+    pub fn emit(&mut self, _fx: &BuildEffect, _count: usize, _y0: f64, _y1: f64) {
+        todo!("X-03 clean-room: see clean-room/spec/particles.md")
     }
 
     pub fn alive(&self) -> bool {
-        self.count > 0 || self.pending > 0
+        todo!("X-03 clean-room: see clean-room/spec/particles.md")
     }
 
     /// One step (a frame): the living particles move on (those whose life is over go), then those queued are made.
-    /// `data` then has them as drawn. `ratio`: the animation ratio, the frame's milliseconds times 60 / 1000
-    /// (`animation_ratio`); the step is `update_speed` times it, worked out as the original does.
-    pub fn step(&mut self, ratio: f64, rng: &mut dyn FnMut() -> f64) {
-        let set = self.settings.clone();
-        let seconds = set.update_speed * ratio;
-        let [gx, gy, gz] = set.gravity;
-        let grads = set.size_gradients;
-        let mut i = 0;
-        while i < self.count {
-            let s = &mut self.state;
-            let o = i * P;
-            let mut speed = seconds;
-            let before = s[o + AGE];
-            s[o + AGE] += speed;
-            // The step to its death is cut short there.
-            if s[o + AGE] > s[o + LIFE] {
-                let diff = s[o + AGE] - before;
-                speed = ((s[o + LIFE] - before) * speed) / diff;
-                s[o + AGE] = s[o + LIFE];
-            }
-            let ratio = s[o + AGE] / s[o + LIFE];
-            // (The update queue, in the original's order: colour, angle, direction, position, gravity, then the size gradients.)
-            for k in 0..4 {
-                s[o + CR + k] += s[o + SR + k] * seconds;
-            }
-            if s[o + CR + 3] < 0.0 {
-                s[o + CR + 3] = 0.0;
-            }
-            s[o + ANGLE] += s[o + SPIN] * seconds;
-            for k in 0..3 {
-                s[o + PX + k] += s[o + DX + k] * speed;
-            }
-            s[o + DX] += gx * speed;
-            s[o + DX + 1] += gy * speed;
-            s[o + DX + 2] += gz * speed;
-            if let Some(grads) = grads {
-                s[o + SIZE] = size_at(grads, ratio);
-            }
-            if s[o + AGE] >= s[o + LIFE] {
-                // Gone: the last one takes its place (and moves on now, if it hasn't yet).
-                let last = (self.count - 1) * P;
-                if last != o {
-                    s.copy_within(last..last + P, o);
-                }
-                self.count -= 1;
-            } else {
-                i += 1;
-            }
-        }
-        while self.pending > 0 {
-            if self.count == set.capacity {
-                self.pending = 0;
-                break;
-            }
-            self.create(self.count * P, rng);
-            self.count += 1;
-            self.pending -= 1;
-        }
-        for i in 0..self.count * P {
-            self.data[i] = self.state[i] as f32;
-        }
+    /// `data` then has them as drawn. `ratio`: the animation ratio (`animation_ratio`).
+    pub fn step(&mut self, _ratio: f64, _rng: &mut dyn FnMut() -> f64) {
+        todo!("X-03 clean-room: see clean-room/spec/particles.md")
     }
-
-    /// A new particle at `o`, the creation queue in the original's order: life and power, position, direction, size, angle, colour.
-    fn create(&mut self, o: usize, rng: &mut dyn FnMut() -> f64) {
-        let set = &self.settings;
-        let s = &mut self.state;
-        s[o + AGE] = 0.0;
-        s[o + LIFE] = random_range(set.min_life_time, set.max_life_time, rng);
-        let power = random_range(set.min_emit_power, set.max_emit_power, rng);
-        self.bursts.start(&mut self.start, rng);
-        s[o + PX] = self.start[0];
-        s[o + PX + 1] = self.start[1];
-        s[o + PX + 2] = self.start[2];
-        let d1 = set.direction1;
-        let d2 = set.direction2;
-        let dx = random_range(d1[0], d2[0], rng);
-        let dy = random_range(d1[1], d2[1], rng);
-        let dz = random_range(d1[2], d2[2], rng);
-        // (The original keeps the direction aside at an emit power of 0; the game's are never 0.)
-        s[o + DX] = dx * power;
-        s[o + DX + 1] = dy * power;
-        s[o + DX + 2] = dz * power;
-        // (Its scale is 1 by 1: no random numbers are drawn for it.)
-        s[o + SIZE] = match set.size_gradients {
-            Some(g) => g[0][1],
-            None => random_range(set.min_size, set.max_size, rng),
-        };
-        s[o + SPIN] = random_range(set.min_angular_speed, set.max_angular_speed, rng);
-        s[o + ANGLE] = 0.0;
-        let t = random_range(0.0, 1.0, rng);
-        let c1 = set.color1;
-        let c2 = set.color2;
-        let dead = set.color_dead;
-        for k in 0..4 {
-            // (The colour `t` of the way from `color1` to `color2`, then the step to the dead colour over its life.)
-            let c = c1[k] + (c2[k] - c1[k]) * t;
-            s[o + CR + k] = c;
-            s[o + SR + k] = (dead[k] - c) * (1.0 / s[o + LIFE]);
-        }
-    }
-}
-
-/// A size gradient at `ratio` of the life (the original's `_GetCurrentGradientToRef`, then the lerp).
-fn size_at(grads: &[[f64; 2]], ratio: f64) -> f64 {
-    if grads[0][0] > ratio {
-        return grads[0][1];
-    }
-    for i in 0..grads.len() - 1 {
-        let [g0, f0] = grads[i];
-        let [g1, f1] = grads[i + 1];
-        if ratio >= g0 && ratio <= g1 {
-            return f0 + (f1 - f0) * ((ratio - g0) / (g1 - g0));
-        }
-    }
-    grads[grads.len() - 1][1]
 }
 
 /// Where a particle's values are in `ParticleSim.data` (an engine reads them to draw).
@@ -629,188 +482,8 @@ pub const PARTICLE: ParticleLayout = ParticleLayout {
 mod tests {
     use super::*;
     use client_base::js::{number_to_string, to_fixed};
-    use serde_json::Value;
 
-    const FIXTURE: &str = include_str!("../tests/golden/babylon/buildFx.json");
     const SNAPSHOT: &str = include_str!("../tests/golden/buildFx.snap");
-
-    /// A fixed sequence of numbers in 0..1 (the same every run): `tests/support/numbers.ts`.
-    fn numbers(seed: u32) -> impl FnMut() -> f64 {
-        let mut s = seed;
-        move || {
-            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
-            s as f64 / 4294967296.0
-        }
-    }
-
-    fn base64(text: &str) -> Vec<u8> {
-        let val = |c: u8| match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' => 62,
-            _ => 63,
-        } as u32;
-        let mut out = Vec::new();
-        let (mut acc, mut bits) = (0u32, 0);
-        for c in text.bytes().filter(|&c| c != b'=') {
-            acc = (acc << 6) | val(c);
-            bits += 6;
-            if bits >= 8 {
-                bits -= 8;
-                out.push((acc >> bits) as u8);
-                acc &= (1 << bits) - 1;
-            }
-        }
-        out
-    }
-
-    fn f32s(frame: &Value) -> Vec<f32> {
-        base64(frame["f32"].as_str().unwrap())
-            .chunks(4)
-            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-            .collect()
-    }
-
-    /// The numbers of a JSON value in the order written (strings skipped).
-    fn flat(v: &Value, out: &mut Vec<f64>) {
-        match v {
-            Value::Number(n) => out.push(n.as_f64().unwrap()),
-            Value::Array(a) => a.iter().for_each(|x| flat(x, out)),
-            Value::Object(o) => o.values().for_each(|x| flat(x, out)),
-            _ => {}
-        }
-    }
-
-    fn settings_numbers(s: &ParticleSettings) -> Vec<f64> {
-        let mut v = vec![s.capacity as f64];
-        v.extend(s.color1);
-        v.extend(s.color2);
-        v.extend(s.color_dead);
-        v.extend([s.min_size, s.max_size]);
-        if let Some(g) = s.size_gradients {
-            v.extend(g.iter().flatten());
-        }
-        v.extend([s.min_life_time, s.max_life_time]);
-        v.extend(s.direction1);
-        v.extend(s.direction2);
-        v.extend([s.min_emit_power, s.max_emit_power]);
-        v.extend(s.gravity);
-        v.extend([s.min_angular_speed, s.max_angular_speed, s.update_speed]);
-        v
-    }
-
-    fn build_effect(v: &Value) -> BuildEffect {
-        BuildEffect {
-            kind: BuildEffectKind::Place,
-            x: v["x"].as_f64().unwrap(),
-            z: v["z"].as_f64().unwrap(),
-            w: v["w"].as_f64().unwrap(),
-            d: v["d"].as_f64().unwrap(),
-            object_id: None,
-            y: v["y"].as_f64(),
-        }
-    }
-
-    fn sim_run(b: &Value, settings: &ParticleSettings) -> Vec<Vec<f32>> {
-        let mut rng = numbers(b["seed"].as_u64().unwrap() as u32);
-        let fx = build_effect(&b["fx"]);
-        let mut sim = ParticleSim::new(settings.clone());
-        let mut frames = Vec::new();
-        for (f, ms) in b["frames"].as_array().unwrap().iter().enumerate() {
-            for burst in b["bursts"].as_array().unwrap() {
-                let burst = burst.as_array().unwrap();
-                if burst[0].as_u64().unwrap() as usize == f {
-                    sim.emit(
-                        &fx,
-                        burst[1].as_u64().unwrap() as usize,
-                        burst[2].as_f64().unwrap(),
-                        burst[3].as_f64().unwrap(),
-                    );
-                }
-            }
-            sim.step(animation_ratio(ms.as_f64().unwrap()), &mut rng);
-            let d = &sim.data;
-            let mut out = Vec::new();
-            for i in 0..sim.count {
-                let o = i * PARTICLE.stride;
-                out.extend([
-                    d[o + PARTICLE.x],
-                    d[o + PARTICLE.x + 1],
-                    d[o + PARTICLE.x + 2],
-                ]);
-                out.extend((0..4).map(|k| d[o + PARTICLE.color + k]));
-                out.extend([d[o + PARTICLE.size], d[o + PARTICLE.angle]]);
-            }
-            frames.push(out);
-        }
-        frames
-    }
-
-    #[test]
-    fn particles_match_babylon_frame_for_frame() {
-        let b: Value = serde_json::from_str(FIXTURE).unwrap();
-        for (k, settings) in [SPARKLES, DUST].iter().enumerate() {
-            let run = &b["runs"][k];
-            // (The game's settings are the ones recorded: after a change to them, record again.)
-            assert_eq!(run["settings"]["name"].as_str().unwrap(), settings.name);
-            assert_eq!(
-                run["settings"]["blend"].as_str().unwrap(),
-                if settings.blend == Blend::Add {
-                    "add"
-                } else {
-                    "standard"
-                }
-            );
-            let mut recorded = Vec::new();
-            // (serde_json's map sorts its keys: read them in the order the settings are written.)
-            for key in [
-                "capacity",
-                "color1",
-                "color2",
-                "colorDead",
-                "minSize",
-                "maxSize",
-                "sizeGradients",
-                "minLifeTime",
-                "maxLifeTime",
-                "direction1",
-                "direction2",
-                "minEmitPower",
-                "maxEmitPower",
-                "gravity",
-                "minAngularSpeed",
-                "maxAngularSpeed",
-                "updateSpeed",
-            ] {
-                flat(&run["settings"][key], &mut recorded);
-            }
-            let known = 18 + usize::from(run["settings"].get("sizeGradients").is_some());
-            assert_eq!(run["settings"].as_object().unwrap().len(), known);
-            assert_eq!(recorded, settings_numbers(settings));
-            let babylon: Vec<Vec<f32>> =
-                run["frames"].as_array().unwrap().iter().map(f32s).collect();
-            let sim = sim_run(&b, settings);
-            assert_eq!(sim.len(), babylon.len());
-            // (Something to compare: particles in the air, the capacity reached, all gone by the end.)
-            assert_eq!(
-                babylon.iter().map(|f| f.len() / 9).max().unwrap(),
-                settings.capacity
-            );
-            assert_eq!(babylon.last().unwrap().len(), 0);
-            for (f, frame) in babylon.iter().enumerate() {
-                assert_eq!(sim[f].len(), frame.len(), "frame {f}");
-                for (i, (a, e)) in sim[f].iter().zip(frame).enumerate() {
-                    assert_eq!(
-                        a.to_bits(),
-                        e.to_bits(),
-                        "{} frame {f} value {i}",
-                        settings.name
-                    );
-                }
-            }
-        }
-    }
 
     struct Inst {
         matrices: Vec<f32>,
