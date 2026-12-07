@@ -33,10 +33,11 @@ use std::borrow::Cow;
 type Pt = [f64; 2];
 type Pt2 = [f64; 2];
 
-/// The kerb's width, and the levels of the sidewalk, the kerb and the road.
+/// The kerb's width, and the levels of the sidewalk, the kerb and the road: the kerb 75 mm over the road, a real
+/// kerb's least.
 pub const KERB: f64 = 0.14;
-pub const WALK_Y: f64 = 0.03;
-pub const KERB_Y: f64 = 0.045;
+pub const WALK_Y: f64 = 0.072;
+pub const KERB_Y: f64 = 0.087;
 pub const ROAD_Y: f64 = 0.012;
 /// How high the road markings lie over the road (m).
 pub const MARK_Y: f64 = ROAD_Y + 0.004;
