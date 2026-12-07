@@ -41,6 +41,42 @@ pub fn action_sounds() -> BTreeMap<String, String> {
         .collect()
 }
 
+/// The residents' tables a use is weighed against (`client-scene`'s `characters::actions`, `Renderer::of`).
+#[derive(Debug, Clone, Default)]
+pub struct Renderer {
+    /// The animations the uses name that the runtime plays (`known_actions`).
+    pub actions: BTreeSet<String>,
+    /// {tag: its own `sit`} of those animations, done in no manner.
+    pub sits: BTreeMap<String, String>,
+    /// {manner: its `sit`, if it has one} of `MANNERS` (content `how` names them).
+    pub manners: BTreeMap<String, Option<String>>,
+    /// The objects sat astride (`ride`): the hands on its grips, whatever the tag's `sit`.
+    pub rides: BTreeSet<String>,
+}
+
+impl Renderer {
+    /// The client's tables for `objects` (at a grown-up's height: no `sit` changes with it).
+    pub fn of(objects: &[Object]) -> Renderer {
+        let actions = known_actions(objects);
+        Renderer {
+            sits: actions
+                .iter()
+                .filter_map(|tag| Some((tag.clone(), action(tag, "", 1.7, "", true, false)?.sit?)))
+                .collect(),
+            actions,
+            manners: MANNERS
+                .iter()
+                .map(|m| (m.to_string(), manner(m, 1.7).and_then(|m| m.sit).map(String::from)))
+                .collect(),
+            rides: objects
+                .iter()
+                .filter(|o| ride(&o.id).is_some())
+                .map(|o| o.id.clone())
+                .collect(),
+        }
+    }
+}
+
 /// What a use sounds like (`client-media`'s `world_sound_of`): its own `sound`, else the object's for its animation
 /// (`sounds`), else by the animation (`sounds`: `ACTION_SOUNDS`), with washing by what is washed (written out
 /// here, as there). A recipe's use sounds by its steps at this object (the rest are done elsewhere).
