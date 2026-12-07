@@ -953,8 +953,62 @@ fn the_stand_in_lot_is_lit() {
 
     // The same colour through the image processing (exposure, vignette, ACES, gamma, contrast, curves), worked out
     // here too: the Classic picture's patch.
-    let _ = &processed;
-    let want: [f32; 3] = todo!("X-03 clean-room: see clean-room/spec/image-processing.md");
+    let want = {
+        let p = &processed;
+        let (u, v) = (
+            (open.0 as f32 + 0.5) / W as f32,
+            (open.1 as f32 + 0.5) / H as f32,
+        );
+        let (x, y) = (
+            (u * 2.0 - 1.0) * p.vignette1[0] + p.vignette1[2],
+            (v * 2.0 - 1.0) * p.vignette1[1] + p.vignette1[3],
+        );
+        let k = (x * x + y * y + 1.0).powf(p.vignette2[3]);
+        let c: [f32; 3] = std::array::from_fn(|ch| {
+            scene[ch] as f32 * p.tone[0] * (p.vignette2[ch] + (1.0 - p.vignette2[ch]) * k)
+        });
+        let rows = |m: [[f32; 3]; 3], c: [f32; 3]| -> [f32; 3] {
+            std::array::from_fn(|r| m[r][0] * c[0] + m[r][1] * c[1] + m[r][2] * c[2])
+        };
+        let fit = rows(
+            [
+                [0.59719, 0.35458, 0.04823],
+                [0.07600, 0.90834, 0.01566],
+                [0.02840, 0.13383, 0.83777],
+            ],
+            c,
+        )
+        .map(|v| (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081));
+        let aces = rows(
+            [
+                [1.60475, -0.53108, -0.07367],
+                [-0.10208, 1.10813, -0.00605],
+                [-0.00327, -0.07276, 1.07602],
+            ],
+            fit,
+        );
+        let contrast = p.tone[1];
+        let c = aces.map(|v| {
+            let g = v.clamp(0.0, 1.0).powf(1.0 / 2.2);
+            let g = if contrast < 1.0 {
+                0.5 + (g - 0.5) * contrast
+            } else {
+                g + (g * g * (3.0 - 2.0 * g) - g) * (contrast - 1.0)
+            };
+            g.max(0.0)
+        });
+        let luma = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]).clamp(0.0, 1.0);
+        let (high, shadow) = (
+            ((luma - 0.5) * 3.0).clamp(0.0, 1.0),
+            ((0.5 - luma) * 3.0).clamp(0.0, 1.0),
+        );
+        let curve: [f32; 4] = std::array::from_fn(|i| {
+            p.curve_neutral[i] + high * p.curve_positive[i] - shadow * p.curve_negative[i]
+        });
+        std::array::from_fn::<f32, 3, _>(|ch| {
+            ((luma + (c[ch] * curve[ch] - luma) * curve[3]).clamp(0.0, 1.0) * 255.0).floor()
+        })
+    };
     assert!(
         near(at(&classic, open), want, 2.0),
         "composed {:?}, the model has {want:?}",
