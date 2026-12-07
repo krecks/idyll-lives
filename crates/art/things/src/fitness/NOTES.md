@@ -176,7 +176,7 @@ with its seat at 0.25 m, short and low of a real rower's 2.09–2.44 m and 0.30�
 It is built from the rower's hips at the catch, 1.0 m in front of the back: the content's `seat` (0.33 m up,
 `forward` −0.43, `facing` back), where the renderer puts them. The seat's middle is 4 cm behind the hips; the handle
 rests 0.36 m ahead of them and 0.25 m over the seat, and the footplate, sloped 40°, lies under the soles of ankles
-0.34 m ahead and 0.02 m over the seat with the toes 40° up: the resident's `row` clips (clips/rides.ts `ROWER`) put
+0.34 m ahead and 0.02 m over the seat with the toes 40° up: the resident's `row` clips (client-scene clips/rides.rs `ROWER_FEET`, `ROWER_HANDLE`) put
 the palms and the feet there. (Before, the plate stood upright 0.43 m ahead, the feet ran through it, and the hands
 were 11 cm past the handle: the build's numbers were taken from the seat's middle, 0.11 m behind the hips.)
 

@@ -144,4 +144,4 @@ each slab's gable edge and a ridge board, all joined into one part. Four finishe
 shed, and its corner posts' outer faces lay in the walls' faces, so the two fought (white streaks down every
 corner); the posts now stand 1.5 cm proud of both walls, and the side walls run between the gables rather than
 over their ends. The trim is the doll house's `house_trim`. Its doorway is 0.66 m wide and 1.05 m clear over its 0.06 m
-floor, its front 0.70 m from the middle: the resident's `housePlay` clip (clips/play.ts `HOUSE_PLAY`) crawls a child in through it, fitted to those numbers.
+floor, its front 0.70 m from the middle: the resident's `housePlay` clip (client-scene clips/play.rs `HOUSE_PLAY`) crawls a child in through it, fitted to those numbers.

@@ -175,7 +175,7 @@ wall's face (the gate's `opened`; with the knuckles on the lid's top it reached 
 is deep). It is 1.90 × 0.88 × 0.70 m (2026-11-27: 0.90 m deep before, past the 0.50–0.78 m of real chest freezers in
 `cargo review sizes`): its 0.68 m box stands with its back on the wall's face (`centre` 0, −0.08), the handle 2 cm
 proud of its front, and its still parts are joined into one `body`. The resident's `chestFetch` clips
-(clips/reach.ts `CHEST`, `CHEST_TO` 0.45 m, the lid 0.68 m from its hinge) are fitted to that depth. The upright one is a tall cabinet whose door is hinged on its left and swung 100° about Z,
+(client-scene clips/reach.rs `CHEST`, `CHEST_TO` 0.45 m, the lid 0.68 m from its hinge) are fitted to that depth. The upright one is a tall cabinet whose door is hinged on its left and swung 100° about Z,
 with one chrome bar handle up its free edge (on two feet; 2026-11-27: three across-the-door bars before, which read as
 the fronts of drawers) and a white panel on its inside. Behind it, a white liner (`white_liner`) carries five clear
 drawer fronts (`drawer`, pale blue gloss, 0.46 × 0.27 m at a 0.324 m pitch, a grip along each top), what an upright

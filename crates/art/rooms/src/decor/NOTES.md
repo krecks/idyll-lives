@@ -187,7 +187,7 @@ their 7 cm depth. The camera's bracket puts its body 0.35 m out from the wall, u
 - **Doorbell** (looked at again 2026-11-27): a brass bell push, an 84 mm round plate and a collar of polished brass
   (`bell_brass`, metal) round an ivory push (`bell_push`, ceramic). It was a flat tan plate that read as wood, a
   silver button and a camera's lens (a video doorbell). The button's face stays 1.34 m up and 0.394 m behind the
-  middle, where the renderer's `press` reaches (`clips/reach.ts`). 0.084 × 0.084 × 0.036 m, one part, 936 → 948
+  middle, where the renderer's `press` reaches (client-scene `clips/reach.rs`). 0.084 × 0.084 × 0.036 m, one part, 936 → 948
   triangles, 1 draw.
 - **Burglar alarm** (looked at again 2026-11-27): the armed light (`alarm_led`) glows red at night (`glow`) and
   blinks near the camera (`blink`, `idle`, 2 s a round: pushed 11 mm back into the case from 1.5 to 1.95 s, as the
