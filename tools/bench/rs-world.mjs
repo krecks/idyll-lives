@@ -118,8 +118,10 @@ if (there) {
   t = await title();
   const all = t.world.focusSwitches.map(([, whole]) => whole);
   console.log(`     focus switches (ms, residents in): ${all.map((m) => m.toFixed(0)).join(', ')}; superseded ${t.world.superseded}; built ${t.world.built}`);
-  // (Measured 2026-12-07 on the M3 Pro, a `cargo client-loader --bench` release build, 3 runs of 6: 2513 to 2905 ms.)
-  check('every focus switch is under 3300 ms', all.length === switches && all.every((m) => m <= 3300), all);
+  // (Measured 2026-12-07 on the M3 Pro, a `cargo client-loader --bench` release build, 3 runs of 6: 2513 to 2905 ms
+  // before the land was kept across lots; after, the first switch to the neighbour, whose files are fetched and read
+  // then, 614 to 705 ms, the others 346 to 549 ms. The TS client's was 468 ms.)
+  check('every focus switch is under 750 ms', all.length === switches && all.every((m) => m <= 750), all);
 }
 await page.close();
 
