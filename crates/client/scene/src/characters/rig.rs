@@ -707,13 +707,83 @@ pub fn along_way(pl: &mut Placement, ax: f64, az: f64, bx: f64, bz: f64, cx: f64
 
 /// The rotation of `m` (the scale taken out, `y` negated when mirrored) as a quaternion (x, y, z, w).
 pub fn rotation_of(m: &[f32; 16]) -> [f64; 4] {
-    todo!("X-03 clean-room: see clean-room/spec/rig.md")
+    let at = |i: usize| m[i] as f64;
+    let length =
+        |r: usize| (at(r * 4).powi(2) + at(r * 4 + 1).powi(2) + at(r * 4 + 2).powi(2)).sqrt();
+    let (sx, mut sy, sz) = (length(0), length(1), length(2));
+    if determinant(m) <= 0.0 {
+        sy = -sy;
+    }
+    if sx == 0.0 || sy == 0.0 || sz == 0.0 {
+        return [0.0, 0.0, 0.0, 1.0];
+    }
+    // r(i, j): row i (the image of axis i), column j; the column-vector matrix is its transpose.
+    let scale = [sx, sy, sz];
+    let r = |i: usize, j: usize| (at(i * 4 + j) / scale[i]) as f32 as f64;
+    let c = |i: usize, j: usize| r(j, i);
+    // Shoemake's robust matrix-to-quaternion (the trace, else the largest diagonal element).
+    let trace = c(0, 0) + c(1, 1) + c(2, 2);
+    if trace > 0.0 {
+        let s = 0.5 / (trace + 1.0).sqrt();
+        [
+            (c(2, 1) - c(1, 2)) * s,
+            (c(0, 2) - c(2, 0)) * s,
+            (c(1, 0) - c(0, 1)) * s,
+            0.25 / s,
+        ]
+    } else if c(0, 0) > c(1, 1) && c(0, 0) > c(2, 2) {
+        let s = 2.0 * (1.0 + c(0, 0) - c(1, 1) - c(2, 2)).sqrt();
+        [
+            0.25 * s,
+            (c(0, 1) + c(1, 0)) / s,
+            (c(0, 2) + c(2, 0)) / s,
+            (c(2, 1) - c(1, 2)) / s,
+        ]
+    } else if c(1, 1) > c(2, 2) {
+        let s = 2.0 * (1.0 + c(1, 1) - c(0, 0) - c(2, 2)).sqrt();
+        [
+            (c(0, 1) + c(1, 0)) / s,
+            0.25 * s,
+            (c(1, 2) + c(2, 1)) / s,
+            (c(0, 2) - c(2, 0)) / s,
+        ]
+    } else {
+        let s = 2.0 * (1.0 + c(2, 2) - c(0, 0) - c(1, 1)).sqrt();
+        [
+            (c(0, 2) + c(2, 0)) / s,
+            (c(1, 2) + c(2, 1)) / s,
+            0.25 * s,
+            (c(1, 0) - c(0, 1)) / s,
+        ]
+    }
+}
+
+/// The 3x3 determinant of `m`'s rows `rows` and columns `cols`.
+fn minor(m: &[f32], rows: [usize; 3], cols: [usize; 3]) -> f64 {
+    let e = |r: usize, c: usize| m[rows[r] * 4 + cols[c]] as f64;
+    e(0, 0) * (e(1, 1) * e(2, 2) - e(1, 2) * e(2, 1))
+        - e(0, 1) * (e(1, 0) * e(2, 2) - e(1, 2) * e(2, 0))
+        + e(0, 2) * (e(1, 0) * e(2, 1) - e(1, 1) * e(2, 0))
+}
+
+/// The 4x4 determinant, by cofactors along the first row.
+fn determinant(m: &[f32]) -> f64 {
+    let rest = [1, 2, 3];
+    m[0] as f64 * minor(m, rest, [1, 2, 3]) - m[1] as f64 * minor(m, rest, [0, 2, 3])
+        + m[2] as f64 * minor(m, rest, [0, 1, 3])
+        - m[3] as f64 * minor(m, rest, [0, 1, 2])
 }
 
 /// The height of bone `b`'s joint at rest, from a body's inverse bind matrices (`m`, 16 floats a bone): the inverse's
 /// translation y (float32).
 pub fn bind_y(m: &[f32], b: usize) -> f64 {
-    todo!("X-03 clean-room: see clean-room/spec/rig.md")
+    let m = &m[16 * b..16 * b + 16];
+    let det = determinant(m);
+    if det == 0.0 {
+        return m[13] as f64;
+    }
+    // The inverse's (3, 1) is the cofactor of (1, 3) over the determinant: rows 0, 2, 3 and columns 0, 1, 2.
+    (minor(m, [0, 2, 3], [0, 1, 2]) * (1.0 / det)) as f32 as f64
 }
 
 #[cfg(test)]
