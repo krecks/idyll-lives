@@ -103,8 +103,8 @@ fn lamp_spot(spot: vec3f, inner: f32, outer: f32, l: vec3f) -> f32 {
     }
     let c = dot(l, spot);
     if (inner <= outer + 1e-4) {
-        // X-03 clean-room stub: see clean-room/spec/lights.md
-        return 1.0;
+        // A spherical Gaussian lobe about the axis, a hundredth at the cone's edge (log2(100) = 6.643856).
+        return exp2(6.643856 * (c - 1.0) / max(1.0 - outer, 1e-4));
     }
     let cone = saturate((c - outer) / (inner - outer));
     return cone * cone;
