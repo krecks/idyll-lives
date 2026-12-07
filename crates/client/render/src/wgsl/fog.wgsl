@@ -28,8 +28,9 @@ fn dome_colour(d: vec3f) -> vec3f {
 
 /// What the haze leaves of a surface at `world`: 1 at the eye, 0 far off.
 fn fog_left(world: vec3f) -> f32 {
-    // X-03 clean-room stub: see clean-room/spec/fog.md
-    return 1.0;
+    // GL_EXP2, `exp(-(density d)²)`, raised to 2.2 (the look was tuned on a gamma-space factor).
+    let d = max(distance(world, frame.eye.xyz) - frame.haze.x, 0.0) * frame.fog.w;
+    return clamp(exp(-2.2 * d * d), 0.0, 1.0);
 }
 
 /// How much of the land's veil lies on `world`: 0 to 1, 0 without a veil (the game over its landscape). What
