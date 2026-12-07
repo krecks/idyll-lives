@@ -78,14 +78,14 @@ for each part a clip moves and a second where that part has glass, one for the s
 hardware where that is all of the still body's plain group; a pack entry's `draws` where it says more) or the triangle
 target, a far version over half the full model's triangles, a texture of its own, and the functional heights against
 the content (`docs/design/objects.md`: a mattress lain on `across` is probed `fwd` along it at the slots' depth, as
-`residents.ts` `bedFwd` lays the sleeper; a place stood at, `pose: "stand"`, is no seat or mattress). Read each one.
+`characters/residents/choose.rs` (`bed_fwd`) lays the sleeper; a place stood at, `pose: "stand"`, is no seat or mattress). Read each one.
 A loop that ends a part moved at an even speed (G.scroll: a belt's slats) passes if over half of the part lands
 where some of it was (one slat on: all but the end slats), and fails if not (a jump).
 
 ## The built world
 
 Houses, the neighbours' and the far houses, the lots' buildings drawn closed, roads, sidewalks, junctions, bridges, fences and
-cars are no model files: the game builds them as it runs (`web/src/render/shared`). They are held to the models' rules
+cars are no model files: the game builds them as it runs (`crates/client/scene`). They are held to the models' rules
 all the same. `cargo built-dump target/built` writes a fixed set of samples (`crates/tools/src/built.rs`: house
 plans, each as the viewed house, as the neighbour's silhouette, as the street's far house and as the town view's box; a
 lot's building of each use closed, dressed and as its box; a street's block; each fence style; each car), a `.glb` a sample,
@@ -101,25 +101,25 @@ names:
 
 The generators chamfer their boxes as the models' are where it counts: a `Geo` given `easing(EASE)` (4 mm) writes
 each `box` with only the edges `built.edges` would find (5 cm long or more, between faces 12 mm wide or more, on a
-piece 10 cm long or more, both faces drawn: `geometry.ts` `easedBox`); the fences (`writeFences` sets it, whoever draws
+piece 10 cm long or more, both faces drawn: `geometry.rs` `eased_box`); the fences (`write_fences` sets it, whoever draws
 them), the street's props, the cars' boxes, the closed buildings' walls, trim and plinth and the neighbours' trim and
-plinth have it. On such a mesh a round part's capped ends (`Painter.tube`) take a 45° shoulder where their rim would
-show; the kerbs are eased by their own profile (`roads.ts` `kerbProfile`). The house's walls, posts and the boards
-on them have eased tops (`house.ts` `easedTop`): their faces stop 4 mm short and carry a sink in the cutaway's fourth
-byte (`Geo.sinkUnder`), so where a wall is cut its faces clamp 4 mm under the stub and its chamfer survives the cut
+plinth have it. On such a mesh a round part's capped ends (`Painter::tube`) take a 45° shoulder where their rim would
+show; the kerbs are eased by their own profile (`roads/road_meshes.rs` `kerb_profile`). The house's walls, posts and the boards
+on them have eased tops (`house/boards.rs` `eased_top`): their faces stop 4 mm short and carry a sink in the cutaway's fourth
+byte (`Geo::sink_under`), so where a wall is cut its faces clamp 4 mm under the stub and its chamfer survives the cut
 (the shader and `built/edge_gate.rs`'s `cut_away` both read it). A post's outside corner indoors is cut across 4 mm
-(`tonedFace`'s `cut`), as is a mitred post's where its sides turn 60° or more; outdoors a corner board covers it, on
-every storey from that storey's plinth (none a storey up). Roofs, plain (`addRoof`) or over an area (`addRoofArea`),
+(`house/planner.rs` `toned_face`'s `cut`), as is a mitred post's where its sides turn 60° or more; outdoors a corner board covers it, on
+every storey from that storey's plinth (none a storey up). Roofs, plain (`add_roof`) or over an area (`add_roof_area`),
 ease their ridge caps, gable verges and eaves (the slopes stop 4 mm in from the fascias, a strip down to their tops)
-and cut their eave corners across; a door's knob is eased all round; a spire has eight sides; a bridge's noses are eased prisms (`street.ts` `easedPrism`). The cars' bodies are eased by their own shapes
-(`cars.ts`): the profile's corners over 55° cut in two, the sides drawn in from it all round, the greenhouse's
+and cut their eave corners across; a door's knob is eased all round; a spire has eight sides; a bridge's noses are eased prisms (`street/decks.rs` `eased_prism`). The cars' bodies are eased by their own shapes
+(`cars.rs`): the profile's corners over 55° cut in two, the sides drawn in from it all round, the greenhouse's
 pillars cut and its roof's edge eased, the tyres' shoulders rounded. A box's face that is never seen (a rail's end in its post, a
 jamb's top under its head, a board's back on its wall) is left out by `skip`, which keeps the cost down.
 
 Far versions are judged by `built.farNear` alone. `tools/ci-local.sh built` runs both commands (about 15 s);
 `--report` prints what was measured as tables (each sample's triangles and draw calls, where the edges are, how each
 material's texture is laid, each far version's look beside its near one's, and what the houses have of bevels,
-mouldings, gutters and cap shingles). A sample's file opens in any glTF viewer, in its vertex colours, as PlayCanvas
+mouldings, gutters and cap shingles). A sample's file opens in any glTF viewer, in its vertex colours, as the renderer
 draws it (the game's z mirrored). `--update-baseline` lowers the sections; `--seed-baseline` writes one the file has
 none of. A new sample, or a change to a generator, that brings findings fails until they are fixed, or until its
 section is taken out and seeded again with the reason in the commit.
@@ -133,15 +133,11 @@ metalness, normals, ambient occlusion and texels a metre, with the breaks known 
 `cargo review sizes` their patterns (a brick, a board, a tile) and the kerb to real sizes (`surfaces` in
 `docs/review/reference.json`).
 
-To look at the models without starting a game, run `bun run dev` and open `/gallery.html` (dev only): it draws models in
-a grid with the game's loader, finishes and plant shader (`?filter=garden`, `?keys=model.tree,model.pine`, `?cols=`,
-`?gap=`, `?pack=`; drag to orbit). To look at one model closely, open `/inspect.html?key=model.<id>` (or
-the main menu's "Inspect models", under Settings on the dev server): every model by
-family on the left; its content footprint, the wall's face, a top's disc, its box, axes, wireframe and a 1.75 m figure
-over it; its size, triangles, draw calls and meshes' finishes, and the gate's report on it (`cargo check-glb <key>`, a
-button) on the right; and a timeline that plays its clips as the game does, or scrubs one. When `cargo art` writes its
-file again the inspector rebuilds it in place, so it can stay open while you work; a `.glb` dropped onto the page is
-shown too (with its own materials). The keys and the URL options are in `web/src/debug/inspect.ts`.
+To look at the models without starting a game, serve the client (`cargo client-loader`, `cargo serve`) and open
+`/rs/?gallery=1`: it draws models in a grid with the game's loader, finishes and plant shader (`?filter=garden`,
+`?keys=model.tree,model.pine`, `?cols=`, `?gap=`, `?ground=0`; the camera by `?alpha=`, `?beta=`, `?radius=`,
+`?target=`; the flags are read in `crates/client/app/src/main_loop/lot_view.rs`, `Gallery::of`). The gate's report on
+one model is `cargo check-glb <key>`.
 
 `cargo assets` makes the quantised, meshopt-compressed copy of every model for the build (objects.md, "Optimisation
 and registration").
