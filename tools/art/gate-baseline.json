@@ -1,4 +1,7 @@
 {
+  "built.texels": {
+    "street.block": 1
+  },
   "unmoved": {
     "model.buffet": 4,
     "model.cctvCamera": 4,
