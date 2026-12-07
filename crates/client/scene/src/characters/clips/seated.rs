@@ -3,7 +3,9 @@
 //! (S-03). The seated pelvis sits where a 0.45 m seat puts it on the reference body (`seatDrop` above the seat),
 //! back from the standing place so a resident stands in front of the seat and sits back onto it.
 
-use super::dsl::{ClipDef, ClipOptions, PoseSpec, Vec3, clip, cycle, key, key_pose, mix, reference};
+use super::dsl::{
+    ClipDef, ClipOptions, PoseSpec, Vec3, clip, cycle, key, key_pose, mix, reference,
+};
 use super::idle::{StandOptions, TAU, breathe, bump, hang_arms, hang_arms_default, stand};
 use super::ik::{
     ArmOptions, LegOptions, add_v, arm_ik, axis_angle, foot_ik, lerp_v, mul, on_body, point_on,

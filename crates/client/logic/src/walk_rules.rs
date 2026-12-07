@@ -174,7 +174,9 @@ mod tests {
         assert!(!wall_on_line(0.5, 0.5, 2.9, 1.5, &wall));
         assert!(!wall_on_line(3.2, 0.5, 3.8, 5.5, &wall));
         // Diagonally through a corner: one way round open, so not blocked.
-        let corner = |ax: f64, az: f64, bx: f64, bz: f64| ax != bx && ax.max(bx) == 1.0 && az == 0.0 && bz == 0.0;
+        let corner = |ax: f64, az: f64, bx: f64, bz: f64| {
+            ax != bx && ax.max(bx) == 1.0 && az == 0.0 && bz == 0.0
+        };
         assert!(!wall_on_line(0.9, 0.9, 1.1, 1.1, &corner));
     }
 

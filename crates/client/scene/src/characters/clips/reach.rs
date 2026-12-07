@@ -1008,12 +1008,7 @@ fn chest_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
         // goes to the lid).
         let hand = |side: char, keys: &HTrack| {
             let sx = if side == 'l' { -1.0 } else { 1.0 };
-            let hold = bump(
-                t,
-                3.2,
-                if side == 'l' { 6.1 } else { caught - 0.05 },
-                0.3,
-            );
+            let hold = bump(t, 3.2, if side == 'l' { 6.1 } else { caught - 0.05 }, 0.3);
             hand_on(
                 keys,
                 t,

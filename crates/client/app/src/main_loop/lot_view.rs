@@ -4199,7 +4199,8 @@ impl LotView {
                             z: o.target.z,
                             radius: o.radius,
                             alpha: o.alpha,
-                            fov_h: 2.0 * ((self.play.camera.lens().fov / 2.0).tan() * aspect).atan(),
+                            fov_h: 2.0
+                                * ((self.play.camera.lens().fov / 2.0).tan() * aspect).atan(),
                         };
                         self.roam
                             .update(&cam, now, &mut |_, _, _| None, &mut |_| false);

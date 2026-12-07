@@ -2311,7 +2311,11 @@ pub fn ride_clips() -> Vec<ClipDef> {
         ));
     }
     for s in ROW.iter() {
-        out.push(cycle(&s.clip, ClipOptions::new(ROW_S, true), row_pose(s.fit)));
+        out.push(cycle(
+            &s.clip,
+            ClipOptions::new(ROW_S, true),
+            row_pose(s.fit),
+        ));
     }
     out
 }

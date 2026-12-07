@@ -627,8 +627,16 @@ impl PlayCamera {
         w.head[1] -= self.datum + 0.12;
         // (Eased toward the head bone, so the walk's bob, idle sway and head turns don't shake the view; snapped
         // when first seen.)
-        let ky = if was { 1.0 - libm::exp(-dt / 0.08) } else { 1.0 };
-        let kx = if was { 1.0 - libm::exp(-dt / 0.05) } else { 1.0 };
+        let ky = if was {
+            1.0 - libm::exp(-dt / 0.08)
+        } else {
+            1.0
+        };
+        let kx = if was {
+            1.0 - libm::exp(-dt / 0.05)
+        } else {
+            1.0
+        };
         for (i, k) in [(0, kx), (1, ky), (2, kx)] {
             w.eye[i] += (w.head[i] - w.eye[i]) * k;
         }

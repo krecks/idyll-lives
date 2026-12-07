@@ -407,7 +407,8 @@ impl Session {
             return;
         };
         let (mx, mz) = (f64::from(mx), f64::from(mz));
-        let at_of = |id: f64| where_is(snap, layout, id).map(|(_, x, z)| (f64::from(x), f64::from(z)));
+        let at_of =
+            |id: f64| where_is(snap, layout, id).map(|(_, x, z)| (f64::from(x), f64::from(z)));
         let walled = |s: &Session, tx: f64, tz: f64| {
             wall_on_line(mx, mz, tx, tz, &|ax, az, bx, bz| {
                 s.build.wall_across(ax, az, bx, bz)

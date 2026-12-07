@@ -66,7 +66,12 @@ impl Renderer {
             actions,
             manners: MANNERS
                 .iter()
-                .map(|m| (m.to_string(), manner(m, 1.7).and_then(|m| m.sit).map(String::from)))
+                .map(|m| {
+                    (
+                        m.to_string(),
+                        manner(m, 1.7).and_then(|m| m.sit).map(String::from),
+                    )
+                })
                 .collect(),
             rides: objects
                 .iter()

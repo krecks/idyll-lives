@@ -46,7 +46,11 @@ impl Session {
         }
         self.slowed_from = None;
         // (Walking: no faster than real time.)
-        let most = if self.game.people.walking.is_some() { 1.0 } else { SUPER_SPEED };
+        let most = if self.game.people.walking.is_some() {
+            1.0
+        } else {
+            SUPER_SPEED
+        };
         let to = to.clamp(0.0, most);
         // (The player's speed, also under a hold.)
         let was = self.speed.chosen;
