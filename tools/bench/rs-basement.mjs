@@ -2,7 +2,7 @@
 /**
  * The basement in view on the Rust client (FIX-P3-F): it opens the state the simulation's generated-house test writes
  * (`DUMP_STATES=1`: `debug-states/generated-basement.json`, a generated house with a basement, a resident at its door;
- * `/rs/?lot=1&state=generated-basement`). Paused, the camera put at one pose, then:
+ * `/?lot=1&state=generated-basement`). Paused, the camera put at one pose, then:
  *
  * 1. The ground storey over the basement: a picture (the stairs down open onto a shaft).
  * 2. PageDown: the basement in view (`storeyDrawn` -1 within a few frames, no lot built), a picture (the house
@@ -128,7 +128,7 @@ await page.goto(`${server.url}/menu/still.jpg`);
 }
 
 const built = () => page.evaluate(() => JSON.parse(document.title).world?.built).catch(() => null);
-const rs = await client('rs', `${server.url}/rs/?${query}`);
+const rs = await client('rs', `${server.url}/?${query}`);
 check(`PageDown: the basement drawn (${rs.ms} ms)`, rs.down && rs.ms < 500, await session().then((s) => [s.storey, s.storeyDrawn]));
 const lots = await built();
 // The things down there are picked at their own places, the floor under the pointer is the basement's.

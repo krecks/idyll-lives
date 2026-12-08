@@ -61,7 +61,7 @@ for (const thread of threads) {
     return logs.includes(line);
   };
 
-  await page.goto(`${server.url}/rs/?probe=input${thread === 'main' ? '&thread=main' : ''}`);
+  await page.goto(`${server.url}/?probe=input${thread === 'main' ? '&thread=main' : ''}`);
   let p = await until(page, 'p.canvas[0] === 1280', 20_000);
   if (!p) {
     ok('the client starts and reports', false, logs);
@@ -267,8 +267,11 @@ for (const thread of threads) {
 
   // ---- The client stops ----
   await page.keyboard.press('9');
-  const stopped = await page.waitForFunction(() => document.getElementById('say').textContent, null, { timeout: 5000 }).then((h) => h.jsonValue(), () => '');
-  ok('a panic is said on the page, and the sim worker is told to save', stopped.startsWith('The game stopped:') && stopped.includes("the probe's panic") && (await said('[sim] save now (crash)')), [stopped, logs.slice(-4)]);
+  // (The crash screen the shell builds in place of the loading screen: its title, and the panic under "What happened".
+  // The sim worker is told to save only when that screen's "Save and reload" is pressed, so no `saveNow` here.)
+  const stopped = await page.waitForFunction(() => document.getElementById('crash-title')?.textContent ?? '', null, { timeout: 5000 }).then((h) => h.jsonValue(), () => '');
+  const detail = await page.evaluate(() => document.querySelector('.crash p.detail')?.textContent ?? '');
+  ok('a panic is said on the page', stopped.startsWith('The game stopped') && detail.includes("the probe's panic"), [stopped, detail, logs.slice(-4)]);
 
   await context.close();
 }

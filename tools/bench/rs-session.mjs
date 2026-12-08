@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Checks the Rust client's session (RUST-PLAN.md G-10) in Chromium: the village save plays on `/rs/`. The clock runs
+ * Checks the Rust client's session (RUST-PLAN.md G-10) in Chromium: the village save plays on `/`. The clock runs
  * and stops with the speed keys; Tab looks at the household's residents; W takes the walls down and up (the
  * pictures differ); a click on a thing at home opens its menu, a use sent has the resident do it; a click on a
  * resident looks at them; the game saves into a slot and plays on from it (`?lot=1&save=`), and from its autosave
@@ -42,8 +42,8 @@ for (const thread of threads) {
   page.on('console', (m) => logs.push(m.text()));
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
   const ok = (name, pass, got) => check(thread, name, pass, got);
-  // (`lot=1`: the game at once, without the menu's screens: U-06's page is `/rs/` alone.)
-  const url = (query = '') => `${server.url}/rs/?lot=1${query && '&'}${query}${thread === 'main' ? '&thread=main' : ''}`;
+  // (`lot=1`: the game at once, without the menu's screens: U-06's page is `/` alone.)
+  const url = (query = '') => `${server.url}/?lot=1${query && '&'}${query}${thread === 'main' ? '&thread=main' : ''}`;
   const shot = (name) => (out ? page.screenshot({ path: join(out, `${thread}-${name}.png`) }) : null);
   const session = () => page.evaluate(() => window.__osw.session());
   const stats = () => page.evaluate(async () => (await window.__gameStats()).session);

@@ -4,8 +4,8 @@
 //!
 //! Files:
 //! - without `--dir`, as the Vite dev server does: the Rust client from `web/.rs/` (`cargo client-loader --dev`):
-//!   `/rs/` its page (`/` and `/rs` are sent there), `/rs/<page>.html`, `/assets/<name>.{js,wasm}` its hashed
-//!   files; `/assets/optimized.json` and `/assets/opt/…` from `cargo assets`' output (`web/.assets/out/`), the index
+//!   `/` its page (`/rs/` is sent there), `/rs/<page>.html` the model bench pages, `/assets/<name>.{js,wasm}` its
+//!   hashed files; `/assets/optimized.json` and `/assets/opt/…` from `cargo assets`' output (`web/.assets/out/`), the index
 //!   with its GPU-ready maps only (the client has no decoder for the source images; models stay the sources, so a
 //!   rebuilt model shows at once); everything else from `web/public/` (sources, no `bundle.json`);
 //! - with `--dir`, a built site (`cargo site`), as Pages serves it.
@@ -84,7 +84,7 @@ pub fn main_with(args: &[String]) -> i32 {
         "web/.rs + web/public + web/.assets/out's maps".to_string(),
         |d| d.display().to_string(),
     );
-    println!("serve: http://localhost:{port}/rs/ ({what})");
+    println!("serve: http://localhost:{port}/ ({what})");
     if config.site.is_none() && !config.repo.join("web/.assets/out/optimized.json").is_file() {
         println!(
             "serve: no web/.assets/out/optimized.json: the Rust client draws its maps white until `cargo assets`"
@@ -386,15 +386,16 @@ fn resolve(config: &Config, path: &str) -> Found {
     }
     let rs = config.repo.join("web/.rs");
     match path {
-        "/" | "/rs" => return Found::Redirect("/rs/".into()),
-        "/rs/" | "/rs/index.html" => {
-            let page = rs.join("rs/index.html");
+        "/" => {
+            let page = rs.join("index.html");
             return if page.is_file() {
                 Found::File(page)
             } else {
                 Found::NotBuilt
             };
         }
+        // (The client had the `/rs/` of the TS client it was built beside; that path is a redirect now.)
+        "/rs" | "/rs/" | "/rs/index.html" => return Found::Redirect("/".into()),
         _ => {}
     }
     let built = segments.len() == 2
@@ -987,7 +988,7 @@ mod tests {
         std::fs::create_dir_all(dir.join("web/.rs/assets")).unwrap();
         std::fs::create_dir_all(dir.join("web/public/assets/models")).unwrap();
         std::fs::create_dir_all(dir.join("debug-states")).unwrap();
-        std::fs::write(dir.join("web/.rs/rs/index.html"), "<p>rs</p>").unwrap();
+        std::fs::write(dir.join("web/.rs/index.html"), "<p>rs</p>").unwrap();
         std::fs::write(dir.join("web/.rs/assets/client-0a1b2c3d.wasm"), b"\0asm").unwrap();
         std::fs::write(dir.join("web/public/assets/manifest.json"), "{}").unwrap();
         std::fs::write(dir.join("debug-states/village.json"), "{\"s\":1}").unwrap();
@@ -1060,14 +1061,16 @@ mod tests {
         let repo = scratch("all");
         let port = start(&repo);
 
-        let (status, head, body) = ask(port, "GET", "/rs/", "", "");
+        let (status, head, body) = ask(port, "GET", "/", "", "");
         assert_eq!((status, body.as_slice()), (200, b"<p>rs</p>".as_slice()));
         assert!(head.contains("Cross-Origin-Opener-Policy: same-origin"));
         assert!(head.contains("Cross-Origin-Embedder-Policy: require-corp"));
         assert!(head.contains("Content-Type: text/html"));
-        let (status, head, _) = ask(port, "GET", "/", "", "");
-        assert_eq!(status, 302);
-        assert!(head.contains("Location: /rs/"));
+        for old in ["/rs", "/rs/", "/rs/index.html"] {
+            let (status, head, _) = ask(port, "GET", old, "", "");
+            assert_eq!(status, 302, "{old}");
+            assert!(head.contains("Location: /"), "{old}");
+        }
         let (status, head, _) = ask(port, "GET", "/assets/client-0a1b2c3d.wasm", "", "");
         assert_eq!(status, 200);
         assert!(head.contains("application/wasm"));

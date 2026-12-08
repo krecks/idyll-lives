@@ -1,5 +1,5 @@
 /**
- * New game on the Rust client (G-14; `/rs/?newgame=<seed>`, a bench build: `cargo client-loader --dev --bench`;
+ * New game on the Rust client (G-14; `/?newgame=<seed>`, a bench build: `cargo client-loader --dev --bench`;
  * `cargo assets`' output in web/.assets/out): from the menu's New game, as its five steps open (U-07's screens are not in
  * yet: the world step 1 opens with for the seed, its first household offered staying in its home), through the loading
  * screen into the game; the clock runs and the household is the one moved in; Save and quit; the menu shows the new
@@ -37,7 +37,7 @@ const files = Bun.serve({
 const server = await devServer({ url: flag('url', null), port: Number(flag('port', '5793')) });
 const { browser } = await launch({ headless: !args.includes('--headed') });
 const query = new URLSearchParams({ newgame: seed, opt: `http://localhost:${files.port}/`, ...(thread === 'main' ? { thread: 'main' } : {}) });
-const PAGE = `${server.url}/rs/?${query}`;
+const PAGE = `${server.url}/?${query}`;
 
 let failed = 0;
 const check = (name, ok, got) => {

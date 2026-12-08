@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Checks the Rust client's Build mode (RUST-PLAN.md G-11) in Chromium on the village save (`/rs/?lot=1`), driven by
+ * Checks the Rust client's Build mode (RUST-PLAN.md G-11) in Chromium on the village save (`/?lot=1`), driven by
  * real pointer moves, presses and clicks on the picture (the tools and things in hand chosen through `__controls`,
  * as the catalog and the tool panel will): a thing bought where its ghost stands, one picked up and moved, walls
  * dragged, a room, a door and a window, the window widened by its arrow, a wall face painted, floor tiles laid, a
@@ -88,7 +88,7 @@ const cdp = await context.newCDPSession(page);
 await cdp.send('Storage.clearDataForOrigin', { origin: new URL(server.url).origin, storageTypes: SITE_STORAGE });
 await cdp.detach();
 const gpu = args.includes('--gpu');
-await page.goto(`${server.url}/rs/?lot=1&state=review-stage${gpu ? '&gpustats' : ''}`);
+await page.goto(`${server.url}/?lot=1&state=review-stage${gpu ? '&gpustats' : ''}`);
 const opened = await until(() => page.evaluate(async () => typeof window.__osw?.session === 'function' && (await window.__gameStats()).session?.revealed === true), 120_000);
 ok('the review stage opens', !!opened, logs.slice(-12).map((l) => l.slice(0, 160)));
 if (!opened) process.exit(1);

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * The Rust client's M0 scene (RUST-PLAN.md R-05) in Chromium's WebGPU: `/rs/` starts the village save in the sim
+ * The Rust client's M0 scene (RUST-PLAN.md R-05) in Chromium's WebGPU: `/` starts the village save in the sim
  * worker, builds its home lot (the sim's floors and walls, the things from their model files, one sun map) and
  * draws it lit by the game's clock in the Soft look. Waits for the lot's report in the title (bench build), takes
  * a screenshot of each pose and checks there was no WebGPU message, panic or page error.
@@ -110,7 +110,7 @@ for (const name of poses) {
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
   const query = new URLSearchParams({ opt: `http://localhost:${files.port}/`, ...pose, ...extra, ...(thread === 'main' ? { thread: 'main' } : {}) });
   const started = Date.now();
-  await page.goto(`${server.url}/rs/?${query}`);
+  await page.goto(`${server.url}/?${query}`);
   const lot = () => page.evaluate(() => { try { return JSON.parse(document.title).lot ?? null; } catch { return null; } });
   await page.waitForFunction(() => { try { return JSON.parse(document.title).lot.frames > 0; } catch { return false; } }, null, { timeout: 180_000, polling: 100 }).catch(() => {});
   const shownMs = Date.now() - started;

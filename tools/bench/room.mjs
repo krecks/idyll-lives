@@ -3,7 +3,7 @@
  * The furnished living room from the play camera: the pictures a change to a room's look is judged by. The
  * `review-stage` state (README: States for checks) furnished as a living room (ROOM), shot from the play camera at
  * 9.5 m and at 6 m (as near as it goes), by day (11:00) and at dusk (19:30, the lamps on), on medium (the Rust
- * client's `/rs/?lot=1&state=…`, a `cargo client-loader --bench` build).
+ * client's `/?lot=1&state=…`, a `cargo client-loader --bench` build).
  *
  *   bun tools/bench/room.mjs --port 5490 --out <dir>
  *   --hours 11,19.5   --radii 9.5,6   --presets medium   --at <n> pages at once (default 3)
@@ -90,7 +90,7 @@ async function open(preset, hour, more = '') {
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     const query = ['state=review-stage', 'debug', 'hud=0', `hour=${hour}`, `quality=${preset}`, 'res=1', more].filter(Boolean).join('&');
-    await page.goto(`${base}/rs/?lot=1&${assets.opt}&${query}`, { timeout: 120_000 });
+    await page.goto(`${base}/?lot=1&${assets.opt}&${query}`, { timeout: 120_000 });
     // (Polled: Playwright takes an async test's Promise as true at once.)
     const until = async (test, ms = 120_000) => {
       for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(250)) {

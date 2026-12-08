@@ -31,7 +31,7 @@
  *     --port 5186 | --url <u>      a dev server on the port (started if none answers), or one already running
  *     --out <dir>                  default bench-results/land-<time>/
  *
- * The page is `/rs/` (a bench build: `cargo client-loader --dev --bench`; its models from `cargo assets`' output,
+ * The page is `/` (a bench build: `cargo client-loader --dev --bench`; its models from `cargo assets`' output,
  * web/.assets/out); WebGPU only. Needs Playwright like render.mjs (`PLAYWRIGHT=<path to playwright/index.mjs>`).
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -725,7 +725,7 @@ try {
     page.on('console', (m) => m.type() === 'error' && console.warn(`  console: ${m.text().slice(0, 300)}`));
     const query = ['debug', flag('diag', null) ? `diag=${flag('diag', null)}` : '', ...worldQuery].filter(Boolean).join('&');
     const thread = flag('thread', 'worker') === 'main' ? 'thread=main' : '';
-    await page.goto(`${base}/rs/?${[query, thread, `random=${seed}`, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}`);
+    await page.goto(`${base}/?${[query, thread, `random=${seed}`, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}`);
     await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 200 });
     await page.waitForTimeout(1500);
     await page.getByText('New game', { exact: true }).click();

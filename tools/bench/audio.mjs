@@ -54,7 +54,7 @@ const browser = await chromium.launch({
 const page = await browser.newPage();
 page.on('console', (m) => /error|panic/i.test(m.text()) && console.log('[page]', m.text()));
 page.on('pageerror', (e) => console.log('[page error]', e.message));
-await page.goto(`${url}/rs/`);
+await page.goto(`${url}/`);
 await page.waitForFunction(() => window.crossOriginIsolated, null, { timeout: 60_000 });
 
 await page.evaluate(async (f) => {

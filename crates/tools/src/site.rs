@@ -1,7 +1,7 @@
 //! `cargo site [--bench] [--dev] [--no-build] [--out <dir>]`: the game's site (T-02), into `web/.site/` (or `--out`),
 //! laid out as Pages serves it:
 //!
-//! - the Rust client's files (`loader`, below): the page `rs/index.html` and the hashed modules, glue and generated
+//! - the Rust client's files (`loader`, below): the page `index.html` and the hashed modules, glue and generated
 //!   entries in `assets/`; `index.html` sends `/` there;
 //! - `web/public/` (a `--bench` site without the voice and language models, and without the licence file);
 //! - the compressed copies of `cargo assets` in `assets/`, the sources they replace dropped (`LL_ASSETS=source`:
@@ -11,7 +11,7 @@
 //!   this build's id, so a returning browser installs it and drops the last build's cache; the page's `bundle.json` entry stamped with the same id (the client reads `bundle.json?v=<id>`, A-05B);
 //! - `THIRD-PARTY-LICENSES.txt` (`cargo licenses`).
 //!
-//! `loader` is what `cargo client-loader` was (A-01): it writes `web/.rs/`, which `cargo serve` serves at `/rs/`.
+//! `loader` is what `cargo client-loader` was (A-01): it writes `web/.rs/`, which `cargo serve` serves at `/`.
 
 use regex::Regex;
 use sha2::{Digest, Sha256};
@@ -84,19 +84,16 @@ const WORKLET: &str = r#"class Mixer extends AudioWorkletProcessor {
 }
 registerProcessor('mixer', Mixer);
 "#;
-/// The model bench pages (ML-01): `web/rs/<name>.html`, each with the ML module's line.
+/// The model bench pages (ML-01): `web/pages/<name>.html`, each with the ML module's line.
 const BENCH_PAGES: [&str; 3] = ["llm-bench", "voice-bench", "ml-service"];
-/// Where the page's generated line goes in `web/rs/index.html`.
+/// Where the page's generated line goes in `web/pages/index.html`.
 const MARKER: &str = "<!-- client-loader -->";
 /// The page's `bundle.json` entry before `build` stamps the build's id into it.
-const BUNDLE_DEV: &str = "../bundle.json?v=dev";
+const BUNDLE_DEV: &str = "bundle.json?v=dev";
 /// The folders below the site whose files the game fetches through `withBuild`: hashed in `bundle.json`.
 const DATA_DIRS: [&str; 2] = ["assets", "content"];
 /// The folders of `public/` a bench site leaves out (290 MB a bench never asks for).
 const BENCH_LEFT_OUT: [&str; 2] = ["llm", "voice"];
-/// `/` of the site: the game at `rs/` (X-01). (No script: a plain redirect.)
-const ROOT_PAGE: &str = "<!doctype html>\n<meta charset=\"utf-8\" />\n<meta http-equiv=\"refresh\" content=\"0; url=rs/\" />\n<title>Idyll Lives</title>\n<a href=\"rs/\">Idyll Lives</a>\n";
-
 /// How `loader` builds: the `client-dev` profile without wasm-opt and the client's `dev` feature (`dev`), the client's
 /// `bench` feature (with `dev`), or the packages taken as they are in `web/.rs/pkg/` (`build` false).
 #[derive(Clone, Copy, Debug, Default)]
@@ -171,7 +168,7 @@ pub fn main_with(args: &[String]) -> i32 {
     }
 }
 
-/// The Rust client's site in `web/.rs/` (RUST-PLAN.md 1.5), laid out as it is deployed: the page `rs/index.html` and
+/// The Rust client's site in `web/.rs/` (RUST-PLAN.md 1.5), laid out as it is deployed: the page `index.html` and
 /// the hashed files `assets/<name>-<8 hex>.{js,wasm}`.
 ///
 /// - Builds the shell's, the client's, the sim worker's, the ML's, the audio engine's and the service worker's wasm
@@ -183,9 +180,9 @@ pub fn main_with(args: &[String]) -> i32 {
 ///   the glue, take the shell's compiled module, call the entry with the first message), the audio worklet's
 ///   processor (`WORKLET`: the engine has no glue) beside the engine's bare module, and the page's one line
 ///   (import the shell's glue, start it, call `shell_main` with the site's other files by plain name), put in place
-///   of `<!-- client-loader -->` in the static page `web/rs/index.html`; the model bench pages likewise; and the
-///   service worker `web/.rs/isolation-sw.js` (`service_worker`) and the root page `web/.rs/index.html` (`ROOT_PAGE`),
-///   which `build` puts at the site's root.
+///   of `<!-- client-loader -->` in the static page `web/pages/index.html`; the model bench pages likewise (under `rs/`,
+///   one level down, so their paths stay `../assets/`); and the service worker `web/.rs/isolation-sw.js`
+///   (`service_worker`).
 pub fn loader(root: &Path, opts: Loader) -> Result<(), String> {
     if !opts.no_build {
         for pkg in MODULES.map(|m| m.0).into_iter().chain([AUDIO.0, SW.0]) {
@@ -271,9 +268,8 @@ pub fn loader(root: &Path, opts: Loader) -> Result<(), String> {
     );
     std::fs::write(site.join("isolation-sw.js"), sw)
         .map_err(|e| format!("isolation-sw.js: {e}"))?;
-    std::fs::write(site.join("index.html"), ROOT_PAGE).map_err(|e| format!("index.html: {e}"))?;
 
-    let template = root.join("web/rs/index.html");
+    let template = root.join("web/pages/index.html");
     // (The shell gets every other file by its plain name: its own two are in the page's line.)
     let files: Vec<&str> = glue[1..]
         .iter()
@@ -283,10 +279,10 @@ pub fn loader(root: &Path, opts: Loader) -> Result<(), String> {
         .map(String::as_str)
         .collect();
     let page = page(&text(&template)?, &glue[0], &wasm[0], &files)?;
-    std::fs::write(site.join("rs/index.html"), page).map_err(|e| format!("rs/index.html: {e}"))?;
+    std::fs::write(site.join("index.html"), page).map_err(|e| format!("index.html: {e}"))?;
     for name in BENCH_PAGES {
         let html = bench_page(
-            &text(&root.join(format!("web/rs/{name}.html")))?,
+            &text(&root.join(format!("web/pages/{name}.html")))?,
             &glue[3],
             &wasm[3],
             &workers[3],
@@ -380,14 +376,21 @@ pub fn build(root: &Path, out: &Path, opts: Loader, source: bool) -> Result<Stri
         }
     }
     copy_tree(&root.join("web/.rs"), out, &["pkg"])?;
+    // (The client had the `/rs/` of the TS client it was built beside: a page there sends an old link on to it.)
+    std::fs::create_dir_all(out.join("rs")).map_err(|e| format!("rs/: {e}"))?;
+    std::fs::write(
+        out.join("rs/index.html"),
+        "<!doctype html>\n<meta charset=\"utf-8\" />\n<meta http-equiv=\"refresh\" content=\"0; url=../\" />\n<title>Idyll Lives</title>\n<a href=\"../\">Idyll Lives</a>\n",
+    )
+    .map_err(|e| format!("rs/index.html: {e}"))?;
 
     let bundle = bundle(out, &hashed, source)?;
     std::fs::write(out.join("bundle.json"), bundle).map_err(|e| format!("bundle.json: {e}"))?;
     let sw = out.join("isolation-sw.js");
     std::fs::write(&sw, stamp(&text(&sw)?, &id)?).map_err(|e| format!("isolation-sw.js: {e}"))?;
-    let page = out.join("rs/index.html");
+    let page = out.join("index.html");
     std::fs::write(&page, stamp_page(&text(&page)?, &id)?)
-        .map_err(|e| format!("rs/index.html: {e}"))?;
+        .map_err(|e| format!("index.html: {e}"))?;
 
     if !opts.bench {
         let header = format!(
@@ -542,9 +545,9 @@ fn stamp(code: &str, id: &str) -> Result<String, String> {
 /// worker sweeps its cache by).
 fn stamp_page(page: &str, id: &str) -> Result<String, String> {
     if page.matches(BUNDLE_DEV).count() != 1 {
-        return Err(format!("rs/index.html has no single `{BUNDLE_DEV}`"));
+        return Err(format!("index.html has no single `{BUNDLE_DEV}`"));
     }
-    Ok(page.replacen(BUNDLE_DEV, &format!("../bundle.json?v={id}"), 1))
+    Ok(page.replacen(BUNDLE_DEV, &format!("bundle.json?v={id}"), 1))
 }
 
 /// The commit the site is built from: CI's, else git's HEAD.
@@ -759,8 +762,8 @@ fn plain(file: &str) -> String {
     format!("{}.{ext}", &stem[..stem.len().saturating_sub(9)])
 }
 
-/// The static page with its one generated line (paths relative to `rs/`, so the site works under any base): the
-/// shell's glue imported and started, `shell_main` called with the site's other `files` by plain name.
+/// The static page with its one generated line (paths relative to the site's root, so the site works under any base):
+/// the shell's glue imported and started, `shell_main` called with the site's other `files` by plain name.
 fn page(
     template: &str,
     shell_glue: &str,
@@ -768,17 +771,17 @@ fn page(
     files: &[&str],
 ) -> Result<String, String> {
     if template.matches(MARKER).count() != 1 {
-        return Err(format!("web/rs/index.html: needs exactly one {MARKER}"));
+        return Err(format!("web/pages/index.html: needs exactly one {MARKER}"));
     }
     // (`bundle.json` with the build's id, which the client reads its `bundle.json` by: `build` stamps it; 'dev', the
     // dev server's and a loader-only build's, means no bundle.)
     let files: Vec<String> = files
         .iter()
-        .map(|f| format!("'{}': '../assets/{f}'", plain(f)))
+        .map(|f| format!("'{}': 'assets/{f}'", plain(f)))
         .chain([format!("'bundle.json': '{BUNDLE_DEV}'")])
         .collect();
     let line = format!(
-        "<script type=\"module\">import init, {{ shell_main }} from '../assets/{shell_glue}'; await init({{ module_or_path: '../assets/{shell_wasm}' }}); await shell_main({{ {} }});</script>",
+        "<script type=\"module\">import init, {{ shell_main }} from './assets/{shell_glue}'; await init({{ module_or_path: './assets/{shell_wasm}' }}); await shell_main({{ {} }});</script>",
         files.join(", ")
     );
     Ok(template.replace(MARKER, &line))
@@ -844,15 +847,15 @@ mod tests {
         let files = ["client-0a1b2c3d.wasm", "client-worker-00ff00ff.js"];
         let out = page(&format!("<body>{MARKER}</body>"), "s.js", "s.wasm", &files).unwrap();
         assert!(out.starts_with(
-            "<body><script type=\"module\">import init, { shell_main } from '../assets/s.js';"
+            "<body><script type=\"module\">import init, { shell_main } from './assets/s.js';"
         ));
         assert!(out.contains(
-            "shell_main({ 'client.wasm': '../assets/client-0a1b2c3d.wasm', 'client-worker.js': '../assets/client-worker-00ff00ff.js', 'bundle.json': '../bundle.json?v=dev' })"
+            "shell_main({ 'client.wasm': 'assets/client-0a1b2c3d.wasm', 'client-worker.js': 'assets/client-worker-00ff00ff.js', 'bundle.json': 'bundle.json?v=dev' })"
         ));
         assert!(
             stamp_page(&out, "abc1234")
                 .unwrap()
-                .contains("'bundle.json': '../bundle.json?v=abc1234' })")
+                .contains("'bundle.json': 'bundle.json?v=abc1234' })")
         );
         assert!(stamp_page("<body></body>", "abc1234").is_err());
         assert!(page("<body></body>", "s.js", "s.wasm", &files).is_err());

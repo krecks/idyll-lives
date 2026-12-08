@@ -3,7 +3,7 @@
  * The Graphics and Shading settings on the Rust client without a reload (FIX-P3-B): Shading at
  * once over the game, Graphics (`RESTART_KEYS`) the next time a game is loaded, in the same page.
  *
- * 1. A save of the village (`lib/browser.mjs` `villageSave`), continued on `/rs/` (Medium, the default).
+ * 1. A save of the village (`lib/browser.mjs` `villageSave`), continued on `/` (Medium, the default).
  * 2. A baseline Load of the same preset: the time from Load to the game up, the client's long frames in it.
  * 3. Shading changed over the game: the picture changes at once (time held, against two shots with nothing changed).
  * 4. Graphics Low (`--to high`: High) over the game: the notice, nothing changed in the game (`__gameStats().preset`);
@@ -46,7 +46,7 @@ const files = Bun.serve({
 const server = await devServer({ url: flag('url', null), port: Number(flag('port', '5587')) });
 const { browser } = await launch({ headless: !args.includes('--headed') });
 const query = new URLSearchParams({ opt: `http://localhost:${files.port}/`, ...(thread === 'main' ? { thread: 'main' } : {}) });
-const PAGE = `${server.url}/rs/?${query}`;
+const PAGE = `${server.url}/?${query}`;
 
 let failed = 0;
 const check = (name, ok, got) => {

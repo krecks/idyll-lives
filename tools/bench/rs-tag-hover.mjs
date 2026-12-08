@@ -52,7 +52,7 @@ const hover = () =>
   page.evaluate(() => window.__shell?.setup?.stage?.hover ?? null);
 try {
   await page.goto(
-    `${server.url}/rs/?${new URLSearchParams({ opt: `http://localhost:${files.port}/`, ...(thread === "main" ? { thread: "main" } : {}) })}`,
+    `${server.url}/?${new URLSearchParams({ opt: `http://localhost:${files.port}/`, ...(thread === "main" ? { thread: "main" } : {}) })}`,
   );
   await page.waitForFunction(
     () =>

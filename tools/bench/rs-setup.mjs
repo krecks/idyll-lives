@@ -1,5 +1,5 @@
 /**
- * New game's five steps on the Rust client (U-07; `/rs/`, a bench build: `cargo client-loader --dev --bench`; `cargo
+ * New game's five steps on the Rust client (U-07; `/`, a bench build: `cargo client-loader --dev --bench`; `cargo
  * assets`' output in web/.assets/out), by the selectors `create.mjs` and `land.mjs` use: the menu's New game, step 1
  * (the place grid's arrow keys, the land made), "Lay out the streets →" (step 2), "Build the town →" (step 3) and
  * "Build again", "Choose a household →" (step 4: the cards, every face drawn, "Show others", a card looked at), a card's
@@ -64,7 +64,7 @@ const lap = (name) => {
 };
 
 try {
-  await page.goto(`${server.url}/rs/?${query}`);
+  await page.goto(`${server.url}/?${query}`);
   await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 200 });
   await page.waitForTimeout(800);
   t = Date.now();

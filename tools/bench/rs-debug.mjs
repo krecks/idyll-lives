@@ -43,7 +43,7 @@ for (const thread of threads) {
   const cdp = await context.newCDPSession(page);
   await cdp.send('Storage.clearDataForOrigin', { origin: new URL(server.url).origin, storageTypes: SITE_STORAGE });
   await cdp.detach();
-  await page.goto(`${server.url}/rs/?lot=1${thread === 'main' ? '&thread=main' : ''}`);
+  await page.goto(`${server.url}/?lot=1${thread === 'main' ? '&thread=main' : ''}`);
   let there = false;
   for (const end = Date.now() + 120_000; Date.now() < end && !there; await wait(250)) {
     there = await ev(async () => typeof window.__sims === 'function' && (await window.__gameStats()).session?.revealed === true).catch(() => false);

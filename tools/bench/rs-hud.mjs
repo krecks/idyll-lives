@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * The Rust client's HUD over a game (RUST-PLAN.md U-03) in Chromium: the village bench save imported and continued
- * on the game's own page (`/rs/`, a bench build: `cargo client-loader --dev --bench`), then the HUD found through the
+ * on the game's own page (`/`, a bench build: `cargo client-loader --dev --bench`), then the HUD found through the
  * ARIA mirror by today's selectors, role and name, and worked with the real mouse and keyboard:
  *
  * 1. `.hud-root` up and the loading screen gone; the top bar's household, clock, `.speeds button` with
@@ -50,7 +50,7 @@ const measure = args.includes('--measure');
 const { browser } = await launch({ headless: !args.includes('--headed'), throughput });
 const query = new URLSearchParams({ opt: `http://localhost:${files.port}/`, ...(thread === 'main' ? { thread: 'main' } : {}) });
 if (measure) query.set('measure', '1');
-const PAGE = `${server.url}/rs/?${query}`;
+const PAGE = `${server.url}/?${query}`;
 
 let failed = 0;
 const check = (name, ok, got) => {

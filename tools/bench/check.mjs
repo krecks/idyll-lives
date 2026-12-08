@@ -3,7 +3,7 @@
  * Checking a model in a real browser, headless on the real GPU, at 1 % volume: the screenshots each
  * object task takes. Starts its own `cargo serve` from this checkout on the port given (or uses `--url`, a
  * server you started yourself from this checkout), and writes PNGs (and a JSON log) to `--out`. The page is the
- * client's `/rs/?lot=1&…` (a bench build: `cargo client-loader --dev --bench`), the game opened straight from
+ * client's `/?lot=1&…` (a bench build: `cargo client-loader --dev --bench`), the game opened straight from
  * `?state=`, its compressed assets served beside it as `?opt=`.
  *
  *   bun tools/bench/check.mjs <what> --port 5227 [options]
@@ -160,7 +160,7 @@ if (served && !url) {
   if (await portTaken(port)) fail(`port ${port} is in use (someone else's server?): pick a free one`);
   server = await serve({ port });
 }
-// (The client's page, `/rs/?lot=1&…`, a bench build: the game opened straight from `?state=`.)
+// (The client's page, `/?lot=1&…`, a bench build: the game opened straight from `?state=`.)
 const base = `${(url ?? server?.url ?? `http://localhost:${port}`).replace(/\/(rs\/?)?$/, '')}/rs`;
 // (The compressed assets, `?opt=`: D-02B.)
 const assets = served ? assetServer() : null;

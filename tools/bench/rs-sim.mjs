@@ -52,7 +52,7 @@ for (const thread of threads) {
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
   const ok = (name, pass, got) => check(thread, name, pass, got);
 
-  await page.goto(`${server.url}/rs/?probe=sim${thread === 'main' ? '&thread=main' : ''}`);
+  await page.goto(`${server.url}/?probe=sim${thread === 'main' ? '&thread=main' : ''}`);
   let p = await until(page, 'p.phase === "running" && p.world?.meshes && p.step > 0', 60_000);
   if (p?.phase !== 'running') {
     ok('the village save opens', false, { p, logs: logs.slice(-20) });

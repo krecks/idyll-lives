@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * The Rust client's Build mode screens (RUST-PLAN.md U-04) in Chromium, over the village save continued from the
- * menu (`/rs/`, a bench build: `cargo client-loader --dev --bench`), found through the ARIA mirror by role and name
+ * menu (`/`, a bench build: `cargo client-loader --dev --bench`), found through the ARIA mirror by role and name
  * and worked with the real mouse and keyboard:
  *
  * 1. B opens Build mode: the dock (Furnish), its tabs, Undo, Redo, the eyedropper; the first-use tip, "Got it" kept
@@ -50,7 +50,7 @@ const measure = args.includes('--measure');
 const throughput = args.includes('--throughput');
 const { browser } = await launch({ headless: !args.includes('--headed'), throughput });
 const query = new URLSearchParams({ opt: `http://localhost:${files.port}/`, ...(thread === 'main' ? { thread: 'main' } : {}), ...(measure ? { measure: '1' } : {}) });
-const PAGE = `${server.url}/rs/?${query}`;
+const PAGE = `${server.url}/?${query}`;
 
 let failed = 0;
 const check = (name, ok, got) => {

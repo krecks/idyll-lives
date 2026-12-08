@@ -35,7 +35,7 @@ const check = (thread, name, ok, got) => {
 async function open(context, query) {
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && console.error(`  page: ${m.text().slice(0, 300)}`));
-  await page.goto(`${server.url}/rs/?${query}`);
+  await page.goto(`${server.url}/?${query}`);
   return page;
 }
 

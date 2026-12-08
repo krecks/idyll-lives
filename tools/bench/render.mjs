@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * The rendering benchmark (`crates/client/app/src/bench`) over a matrix: starts `cargo serve`, opens
- * `/rs/?bench=<scene>` (a build with the bench hooks: `cargo client-loader --bench`) in Chromium on the real GPU
+ * `/?bench=<scene>` (a build with the bench hooks: `cargo client-loader --bench`) in Chromium on the real GPU
  * (WebGPU) at 1920×1080, device pixel ratio 1, once per preset × scenario × CPU slow-down × diagnostic, and writes
  * every result as JSON and a markdown table (medians when `--runs` > 1).
  *
@@ -48,7 +48,7 @@
  *     --reload-per-pose        a page for every picture (as before 2026-11-20) instead of one page per scene stepped
  *                              through its poses and hours (`window.__bench`)
  *     --pages [gallery,…]      with --shots: the dev pages instead (`PAGES`: the gallery, clips, residents and
- *                              poses benches, each held still, as `/rs/?gallery=1` or `/rs/?dev=<page>`), one PNG per page × diag
+ *                              poses benches, each held still, as `/?gallery=1` or `/?dev=<page>`), one PNG per page × diag
  *   --compare <dirA> <dirB>    pixel differences between two shot folders (and `--out` for the difference images):
  *                              `cargo shots compare`, which can be run by itself
  *   --headless / --headed      without or with a window (see below)
@@ -219,7 +219,7 @@ const NAMED_ONLY = /^(mirror|play|up|down|street|town|day|close|garden|ref|sky|w
 /**
  * Dev pages for `--shots --pages`: each held still (no wind, clips at a set time, residents' time
  * stepped by hand) so the same build draws the same picture. `path` names the client's page (`/gallery.html`:
- * `/rs/?gallery=1`, `/<page>.html`: `/rs/?dev=<page>`).
+ * `/?gallery=1`, `/<page>.html`: `/?dev=<page>`).
  */
 const PAGES = {
   'gallery-objects': { path: '/gallery.html', query: 'keys=model.sofa,model.armchair,model.bedDouble,model.fridge,model.bathtub,model.bookcaseTall,model.wardrobe,model.toilet,model.mirror,model.tableLamp&scale=adult&still' },
@@ -660,7 +660,7 @@ async function shots(o) {
 
 /**
  * The dev pages (`--shots --pages`, D-03; a `dev` build): each of `PAGES` is the client's
- * own page, `/rs/?gallery=1` or `/rs/?dev=<page>` with the same flags (`still`, `labels` and the rest), drawn at the
+ * own page, `/?gallery=1` or `/?dev=<page>` with the same flags (`still`, `labels` and the rest), drawn at the
  * same size and waited for until its lot has drawn (the page's title says so), then a moment for late loads. The
  * compressed assets (`web/.assets/out`) are served beside the page as `?opt=` (`cargo assets`).
  */
@@ -700,7 +700,7 @@ async function pageShots(o) {
         const logs = [];
         page.on('console', (m) => logs.push(m.text()));
         page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
-        await page.goto(`${base}/rs/?${query}`);
+        await page.goto(`${base}/?${query}`);
         // (The previews page: until every picture it asked for is in, `previews` in the title.)
         await page.waitForFunction(() => {
           try {

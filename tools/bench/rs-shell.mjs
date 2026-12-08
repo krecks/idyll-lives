@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * The Rust client's shell screens (RUST-PLAN.md U-06) in Chromium: the game's own page (`/rs/`, a bench build:
+ * The Rust client's shell screens (RUST-PLAN.md U-06) in Chromium: the game's own page (`/`, a bench build:
  * `cargo client-loader --dev --bench`) from a first visit to a saved game and back, as a player goes, found through
  * the ARIA mirror by role and name:
  *
@@ -60,7 +60,7 @@ const { browser } = await launch({ headless: !args.includes('--headed'), through
 const query = new URLSearchParams({ opt: `http://localhost:${files.port}/`, ...(thread === 'main' ? { thread: 'main' } : {}) });
 const measure = args.includes('--measure');
 if (measure) query.set('measure', '1');
-const PAGE = `${server.url}/rs/?${query}`;
+const PAGE = `${server.url}/?${query}`;
 
 let failed = 0;
 const check = (name, ok, got) => {

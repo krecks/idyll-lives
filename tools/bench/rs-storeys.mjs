@@ -87,7 +87,7 @@ await page.goto(`${server.url}/menu/still.jpg`);
 check('the village saved as a game', (await villageSave(page, server.url)) === 'village');
 
 // ---- 2. The client continues it ----
-await page.goto(`${server.url}/rs/?${query}`);
+await page.goto(`${server.url}/?${query}`);
 await page.locator('button.continue').waitFor({ timeout: 120_000 });
 await wait(800);
 await page.locator('button.continue').click();
