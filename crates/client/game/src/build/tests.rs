@@ -549,3 +549,40 @@ fn bodies_stand_across_tiles_as_the_ts() {
         }
     }
 }
+
+// A gate goes onto the edge under the pointer by a click and by a drag: the drag used to preview a gate and build
+// nothing (and, taken by nobody, it panned the camera instead).
+#[test]
+fn a_gate_goes_down_on_release_by_a_click_and_by_a_drag() {
+    let mut rig = village();
+    let world = rig.session.world.clone().unwrap();
+    let mut b = BuildBuy::new(rig.session.content.clone());
+    b.set_structure(&world);
+    let game = &mut rig.session.game;
+    game.place.storey = 0.0;
+    set(
+        game,
+        &json!({ "mode": "build", "buildTab": "build", "buildTool": "gate" }),
+    );
+    let mut out = Vec::new();
+    let (from, to) = ([608.5, 545.0], [610.5, 545.0]);
+    assert!(
+        b.press(Some(from), [0.0, 0.0], game, &mut out),
+        "the press is taken"
+    );
+    assert!(out.is_empty(), "the press builds nothing");
+    b.release(Some(to), true, game, &mut out);
+    let edits: Vec<Value> = out
+        .iter()
+        .flat_map(|e| match e {
+            Effect::Send(Command::Build { edits, .. }) => serde_json::to_value(edits)
+                .unwrap()
+                .as_array()
+                .cloned()
+                .unwrap(),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(edits.len(), 1, "{edits:?}");
+    assert_eq!(edits[0]["kind"], "gate", "{edits:?}");
+}

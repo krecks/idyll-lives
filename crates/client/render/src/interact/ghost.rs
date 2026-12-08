@@ -47,8 +47,10 @@ impl Ghost {
             self.shown = false;
             return false;
         };
-        let fresh = !self.shown || g.model != self.model;
-        let new_model = g.model != self.model;
+        // (Hidden, its copy was taken off the lot: the same model taken in hand again needs a new one, as a moved
+        // object is after the thing in hand before it was put down.)
+        let new_model = !self.shown || g.model != self.model;
+        let fresh = new_model;
         self.model.clone_from(&g.model);
         let (cx, cz) = object_centre(g.x, g.z, g.w, g.d, g.offset);
         self.goal = [cx, cz];
@@ -281,6 +283,18 @@ mod tests {
             }
         }
         assert!((g.alpha - GOLDEN_ALPHA).abs() < 1e-9);
+    }
+
+    /// The same model taken in hand again after it was put down (a move: the thing bought before it was the same
+    /// model) is a new copy for the caller to add: hiding it removed the one the lot had.
+    #[test]
+    fn the_same_model_taken_again_is_a_new_copy() {
+        let mut g = Ghost::default();
+        assert!(g.set(Some(&ghost(1.0, 0.0, true))));
+        assert!(!g.set(Some(&ghost(2.0, 0.0, true))));
+        assert!(!g.set(None));
+        assert!(!g.shown);
+        assert!(g.set(Some(&ghost(1.0, 0.0, true))));
     }
 
     const GOLDEN: [[f64; 16]; 3] = include!("golden_ghost.txt");
