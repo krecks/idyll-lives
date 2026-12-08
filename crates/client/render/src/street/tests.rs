@@ -618,6 +618,39 @@ fn the_lots_pools_stay_hidden_with_the_basement_in_view_when_night_falls() {
     );
 }
 
+/// A lot the town gives no street side (a lone plot, the bench states' `review-stage`): it is laid out all the same, so
+/// the viewed lot's share — its porch, its dressing — is planned and drawn. The street had left such a plot out, and
+/// with it the only thing that draws a porch in game mode.
+#[test]
+fn a_lone_plot_with_no_street_side_still_gets_its_share_planned() {
+    let mut world = town();
+    world.plots.truncate(1);
+    // (No roads and nothing said of a facing: as the bench states' worlds have it.)
+    world.meta = None;
+    world.porches = Some(
+        serde_json::from_value(json!([{ "plot": 0, "axis": "h", "x": 8, "z": 14, "out": 1 }]))
+            .expect("a porch"),
+    );
+    let world = Rc::new(world);
+    let mut street = Street::new(Options::default());
+    planned(&mut street, &world, 0.0);
+    let id = street
+        .layout
+        .as_ref()
+        .and_then(|l| l.town.focus_chunk(0.0))
+        .expect("the lone lot's chunk");
+    let plan = street
+        .planned
+        .get(&(id as i64))
+        .and_then(|l| l.first())
+        .expect("its chunk planned");
+    let lot = plan.lot.as_ref().expect("the viewed lot's share planned");
+    assert!(
+        !lot.parts.is_empty(),
+        "the porch and the dressing are in the share"
+    );
+}
+
 /// A big mesh is cut into one a 32 m square, every triangle kept with its corners and its wall cuts; a small one
 /// stays whole.
 #[test]
@@ -997,9 +1030,18 @@ fn a_porch_on_the_viewed_lot_brings_its_landing_posts_and_canopy() {
     let none = with(None);
     // The test town's north house is [3, 5, 13, 14]: its front wall at z 14 (out 1) and its back at z 5 (out -1).
     for (what, p) in [
-        ("front", json!({ "plot": 0, "axis": "h", "x": 8, "z": 14, "out": 1 })),
-        ("back", json!({ "plot": 0, "axis": "h", "x": 8, "z": 5, "out": -1 })),
-        ("side", json!({ "plot": 0, "axis": "v", "x": 3, "z": 9, "out": -1 })),
+        (
+            "front",
+            json!({ "plot": 0, "axis": "h", "x": 8, "z": 14, "out": 1 }),
+        ),
+        (
+            "back",
+            json!({ "plot": 0, "axis": "h", "x": 8, "z": 5, "out": -1 }),
+        ),
+        (
+            "side",
+            json!({ "plot": 0, "axis": "v", "x": 3, "z": 9, "out": -1 }),
+        ),
     ] {
         let some = with(Some(p));
         println!("{what:6} no porch: {none:?}   porch: {some:?}");
