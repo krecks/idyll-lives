@@ -3,8 +3,9 @@
 //! (`tests/golden/birds.snap`) and the recorded parts (`tests/golden/recorded/birds.json`), read as they are.
 
 use super::*;
+use crate::characters::data::golden::to_base64;
 use client_base::protocol_world::WorldStructure;
-use client_base::testing::public_file;
+use client_base::testing::{check_golden, check_golden_text, public_file};
 use serde_json::{Value, json};
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -569,14 +570,16 @@ fn a_day_and_a_night_of_birds_as_recorded() {
     ] {
         assert!(v > 0);
     }
-    let want: Vec<&str> = SNAPSHOT
-        .lines()
-        .skip_while(|l| *l != "[")
-        .skip(1)
-        .take_while(|l| *l != "]")
-        .map(|l| l.trim_start_matches("  \"").trim_end_matches("\","))
-        .collect();
-    assert_eq!(record, want);
+    // The snapshot's head and tail kept, its lines the record's.
+    let (head, tail) = (
+        &SNAPSHOT[..SNAPSHOT.find("\n[\n").unwrap() + 3],
+        &SNAPSHOT[SNAPSHOT.rfind("\n]\n").unwrap() + 1..],
+    );
+    let lines: String = record.iter().map(|l| format!("  \"{l}\",\n")).collect();
+    check_golden_text(
+        "crates/client/scene/tests/golden/birds.snap",
+        &format!("{head}{lines}{tail}"),
+    );
     birds.dispose();
 }
 
@@ -616,10 +619,7 @@ fn a_birds_parts_drawn_as_recorded_number_for_number() {
         .chunks(8)
         .map(|b| f64::from_le_bytes(b.try_into().unwrap()))
         .collect();
-    let want: Vec<u32> = base64(fixture["parts"]["f32"].as_str().unwrap())
-        .chunks(4)
-        .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
-        .collect();
+    let mut parts: Vec<u8> = Vec::new();
     let lot = lot();
     let (mut birds, _) = birds_with(numbers(3), false);
     let _ = birds.set_quality(BirdQuality {
@@ -669,21 +669,19 @@ fn a_birds_parts_drawn_as_recorded_number_for_number() {
         let o = b.slot * 16;
         let look = birds.looks[si].as_ref().unwrap();
         for part in 0..5 {
-            let got: Vec<u32> = look.buffers[part][o..o + 16]
-                .iter()
-                .map(|v| v.to_bits())
-                .collect();
-            assert_eq!(
-                got,
-                want[(n * 5 + part) * 16..(n * 5 + part + 1) * 16],
-                "case {n} part {part}"
-            );
+            for v in &look.buffers[part][o..o + 16] {
+                parts.extend(v.to_le_bytes());
+            }
         }
         birds.birds[i] = b;
         checked += 1;
     }
     assert_eq!(checked, 300);
     birds.dispose();
+    check_golden(
+        "crates/client/scene/tests/golden/recorded/birds.json",
+        [("/parts/f32", json!(to_base64(&parts)))],
+    );
 }
 
 #[test]

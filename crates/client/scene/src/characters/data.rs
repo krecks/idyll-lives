@@ -1080,6 +1080,26 @@ pub mod golden {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/misc.json");
         serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
     }
+
+    /// Bytes as the recorded fixtures keep them (base64 with padding), for blessing them.
+    pub fn to_base64(bytes: &[u8]) -> String {
+        const ABC: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::new();
+        for c in bytes.chunks(3) {
+            let n = c
+                .iter()
+                .enumerate()
+                .fold(0u32, |n, (i, &b)| n | (b as u32) << (16 - 8 * i));
+            for k in 0..4 {
+                out.push(if k <= c.len() {
+                    ABC[(n >> (18 - 6 * k)) as usize & 63] as char
+                } else {
+                    '='
+                });
+            }
+        }
+        out
+    }
 }
 
 #[cfg(test)]

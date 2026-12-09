@@ -2,8 +2,10 @@
 //! maths, their cost, on the land, riding, crossfades and the close-up body.
 
 use super::*;
+use crate::characters::data::golden::to_base64;
 use crate::characters::view::RowChange;
 use client_base::snapshot_layout::{HeaderLayout, SimField, SnapshotLayout, sim_fields};
+use client_base::testing::check_golden;
 use client_base::url::Url;
 use std::future::Future;
 use std::pin::pin;
@@ -480,14 +482,22 @@ fn a_second_user_of_the_set_fetches_nothing_and_shares_its_clips() {
 /// numbers, number for number (`tests/golden/recorded/residents.json`).
 #[test]
 fn the_matrix_maths_the_residents_code_uses() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden/recorded/residents.json");
-    let b: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    const PATH: &str = "crates/client/scene/tests/golden/recorded/residents.json";
+    let b: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../")
+                .join(PATH),
+        )
+        .unwrap(),
+    )
+    .unwrap();
     let cases = b["cases"].as_u64().unwrap() as usize;
     assert_eq!(cases, 200);
     let c = &b["compose"];
-    let [q, t, ride, composed, multiplied, rotation] =
-        ["q", "t", "ride", "composed", "multiplied", "rotation"].map(|k| numbers(&c[k]));
+    let [q, t, ride] = ["q", "t", "ride"].map(|k| numbers(&c[k]));
+    let (mut composed, mut multiplied, mut rotation, mut heights) =
+        (vec![], vec![], vec![], vec![]);
     for n in 0..cases {
         // A placement carried by a ride, composed, multiplied and decomposed (in float32 matrices).
         let mut m = [0f64; 16];
@@ -508,41 +518,34 @@ fn the_matrix_maths_the_residents_code_uses() {
             &mut m,
         );
         let ours: [f32; 16] = m.map(|v| v as f32);
-        assert_eq!(
-            ours.map(f64::from).to_vec(),
-            composed[n * 16..n * 16 + 16].to_vec(),
-            "composed {n}"
-        );
+        composed.extend(ours.iter().flat_map(|v| v.to_le_bytes()));
         let r: [f64; 16] = std::array::from_fn(|k| f(ride[n * 16 + k]));
         let mut out = [0f64; 16];
         crate::math::multiply(&ours.map(f64::from), &r, &mut out);
         let ours: [f32; 16] = out.map(|v| v as f32);
-        assert_eq!(
-            ours.map(f64::from).to_vec(),
-            multiplied[n * 16..n * 16 + 16].to_vec(),
-            "multiplied {n}"
-        );
+        multiplied.extend(ours.iter().flat_map(|v| v.to_le_bytes()));
         let rot = crate::characters::rig::rotation_of(&ours);
-        assert_eq!(
-            rot.to_vec(),
-            rotation[n * 4..n * 4 + 4].to_vec(),
-            "rotation {n}"
-        );
+        rotation.extend(rot.iter().flat_map(|v| v.to_le_bytes()));
     }
     // A bone's height at rest, from the inverse of its inverse bind matrix.
     let inverse = numbers(&b["bindY"]["inverseBinds"]);
-    let heights = numbers(&b["bindY"]["heights"]);
     let mut m = vec![0f32; 32];
     for n in 0..cases {
         for k in 0..16 {
             m[16 + k] = inverse[n * 16 + k] as f32;
         }
-        assert_eq!(
-            crate::characters::rig::bind_y(&m, 1),
-            heights[n],
-            "bind_y {n}"
-        );
+        heights.extend(crate::characters::rig::bind_y(&m, 1).to_le_bytes());
     }
+    check_golden(
+        PATH,
+        [
+            ("/compose/composed/f32", composed),
+            ("/compose/multiplied/f32", multiplied),
+            ("/compose/rotation/f64", rotation),
+            ("/bindY/heights/f64", heights),
+        ]
+        .map(|(k, v)| (k, serde_json::json!(to_base64(&v)))),
+    );
 }
 
 /// The residents test's lot: a station each, in a row.
