@@ -1,10 +1,10 @@
-//! The selection marker over the selected resident (`pc/selectionMarker.ts`; inventory tools.md 5): `model.marker`,
+//! The selection marker over the selected resident: `model.marker`,
 //! a soft four-point star, unlit, its faces shaded by vertex colours (a hot core, deeper towards the ray tips), a
 //! thin deeper outline (an inverted hull: pushed out along the normals and wound the other way round, so its front
 //! faces are the ones culled) and a faint added glow disc behind it. All three face the camera, float clear of the
 //! head with a slow bob and a breathing pulse (none with reduced motion), grow a little with the camera's distance
-//! and take the resident's mood colour (`LOOK.marker`, by `EMOTION_MOOD`). Today's `HOT` (PlayCanvas clamps an
-//! emissive vertex colour to 1) is dropped: the colours past 1 go through `shape::HOT`.
+//! and take the resident's mood colour (`LOOK.marker`, by `emotion_mood`). The colours past 1 go through
+//! `shape::HOT`.
 
 use super::mesh::{Mesh, from_linear, hex, rgba, shape};
 use crate::lot::Part;

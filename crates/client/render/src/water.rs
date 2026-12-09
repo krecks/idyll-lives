@@ -1,8 +1,7 @@
-//! The landscape's water (RUST-PLAN.md 8.3 R-16; render-plan/inventory/world.md 9; today's pc/water.ts and the water
-//! half of pc/nature.ts): the sea's sheet at the water line under the whole landscape, a height field's water above
+//! The landscape's water: the sea's sheet at the water line under the whole landscape, a height field's water above
 //! the sea's level tile by tile (`pond_quads`), the flow map the water runs by (`water_flow`: a texel a sample of the
 //! land and a still one round it, worked out again as far as a change reaches and uploaded by rows), the ripples'
-//! texture (`ripple_texels`, H-07), and whether any of it is in view (`in_view`: a held view keeps drawing at
+//! texture (`ripple_texels`), and whether any of it is in view (`in_view`: a held view keeps drawing at
 //! `WATER_HZ` while it is). All drawn through the lot's core in its own region (`lot::Kind::Water`, blended in a phase
 //! of its own) with `wgsl/water.wgsl` and the outdoor layout's group 3, which also binds the clouds' band's picture
 //! (`sky::clouds_rgba`).
@@ -24,7 +23,7 @@ use client_scene::water_flow::{
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
 
-/// How often a held view with flowing water in it is drawn (today's `WATER_FRAME_MS`).
+/// How often a held view with flowing water in it is drawn.
 pub const WATER_HZ: f64 = 30.0;
 /// The still texels round the flow map.
 const BORDER: usize = 1;
@@ -75,7 +74,7 @@ pub fn ripple_texels(size: usize) -> Vec<u8> {
     let waves = waves_of(&mut rand, 2.0, 9.0, 1.6);
     let fine = waves_of(&mut rand, 4.0, 12.0, 1.0);
     let n = size * size;
-    // (Kept in single precision, as today's `Float32Array`s.)
+    // (Kept in single precision, as the goldens were made.)
     let (mut height, mut sx, mut sz) = (vec![0f32; n], vec![0f32; n], vec![0f32; n]);
     let phase = |w: &Wave, i: usize, j: usize| {
         (w.kx * i as f64 + w.kz * j as f64) / size as f64 * PI * 2.0 + w.p
@@ -244,7 +243,7 @@ impl Water {
         w
     }
 
-    /// The datum taken on (`d`: the viewed lot's pad moved, `applyDatum`): the sheet and the ponds drawn that much lower,
+    /// The datum taken on (`d`: the viewed lot's pad moved): the sheet and the ponds drawn that much lower,
     /// put up again at the next `sync`.
     pub fn set_datum(&mut self, lot: &mut Lot, d: f64) {
         self.datum = d;
@@ -330,8 +329,7 @@ impl Water {
         self.measure(land, &rect);
     }
 
-    /// The ponds of `tiles` made again (`pondsIn`: a stamp's, a stroke's), the sheet as the land now needs
-    /// (`sheetAsNeeded`).
+    /// The ponds of `tiles` made again (a stamp's, a stroke's), the sheet as the land now needs (`sheet_as_needed`).
     pub fn tiles_changed(&mut self, layout: &LandscapeLayout, tiles: &[usize]) {
         for &k in tiles {
             match layout
@@ -409,7 +407,7 @@ impl Water {
         (self.sheet.is_some(), self.ponds.len(), wet)
     }
 
-    /// Whether any of the water drawn is in `view` (`Landscape.waterInView`: a square of the land's water, or with no
+    /// Whether any of the water drawn is in `view` (a square of the land's water, or with no
     /// height field the sheet).
     pub fn in_view(&self, view: &View) -> bool {
         if self.sheet.is_none() && self.ponds.is_empty() {
@@ -666,7 +664,7 @@ mod tests {
         layout
     }
 
-    /// `Landscape.waterInView`: the lake's square in view keeps the view drawing; looking away from it, or with no
+    /// The lake's square in view keeps the view drawing; looking away from it, or with no
     /// water drawn, it does not. The flow map is the land's, a still texel round it.
     #[test]
     fn water_in_view_is_its_squares_in_view() {
@@ -851,8 +849,8 @@ mod tests {
     }
 
     #[test]
-    fn the_ripples_are_todays() {
-        // Goldens from the TS (`rippleTexels()` in `bun`): per channel the sum, and five texels (i, j).
+    fn the_ripples_match_the_golden() {
+        // The golden: per channel the sum, and five texels (i, j).
         let t = ripple_texels(RIPPLE_SIZE);
         assert_eq!(t.len(), 65536);
         let mut sums = [0u64; 4];

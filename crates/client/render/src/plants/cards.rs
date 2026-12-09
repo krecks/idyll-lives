@@ -1,6 +1,5 @@
-//! The trees' impostor cards' pictures (RUST-PLAN.md 2.2 "Impostors", R-15): what `pc/impostors.ts` does with the
-//! pixels its bake reads back, ported function by function (`fit`, `compose`, `bleed`; a test holds each against the
-//! TS's own), and the mipmaps the TS leaves to the GPU. `bake.rs` draws the pixels with the plants' own rows.
+//! The trees' impostor cards' pictures: what is done with the pixels the bake reads back (`fit`, `compose`, `bleed`; a
+//! test holds each to its golden), and their mipmaps. `bake.rs` draws the pixels with the plants' own rows.
 //!
 //! The bake's target is `WIDTH` × `HEIGHT` · `BANDS` texels: four bands from the top (the colour by day, by night,
 //! the normals, the surface), each `COLUMNS` sides × `ROWS` heights of `TILE`² tiles. A card's four pictures are four
@@ -19,7 +18,7 @@ pub const HEIGHT: usize = TILE * ROWS;
 /// The normals' band in the bake's target.
 const NORMALS: usize = 2;
 /// The picture's margin round the tree's outline; a first framing that needs less than `FRAMED` of its card is drawn
-/// again framed to it; edges bled this far (texels) into the clear ones (`impostors.ts`).
+/// again framed to it; edges bled this far (texels) into the clear ones.
 const MARGIN: f64 = 1.06;
 pub const FRAMED: f32 = 0.85;
 const BLEED: usize = 4;
@@ -40,7 +39,7 @@ pub fn loose(lo: [f32; 3], hi: [f32; 3]) -> (f32, f32) {
 
 /// Where the tree is in its first pictures (`pixels`: the bake's target, drawn with the card `half` m across): how
 /// far the aim must come down the trunk (m) for the tree to stand in its tiles' middles, and the half (m) that then
-/// holds it in every tile (`impostors.ts` `fit`: the colour's rows only). None: a height shows nothing.
+/// holds it in every tile (the colour's rows only). None: a height shows nothing.
 pub fn fit(pixels: &[u8], half: f32) -> Option<(f32, f32)> {
     let mid = TILE as f64 / 2.0;
     let per_metre = TILE as f64 / (2.0 * f64::from(half));
@@ -76,7 +75,7 @@ pub fn fit(pixels: &[u8], half: f32) -> Option<(f32, f32)> {
 
 /// A picture (`WIDTH` × `HEIGHT`, RGBA) from the bake's `pixels`: `band`'s colour as drawn, opaque where the tree is,
 /// its edges bled; or (`normals`) each texel's normal across its tile's view, up it and towards the eye that drew it,
-/// as `n * 0.5 + 0.5` (`impostors.ts` `compose`).
+/// as `n * 0.5 + 0.5`.
 pub fn compose(pixels: &[u8], band: usize, normals: bool) -> Vec<u8> {
     let mut out = vec![0u8; WIDTH * HEIGHT * 4];
     let views: Vec<[[f64; 3]; 3]> = ELEVATIONS
@@ -115,7 +114,7 @@ pub fn compose(pixels: &[u8], band: usize, normals: bool) -> Vec<u8> {
                 let view = &views[y / TILE * COLUMNS + x / TILE];
                 for (k, axis) in view.iter().enumerate() {
                     let d = axis[0] * g[0] + axis[1] * g[1] + axis[2] * g[2];
-                    // (JS's `Math.round`, halves up, into a `Uint8Array`: a normal longer than one wraps there.)
+                    // (Rounded halves up, into a byte: a normal longer than one wraps there.)
                     out[o + k] =
                         (((d * 0.5 + 0.5) * 255.0 + 0.5).floor() as i64).rem_euclid(256) as u8;
                 }
@@ -130,7 +129,7 @@ pub fn compose(pixels: &[u8], band: usize, normals: bool) -> Vec<u8> {
 }
 
 /// The clear texels next to the picture take its colour (still clear), `BLEED` texels out, within each tile
-/// (`impostors.ts` `bleed`; here only the outline's texels are visited, a pass at a time).
+/// (only the outline's texels are visited, a pass at a time).
 pub fn bleed(px: &mut [u8]) {
     let mut filled: Vec<bool> = px.as_chunks::<4>().0.iter().map(|t| t[3] != 0).collect();
     let around = |i: usize| {
@@ -224,9 +223,8 @@ impl Srgb {
     }
 }
 
-/// A picture's levels down to one texel as the GPU makes them for today's pictures (PlayCanvas renders each level
-/// from the one before, a texel the mean of four): `colour`: an sRGB picture, averaged decoded; else plain. The
-/// opacity is always plain.
+/// A picture's levels down to one texel, each level from the one before, a texel the mean of four: `colour`: an sRGB
+/// picture, averaged decoded; else plain. The opacity is always plain.
 pub fn mipmaps(level: Vec<u8>, colour: bool, srgb: &Srgb) -> Vec<Vec<u8>> {
     let (mut w, mut h) = (WIDTH, HEIGHT);
     let mut levels = vec![level];

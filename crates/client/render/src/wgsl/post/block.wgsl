@@ -10,14 +10,14 @@ struct Post {
     // The vignette: the view position's scale and offset; the colour and power.
     vignette1: vec4f,
     vignette2: vec4f,
-    // The colour curves (`vCameraColorCurveNeutral`, `Positive`, `Negative`).
+    // The colour curves (neutral, positive, negative).
     curve_neutral: vec4f,
     curve_positive: vec4f,
     curve_negative: vec4f,
     // rgb: the night grade's tint.
     night_tint: vec4f,
-    // The bloom (R-10, today's PlayCanvas bloom): x how much of it the compose adds (0 by day: its passes are not
-    // drawn), y the threshold its first downsample keeps above, z the soft knee (half the threshold).
+    // The bloom: x how much of it the compose adds (0 by day: its passes are not drawn), y the threshold its first
+    // downsample keeps above, z the soft knee (half the threshold).
     bloom: vec4f,
 }
 
@@ -38,7 +38,7 @@ fn vs(@builtin(vertex_index) i: u32) -> VsOut {
     return VsOut(vec4f(p * 2.0 - 1.0, 0.0, 1.0), vec2f(p.x, 1.0 - p.y));
 }
 
-/// The moonlight grade (today's `nightGrade.ts`), in display space: the dark, not warm tones lose their colour and
+/// The moonlight grade, in display space: the dark, not warm tones lose their colour and
 /// take the tint; warm pixels (lamplight) and very bright ones keep theirs.
 fn night_grade(c: vec3f, amount: f32) -> vec3f {
     let l = dot(c, vec3f(0.299, 0.587, 0.114));

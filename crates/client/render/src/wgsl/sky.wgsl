@@ -1,17 +1,15 @@
-// The sky (RUST-PLAN.md 3 "Fog, land veil, sky colour behind"; render-plan/inventory/world.md 10; today's pc/nature.ts
-// `Sky`, pc/landHaze.ts, shaders/fog.ts `skyFog`):
+// The sky:
 //
-// - `sky`: the dome, a sphere of `frame.outdoor.low.w` m round the eye, made here from the vertex index (no
-//   buffer). Its colour is worked out per pixel along the eye's line (`fog.wgsl` `dome_colour`: the double
-//   linearising kept, clamped to 1 as today's vertex colours are). Unlit, out of the haze, drawn after the opaque
-//   things and only where nothing nearer is (depth tested, not written): what lies past its radius is hidden, as
-//   today.
-// - `clouds`: the band of clouds, an open tapered cylinder of 48 sides from about 3° to 32° over the horizon,
-//   turned about y by `frame.outdoor.high.w`, the clouds' picture (`clouds`, the outdoor group) twice round it.
-//   Today's faces are doubled so the clouds blend in twice: one draw here, at 1 - (1 - a)² (the same picture).
-//   Unlit, out of the haze, in `frame.outdoor.clouds` (its w: drawn at all).
-// - `land_haze`: the curtain closing the landscape's cut edge (shared/landVeil.ts `curtain`, the static vertex
-//   format, position only read), in the dome's colour behind it, as the veil takes the land beside it to.
+// - `sky`: the dome, a sphere of `frame.outdoor.low.w` m round the eye, made here from the vertex index (no buffer).
+//   Its colour is worked out per pixel along the eye's line (`fog.wgsl` `dome_colour`: the double linearising kept,
+//   clamped to 1). Unlit, out of the haze, drawn after the opaque things and only where nothing nearer is (depth
+//   tested, not written): what lies past its radius is hidden.
+// - `clouds`: the band of clouds, an open tapered cylinder of 48 sides from about 3° to 32° over the horizon, turned
+//   about y by `frame.outdoor.high.w`, the clouds' picture (`clouds`, the outdoor group) twice round it. The clouds
+//   blend in twice (a doubled face): one draw here, at 1 - (1 - a)² (the same picture). Unlit, out of the haze, in
+//   `frame.outdoor.clouds` (its w: drawn at all).
+// - `land_haze`: the curtain closing the landscape's cut edge (the static vertex format, position only read), in the
+//   dome's colour behind it, as the veil takes the land beside it to.
 //@ pipeline sky passes=main,mirror vertex=none depth=test cull=none layout=lines
 //@ pipeline clouds passes=main,mirror vertex=none blend=alpha depth=test cull=none layout=outdoor defines=CLOUDS
 //@ pipeline land_haze passes=main vertex=static cull=none layout=lines later
@@ -55,7 +53,7 @@ fn band_vertex(vertex: u32) -> VsOut {
     let rr = r * mix(1.0, BAND_TOP, up);
     let a = f32(j) * 2.0 * PI / f32(SIDES);
     let p = vec3f(cos(-a) * rr, (up - 0.5) * r * BAND_HEIGHT + r * BAND_UP, sin(-a) * rr);
-    // (Today's turn about y: the band's own space is the game's.)
+    // (A turn about y: the band's own space is the game's.)
     let t = frame.outdoor.high.w;
     let turned = vec3f(p.x * cos(t) + p.z * sin(t), p.y, -p.x * sin(t) + p.z * cos(t));
     var out: VsOut;

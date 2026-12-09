@@ -1,5 +1,5 @@
-//! The traffic lights drawn (`pc/signals.ts`; the rule is `movers::Signals`): the model (`model.trafficLight`) and
-//! its far version as the street has them on the side core, each lens's glow apart (`glowApart`: the lens's faces
+//! The traffic lights drawn (the rule is `movers::Signals`): the model (`model.trafficLight`) and
+//! its far version as the street has them on the side core, each lens's glow apart (the lens's faces
 //! again in its glow colour, drawn over the dark lens while its lamp is lit) and the pedestrians' head (its housing,
 //! its don't-walk and walk figures), all copies in one region of the lot's side core, placed again when the rule
 //! writes them. Casts the sun's map as the street's props (the poles and the housings only).

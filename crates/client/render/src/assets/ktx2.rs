@@ -1,4 +1,4 @@
-//! KTX2 textures (OD-10 (a)): GPU-ready blocks, each level zstd-supercompressed (`cargo assets` writes them,
+//! KTX2 textures: GPU-ready blocks, each level zstd-supercompressed (`cargo assets` writes them,
 //! `crates/dev/src/assets/texture.rs` `gpu_ready`), read here and uploaded as they are. No transcoder: a file
 //! of Basis Universal ETC1S (scheme 1) is refused.
 
@@ -15,8 +15,8 @@ const IDENTIFIER: [u8; 12] = [
     0xAB, 0x4B, 0x54, 0x58, 0x20, 0x32, 0x30, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A,
 ];
 
-/// The block formats read, by `vkFormat`: always the unorm format (colour maps are decoded with `pow 2.2`,
-/// RUST-PLAN.md 2.2 "Materials"), an sRGB-tagged file too.
+/// The block formats read, by `vkFormat`: always the unorm format (colour maps are decoded with `pow 2.2`),
+/// an sRGB-tagged file too.
 fn format(vk: u32) -> Option<wgpu::TextureFormat> {
     use wgpu::TextureFormat as F;
     Some(match vk {

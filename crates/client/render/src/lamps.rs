@@ -1,17 +1,15 @@
-//! The viewed house's interior lights (RUST-PLAN.md 2.1 pass 4, 3 "Room lights", "Lamps by room"; R-07): where they
-//! stand (`place_lights`, today's `shared/house.ts` `placeLights`), which of them light (`assign`: 32 on Medium and
-//! High, the four the biggest rooms get first on Low), their light records (`LampRow`: place, range, colour in the
+//! The viewed house's interior lights: where they stand (`place_lights`), which of them light (`assign`: 32 on Medium
+//! and High, the four the biggest rooms get first on Low), their light records (`LampRow`: place, range, colour in the
 //! shading's units, way and cones, room), and per room the list of the lamps that may light it (`RoomRow`), with its
-//! lamps' bounce and the sky's share (`roomLight`). Today's `pc/lamps.ts` `assign`, `shape`, `applyRoomLights` and
-//! `applyRoomLight`; the fades are `policy::lamps`' (S-11).
+//! lamps' bounce and the sky's share; the fades are `policy::lamps`'.
 //!
 //! A lamp lights only its room. The fragment knows its room from the room mask (`wgsl/lamps.wgsl`) and loops only its
 //! room's list: no cluster grid, no pass, nothing per frame on the CPU but a write when a lamp or its fade changed.
 //! Rooms are the mask's numbers: 0 unknown (off the lot in view), 1 outdoors, 2 and up a room. A lamp is of the room
-//! the mask has at its light (today's shader test, `gameRoomSkip`), so the lists are built from that: a room's list
-//! holds its own lamps and those of no known room (lit everywhere, as today); row 0 (a fragment of no known room)
-//! every lamp. A lamp whose light stands in no known room, or in another than its tile's, crosses rooms:
-//! `Lit::crossing` counts them, and they are listed where they light.
+//! the mask has at its light (the shader's test), so the lists are built from that: a room's list holds its own lamps
+//! and those of no known room (lit everywhere); row 0 (a fragment of no known room) every lamp. A lamp whose light
+//! stands in no known room, or in another than its tile's, crosses rooms: `Lit::crossing` counts them, and they are
+//! listed where they light.
 
 use crate::policy::lamps::{LampUse, Lamps as Levels};
 use crate::units::SUN_UNITS;
@@ -26,7 +24,7 @@ use client_scene::room_light::{ROOM, room_light};
 use std::collections::HashMap;
 use std::f64::consts::PI;
 
-/// Interior lights with clustered lamps (the preset's `clusteredLamps`: every lamp, up to this), and without.
+/// Interior lights with clustered lamps (the preset's `clustered_lamps`: every lamp, up to this), and without.
 pub const MANY: usize = 32;
 pub const FEW: usize = 4;
 /// Brightness of a lamp at night (times its content `intensity`), in the look's units.
@@ -50,15 +48,15 @@ const OUT_DOWN: f64 = -0.53;
 /// A lamp's light over what it stands on without `height` (m), and a room fill's height.
 const LAMP_HEIGHT: f64 = 1.55;
 const FILL_HEIGHT: f64 = 2.45;
-/// Rooms with a row of their own (`roomLights.ts` `ROOM_LIGHT_ROOMS`); past them a fragment takes row 0 and tests.
+/// Rooms with a row of their own; past them a fragment takes row 0 and tests.
 pub const ROOMS: usize = 256;
 /// A room row's list: a count, then up to `MANY` lamp indices (`lib/bind.wgsl` `Room.lamps`; 3 words of padding).
 pub const LIST: usize = 36;
-/// The inner cosine of a lamp lighting all round (anything under -0.5: `roomLights.ts` `ALL_ROUND_COS`).
+/// The inner cosine of a lamp lighting all round (anything under -0.5).
 const ALL_ROUND: f32 = -1.0;
 
-/// One interior light (`shared/house.ts` `RoomLight`): where it shines from (game space, the storey's own rows),
-/// the world room it lights (0 outdoors) and that room's indoor area in tiles.
+/// One interior light: where it shines from (game space, the storey's own rows), the world room it lights (0 outdoors)
+/// and that room's indoor area in tiles.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RoomLight {
     pub x: f64,
@@ -76,7 +74,7 @@ pub struct RoomLight {
     pub always: bool,
     /// Where its shade sends the light (unit, game space); None: all round.
     pub dir: Option<[f64; 3]>,
-    /// It can cast shadows (`lampCasts`; R-09's).
+    /// It can cast shadows.
     pub casts: bool,
 }
 
@@ -91,7 +89,7 @@ pub struct RoomArea {
     pub sz: f64,
 }
 
-/// The centre (tile-local) of half `h` of a tile split by a diagonal (`slanted.ts` `halfCentroid`).
+/// The centre (tile-local) of half `h` of a tile split by a diagonal.
 fn half_centroid(axis: DiagonalAxis, h: usize) -> (f64, f64) {
     match (axis, h) {
         (DiagonalAxis::Dp, 0) => (2.0 / 3.0, 1.0 / 3.0),
@@ -101,8 +99,7 @@ fn half_centroid(axis: DiagonalAxis, h: usize) -> (f64, f64) {
     }
 }
 
-/// The indoor rooms of the tiles `[x0, z0, x1, z1)` of a world `width` wide that `in_view` keeps (`HousePlanner`'s
-/// `roomTiles`).
+/// The indoor rooms of the tiles `[x0, z0, x1, z1)` of a world `width` wide that `in_view` keeps.
 pub fn room_tiles(
     width: u32,
     rooms: &[u16],
@@ -148,14 +145,14 @@ pub fn room_tiles(
     out
 }
 
-/// Whether a lamp can cast shadows (`lampCasts`): not a fire, not one that follows a use, not aimed up.
+/// Whether a lamp can cast shadows: not a fire, not one that follows a use, not aimed up.
 pub fn lamp_casts(light: &LampLight) -> bool {
     light.while_.is_none() && light.fire != Some(true) && light.aim != Some(LightAim::Up)
 }
 
-/// The lights of the viewed house (`placeLights`): every lamp `in_view` keeps (`light_of` its content light), and a
-/// dim fill from the ceiling of each room of `tiles` without one. Each room's first light before any room's second,
-/// the biggest rooms' first. `room_at`: the world room of a tile (0 outdoors).
+/// The lights of the viewed house: every lamp `in_view` keeps (`light_of` its content light), and a dim fill from the
+/// ceiling of each room of `tiles` without one. Each room's first light before any room's second, the biggest rooms'
+/// first. `room_at`: the world room of a tile (0 outdoors).
 pub fn place_lights<'a>(
     objects: impl IntoIterator<Item = &'a ObjectPlacement>,
     room_at: impl Fn(f64, f64) -> u16,
@@ -250,8 +247,8 @@ pub fn assign(
     sorted
 }
 
-/// The rooms of the lot in view as the mask has them (`markRooms`; the shader reads `rooms.rs`' mask, `room_of`): the
-/// same numbering and split as `rooms::mark_rooms`, kept on the CPU to place each lamp in its room.
+/// The rooms of the lot in view as the mask has them (the shader reads `rooms.rs`' mask, `room_of`): the same numbering
+/// and split as `rooms::mark_rooms`, kept on the CPU to place each lamp in its room.
 ///
 /// shortcut: a second copy of `rooms::RoomMask`'s numbers; once the sim's world gives the lot one mask, `light` takes
 /// `RoomMask` and this goes.
@@ -382,12 +379,12 @@ pub struct LampRow {
     /// xyz; w the range (where the window reaches 0).
     pub pos: [f32; 4],
     /// rgb its light on a surface square on to it a metre off (linear, the shading's units); w the shadow layer + 1
-    /// (0 without: R-09's).
+    /// (0 without).
     pub colour: [f32; 4],
     /// xyz the way it shines (a spot's), zero for all round.
     pub dir: [f32; 4],
     /// x, y the cosines of the inner and outer cone (inner under -0.5: all round; inner at the outer: a spherical
-    /// Gaussian; else the glTF cone squared); z its room in the mask; w its shadows' strength (R-09).
+    /// Gaussian; else the glTF cone squared); z its room in the mask; w its shadows' strength.
     pub cone: [f32; 4],
     /// The world to its shadow layer's clip space (`lamp_shadow::lamp_view`; read while `colour.w` > 0).
     pub shadow: [[f32; 4]; 4],
@@ -425,7 +422,7 @@ pub fn night_exposure() -> f64 {
         .fold(f64::MIN, f64::max)
 }
 
-/// The lamps' light off a room's walls and floor at a room's full level (linear; H-03's `room_bounce`).
+/// The lamps' light off a room's walls and floor at a room's full level (linear).
 pub fn room_bounce() -> [f32; 3] {
     lamp_colour().map(|c| (c * ROOM.bounce * LAMP_POWER * LAMP_UNITS) as f32)
 }
@@ -437,14 +434,14 @@ pub struct Lit {
     /// Each record's light: its index in the lights given (the shadows' choice is by light).
     pub light: Vec<usize>,
     pub rooms: Vec<RoomRow>,
-    /// Lights with a strength (one without is in no list, as today a dark light is in no cluster).
+    /// Lights with a strength (one without is in no list).
     pub lit: u32,
     /// Lit lights whose light stands in no known room, or in another than their tile's: listed where they light (the
     /// first, in every room).
     pub crossing: u32,
 }
 
-/// What the lights' strengths are worked out from (`applyRoomLights`).
+/// What the lights' strengths are worked out from.
 #[derive(Clone, Copy, Debug)]
 pub struct Night {
     /// The time of day's lamp level (0 by day, 1 at night) and exposure.
@@ -529,7 +526,6 @@ pub fn light(
             lit.crossing += 1;
         }
         // A shade's cone: the spherical Gaussian with clustered lamps, the glTF cone (inner 0°) with four.
-        // (A spot light's way is a rotation's today: unit, though `out`'s is not quite.)
         let (dir, cone) = match l.dir {
             Some(d) => (
                 d.map(|v| (v / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()) as f32),
@@ -642,8 +638,8 @@ mod tests {
         serde_json::from_value(v).expect("a light")
     }
 
-    /// The goldens' world (render-plan/notes/R-07.md): rooms 3 (x 0..3) and 5 (x 4..7) on rows 0..3, a 'dn' diagonal
-    /// at (3, 1) between them, room 7 on (5, 4) and (6, 4), the garden; the view leaves out column 7.
+    /// The goldens' world: rooms 3 (x 0..3) and 5 (x 4..7) on rows 0..3, a 'dn' diagonal at (3, 1) between them, room 7
+    /// on (5, 4) and (6, 4), the garden; the view leaves out column 7.
     fn world() -> (Vec<u16>, Vec<DiagonalWall>, Vec<ObjectPlacement>) {
         let mut rooms = vec![0u16; 48];
         for z in 0..4 {
@@ -723,8 +719,7 @@ mod tests {
     }
 
     #[test]
-    fn the_rooms_and_lights_are_placed_as_today() {
-        // Goldens: `bun` on `shared/house.ts` `placeLights` with the planner's room tiles.
+    fn the_rooms_and_lights_are_placed_as_the_goldens() {
         let (rooms, diagonals, _) = world();
         let tiles = room_tiles(8, &rooms, &diagonals, [0, 0, 8, 6], |x, _| x < 7);
         let want = [
@@ -808,7 +803,7 @@ mod tests {
 
     #[test]
     fn the_constants_are_the_looks() {
-        // Goldens: `bun` on `render/look.ts`: the keys' brightest exposure, `linearHex(LOOK.lampColor)`.
+        // Goldens: the keys' brightest exposure, the lamp colour's hex in linear.
         assert_eq!(night_exposure(), 1.7);
         let c = lamp_colour();
         assert!(
@@ -841,7 +836,7 @@ mod tests {
         let (lights, mask, lit) = lit_world(true, &[]);
         assert_eq!(lights.len(), 6);
         // The mask's numbers, rooms met row by row: 3 -> 2, 5 -> 3, outdoors -> 1, 7 -> 5 (outdoors, met before it,
-        // took a number too: `markRooms` counts it).
+        // took a number too: `rooms::mark_rooms` counts it).
         assert_eq!(mask.ids, HashMap::from([(3, 2), (5, 3), (0, 1), (7, 5)]));
         assert_eq!(lit.lit, 6);
         // The fire stands outdoors (world room 0, the mask's 1): its own; nothing crosses.
@@ -1099,7 +1094,7 @@ mod tests {
         );
         assert!(at(&unmasked, right) > at(&dark, right) + 20);
         // Every pixel right of the line on the masked rows (z 0..4: the floor past them is of no known room, lit by
-        // every lamp as today) is the dark picture's.
+        // every lamp) is the dark picture's.
         for y in 38..90 {
             for x in 136..256 {
                 let i = (y * 256 + x) * 4;

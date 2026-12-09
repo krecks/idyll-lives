@@ -1,4 +1,4 @@
-//! Buy mode's thing in hand (`pc/placementGhost.ts`, `pc/shaders/ghost.ts`; inventory tools.md 3): the model
+//! Buy mode's thing in hand: the model
 //! itself where it fits, a red see-through copy where it cannot go (pulsing), and a flat arrow on the tile a
 //! resident uses it from, pointing out of it (green or red), riding with it but turned by quarter turns only. It
 //! glides to its tile and turns the short way round, floats a hand's breadth above the floor (or the top it goes
@@ -6,7 +6,7 @@
 //!
 //! `Ghost` is the motion and the tint; the model where it fits is the lot's (`Lot::add`, moved by `Lot::set_matrix`),
 //! the red copy and the arrow are the overlays' `over` list (`red_copy`, `arrow`): the copy shaded per vertex on
-//! the CPU as `shaders/ghost.ts` shades it per pixel (sun diffuse and the hemispheric sky, times red, plus 0.25).
+//! the CPU (sun diffuse and the hemispheric sky, times red, plus 0.25).
 
 use super::mesh::{Mesh, rgba, shape};
 use crate::gpu::meshes::Vertex;
@@ -16,7 +16,7 @@ use client_base::storeys::object_centre;
 use client_scene::environment::Lighting;
 use std::f64::consts::PI;
 
-/// The motion's state (`PlacementGhostView.now` and its goal).
+/// The motion's state now and its goal.
 #[derive(Clone, Debug, Default)]
 pub struct Ghost {
     pub shown: bool,
@@ -256,10 +256,10 @@ mod tests {
         }
     }
 
-    /// `PlacementGhostView`'s motion in bun (goldens from `golden_ghost.ts` beside this file): taken in hand at
+    /// The motion against the goldens beside this file: taken in hand at
     /// (1, 2), moved to (3, 2) turned a quarter, 40 frames of 16 ms; where it can't go.
     #[test]
-    fn it_glides_turns_bobs_and_springs_as_the_ts_ghost() {
+    fn it_glides_turns_bobs_and_springs_as_the_golden_has_it() {
         let mut g = Ghost::default();
         assert!(g.set(Some(&ghost(1.0, 0.0, true))));
         let mut at = Vec::new();
@@ -273,7 +273,7 @@ mod tests {
         let want: [[f64; 16]; 3] = GOLDEN;
         for (k, i) in [4usize, 12, 39].into_iter().enumerate() {
             for j in 0..16 {
-                // (The TS matrix is a Float32Array.)
+                // (The golden matrix is f32.)
                 assert!(
                     (at[i][j] - want[k][j]).abs() < 2e-6,
                     "frame {i} [{j}]: {} vs {}",

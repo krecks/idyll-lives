@@ -1,4 +1,4 @@
-//! The CPU copy of a mesh (RUST-PLAN.md 2.2 "Mega buffers"; `MeshUse` and `gpuOnly` of `web/src/render/pc/meshes.ts`).
+//! The CPU copy of a mesh.
 //!
 //! The rule: a mesh's vertices go into the mega buffers and nothing keeps them, unless its use says so. `Static`
 //! (drawn as made: no copy), `Dynamic` (its vertices change later: they are written into the copy and from it to the
@@ -89,7 +89,7 @@ impl CpuCopies {
 
 #[cfg(test)]
 mod tests {
-    //! `web/tests/meshCpuCopy.test.ts`'s five cases on the mega buffers (the machine's GPU).
+    //! The CPU copy on the mega buffers (the machine's GPU).
     use super::*;
     use crate::device::Hooks;
 
@@ -180,7 +180,7 @@ mod tests {
 
     #[test]
     fn a_static_mesh_has_nothing_to_upload_again() {
-        // (The TS: a device coming back. A lost device is the crash screen here: nothing is kept for it.)
+        // (A lost device is the crash screen: nothing is kept for it.)
         let Some(gpu) = gpu() else { return };
         let (_meshes, copies, _id) = made(&gpu, MeshUse::Static);
         assert!(copies.kept.is_empty());
@@ -213,7 +213,7 @@ mod tests {
 
     #[test]
     fn a_mesh_without_room_keeps_nothing() {
-        // (The TS: a buffer not uploaded yet keeps it. Here a mesh is on the GPU as it is added, or not added.)
+        // (A mesh is on the GPU as it is added, or not added.)
         let Some(gpu) = gpu() else { return };
         let mut meshes = Meshes::new(&gpu, 2, 64, 128);
         let mut copies = CpuCopies::default();

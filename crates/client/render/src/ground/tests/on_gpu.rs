@@ -1,5 +1,5 @@
-//! The ground on this machine's GPU, in a lot: `terrainTiles.test.ts`' first case (the levels not drawn let go, the
-//! one drawn kept) as the core's rows have it, a stamp written into the levels in place, and the stamp's time
+//! The ground on this machine's GPU, in a lot: the levels not drawn let go (the one drawn kept) as the core's rows
+//! have it, a stamp written into the levels in place, and the stamp's time
 //! (`land.mjs`' counterpart: `cargo test -p client-render --release --lib -- --ignored ground_stamp --nocapture`).
 
 use super::fixtures::{SIDE, plain};

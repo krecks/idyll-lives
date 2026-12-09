@@ -1,9 +1,8 @@
-//! The land's haze at its edge (RUST-PLAN.md 8.3 R-16; render-plan/inventory/lighting.md 7; today's pc/landHaze.ts and
-//! `PlayCanvasRenderer.hazeWorld`): the veil laid over the landscape's last `VEIL_FADE` m (the frame block's
+//! The land's haze at its edge: the veil laid over the landscape's last `VEIL_FADE` m (the frame block's
 //! `Outdoor::veil`, read by every lit surface: `wgsl/fog.wgsl` `veiled`) and the curtain closing the landscape's cut
 //! edge in the dome's colour behind it (`wgsl/sky.wgsl` `land_haze`, drawn after the dome: `sky::Outdoor`).
 //!
-//! The menus' town shows both by the camera's distance (`show`, `hold` with the curtain always; P4's menus call them);
+//! The menus' town shows both by the camera's distance (`show`, `hold` with the curtain always; the menus call them);
 //! the game's view only while the cut edge is in the picture from an eye past the landscape (`world`): from over the
 //! landscape, as the play camera always is, nothing is worked out, drawn or told.
 

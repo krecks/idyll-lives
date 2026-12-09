@@ -1,4 +1,4 @@
-// An instance row and its transform (RUST-PLAN.md 2.2): the vertex stage reads `visible[instance_index]`
+// An instance row and its transform: the vertex stage reads `visible[instance_index]`
 // (instance_index counts from the draw's first instance).
 #include "lib/bind.wgsl"
 

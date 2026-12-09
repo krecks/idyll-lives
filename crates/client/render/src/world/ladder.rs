@@ -1,12 +1,11 @@
-//! What a new world costs (`PlayCanvasRenderer.ts` `placeWorld`, `unpatchable`, `sameObject`, `buildWorlds`;
-//! interface.md 10). The simulation sends a world for every opened door and every growth stage, so most are
+//! What a new world costs. The simulation sends a world for every opened door and every growth stage, so most are
 //! patched into what is on screen: no build. One whose residents alone differ has them built again and the rest
 //! patched. Anything else is built. Builds run one after the other and only the newest world waits; a build the
 //! roaming camera has left for another lot is given up.
 //!
-//! Unlike the TS, a world that waited behind a build is looked at again when its turn comes, against what that
-//! build put on screen: often it differs only by a door (the TS built it again, which cost it little: its lot
-//! layer was kept by key; here a build is the whole lot). And a build given up leaves the last lot whole on screen
+//! A world that waited behind a build is looked at again when its turn comes, against what that
+//! build put on screen: often it differs only by a door (a build is the whole lot). And a build given up leaves the
+//! last lot whole on screen
 //! (it is replaced only when the next is made), so the camera coming back to it finds it built.
 //!
 //! `Builds` keeps what was built and what waits. `W` is the owner's world (its `Rc`), handed back when its build
@@ -40,7 +39,7 @@ pub fn same_object(a: &ObjectPlacement, b: &ObjectPlacement) -> bool {
         && a.colors == b.colors
 }
 
-/// Whether two worlds' garages are the same (none and none are; none and an empty list are not, as the TS).
+/// Whether two worlds' garages are the same (none and none are; none and an empty list are not).
 fn same_garages(a: Option<&Rc<Vec<GarageInfo>>>, b: Option<&Rc<Vec<GarageInfo>>>) -> bool {
     match (a, b) {
         (None, None) => true,
@@ -80,7 +79,7 @@ pub struct Seen {
     pub meta: Option<Rc<WorldMeta>>,
 }
 
-/// What keeps a world from being patched into what is on screen (the TS's reasons, in its order).
+/// What keeps a world from being patched into what is on screen.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Why {
     NeverBuilt,
@@ -131,7 +130,7 @@ pub struct Now<'a> {
     pub town: bool,
     /// The storey in view.
     pub storey: f64,
-    /// Which parts of the building in view may not be shown open now, as their plot ids joined (`flatsKey`).
+    /// Which parts of the building in view may not be shown open now, as their plot ids joined.
     pub flats: &'a str,
 }
 
@@ -192,9 +191,9 @@ pub struct Counts {
 pub struct Builds<W> {
     built: Option<Seen>,
     built_storey: f64,
-    /// The view being built, else the one built (`this.view`).
+    /// The view being built, else the one built.
     view: Option<ViewRect>,
-    /// The closed parts as built (`closedKey`).
+    /// The closed parts as built.
     closed: String,
     /// The view and closed parts of what is on screen: a build that stops or fails leaves them (here the last lot
     /// stays whole on screen until the next one takes its place).
@@ -224,8 +223,8 @@ impl<W> Default for Builds<W> {
     }
 }
 
-/// The things of `now` that are not the same allocations as `was`' (`mergeWorld` keeps a thing that did not
-/// change); all of them when the lists differ in length.
+/// The things of `now` that are not the same allocations as `was`' (a thing that did not change is kept); all of
+/// them when the lists differ in length.
 fn changed(was: Option<&Seen>, now: &Seen) -> Vec<Rc<ObjectPlacement>> {
     match was.filter(|w| w.objects.len() == now.objects.len()) {
         Some(was) if Rc::ptr_eq(&was.objects, &now.objects) => Vec::new(),
@@ -271,12 +270,12 @@ impl<W> Builds<W> {
         self.built.as_ref()
     }
 
-    /// A world is being built (`worldBuilding`).
+    /// A world is being built.
     pub fn building(&self) -> bool {
         self.running.is_some()
     }
 
-    /// A build runs or waits (`worldBuilds`): held frames and the stream wait for it.
+    /// A build runs or waits: held frames and the stream wait for it.
     pub fn busy(&self) -> bool {
         self.running.is_some() || self.next.is_some()
     }
@@ -363,7 +362,7 @@ impl<W> Builds<W> {
         None
     }
 
-    /// A world from the simulation for `view` (`setWorld`). `Step::Patch`: it is on screen once the owner has
+    /// A world from the simulation for `view`. `Step::Patch`: it is on screen once the owner has
     /// patched the things named; else it waits for `start` (only the newest does).
     pub fn place(&mut self, world: W, seen: Seen, view: Option<ViewRect>, now: &Now) -> Step {
         let forced =
@@ -487,7 +486,7 @@ impl<W> Builds<W> {
         }
     }
 
-    /// `seen` put on screen without a build (New game's stage's edited town taken on in place, U-07H): built now.
+    /// `seen` put on screen without a build (New game's stage's edited town taken on in place): built now.
     pub fn adopt(&mut self, seen: Seen) {
         self.built = Some(seen);
     }
@@ -696,7 +695,7 @@ mod tests {
             .as_deref(),
             Some("lot")
         );
-        // No garages and an empty list of them differ (as the TS); no porches and an empty list do not.
+        // No garages and an empty list of them differ; no porches and an empty list do not.
         assert_eq!(
             is(Seen {
                 garages: Some(Rc::new(vec![])),

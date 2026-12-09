@@ -1,7 +1,6 @@
-//! The first lot (RUST-PLAN.md R-05): the simulation's lot meshes (floors, full and low walls), the placed things
-//! from their templates (a model file baked once into meshes, a mesh a pipeline kind; the copies are instances),
-//! and the sun's map (`sun_shadow`, R-08), drawn through the GPU-driven core (`gpu`) with the lit core
-//! (`wgsl/surface.wgsl`, H-01).
+//! The lot: the simulation's lot meshes (floors, full and low walls), the placed things from their templates (a model
+//! file baked once into meshes, a mesh a pipeline kind; the copies are instances), and the sun's map (`sun_shadow`),
+//! drawn through the GPU-driven core (`gpu`) with the lit core (`wgsl/surface.wgsl`).
 //!
 //! `Scene` is the CPU side: materials (deduplicated into slots), templates and their placements; `Lot` is the GPU
 //! side made from it: the core's meshes, instances and one region, the material table, the two map arrays, the
@@ -9,10 +8,10 @@
 //! a frame: the frame block, the core's compute pass (the cull of the main view and the sun's two), the sun map
 //! where it is drawn again, the main pass (opaque, then glass) into the multisampled scene, `present` to the canvas.
 //!
-//! M0's choices (render-plan/notes/R-05.md): the walls are drawn cut away as the low walls, and the full walls cast
-//! the sun's shadow only; every mesh is an indexed batch (no surface row pulls clusters yet); the maps are one
-//! albedo and one normal array at 512² (the scene layout binds one of each; ARM maps are layers of the normal array,
-//! H-04); the ground is a flat stand-in. The kinds (H-04): opaque, cut-out, decal; glass, glow, film blended after.
+//! The walls are drawn cut away as the low walls, and the full walls cast the sun's shadow only; every mesh is an
+//! indexed batch (no surface row pulls clusters yet); the maps are one albedo and one normal array at 512² (the scene
+//! layout binds one of each; ARM maps are layers of the normal array); the ground is a flat stand-in. The kinds:
+//! opaque, cut-out, decal; glass, glow, film blended after.
 
 use crate::assets::ktx2::Ktx2;
 use crate::assets::model::{self, LoadedFile};
@@ -47,13 +46,13 @@ use client_scene::model_parts_b::{
 };
 use std::collections::HashMap;
 
-/// The two map arrays' sides (R-04's size classes): a map of at least the first goes into the big array (a larger
+/// The two map arrays' sides (size classes): a map of at least the first goes into the big array (a larger
 /// file from its level of that size), a smaller one into the small array. Any role in either: all are BC7.
 pub const MAP_SIZES: [u32; 2] = [1024, 512];
 /// A material row's layer in the small array has this bit (`MAP_SMALL` in `wgsl/surface.wgsl`).
 pub const SMALL: u32 = 1 << 16;
 /// The sky file's ambient harmonics (`web/public/assets/env/belfast_open_field.sky`, its header's `sh`, the
-/// `.pcenv`'s): the lot's until `Lot::set_sky` gives the file's; the numbers H-01's check uses.
+/// `.pcenv`'s): the lot's until `Lot::set_sky` gives the file's; the numbers the lit check uses.
 pub const SKY_SH: [f32; 27] = [
     0.652261, 0.6652939, 0.6840204, -0.0002548, 0.00024, -0.0068002, 0.5658714, 0.6226198,
     0.7432353, -0.1016733, -0.1066037, -0.1130404, 0.0417731, 0.0410094, 0.0479896, -0.0790211,
@@ -71,7 +70,7 @@ pub enum Kind {
     /// The house's own contact shadows (along its walls' feet and corners), with the wall-cut stream.
     HouseContact = 3,
     Glass = 4,
-    /// A house mesh with its wall-cut stream (`Part::cuts`): cut by the wall mode in view (H-03).
+    /// A house mesh with its wall-cut stream (`Part::cuts`): cut by the wall mode in view.
     House = 5,
     /// Lit, drawn a little towards the eye over what it lies on (road paint); casts nothing.
     Decal = 6,
@@ -87,15 +86,15 @@ pub enum Kind {
     Foliage = 11,
     /// Leaves cut out (`leaves`: leaf cards), as `Foliage`.
     Leaves = 12,
-    /// The landscape's ground (`ground`, R-13: `wgsl/ground.wgsl`, the ground layout's group 3): the main view and the
+    /// The landscape's ground (`ground`: `wgsl/ground.wgsl`, the ground layout's group 3): the main view and the
     /// pre-pass only; casts nothing.
     Ground = 13,
-    /// The landscape's water (`water`, R-16: `wgsl/water.wgsl`, the outdoor layout's group 3): the main view only,
+    /// The landscape's water (`water`: `wgsl/water.wgsl`, the outdoor layout's group 3): the main view only,
     /// blended in a phase of its own after the sky and before the other blended things; casts nothing.
     Water = 14,
     /// A pool of lamplight on the ground (`overlay.wgsl` `light_pool`): unlit, added, its falloff from its UVs; casts nothing.
     Pool = 15,
-    /// A tree's impostor card (`wgsl/impostor.wgsl`, R-15: `plants`): the main view only; casts nothing.
+    /// A tree's impostor card (`wgsl/impostor.wgsl`, `plants`): the main view only; casts nothing.
     Impostor = 16,
 }
 
@@ -186,7 +185,8 @@ const PHASES: usize = 4;
 const GROUND_PHASE: usize = 1;
 const WATER_PHASE: usize = 2;
 const BLENDED_PHASE: usize = 3;
-/// The views: the main view, the sun map's (`sun_shadow::VIEWS`: the still casters, what moves), then the depth pre-pass (the main camera's, for contact shading: R-10), then the lamps' layers (R-09).
+/// The views: the main view, the sun map's (`sun_shadow::VIEWS`: the still casters, what moves), then the depth
+/// pre-pass (the main camera's, for contact shading), then the lamps' layers.
 const MAIN: usize = 0;
 const SUN: usize = 1;
 const PRE: usize = SUN + sun_shadow::VIEWS;
@@ -197,7 +197,7 @@ const VIEWS: usize = MIRROR + mirrors::SLOTS;
 
 /// The material row's flags (`MAT_*` in `wgsl/surface.wgsl`).
 pub mod mat {
-    /// An untextured opaque finish (`materials.ts` `plainFinish`): a metal's reflection never goes down.
+    /// An untextured opaque finish: a metal's reflection never goes down.
     pub const PLAIN: u32 = 1;
     /// Roughness and metalness from the vertex colour's alpha (`encodeFinish`: a street's plain finishes in one draw).
     pub const FINISH_IN_ALPHA: u32 = 2;
@@ -206,7 +206,7 @@ pub mod mat {
     pub const WHITEWASH: u32 = 8;
     /// UVs are the mesh's local x and z in metres (`projection: 'xz'`, flat meshes made with 0..1 UVs).
     pub const PLANAR_UV: u32 = 16;
-    /// Plain PBR whatever the look and the diag view (the dev pages' lawn, `pcStage.ts` `lawn`).
+    /// Plain PBR whatever the look and the diag view (the dev pages' lawn).
     pub const CLASSIC: u32 = 32;
     /// Its emissive is set in play (`Lot::set_emissive`: the street's lit window glass): a slot of its own, never
     /// shared with an equal surface without it. The shaders do not read the bit.
@@ -263,7 +263,7 @@ impl Surface {
         }
     }
 
-    /// A manifest material (`materials.ts` `create`): its colour, albedo, normal and ARM maps, tiling, roughness and
+    /// A manifest material: its colour, albedo, normal and ARM maps, tiling, roughness and
     /// metalness (the entry's, else 1 and 1 over an ARM map, 0.8 and 0 without), cut-out, planar UVs; an untextured
     /// opaque one is a plain finish; its layers (sheen, clear coat: `layer`) where `layers` (the preset's
     /// `finishLayers`), else it is the surface under them. Map names are the entry's texture URLs as given (make them
@@ -320,7 +320,7 @@ pub struct Part {
     pub cuts: Vec<[u8; 4]>,
 }
 
-/// The triangles of `parts`' heaviest material (a mesh of the TS's templates: `splitsByGroup` counts those).
+/// The triangles of `parts`' heaviest material.
 pub fn mesh_triangles(parts: &[Part]) -> usize {
     let mut by_slot: HashMap<u16, usize> = HashMap::new();
     for p in parts {
@@ -359,7 +359,7 @@ pub struct Scene {
     /// (the preset's; count 0: none).
     pub mirrors: Vec<(usize, MirrorFace)>,
     pub mirror_quality: crate::mirrors::Quality,
-    /// The trees' impostor cards (R-15, `plants`): a slot's material row takes these for its `uv` (half the card, its
+    /// The trees' impostor cards (`plants`): a slot's material row takes these for its `uv` (half the card, its
     /// middle's height, the pictures' two heights: `wgsl/impostor.wgsl`).
     pub cards: Vec<(u16, [f32; 4])>,
 }
@@ -478,7 +478,7 @@ impl Scene {
         out
     }
 
-    /// A template of one mesh drawn by `kind` (the house's parts, S-01: `client_scene::house`); None if empty.
+    /// A template of one mesh drawn by `kind` (the house's parts: `client_scene::house`); None if empty.
     pub fn mesh(&mut self, kind: Kind, vertices: Vec<Vertex>, indices: Vec<u32>) -> Option<usize> {
         (!indices.is_empty()).then(|| self.single(kind, vertices, indices))
     }
@@ -596,10 +596,10 @@ impl Scene {
         self.mirrors.extend(faces.into_iter().map(|f| (at, f)));
     }
 
-    /// A template of a model file's `pieces` as `buildFromFile` (`pc/models.ts`) builds it at rest (only those of
+    /// A template of a model file's `pieces` at rest (only those of
     /// moving part `part` with `Some`; -1: the still body): each piece in its override's finish (`finish(key)`, a
     /// manifest material) or in its file material (base colour, roughness, metalness; blended or cut out as the file
-    /// says), merged into one mesh a kind. Not here yet (S-12): the entry's primitive `parts`, a player's resizing and
+    /// says), merged into one mesh a kind. Not here yet: the entry's primitive `parts`, a player's resizing and
     /// colours, glows, mirrors, far versions.
     pub fn template_of(
         &mut self,
@@ -673,7 +673,7 @@ impl Scene {
                         .collect();
                     let mut own = data;
                     own.colors = Some(Floats::F32(colours));
-                    // (As the TS: the triangles turned back after `transformData` turned them with the bake.)
+                    // (The triangles turned back after the bake turned them.)
                     flip_faces(&mut own.indices);
                     (Surface::plain(roughness, metal), kind, own)
                 }
@@ -971,7 +971,7 @@ pub struct Light {
     pub page: bool,
 }
 
-/// The dev pages' stage (`debug/pcStage.ts`, as the gallery has it): a sun of 3.2 shining down `[-0.45, -1, 0.35]`,
+/// The dev pages' stage (as the gallery has it): a sun of 3.2 shining down `[-0.45, -1, 0.35]`,
 /// the sky's fill 0.55 white from straight above and the lawn's green from below, the environment at 0.9, no haze,
 /// exposure 1.1 and ACES only (no vignette, contrast or curves), a sun map with no fade at its edge.
 pub fn page_lighting() -> Lighting {
@@ -997,8 +997,8 @@ pub fn page_lighting() -> Lighting {
     }
 }
 
-/// The pages' clear colour, `(0.62, 0.77, 0.9)` on screen (PlayCanvas writes it past the tone mapping): the linear
-/// colour the image processing at `exposure` shows as that.
+/// The pages' clear colour, `(0.62, 0.77, 0.9)` on screen: the linear colour the image processing at `exposure`
+/// shows as that.
 fn page_clear(exposure: f64) -> [f64; 3] {
     const IN: [[f64; 3]; 3] = [
         [0.59719, 0.35458, 0.04823],
@@ -1037,10 +1037,10 @@ struct MapParts {
     lamp_maps: wgpu::TextureView,
     cmp: wgpu::Sampler,
     room_mask: wgpu::TextureView,
-    /// The sky's pre-filtered reflections (`set_sky`; black until then, as today's lot without its environment).
+    /// The sky's pre-filtered reflections (`set_sky`; black until then).
     sky: wgpu::Texture,
     sky_view: wgpu::TextureView,
-    /// The clouds' shadows' map (`sky::cloud_map`, R-16).
+    /// The clouds' shadows' map (`sky::cloud_map`).
     clouds: wgpu::TextureView,
     /// The trees' cards' pictures and their sampler (`plants::bake`).
     cards: wgpu::TextureView,
@@ -1125,9 +1125,9 @@ struct Rec<'a> {
     residents: Option<&'a Residents>,
     data: &'a wgpu::BindGroup,
     key: Key,
-    /// The ground's group 3 (R-13), bound where the ground draws: the main view and the pre-pass.
+    /// The ground's group 3, bound where the ground draws: the main view and the pre-pass.
     ground: Option<&'a wgpu::BindGroup>,
-    /// The water's and the clouds' group 3 (R-16), bound in the water's phase.
+    /// The water's and the clouds' group 3, bound in the water's phase.
     outdoor: Option<&'a wgpu::BindGroup>,
 }
 
@@ -1159,7 +1159,7 @@ impl Recorder for Rec<'_> {
             LAMP.. => 4,
             _ => view.min(SUN),
         };
-        // (The residents' kinds are their own, R-06: their blended phase is the lot's last.)
+        // (The residents' kinds are their own: their blended phase is the lot's last.)
         if pipeline >= residents::KEY {
             let phase = match phase {
                 GROUND_PHASE | WATER_PHASE => return None,
@@ -1219,13 +1219,13 @@ impl Recorder for Rec<'_> {
 /// The lot on the GPU.
 pub struct Lot {
     pub(crate) core: Core,
-    /// The residents' GPU side (R-06; `residents::sync` keeps it): their skin pass runs before the cull, their
+    /// The residents' GPU side (`residents::sync` keeps it): their skin pass runs before the cull, their
     /// arena is the data group's, their kinds' pipelines are theirs.
     pub residents: Option<Residents>,
-    /// The lawn round the lot: its blades (R-14) and, without a ground of tiles, its stand-in ground (H-05), drawn
+    /// The lawn round the lot: its blades and, without a ground of tiles, its stand-in ground, drawn
     /// after the opaque things in the pre-pass and the main pass.
     pub lawn: Option<crate::lawn::Lawn>,
-    /// The town view's buildings and movers (R-18, `town_view.rs`): drawn after the opaque things in the main pass
+    /// The town view's buildings and movers (`town_view.rs`): drawn after the opaque things in the main pass
     /// only; handed from lot to lot by its owner.
     pub town: Option<crate::town_view::TownView>,
     /// `?lightmix=sun,sky,env` (`units::light_mix`): the hour's sun, sky fill and environment scaled, to compare
@@ -1237,13 +1237,13 @@ pub struct Lot {
     pub daylight: Option<f32>,
     /// The sky's dome's radius (m): `SKY_RADIUS`, moved out in the town view (`sky_reach`).
     pub sky_reach: f32,
-    /// A preview's own light in place of the dev pages' stage (`Light::page`; R-20's studios).
+    /// A preview's own light in place of the dev pages' stage (`Light::page`; the studios).
     pub stage: Option<Lighting>,
-    /// A preview studio's lights past `stage`'s sun and its contrast (R-20; with `Light::page`).
+    /// A preview studio's lights past `stage`'s sun and its contrast (with `Light::page`).
     pub studio: Option<crate::units::StudioLights>,
-    /// A preview's clear colour in place of the sky's (R-20: black, its coverage taken from the depth it keeps).
+    /// A preview's clear colour in place of the sky's (black, its coverage taken from the depth it keeps).
     pub clear: Option<[f64; 3]>,
-    /// The main pass's depth is kept for `depth` (R-20's previews read their coverage from it).
+    /// The main pass's depth is kept for `depth` (the previews read their coverage from it).
     pub keep_depth: bool,
     /// The sky's ambient harmonics (`set_sky`).
     sky_sh: [f32; 27],
@@ -1251,10 +1251,10 @@ pub struct Lot {
     house_preview: Option<wgpu::RenderPipeline>,
     key: Key,
     pipes: [[Option<wgpu::RenderPipeline>; 17]; 5],
-    /// The mirrors' reflections (R-12), and the placement each glass is of.
+    /// The mirrors' reflections, and the placement each glass is of.
     pub mirrors: Mirrors,
     mirror_of: Vec<usize>,
-    /// The post chain: the pre-pass's target, contact shading, bloom, the picture onto the canvas (R-10).
+    /// The post chain: the pre-pass's target, contact shading, bloom, the picture onto the canvas.
     pub post: Post,
     data_layout: wgpu::BindGroupLayout,
     map_parts: MapParts,
@@ -1264,7 +1264,7 @@ pub struct Lot {
     /// The data group's buffers that are the lot's own: materials, rooms, lamps, arena.
     pub(crate) own: [wgpu::Buffer; 4],
     frame_buffer: wgpu::Buffer,
-    /// The sky's dome (`wgsl/sky.wgsl` `sky`, H-07) and the frame block bound for it: drawn after the opaque things.
+    /// The sky's dome (`wgsl/sky.wgsl` `sky`) and the frame block bound for it: drawn after the opaque things.
     sky: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
     no_sun: wgpu::TextureView,
     /// The sun's shadow map: what moves or changes tells it (`SunShadow::wrote`, `posed`, `moved`).
@@ -1292,7 +1292,7 @@ pub struct Lot {
     pub post_draws: (u32, u32),
     /// Maps that could not be used (no file given, not square, under the small array's size): drawn without.
     pub missing: Vec<String>,
-    /// The side core (`side`: the street's groups, R-17), its data group, the cull's steps it is made with.
+    /// The side core (`side`: the street's groups), its data group, the cull's steps it is made with.
     pub(crate) side: Option<Core>,
     /// The most ms a frame's side core took: its uploads (its regions' batches made again with them), and one view's
     /// draws (its bundles recorded again with them): the bench's.
@@ -1305,7 +1305,7 @@ pub struct Lot {
     placed: Vec<Vec<u32>>,
     /// The ground's group 3 (`ground::Ground::attach`); the bundles are recorded again when it is replaced.
     pub(crate) ground: Option<wgpu::BindGroup>,
-    /// The water's and the clouds' group 3 (`water::Water::attach`, R-16), and what of the sky is drawn besides its
+    /// The water's and the clouds' group 3 (`water::Water::attach`), and what of the sky is drawn besides its
     /// dome: the clouds' band, the curtain; the clouds' shadows and the water's clock (`sky::Outdoor`).
     pub(crate) outdoor: Option<wgpu::BindGroup>,
     pub outdoor_draws: crate::sky::Outdoor,
@@ -1410,7 +1410,7 @@ impl Lot {
             .contains(wgpu::Features::INDIRECT_FIRST_INSTANCE)
         {
             // shortcut: the core's fallback binds its own group 1, the scene layout's data group; the surfaces need
-            // a first-row read to draw without `indirect-first-instance` (R-02's open point).
+            // a first-row read to draw without `indirect-first-instance` (an open point).
             return Err(
                 "the lot is drawn with indirect-first-instance, which this GPU lacks".into(),
             );
@@ -1711,7 +1711,7 @@ impl Lot {
             rows(Pass::Main, &|_| true),
             rows(Pass::Sun, &Kind::casts),
             // (The depth contact shading is made from: not the land, the lawn or the plants, which take none and are
-            // left out of it as `post.ts` `withoutContact` leaves them; a fence's foot shades as it does there.)
+            // left out of it; a fence's foot shades.)
             rows(Pass::Prepass, &|k| {
                 key.prepass && matches!(k, Kind::Opaque | Kind::Cutout | Kind::House)
             }),
@@ -1837,7 +1837,7 @@ impl Lot {
         self.drawn = None;
     }
 
-    /// The lamps' shadow layers (R-09): the maps group binds them, each layer's frame group is taken; the next frame
+    /// The lamps' shadow layers: the maps group binds them, each layer's frame group is taken; the next frame
     /// draws.
     pub fn set_lamp_shadow(&mut self, gpu: &Gpu, lamp: LampShadow) {
         self.groups.lamps = (0..lamp.count())
@@ -1854,7 +1854,7 @@ impl Lot {
         self.drawn = None;
     }
 
-    /// The lot gives way to one built again (R-19: another lot in view, or a change that cannot be patched), which
+    /// The lot gives way to one built again (another lot in view, or a change that cannot be patched), which
     /// takes over what a session makes once: the sun's map and the lamps' layers (the budgeter's jobs are theirs:
     /// new ones a build would fill its 64), and the picture's own targets (`set_picture`). The rest is dropped.
     pub fn into_parts(self) -> (SunShadow, Option<LampShadow>, Picture) {
@@ -1961,7 +1961,7 @@ impl Lot {
         self.drawn == Some((*camera, *light, size)) && !self.mirrors.waiting()
     }
 
-    /// The sky's reflections and ambient from its file (T-04); the next frame draws.
+    /// The sky's reflections and ambient from its file; the next frame draws.
     pub fn set_sky(&mut self, gpu: &Gpu, file: &SkyFile) {
         gpu.queue.write_texture(
             self.map_parts.sky.as_image_copy(),
@@ -1991,7 +1991,7 @@ impl Lot {
         self.drawn = None;
     }
 
-    /// The next frame draws whatever its camera and light (something drawn moved: R-11's interaction).
+    /// The next frame draws whatever its camera and light (something drawn moved).
     pub fn touch(&mut self) {
         self.drawn = None;
     }
@@ -2001,7 +2001,7 @@ impl Lot {
         &mut self.block.outdoor
     }
 
-    /// The main view as last drawn (the cull's planes): what the water in view is looked for in (R-16).
+    /// The main view as last drawn (the cull's planes): what the water in view is looked for in.
     pub fn main_view(&self) -> View {
         let [x, y, z, _] = self.block.eye;
         View::new(
@@ -2119,7 +2119,7 @@ impl Lot {
         self.drawn = None;
     }
 
-    /// The side core: what outlives a lot (the street's draw groups, R-17), in regions of its own, drawn in the
+    /// The side core: what outlives a lot (the street's draw groups), in regions of its own, drawn in the
     /// lot's passes with the lot's material slots and handed to the next lot with the picture (`into_parts`). Made
     /// on first use.
     pub fn side(&mut self, gpu: &Gpu) -> &mut Core {
@@ -2339,7 +2339,7 @@ impl Lot {
         self.drawn = None;
     }
 
-    /// Side instances `ids` moved to `rows` (the cars, R-18): the sun's map told as `set_placement` does. True when
+    /// Side instances `ids` moved to `rows` (the cars): the sun's map told as `set_placement` does. True when
     /// one moved.
     pub fn side_move(&mut self, ids: &[u32], rows: [[f32; 4]; 3]) -> bool {
         let Some(side) = &mut self.side else {
@@ -2422,7 +2422,7 @@ impl Lot {
     }
 
     /// Vertices `first..` of side mesh `mesh` written again (as many as given; the same count, the same indices): a
-    /// set of window panes taken into the lit glass or out of it, a bit a set (R-17), no batch or bundle made again.
+    /// set of window panes taken into the lit glass or out of it, a bit a set, no batch or bundle made again.
     pub fn side_rewrite(&mut self, gpu: &Gpu, mesh: u32, first: u32, vertices: &[Vertex]) {
         let Some(side) = &mut self.side else {
             return;
@@ -2537,7 +2537,7 @@ impl Lot {
         self.draw_with(frame, camera, light, size, |_| 0);
     }
 
-    /// `draw`, with `over` drawing into the main pass after the blended things (R-11's overlays: films, the thing
+    /// `draw`, with `over` drawing into the main pass after the blended things (the overlays: films, the thing
     /// in hand's red copy, handles); it says how many draws it made.
     pub fn draw_with(
         &mut self,
@@ -2550,7 +2550,7 @@ impl Lot {
         self.draw_top(frame, camera, light, size, over, None);
     }
 
-    /// `draw_with`, with `top` (the interface, U-06) in pass 14. An interface-only frame over an unchanged lot
+    /// `draw_with`, with `top` (the interface) in pass 14. An interface-only frame over an unchanged lot
     /// composes the kept picture again with the interface over it, and draws nothing else.
     pub fn draw_top(
         &mut self,
@@ -2571,7 +2571,7 @@ impl Lot {
         self.draw_full(frame, canvas, camera, light, size, over, top);
     }
 
-    /// `draw_with`, the picture shown on `canvas` in place of the frame's (R-20: a preview's texture, `size` its own).
+    /// `draw_with`, the picture shown on `canvas` in place of the frame's (a preview's texture, `size` its own).
     pub fn draw_into(
         &mut self,
         frame: &mut Frame,
@@ -2603,7 +2603,7 @@ impl Lot {
         } else {
             lighting_at(light.minute, &LOOK, &mut lit);
         }
-        // (Scaled in the hour's light itself, as today: the rooms' and the lamps' shares follow.)
+        // (Scaled in the hour's light itself: the rooms' and the lamps' shares follow.)
         if let Some([sun, sky, env]) = self.mix {
             lit.sun_intensity *= sun;
             lit.sky_intensity *= sky;
@@ -2732,7 +2732,7 @@ impl Lot {
             if let Some(r) = residents {
                 r.dispatch(pass);
             }
-            // (The blades' cull, R-14: in the frame's one compute pass.)
+            // (The blades' cull: in the frame's one compute pass.)
             if let Some(l) = lawn {
                 l.dispatch(pass);
             }
@@ -2967,7 +2967,7 @@ impl Lot {
                     }
                     draws += mirrors.glass(&mut pass);
                     // The sky where nothing nearer is (not on the dev pages' stage), then its clouds' band and the
-                    // landscape's curtain (R-16), before the water and the other blended things.
+                    // landscape's curtain, before the water and the other blended things.
                     if let Some((pipeline, frame_group)) = sky.as_ref().filter(|_| !light.page) {
                         pass.set_pipeline(pipeline);
                         pass.set_bind_group(0, frame_group, &[]);
@@ -3067,7 +3067,7 @@ mod tests {
         m
     }
 
-    /// H-04's features drawn side by side on this machine's GPU (Medium: MSAA 4, alpha to coverage) and read back
+    /// The surface features drawn side by side on this machine's GPU (Medium: MSAA 4, alpha to coverage) and read back
     /// from the canvas: each against the same thing without it.
     #[test]
     fn the_surface_features_draw() {

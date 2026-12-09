@@ -1,5 +1,5 @@
-//! The sky file (T-04, `cargo envconv`: `crates/tools/src/envconv/atlas.rs`): the sky's reflections pre-filtered
-//! offline as PlayCanvas's environment atlas, in game space, and the sky's ambient harmonics.
+//! The sky file (`cargo envconv`: `crates/tools/src/envconv/atlas.rs`): the sky's reflections pre-filtered
+//! offline as an environment atlas, in game space, and the sky's ambient harmonics.
 
 /// The atlas' side (texels).
 pub const SIDE: u32 = 512;

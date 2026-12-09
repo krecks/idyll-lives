@@ -1,4 +1,4 @@
-//! Step 2's painted uses over the town (RUST-PLAN.md 6.5 rows 19 and 20, R-18; today's `pc/useOverlay.ts`): each
+//! Step 2's painted uses over the town: each
 //! zoned `USE_CELL` m cell filled in its use's colour, half see-through, with a stronger band round the edge of each
 //! patch of one use, and the cells too far from a street to be built on (`hatched`) striped across. Draped over the
 //! land `LIFT` m up.
@@ -10,7 +10,7 @@
 //! `MIN_EDGE_PX`, by the scale the camera gives (`set_scale`), in steps.
 //!
 //! This is the CPU rule (`UseOverlay`: each tile's vertices, colours and triangles). shortcut: the tiles are not on
-//! the GPU yet (the `use_overlay` row has no caller until step 2 is in `/rs/`, G-14); upload them then.
+//! the GPU yet (the `use_overlay` row has no caller yet); upload them once step 2 draws it.
 
 use client_worldgen::uses::{USE_CELL, USE_COLORS, use_of_code};
 use std::collections::BTreeMap;
@@ -185,7 +185,7 @@ fn palette() -> (Vec<[u8; 3]>, Vec<[u8; 3]>) {
     (rgb, shade)
 }
 
-/// The overlay as drawn (`useOverlay.ts` `UseOverlayDraw`).
+/// The overlay as drawn.
 pub struct UseOverlay {
     rgb: Vec<[u8; 3]>,
     shade: Vec<[u8; 3]>,

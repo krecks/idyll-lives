@@ -1,7 +1,6 @@
 //! The grass's tests: the cull on the GPU against the CPU's rule, the draws' indices, the vertex work against a
-//! patch at a time, and `web/tests/grassUpload.test.ts` (R-14's row of render-plan/tests.md), its cases and values:
-//! the engine's part (PlayCanvas's texture, its lazy first upload, WebGL2's `texSubImage2D`) as the Rust lawn has it
-//! (`Maps::refresh` says what it sent; the textures are read back from the GPU).
+//! patch at a time, and the lawn's maps' uploads (`Maps::refresh` says what it sent; the textures are read back from
+//! the GPU).
 
 use super::*;
 use crate::gpu::measure::tests::renderer;
@@ -13,7 +12,7 @@ use client_scene::nature::grass::{GrassLand, grass_field};
 use client_scene::nature::{BareTiles, lawn_changes, lawn_mask};
 use serde_json::json;
 
-/// Land of one green, all lawn, the town everywhere (the TS test's `flat`), `rise` m up a metre along x and rolling
+/// Land of one green, all lawn, the town everywhere, `rise` m up a metre along x and rolling
 /// along z.
 struct Land {
     rise: f64,
@@ -38,7 +37,7 @@ impl GrassLand for Land {
 
 const FLAT: Land = Land { rise: 0.0 };
 
-/// The TS test's first world: `bigWorld({ seed: 3 }, [], side)` with one wall.
+/// The first world: `big_world({ seed: 3 }, [], side)` with one wall.
 fn town(side: f64) -> WorldStructure {
     let mut world = big_world(json!({ "seed": 3 }), json!([]), side);
     world.walls = serde_json::from_value(json!([{ "axis": "h", "x": 8, "z": 8 }])).expect("a wall");
@@ -248,7 +247,7 @@ fn the_cull_on_the_gpu_is_the_cpus_rule_and_its_bunches_come_in_the_cells_order(
 fn a_bunch_is_sixteen_blades_each_as_the_patch_mesh_had_them() {
     let (list, ranges) = bunch_indices();
     assert_eq!(ranges, [(0, 240), (240, 144), (384, 48)]);
-    // (`pc/grass.ts` `patchMesh`: a quad a segment, the last a triangle to the tip.)
+    // (A quad a segment, the last a triangle to the tip.)
     assert_eq!(list[..15], [0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4, 4, 5, 6]);
     assert_eq!(list[15..18], [7, 8, 10]);
     assert_eq!(
@@ -278,7 +277,7 @@ fn fewer_vertices_are_shaded_than_a_patch_at_a_time() {
         for eye in [[12.0, 26.0, -8.0], [-30.0, 1.7, -30.0], [40.0, 12.0, 40.0]] {
             let c = census(&field, &view(eye, [12.0, 0.0, 12.0]), &q);
             assert!(c.patches > 50, "{preset:?} {eye:?}: {c:?}");
-            // Fewer than the meshes' vertices (the TS's draws), far fewer than their runs without indices.
+            // Fewer than the meshes' vertices, far fewer than their runs without indices.
             assert!(c.vertices < c.before[1], "{preset:?} {eye:?}: {c:?}");
             assert!(c.indices <= c.before[0], "{preset:?} {eye:?}: {c:?}");
         }
@@ -292,7 +291,7 @@ fn fresh(world: &WorldStructure) -> (GrassField, Vec<u8>) {
     (f, bytes)
 }
 
-/// A lawn's maps for `world` and what the landscape's `refreshLawn` keeps beside them.
+/// A lawn's maps for `world` and what the landscape keeps beside them.
 struct Kept {
     maps: Maps,
     field: GrassField,
@@ -318,7 +317,7 @@ impl Kept {
         }
     }
 
-    /// `next` as the landscape's `refreshLawn` gives it.
+    /// `next` as the landscape gives it.
     fn refresh(&mut self, gpu: &Gpu, next: WorldStructure) -> Sent {
         let rects = lawn_changes(&self.world, &next);
         let change = rects.as_deref().map(|rects| LawnChange {
@@ -354,7 +353,7 @@ fn the_rectangle_round_the_change_is_sent_and_the_lawn_map_only_when_it_changed(
     // A bench on the lawn: the town's mask, its shade and the lawn's worn earth under it.
     let bench = with_things(&world, &[(1, "parkBench", 12.0, 12.0)]);
     let sent = kept.refresh(gpu, bench.clone());
-    // (The rectangles are the TS test's `writeTexture` calls: origin and size.)
+    // (The rectangles are the textures' writes: origin and size.)
     assert_eq!(
         sent,
         Sent {

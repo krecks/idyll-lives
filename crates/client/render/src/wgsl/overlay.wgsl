@@ -1,15 +1,13 @@
-// What is laid over the scene unlit (RUST-PLAN.md 2.1, pass 11's blended layer; R-21's file): contact shadows, light
-// pools, and the planned highlight, use overlay and land cursor rows.
+// What is laid over the scene unlit (pass 11's blended layer): contact shadows, light pools, and the planned
+// highlight, use overlay and land cursor rows.
 //
 // A contact shadow is black, its opacity the vertex colour's alpha: each shape a grid of vertices at its tile's texel
-// centres (`contents.rs`), so the rasteriser's interpolation is the atlas's bilinear read; in PlayCanvas's own haze,
-// as today's unlit black is (`materials.ts` `contactShadow` has `GAME_LOOK` off, so `shaders/fog.ts` leaves its
-// `fogPS` alone: by the depth along the view, counted from the eye whatever `frame.haze.x`, the factor as it is, no
-// veil; from the town view, where the game's haze starts far out, a kerb's shadow is the haze's blue, not a black
-// line), and pulled towards the eye by its slope (`contactShadow`: `slopeDepthBias` -2). A light pool (R-17: the
-// street's lamps') is today's `streetLightPools` material: its colour (the instance's, sRGB as PlayCanvas took the
-// emissive) times a radial falloff from the middle of its UVs (today's 128² gradient texture, stops 255, 150, 40, 0
-// at 0, 0.35, 0.7, 1 of the radius), added, unlit and out of the haze. The other rows draw their colour as it comes
+// centres (`contents.rs`), so the rasteriser's interpolation is the atlas's bilinear read; in a haze of its own (by
+// the depth along the view, counted from the eye whatever `frame.haze.x`, the factor as it is, no veil; from the town
+// view, where the game's haze starts far out, a kerb's shadow is the haze's blue, not a black line), and pulled
+// towards the eye by its slope (slope bias -2). A light pool (the street's lamps') is its colour (the instance's,
+// sRGB) times a radial falloff from the middle of its UVs (stops 255, 150, 40, 0 at 0, 0.35, 0.7, 1 of the radius),
+// added, unlit and out of the haze. The other rows draw their colour as it comes
 // until they are written.
 //@ pipeline contact_shadow passes=main blend=premul cull=none bias=0,2 defines=CONTACT
 //@ pipeline house_contact passes=main vertex=house blend=premul cull=none bias=1,2 defines=CONTACT
@@ -60,7 +58,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
 }
 
 #if POOL
-/// Today's pool gradient at `r` of the radius (0 past it): linear between its stops, as the canvas drew it.
+/// The pool's gradient at `r` of the radius (0 past it): linear between its stops.
 fn pool_falloff(r: f32) -> f32 {
     let at = vec4f(0.0, 0.35, 0.7, 1.0);
     let v = vec4f(255.0, 150.0, 40.0, 0.0) / 255.0;

@@ -1,4 +1,4 @@
-//! The measure of the GPU-driven core on a mesh set (RUST-PLAN.md R-02, 2.2 "Draws"): a scene (its meshes, their
+//! The measure of the GPU-driven core on a mesh set: a scene (its meshes, their
 //! instances, cameras and sun) is put through the core and drawn in the ten views a frame can have (main, sun still,
 //! sun movers, four lamp layers, two mirrors, thumbnail), by indexed batches or by cluster pulling, with templates
 //! merged or not; the tests read the draw commands a view from it and check the cull's lists against the CPU's.

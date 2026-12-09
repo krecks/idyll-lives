@@ -1,11 +1,10 @@
-//! The sky round the dome (RUST-PLAN.md 8.3 R-16; render-plan/inventory/world.md 10, lighting.md 6): the clouds' band
-//! (`wgsl/sky.wgsl` `clouds`, its picture made here: `clouds_rgba`), the clouds' shadows on the land (a small tiling
-//! map, `cloud_cover`, read in the sun term: `lit.wgsl` `cloud_shade`), and the frame block's outdoor clocks (the band's
-//! turn, the shadows' drift, the water's clock). The dome itself is H-07's (`lot.rs` draws it); the curtain is
-//! `haze.rs`'s, drawn here after the band.
+//! The sky round the dome: the clouds' band (`wgsl/sky.wgsl` `clouds`, its picture made here: `clouds_rgba`), the
+//! clouds' shadows on the land (a small tiling map, `cloud_cover`, read in the sun term: `lit.wgsl` `cloud_shade`), and
+//! the frame block's outdoor clocks (the band's turn, the shadows' drift, the water's clock). The dome itself is
+//! `lot.rs`'s; the curtain is `haze.rs`'s, drawn here after the band.
 //!
-//! Everything that moves here goes by the shown clock (`Frame::shown_ms`: it runs only on drawn scene frames), so a held
-//! view holds still and a fixed-step playback that sets the clock back sets the clouds back (today's `restart`).
+//! Everything that moves here goes by the shown clock (`Frame::shown_ms`: it runs only on drawn scene frames), so a
+//! held view holds still and a fixed-step playback that sets the clock back sets the clouds back.
 
 use crate::device::{Gpu, wgpu};
 use crate::units::FrameBlock;
@@ -13,9 +12,9 @@ use client_base::noise::{fbm, smoothstep};
 use client_scene::environment::Lighting;
 use client_scene::nature::WIND;
 
-/// Today's `CLOUDS` (pc/cloudShadows.ts): the metres the map covers before it repeats, the noise's cells across it,
-/// the noise's values over which a cloud thickens from none to whole, the share of the sun a cloud's middle takes, the
-/// drift (m/s) and where the clouds are as a game opens (m, x and z).
+/// The clouds' shadows: the metres the map covers before it repeats, the noise's cells across it, the noise's values
+/// over which a cloud thickens from none to whole, the share of the sun a cloud's middle takes, the drift (m/s) and
+/// where the clouds are as a game opens (m, x and z).
 pub const SPAN: f64 = 380.0;
 const CELLS: f64 = 12.0;
 const COVER: [f64; 2] = [0.55, 0.68];
@@ -24,15 +23,15 @@ const SPEED: f64 = 1.3;
 const AT: [f64; 2] = [85.0, 20.0];
 /// Texels a side of the clouds' shadows' map.
 pub const COVER_SIZE: usize = 256;
-/// The band's turn a shown millisecond (today's `Sky.drift`).
+/// The band's turn a shown millisecond.
 const SPIN: f64 = 0.000004;
-/// The water's speed with Reduce motion (pc/nature.ts `WATER_CALM`).
+/// The water's speed with Reduce motion.
 const WATER_CALM: f64 = 0.25;
-/// The band's picture (today's `textures/sky/clouds.png`, which `cargo assets` leaves out: made here instead).
+/// The band's picture (made here, not shipped).
 pub const CLOUDS_W: usize = 1024;
 pub const CLOUDS_H: usize = 256;
 
-/// How much of a cloud is over each texel of the shadows' map (a byte, tiling; today's `cloudCover`).
+/// How much of a cloud is over each texel of the shadows' map (a byte, tiling).
 pub fn cloud_cover(size: usize) -> Vec<u8> {
     let at = |k: usize| (k as f64 + 0.5) / size as f64 * CELLS;
     let mut out = vec![0u8; size * size];
@@ -295,9 +294,9 @@ fn seed_sequence(seed: u32) -> [u32; 8] {
     })
 }
 
-/// The clouds' shadows' place and strength for the frame block's `cloud` at `shown_ms` (today's `CloudShadows.drift`,
-/// `place`, `light`): x, y the map's offset (PlayCanvas's x and z, the game's z mirrored), z 1 / its span, w the share
-/// of the sun a cloud takes, by the light of day (none at night); 0 without (`on` false: Low, `?diag=noclouds`).
+/// The clouds' shadows' place and strength for the frame block's `cloud` at `shown_ms`: x, y the map's offset (render
+/// space's x and z, the game's z mirrored), z 1 / its span, w the share of the sun a cloud takes, by the light of day
+/// (none at night); 0 without (`on` false: Low, `?diag=noclouds`).
 pub fn cloud_block(shown_ms: f64, lit: &Lighting, on: bool) -> [f32; 4] {
     let d = SPEED * shown_ms / 1000.0;
     // (Kept within one span: the map tiles.)
@@ -314,16 +313,16 @@ pub fn cloud_block(shown_ms: f64, lit: &Lighting, on: bool) -> [f32; 4] {
 }
 
 /// What of the out of doors a lot draws besides the dome, and how: the clouds' band (its pipeline; drawn once the
-/// outdoor group binds its picture), the clouds' shadows (`shadows`: the preset's `cloudShadows`, not `noclouds`), the
+/// outdoor group binds its picture), the clouds' shadows (`shadows`: the preset's `cloud_shadows`, not `noclouds`), the
 /// water flowing (`flowing`: not `noflow`) and the curtain closing the landscape's cut edge (`haze.rs`).
 pub struct Outdoor {
     band: Option<wgpu::RenderPipeline>,
     pub shadows: bool,
     /// The clouds' shadows hold still where they start (the menus' town, whose picture is held while nothing in it
-    /// moves: `lotContents.frame`'s `held`).
+    /// moves).
     pub held: bool,
-    /// Reduce motion (`lotContents.setReducedMotion`): the band and the clouds' shadows hold still, the water runs at
-    /// `WATER_CALM` of its speed with its second layer still.
+    /// Reduce motion: the band and the clouds' shadows hold still, the water runs at `WATER_CALM` of its speed with its
+    /// second layer still.
     pub calm: bool,
     /// The shown time last framed, the clouds' clock and the water's (ms): None before the first frame.
     clocks: std::cell::Cell<Option<[f64; 3]>>,
@@ -350,8 +349,8 @@ impl Outdoor {
     /// The frame block's outdoor clocks at `shown_ms`: the band's turn (shown where its picture is bound: `band`), the
     /// clouds' shadows, the water's clock (s; standing with `noflow`). None of it on the dev pages' stage (`page`).
     pub fn frame(&self, b: &mut FrameBlock, shown_ms: f64, lit: &Lighting, page: bool, band: bool) {
-        // The clouds' and the water's own clocks run on from where they are (the TS's `sky.drift(dt)` skipped while
-        // calm, the water's `dt * waterRate`): switching Reduce motion holds or frees them without a jump.
+        // The clouds' and the water's own clocks run on from where they are (the band's skipped while calm, the water's
+        // at its rate): switching Reduce motion holds or frees them without a jump.
         let [last, sky, water] = self.clocks.get().unwrap_or([shown_ms, shown_ms, shown_ms]);
         let dt = (shown_ms - last).max(0.0);
         let sky = if self.calm { sky } else { sky + dt };
@@ -409,10 +408,9 @@ mod tests {
     use client_scene::environment::lighting_at;
     use client_scene::look::LOOK;
 
-    /// Goldens from the TS (`cd web && bun -e`, pc/cloudShadows.ts `cloudCover()`): the sum of its bytes, how many are
-    /// over 0, and five texels that are.
+    /// Goldens of the map: the sum of its bytes, how many are over 0, and five texels that are.
     #[test]
-    fn cloud_cover_is_todays() {
+    fn cloud_cover_matches_the_golden() {
         let c = cloud_cover(COVER_SIZE);
         let sum: u64 = c.iter().map(|&v| u64::from(v)).sum();
         let some = c.iter().filter(|&&v| v > 0).count();

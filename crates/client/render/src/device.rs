@@ -1,4 +1,4 @@
-//! The device (RUST-PLAN.md 2.2, 6.1 row 11, R-01): one adapter and device for the game and the previews, the
+//! The device: one adapter and device for the game and the previews, the
 //! adapter's buffer, binding and layer limits requested, the optional features probed and taken where granted, the
 //! canvas configured in the browser's preferred format, and device loss reported (it is fatal: the crash screen).
 //!

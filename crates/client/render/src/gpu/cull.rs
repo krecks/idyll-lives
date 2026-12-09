@@ -1,4 +1,4 @@
-//! The cull (RUST-PLAN.md 2.1 pass 3, 2.2 "Culling"): one compute pass a frame for every view at once
+//! The cull: one compute pass a frame for every view at once
 //! (`wgsl/cull.wgsl`), after the skin pass's dispatch in the same pass. It fills each view's visible lists (a slice
 //! a batch, in instance order) and the instance counts of each view's indirect arguments.
 //!

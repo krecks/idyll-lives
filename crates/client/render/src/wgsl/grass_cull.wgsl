@@ -1,12 +1,12 @@
-// The grass's cull (RUST-PLAN.md 2.1 pass 3, 3 "Grass blades and the lawn ground"; R-14; `grass.rs` runs it and holds
-// the same rule on the CPU as the reference). Three dispatches in the frame's one compute pass, over the window of
-// 2 m patches round the eye (`window`: `side` × `side` cells, written by the CPU when the eye crosses a patch):
+// The grass's cull (pass 3; `grass.rs` runs it and holds the same rule on the CPU as the reference). Three dispatches
+// in the frame's one compute pass, over the window of 2 m patches round the eye (`window`: `side` × `side` cells,
+// written by the CPU when the eye crosses a patch):
 //
 //   choose  a workgroup a row of the window. A cell: whether any grass grows in its patch, it is within the blades'
 //           reach and its sphere inside the view's planes; then the blades the share at its nearest point asks for
-//           (a blade past it is never emitted), in bunches of `BUNCH`, and its class (its blades' segments: 3, 2, 1,
-//           as today's draws by distance). The bunches of its class before it in its row are counted in workgroup
-//           memory; the row's sums a class go to `rows`.
+//           (a blade past it is never emitted), in bunches of `BUNCH`, and its class (its blades' segments: 3, 2, 1, by
+//           distance). The bunches of its class before it in its row are counted in workgroup memory; the row's sums a
+//           class go to `rows`.
 //   bases   one invocation: the rows' sums made running sums, the classes laid one after another in `bunches` (their
 //           firsts in its heads), the three draws' instance counts into their indirect arguments.
 //   emit    a cell's bunches written into its class's list at its place: (cell, bunch), in cell order.
@@ -23,12 +23,12 @@ const PER_PATCH: f32 = 448.0;
 const NEAR: f32 = 20.0;
 // The blades a bunch (an instance of a draw); `grass.rs` `BUNCH`.
 const BUNCH: u32 = 16u;
-// A patch's sphere round its middle, 0.15 m over the ground (`pc/grass.ts`: the blades lean out of their patch).
+// A patch's sphere round its middle, 0.15 m over the ground (the blades lean out of their patch).
 const RADIUS: f32 = 1.9;
 // The draws' blades (`GRASS.lods` 1 and 2): a patch that wants no more than these has blades of 2 segments, of 1.
 const TWO: f32 = 317.0;
 const ONE: f32 = 224.0;
-// The eye's room the draws were chosen with (`pc/grass.ts` `SLACK`): kept in the segments' rule, so a blade has the
+// The eye's room the draws were chosen with: kept in the segments' rule, so a blade has the
 // segments it had.
 const SLACK: f32 = 0.4;
 // The window's side at most: a row is a workgroup.

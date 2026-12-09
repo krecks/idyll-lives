@@ -1,17 +1,17 @@
-//! The viewed lot's contents drawn (RUST-PLAN.md R-21): the placed things from `client_scene::objects` (S-02's
-//! `LotObjects`: which show, their matrices, moving parts, chairs pulled up, ridden things hidden), their contact
+//! The viewed lot's contents drawn: the placed things from `client_scene::objects` (`LotObjects`: which show, their
+//! matrices, moving parts, chairs pulled up, ridden things hidden), their contact
 //! shadows, the props at rest on them, and the items (food, dishes, the mould on food gone off), as copies of the
 //! lot's templates (`lot::Scene`, `lot::Lot`).
 //!
-//! A thing's model is built as `buildFromFile` builds it, a template a moving part (-1: the still body), so each part
+//! A thing's model is built a template a moving part (-1: the still body), so each part
 //! draws from its own matrix buffer (`GroupDraws::buffer_of`); the motion writes those buffers and `apply` sends the
 //! rows it changed to the copies drawn from them. A contact shadow shape is a grid of vertices at its tile's texel
-//! centres, its opacity in the vertex alpha (`wgsl/overlay.wgsl`): the same bilinear read as the TS's atlas, without a
+//! centres, its opacity in the vertex alpha (`wgsl/overlay.wgsl`): the same bilinear read as an atlas, without a
 //! texture binding the scene layout does not have.
 //!
-//! Not here (render-plan/notes/R-21.md): fences, gates and garden light pools (their geometry and rules are S-06's,
-//! not ported yet), mirrors (R-12), a player's resizing and paint, the entries' primitive parts and stand-in blocks
-//! for missing files. Glows (FIX-P1): a template a part's glowing pieces, a copy a thing, lit by `apply`.
+//! Not here: fences, gates and garden light pools, mirrors, a player's resizing and paint, the entries' primitive
+//! parts and stand-in blocks for missing files. Glows: a template a part's glowing pieces, a copy a thing, lit by
+//! `apply`.
 
 use crate::assets::model::LoadedFile;
 use crate::gpu::instances::flags;
@@ -42,7 +42,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// The props drawn at rest on a thing, by its kind: the prop's model, where and turned how (degrees) in the thing's
-/// frame. (`characters/actions.ts` `REST_PROPS`, S-03's table, one entry; read from there once it is ported.)
+/// frame.
 const REST_PROPS: &[(&str, &str, [f64; 3], [f64; 3])] = &[(
     "phoneBooth",
     "tool.receiver",
@@ -59,7 +59,7 @@ pub struct PlotView {
     pub layout: StoreyLayout,
     pub plot: [f64; 4],
     pub storey: f64,
-    /// The parts of the building that may not be shown open (`flatLids.ts` `closedParts`): nothing in them drawn.
+    /// The parts of the building that may not be shown open: nothing in them drawn.
     pub closed: std::rc::Rc<Vec<client_scene::flat_lids::ClosedPart>>,
 }
 
@@ -200,13 +200,13 @@ pub fn models(
 /// reads of it, and each template's triangles in model space (the table tuck's CPU copy).
 struct Model {
     templates: Vec<usize>,
-    /// Per `info.glows`, its glow's template (`buildFromFile`'s glows: a mesh a part, unlit, added).
+    /// Per `info.glows`, its glow's template (a mesh a part, unlit, added).
     glows: Vec<usize>,
     info: Rc<TemplateInfo>,
     geometry: Vec<(Vec<f32>, Vec<u32>)>,
 }
 
-/// `buildClips`: a file's clips in a build's model space (`space`; no resize, so no hinge shifts).
+/// A file's clips in a build's model space (`space`; no resize, so no hinge shifts).
 fn build_clips(clips: &[(String, ModelClip)], space: &[f64; 16]) -> Vec<(String, ModelClip)> {
     let mut inverse = [0.0; 16];
     invert(space, &mut inverse);
@@ -280,7 +280,7 @@ fn model(
         }
         geometry.push((positions, indices));
     }
-    // The glass goes with the still body (R-12; the lot's copies are placed by it).
+    // The glass goes with the still body (the lot's copies are placed by it).
     scene.add_mirrors(templates[0], entry, &p);
     // What glows (a lamp's shade, a screen, a fire): its faces again in the glow's colour, a mesh a part they're on.
     let (mut glows, mut glow_templates) = (Vec::new(), Vec::new());
@@ -358,7 +358,7 @@ fn model(
     }
 }
 
-/// A model as the lot's things build it (`model`, no contact shadow), for a dev page (D-03's clips): a template a
+/// A model as the lot's things build it (`model`, no contact shadow), for a dev page's clips: a template a
 /// moving part (the still body first, then `info.motion`'s parts in order) and what is known of it.
 pub fn model_parts(
     scene: &mut Scene,
@@ -371,7 +371,7 @@ pub fn model_parts(
 }
 
 /// A contact shadow's mesh: a vertex at each texel centre of its tile over the unit square (x along the tile's
-/// columns, z along its rows: `contactBlob`'s u and v), its opacity the texel's.
+/// columns, z along its rows: the blob's u and v), its opacity the texel's.
 fn contact_grid(scene: &mut Scene, shape: &ContactShape) -> usize {
     let slot = scene.surface(Surface::plain(1.0, 0.0));
     let t = CONTACT_TILE;
@@ -418,7 +418,7 @@ pub struct Contents {
     mould: usize,
     /// The items' placements now.
     items: Vec<usize>,
-    /// The items' pick boxes (`ItemLayer.placed`): a plate on a table is picked before the table.
+    /// The items' pick boxes: a plate on a table is picked before the table.
     pub item_boxes: Vec<crate::interact::pick::PickBox>,
     /// The storey each thing is on (by id), and each copy's placement with its thing's storey and whether it is a
     /// flight of stairs down: the copies of the things on storeys not shown are out of sight (`set_storey`).
@@ -427,7 +427,7 @@ pub struct Contents {
     /// Each copy's placement with its thing's storey, whether it is a flight of stairs down and whether it stands
     /// in a room (out of sight under the roof of a house drawn whole: `whole`).
     levels: Vec<(usize, (f64, bool, bool))>,
-    /// The house is drawn whole from the town view (`townWhole`): the things in its rooms are left out.
+    /// The house is drawn whole from the town view: the things in its rooms are left out.
     pub whole: bool,
     /// Each thing's placements (by id), and those ridden off now (`hide_ridden`).
     of_thing: HashMap<i64, Vec<usize>>,
@@ -438,8 +438,8 @@ pub struct Contents {
     away: HashMap<i64, (usize, [f64; 3])>,
 }
 
-/// A bike or an e-scooter of the town (content `vehicle`) for the lot (`pc/parkedRides.ts`): its id, model, its
-/// placement's size and turn (`placementVariation`), and where it stands at home (column-major, on its ground) when
+/// A bike or an e-scooter of the town (content `vehicle`) for the lot: its id, model, its
+/// placement's size and turn (`placement_variation`), and where it stands at home (column-major, on its ground) when
 /// that is off the viewed lot (None: one of the viewed lot's own things, drawn only where a rider leaves it out).
 ///
 /// shortcut: the model's near version wherever it stands, none left out past `FAR` or outside the chunks streamed
@@ -454,7 +454,7 @@ pub struct RideAt {
 
 impl Contents {
     /// The contents of `world` in `view` into `scene` (its templates and the things' copies; the items are placed on
-    /// the made lot by `set_items`): the shown things built by S-02's `LotObjects` with their templates from `files`
+    /// the made lot by `set_items`): the shown things built by `LotObjects` with their templates from `files`
     /// (by model key; a model without a file draws nothing), their contact shadows and props at rest, and templates for
     /// the shown items' models.
     #[allow(clippy::too_many_arguments)]
@@ -506,7 +506,7 @@ impl Contents {
                 .map_or_else(Vec::new, |m| m.geometry.clone())
         };
         let mut objects = LotObjects::new();
-        // (Moving parts cast on every preset this lot draws; Low's rule is R-08's.)
+        // (Moving parts cast on every preset this lot draws; Low's rule is the sun map's.)
         objects.build(world, content, entry, view, groups, infos, true, &geometry);
         // The storey of each thing placed, and by its group and copy (a group's buffers have a thing at one copy).
         let on: HashMap<i64, f64> = objects
@@ -722,7 +722,7 @@ impl Contents {
     }
 
     /// The things numbered again as a new game numbers them (`to`: old id to new), drawn as they are: a town taken on
-    /// in place (U-08E).
+    /// in place.
     pub fn renumber(&mut self, to: &HashMap<i64, f64>) {
         let re = |id: i64| to.get(&id).map_or(id, |&n| n as i64);
         self.objects.renumber(to);
@@ -749,7 +749,7 @@ impl Contents {
         self.down.contains(&(id as i64))
     }
 
-    /// `storey` in view (`setStorey`): the things on storeys not shown out of sight on `lot` (they are built on every
+    /// `storey` in view: the things on storeys not shown out of sight on `lot` (they are built on every
     /// storey, the basement's too: no build when the view goes up or down), the others as they were.
     pub fn set_storey(&self, lot: &mut Lot, storey: f64) {
         for &(placement, (k, down, inside)) in &self.levels {
@@ -758,7 +758,7 @@ impl Contents {
     }
 
     /// The things ridden now (a bike, an e-scooter: the residents' `ridden`) not drawn where they stand, those no
-    /// longer ridden drawn there again (`hideRidden`).
+    /// longer ridden drawn there again.
     pub fn hide_ridden(&mut self, lot: &mut Lot, ridden: &HashSet<i64>) {
         for (id, hide) in
             (ridden.symmetric_difference(&self.ridden)).map(|id| (*id, ridden.contains(id)))
@@ -771,7 +771,7 @@ impl Contents {
     }
 
     /// The town's rides left out by a place their riders are visiting (id: where and which way, on `ground`'s
-    /// height there) drawn there, those no longer left out taken away (`ParkedRides.setAway`).
+    /// height there) drawn there, those no longer left out taken away.
     pub fn set_away(
         &mut self,
         lot: &mut Lot,
@@ -810,7 +810,7 @@ impl Contents {
         }
     }
 
-    /// The placement of copy `i` of matrix buffer `buffer` (R-11's picking: the thing's body).
+    /// The placement of copy `i` of matrix buffer `buffer` (for picking: the thing's body).
     pub fn placement_of(&self, buffer: usize, i: usize) -> Option<usize> {
         self.copies
             .get(&buffer)?
@@ -874,9 +874,9 @@ impl Contents {
         }
     }
 
-    /// The items drawn on `lot` anew (`ItemLayer.rebuild`): those shown, a copy each of its model's template, and the
+    /// The items drawn on `lot` anew: those shown, a copy each of its model's template, and the
     /// mould's films. shortcut: a model whose template was not built with the lot (no file then) draws nothing until
-    /// the lot is built again; the stand-in block and building it on arrival come with the template cache (S-12).
+    /// the lot is built again; the stand-in block and building it on arrival come with the template cache.
     pub fn set_items(
         &mut self,
         lot: &mut Lot,
@@ -971,7 +971,7 @@ mod tests {
     }
 
     /// A lamp's glowing pieces (its shade and bulb: overrides with `glow`) are a glow template of the still body, in
-    /// the glow's colour linearised once more (`glowData`: #FFD9A0 is 255, 179, 91), lit by its lamp, not a screen.
+    /// the glow's colour linearised once more (#FFD9A0 is 255, 179, 91), lit by its lamp, not a screen.
     #[test]
     fn a_lamps_shade_glows() {
         let path = concat!(
@@ -1090,7 +1090,7 @@ mod tests {
         };
         let mut frame = |lot: &mut Lot, now: f64| {
             renderer.gate.scene_changed();
-            // (The sun map is drawn when the budgeter has it: R-08.)
+            // (The sun map is drawn when the budgeter has it.)
             lot.plan(&mut renderer.budget, &light);
             renderer.frame(now, 0.0, |f| lot.draw(f, &camera, &light, (320, 180)));
         };

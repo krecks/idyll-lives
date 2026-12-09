@@ -1,12 +1,12 @@
-//! The post chain (RUST-PLAN.md 2.1 passes 9 to 14, R-10; today's `pc/post.ts`): the depth pre-pass's target and
-//! contact shading (one compute pass, `wgsl/post/ao.wgsl`), bloom at night (`post/bloom.wgsl`), and the picture
-//! onto the canvas: on Medium and High `present` composes straight from the kept HDR resolve; on Low `compose` writes
-//! the scene-size 8-bit picture and FXAA (`post/fxaa.wgsl`) draws it onto the canvas with the night grade at its
-//! end. The scene pass itself (MSAA colour and depth discarded through a resolve target) is the caller's (`lot.rs`).
+//! The post chain (passes 9 to 14): the depth pre-pass's target and contact shading (one compute pass,
+//! `wgsl/post/ao.wgsl`), bloom at night (`post/bloom.wgsl`), and the picture onto the canvas: on Medium and High
+//! `present` composes straight from the kept HDR resolve; on Low `compose` writes the scene-size 8-bit picture and FXAA
+//! (`post/fxaa.wgsl`) draws it onto the canvas with the night grade at its end. The scene pass itself (MSAA colour and
+//! depth discarded through a resolve target) is the caller's (`lot.rs`).
 //!
-//! What is on follows today's `gamePostOptions`: `?diag=linear|albedo|normals` show the colour itself (no image
-//! processing, no MSAA, no grade, no bloom, no contact shading); `noaa` no MSAA and no FXAA; `nonight` no grade;
-//! `nobloom`, `noao` what they say. Live values (exposure, the night, the look) are uniforms: nothing compiles.
+//! What is on: `?diag=linear|albedo|normals` show the colour itself (no image processing, no MSAA, no grade, no bloom,
+//! no contact shading); `noaa` no MSAA and no FXAA; `nonight` no grade; `nobloom`, `noao` what they say. Live values
+//! (exposure, the night, the look) are uniforms: nothing compiles.
 
 use crate::device::Gpu;
 use crate::frame::{Diag, Frame};
@@ -17,13 +17,13 @@ use client_base::quality::QualitySettings;
 use client_scene::environment::Lighting;
 use client_scene::look::Look;
 
-/// Bloom on the lights (today's `BLOOM`): what is brighter once exposed than `WHITE` glows; `INTENSITY` of the
-/// blurred bright part is added at full night; at most `LEVELS` halvings.
+/// Bloom on the lights: what is brighter once exposed than `WHITE` glows; `INTENSITY` of the blurred bright part is
+/// added at full night; at most `LEVELS` halvings.
 pub const BLOOM_WHITE: f64 = 1.6;
 pub const BLOOM_INTENSITY: f64 = 0.3;
 pub const BLOOM_LEVELS: u32 = 16;
 
-/// Contact shading (today's `CONTACT`): reach (m), strength, power, samples, least horizon angle (degrees).
+/// Contact shading: reach (m), strength, power, samples, least horizon angle (degrees).
 pub const CONTACT_RADIUS: f64 = 0.5;
 pub const CONTACT_INTENSITY: f64 = 1.5;
 pub const CONTACT_POWER: f64 = 1.0;
@@ -35,8 +35,8 @@ fn plain(diag: Diag) -> bool {
     ["linear", "albedo", "normals"].iter().any(|d| diag.has(d))
 }
 
-/// The session's pipeline key for `q` and the bench's `diag` (today's `gamePostOptions`): no MSAA without
-/// anti-aliasing or image processing, the depth pre-pass only with contact shading on and shown.
+/// The session's pipeline key for `q` and the bench's `diag`: no MSAA without anti-aliasing or image processing, the
+/// depth pre-pass only with contact shading on and shown.
 pub fn key(gpu: &Gpu, q: &QualitySettings, diag: Diag) -> Key {
     let mut key = Key::new(gpu, q);
     let shown = !plain(diag);
@@ -47,7 +47,7 @@ pub fn key(gpu: &Gpu, q: &QualitySettings, diag: Diag) -> Key {
     key
 }
 
-/// What is drawn (today's `PostOptions` past the key's samples and pre-pass).
+/// What is drawn past the key's samples and pre-pass.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct On {
     pub fxaa: bool,
@@ -59,8 +59,8 @@ impl On {
     pub fn new(key: &Key, diag: Diag) -> On {
         let plain = plain(diag);
         On {
-            // shortcut: Low's diag views go without FXAA (today they keep it): the key does not say the preset's
-            // samples once `?diag=` took them away. Upgrade if a Low diag shot is compared at its edges.
+            // shortcut: Low's diag views go without FXAA: the key does not say the preset's samples once `?diag=` took
+            // them away. Upgrade if a Low diag shot is compared at its edges.
             fxaa: key.samples == 1 && !diag.has("noaa") && !plain,
             bloom: !plain && !diag.has("nobloom"),
             night: !plain && !diag.has("nonight"),
@@ -80,12 +80,12 @@ pub struct AoBlock {
 }
 
 impl AoBlock {
-    /// Today's `RenderPassSsao.execute` for a map `w` × `h`, and a camera's `near` and `far` planes.
+    /// The contact shading's block for a map `w` × `h`, and a camera's `near` and `far` planes.
     pub fn new(w: u32, h: u32, near: f32, far: f32) -> AoBlock {
         let samples = f64::from(CONTACT_SAMPLES);
         let min_sin = CONTACT_MIN_ANGLE.to_radians().sin();
         let turns = 10.0;
-        // Today's code writes π as 3.141.
+        // π as 3.141, as the goldens have it.
         let pi = 3141.0 / 1000.0;
         let step = 1.0 / (samples - 0.5) * turns * 2.0 * pi;
         let radius = CONTACT_RADIUS;
@@ -113,13 +113,13 @@ impl AoBlock {
     }
 }
 
-/// How many halvings the bloom takes below its half-size copy `w` × `h` (today's `calcMipLevels` down to 1 pixel,
-/// at least 1, at most `BLOOM_LEVELS`).
+/// How many halvings the bloom takes below its half-size copy `w` × `h` (down to 1 pixel, at least 1, at most
+/// `BLOOM_LEVELS`).
 pub fn bloom_levels(w: u32, h: u32) -> u32 {
     w.min(h).max(1).ilog2().clamp(1, BLOOM_LEVELS)
 }
 
-/// The bloom's threshold and strength (today's `bloomOn`): `exposure` the image processing's, `glow` the night's share.
+/// The bloom's threshold and strength: `exposure` the image processing's, `glow` the night's share.
 pub fn bloom(exposure: f64, glow: f64) -> [f32; 4] {
     let threshold = BLOOM_WHITE / exposure.max(1e-4);
     [
@@ -192,8 +192,8 @@ struct Targets {
     ldr: Option<(wgpu::TextureView, wgpu::BindGroup)>,
 }
 
-/// What pass 14 draws over the picture (the interface, U-06): `before` the pass opens (uploads, the glass' copy
-/// through `Post::compose_into` on a scene frame), then its draws in it on a canvas of `canvas` pixels.
+/// What pass 14 draws over the picture (the interface): `before` the pass opens (uploads, the glass' copy through
+/// `Post::compose_into` on a scene frame), then its draws in it on a canvas of `canvas` pixels.
 pub trait Top {
     fn before(&mut self, frame: &mut Frame, post: &Post);
     fn draw(&mut self, pass: &mut wgpu::RenderPass<'_>, canvas: (u32, u32)) -> u32;
@@ -220,12 +220,12 @@ pub struct Post {
     targets: Option<Targets>,
     /// GPU bytes of the targets.
     pub bytes: u64,
-    /// How much of the contact shading is drawn (0..1): the town view fades it out (`post.ts` `setContact`).
+    /// How much of the contact shading is drawn (0..1): the town view fades it out.
     pub contact_share: f64,
     /// The share the contact shading was last drawn with: once at 0 (its map all unshaded), then not drawn.
     contact_drawn: f64,
-    /// The basement in view (`applyUnderLight`): the moonlight grade softened (no moon down there) and the bloom full
-    /// at any hour (no daylight either).
+    /// The basement in view: the moonlight grade softened (no moon down there) and the bloom full at any hour (no
+    /// daylight either).
     pub underground: bool,
 }
 
@@ -355,7 +355,7 @@ impl Post {
         };
         let mut bytes = 0;
         // (A new contact map is all zero, all shaded: drawn once at least, even once faded out. Found with New game's
-        // land stage resized at its whole land's shot, U-07G: the roads and the water black.)
+        // land stage resized at its whole land's shot: the roads and the water black.)
         self.contact_drawn = 1.0;
         let contact = self.ao.as_ref().map(|[ao, blur]| {
             // (Copied out by the tests.)
@@ -541,7 +541,6 @@ impl Post {
     }
 
     /// Whether the depth pre-pass is drawn this frame: not once the town view has faded the contact shading out
-    /// (`post.ts` `setContact`: `depthIdle`).
     pub fn prepass_due(&self) -> bool {
         self.contact_share > 0.0
     }
@@ -579,8 +578,8 @@ impl Post {
         self.finish_with(frame, canvas, None)
     }
 
-    /// The graded picture drawn into `target` (of the canvas' format, any size): the glass' copy of what is under
-    /// the interface (U-06), made on scene frames.
+    /// The graded picture drawn into `target` (of the canvas' format, any size): the glass' copy of what is under the
+    /// interface, made on scene frames.
     pub fn compose_into(&self, frame: &mut Frame, target: &wgpu::TextureView) {
         let t = self.targets.as_ref().expect("resize before compose_into");
         let mut pass = frame.pass(
@@ -689,8 +688,7 @@ impl Post {
 mod tests {
     use super::*;
 
-    /// Goldens from today's code (`bun -e` on PlayCanvas 2.23.3's `RenderPassSsao.execute` with `CONTACT`, and
-    /// `FramePassBloom.calcMipLevels` with `BLOOM.blurLevel`).
+    /// Goldens of the contact shading's block and the bloom's levels.
     const GOLDEN_COS: f64 = -0.6127105210341951;
     const GOLDEN_SIN: f64 = -0.7903074195615306;
     const GOLDEN_MIN_SIN2: f64 = 0.17860619515673035;
@@ -698,7 +696,7 @@ mod tests {
     const GOLDEN_PROJECTION: f64 = 135.0;
 
     #[test]
-    fn blocks_are_todays_values() {
+    fn blocks_match_the_goldens() {
         let b = AoBlock::new(960, 540, 0.3, 400.0);
         let close = |a: f32, b: f64| {
             assert!(
@@ -715,7 +713,7 @@ mod tests {
         assert_eq!(bloom_levels(960, 540), 9);
         assert_eq!(bloom_levels(1, 1), 1);
         assert_eq!(bloom_levels(1 << 20, 1 << 20), 16);
-        // (Today's 0 levels at 1 pixel are clamped to 1, as `frameUpdate` does.)
+        // (0 levels at 1 pixel are clamped to 1.)
         let [i, t, k, _] = bloom(1.25, 0.5);
         close(i, 0.15);
         close(t, 1.28);
@@ -810,7 +808,7 @@ mod tests {
             "the pre-pass's batches; present alone by day"
         );
         let (map, depth) = map.expect("contact shading on Medium");
-        // Today's occlusion and blur worked out on the CPU from the same depth.
+        // The occlusion and blur worked out on the CPU from the same depth.
         let want = cpu_contact(&depth, W as usize, H as usize, 0.3, 400.0);
         let off = map
             .iter()
@@ -820,7 +818,7 @@ mod tests {
             / map.len() as f64;
         assert!(
             off < 0.001,
-            "the map is today's within 2 of 255 but for {off} of it"
+            "the map is the CPU's within 2 of 255 but for {off} of it"
         );
         let open = map.iter().filter(|&&v| v >= 250).count() as f64 / map.len() as f64;
         let least = *map.iter().min().unwrap();
@@ -837,8 +835,8 @@ mod tests {
         );
     }
 
-    /// Today's contact shading (PlayCanvas's `ssao` chunk and two `depthAwareBlur` passes, 8 bits between) on the
-    /// CPU, from the reversed-Z `depth` of a `w` × `h` picture.
+    /// The contact shading (the occlusion and two depth-aware blur passes, 8 bits between) on the CPU, from the
+    /// reversed-Z `depth` of a `w` × `h` picture.
     fn cpu_contact(depth: &[f32], w: usize, h: usize, near: f32, far: f32) -> Vec<f32> {
         let (hw, hh) = (w / 2, h / 2);
         let b = AoBlock::new(hw as u32, hh as u32, near, far);
@@ -1032,11 +1030,11 @@ mod tests {
         }
     }
 
-    /// The bloom chain on a picture with a bright square, against today's chain worked out on the CPU from
-    /// PlayCanvas's chunks (`downsample` box and 13-tap with the prefilter, `upsample` 9-tap, added onto each level):
-    /// level 0 the same within the half floats' rounding.
+    /// The bloom chain on a picture with a bright square, against the chain worked out on the CPU (box and 13-tap
+    /// downsamples with the prefilter, 9-tap upsamples, added onto each level): level 0 the same within the half
+    /// floats' rounding.
     #[test]
-    fn the_bloom_is_todays_chain() {
+    fn the_bloom_matches_the_cpu_chain() {
         const S: usize = 128;
         let Some(mut renderer) = renderer(S as u32, S as u32) else {
             return;

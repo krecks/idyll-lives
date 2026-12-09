@@ -1,6 +1,5 @@
-// FXAA 3.11, quality preset 12 (RUST-PLAN.md 2.1 pass 13, R-10): Low's anti-aliasing, on the composed 8-bit picture (`compose`),
-// onto the canvas, with the night grade at its end (the order: image processing, FXAA, grade). The `MALI` variant is
-// dropped (RUST-PLAN.md 6, row 12).
+// FXAA 3.11, quality preset 12 (pass 13): Low's anti-aliasing, on the composed 8-bit picture (`compose`), onto the
+// canvas, with the night grade at its end (the order: image processing, FXAA, grade). The `MALI` variant is dropped.
 //@ pipeline fxaa passes=post vertex=none target=canvas
 
 #include "post/block.wgsl"

@@ -1,5 +1,4 @@
-//! The finishes (`material.finish.*` in the base manifest, written by `cargo tex materials`) as the game draws them
-//! (today's web/tests/finishes.test.ts, ported by H-04, the same cases and values):
+//! The finishes (`material.finish.*` in the base manifest, written by `cargo tex materials`) as the game draws them:
 //! - a plain one's roughness and metalness survive the vertex colour's alpha (`encode_finish`, read back as
 //!   `wgsl/surface.wgsl` reads it under `MAT_FINISH_IN_ALPHA`), in a street mesh's 8 bits as in a model's floats;
 //! - cloth's sheen and a lacquer's clear coat (`MaterialEntry.sheen_color`, `clearcoat`) are layers, drawn where the
@@ -72,7 +71,7 @@ fn the_shader_reads_the_alpha_as_it_is_decoded_here() {
 
 #[test]
 fn each_ones_roughness_and_metalness_come_back_from_floats_and_from_8_bits() {
-    // `encodeFinish` of each, from the TS (`bun -e`, 2026-11-28).
+    // The golden finish of each (2026-11-28).
     let golden = [
         ("matte", 0.375),
         ("satin", 0.21),
@@ -165,7 +164,7 @@ fn where_the_preset_has_them_cloth_has_its_sheen_and_lacquer_its_coat() {
     assert!(velvet.sheen[0] > fabric.sheen[0]);
     let lacquer = Surface::of(&finish("lacquer"), true);
     assert_eq!(lacquer.coat[0], 1.0);
-    // (The row holds the coat's roughness; the shader takes its gloss as 1 less it, PlayCanvas's inverted gloss.)
+    // (The row holds the coat's roughness; the shader takes its gloss as 1 less it.)
     assert_eq!(
         lacquer.coat[1],
         finish("lacquer").clearcoat_roughness.unwrap() as f32

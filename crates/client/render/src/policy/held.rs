@@ -1,4 +1,4 @@
-//! Held frames (`render/pc/heldFrames.ts`, the preset's `holdStillFrames`): a view standing still is drawn a few
+//! Held frames (the preset's `hold_still_frames`): a view standing still is drawn a few
 //! frames and then held, drawn again when it changes; after a change for `settle_ms` too (a shadow map, a
 //! reflection or a lamp's shadow held to its rate draws a little later); with water flowing in view (`motion_ms`)
 //! again at that rate, not `holding` in between (the clocks of what moves go on).
@@ -20,7 +20,7 @@ pub struct HeldFrames {
     pub settle_ms: f64,
     /// Something in view moves on its own (the water): a held view is drawn every this many ms (0: held as ever).
     pub motion_ms: f64,
-    /// The preset's `holdStillFrames`.
+    /// The preset's `hold_still_frames`.
     enabled: bool,
     drawn_at: f64,
     left: u32,
@@ -87,7 +87,7 @@ impl HeldFrames {
 
 #[cfg(test)]
 mod tests {
-    // `heldFrames.test.ts`: the renderer's clock fixed and moved by hand; the view's sample is the camera's place.
+    // The renderer's clock fixed and moved by hand; the view's sample is the camera's place.
     use super::*;
 
     struct View {

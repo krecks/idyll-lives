@@ -1,5 +1,4 @@
-// The lawn on the ground under and past the blades (RUST-PLAN.md 3 "Grass blades and the lawn ground"; H-05, R-14;
-// today's shaders/grass.ts `GAME_GRASS_GROUND`): the fragment stage's part, for the landscape's tiles and slabs
+// The lawn on the ground under and past the blades: the fragment stage's part, for the landscape's tiles and slabs
 // (`ground.wgsl`) and the stand-in's mesh (`lawn_ground.wgsl`).
 #include "lib/lawn.wgsl"
 #include "lib/pack.wgsl"
@@ -44,8 +43,7 @@ fn lawn_ground(albedo_in: vec3f, q: vec3f, vertex: vec4f, cover_in: f32, dx: vec
         let near = 1.0 - smoothstep(lawn.eye.w * LAWN_BLEND.x, lawn.eye.w * LAWN_BLEND.y, length(q - lawn.eye.xyz));
         let map = textureSampleGrad(lawn_map, lawn_clamp, lawn_uv(q.xz), dx, dy);
         let earth = earth_at(map.b, q.xz) * land;
-        // The ground texture's own light and dark (about 1), and less of it under the lawn. (PlayCanvas's vertex colour
-        // is decoded in its vertex stage, `vertexColorGamma`.)
+        // The ground texture's own light and dark (about 1), and less of it under the lawn.
         let flat = decode_colour(vertex.rgb) * GROUND_ALBEDO;
         let speck = dot(albedo, LAWN_LUM) / max(dot(flat, LAWN_LUM), 0.0001);
         albedo = mix(albedo, flat, LAWN_SOFTEN * land);

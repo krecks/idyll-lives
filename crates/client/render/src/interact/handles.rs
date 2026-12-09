@@ -1,8 +1,8 @@
-//! The resize handles (`pc/handles.ts` `ResizeHandles`; inventory tools.md 4): blue arrows round the thing picked in
+//! The resize handles: blue arrows round the thing picked in
 //! Buy mode (or a door or window in Build mode), one a side it can grow towards and one up or down for its height.
 //! Floor arrows lie flat, wall arrows stand in the wall's plane, the height arrow turns about y to the camera. Drawn
 //! over everything (`over`), unlit, about the same size on screen; picked by distance on screen (`handle_at`).
-//! The land brush's cursor (`pc/landCursor.ts`, tools.md 8) is here too: two rings draped over the ground.
+//! The land brush's cursor is here too: two rings draped over the ground.
 
 use super::mesh::{Mesh, hex, rgba, shape};
 use client_base::render_types::{LandCursor, LandCursorTone, ResizeHandle, UseKind};
@@ -101,7 +101,7 @@ pub fn handle_at<'a>(
 const SEGMENTS: usize = 64;
 const CURSOR_Y: f64 = 0.15;
 
-/// The cursor's colours (sRGB) by what the brush does (`landCursor.ts` `TONES`, step 2's in `uses.ts`).
+/// The cursor's colours (sRGB) by what the brush does.
 pub fn tone(t: LandCursorTone) -> &'static str {
     match t {
         LandCursorTone::Up => "#FFD166",

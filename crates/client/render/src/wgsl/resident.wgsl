@@ -1,7 +1,6 @@
-// The residents' surfaces (RUST-PLAN.md 3 "Residents"; today's shaders/character.ts fragment stage and
-// characterMaterial.ts's materials): each part read from the skinned arena (`lib/skinned.wgsl`; the skin pass,
-// `skin.wgsl`, did the vertex stage: morphs, the cloth's ease, the seated corrective, the lag, the casters' inset) and
-// lit by the lit core in the resident's own colours: its row's appearance texels and the part's fields and tone.
+// The residents' surfaces: each part read from the skinned arena (`lib/skinned.wgsl`; the skin pass, `skin.wgsl`, did
+// the vertex stage: morphs, the cloth's ease, the seated corrective, the lag, the casters' inset) and lit by the lit
+// core in the resident's own colours: its row's appearance texels and the part's fields and tone.
 //
 // - The body: skin (blushed, lips, the lids' crease, age folds, the scalp under the hair), the top, the bottom and the
 //   shoes painted where its fields lie inside their cuts (edges a pixel wide), an open jacket's or an apron's shirt,
@@ -11,8 +10,7 @@
 // - Shells: their garment's colour with a hem band, soles darker, a light midsole, the collar's lining, laces; a cut
 //   shell (the trousers, a long top) ends at the resident's own cut, its inside darker.
 // - Hair: clumps, darker deep in, a sheen band round the crown in the colour; each light's highlight a band across the
-//   strands (Kajiya-Kay) in place of Blinn's spot. Its wisps: their quads whole, as today's draw them (the game's
-//   `opacityPS`, installed after the wisps' own by `MaterialLibrary.adopt`, gives them `material.opacity`: 1).
+//   strands (Kajiya-Kay) in place of Blinn's spot. Its wisps: their quads whole (opacity 1).
 // - Brows, lashes, the eyes (sclera, iris with its ring, pupil, the lid's shade, a catchlight as bright as the light on
 //   the eye, a clear coat), the mouth (tongue, teeth with the lines between them, the dark plate).
 //
@@ -35,7 +33,7 @@
 #endif
 
 #if CUTOUT && PASS_COLOR
-/// Off where MSAA takes the cover as a sample mask (a preset value: one compile each, RUST-PLAN.md 2.2).
+/// Off where MSAA takes the cover as a sample mask (a preset value: one compile each).
 override ALPHA_TEST: bool = true;
 #endif
 
@@ -97,7 +95,7 @@ fn cut_of(in: VsOut) -> f32 {
 #endif
 
 #if PASS_COLOR
-/// Microsurface (1 - roughness): each surface's own (`characterMaterial` `rough`), then painted clothes, matte hair,
+/// Microsurface (1 - roughness): each surface's own, then painted clothes, matte hair,
 /// polished shoes, the lips.
 const GLOSS_BODY: f32 = 0.45;
 const GLOSS_CLOTH: f32 = 0.15;
@@ -152,9 +150,9 @@ const HAIR_GAIN: f32 = 5.0;
 const HAIR_POWER: f32 = 40.0;
 const HAIR_SHIFT: f32 = 0.35;
 const HAIR_SKY: f32 = 0.4;
-/// The mouth's share of the sky (PlayCanvas's `reflectivity` and `ambient`).
+/// The mouth's share of the sky.
 const MOUTH_SKY: f32 = 0.35;
-/// The eye's clear coat's gloss (`clearCoatGloss`).
+/// The eye's clear coat's gloss.
 const COAT_GLOSS: f32 = 0.97;
 
 /// What the colour sets for the light (the painted clothes' share, the lips', the catchlight, the occlusion, a lock's
@@ -227,12 +225,12 @@ fn fabric(c: vec3f, h: vec2f) -> vec3f {
 #endif
 
 #if WISP && PASS_COLOR
-/// character.ts `WISP.facing`: the least a wisp's normal is turned to the viewer.
+/// The least a wisp's normal is turned to the viewer.
 const WISP_FACING: f32 = 0.5;
 #endif
 
 #if PASS_COLOR
-/// The part's colour (linear; character.ts `gameSimAlbedo`): `n` the shading normal, `v` towards the eye.
+/// The part's colour (linear): `n` the shading normal, `v` towards the eye.
 fn colour_of(in: VsOut, n: vec3f, v: vec3f, front: bool) -> vec3f {
     let f = in.fields;
     let t = in.tone;
@@ -433,8 +431,8 @@ fn shade(in: VsOut, front: bool) -> vec4f {
     var normal = normalize(in.normal) * select(-1.0, 1.0, front);
     let to_eye = normalize(frame.eye.xyz - in.world);
 #if WISP
-    // Lit by the normals of the hair they grow from whichever side of the quad is seen (today's wisps are not lit two-
-    // sided); where their quad stands across the view the normal turns to the eye.
+    // Lit by the normals of the hair they grow from whichever side of the quad is seen (not lit two-sided); where their
+    // quad stands across the view the normal turns to the eye.
     normal = normalize(in.normal);
     normal = normalize(normal + to_eye * max(WISP_FACING - dot(normal, to_eye), 0.0));
 #endif
@@ -473,7 +471,7 @@ fn shade(in: VsOut, front: bool) -> vec4f {
 #endif
     var pbr = light_pbr(l, s);
 #if EYE
-    // The catchlight as bright as the light on the eye; the clear coat over the rest (PlayCanvas's combine).
+    // The catchlight as bright as the light on the eye; the clear coat over the rest.
     s.emissive = vec3f(CATCHLIGHT * catchlight) * clamp(dot(l.fill + l.direct + l.ambient, LUM), 0.05, 1.0);
     let coat = 0.04 + 0.96 * pow5(1.0 - saturate(dot(s.v, s.ng)));
     pbr = pbr * (1.0 - coat) + coat_light * frame.look.y + reflected_sky(reflect(-s.v, s.ng), COAT_GLOSS) * coat;

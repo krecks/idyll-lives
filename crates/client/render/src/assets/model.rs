@@ -1,11 +1,11 @@
-//! A model file as the game reads it (`importFile` of `web/src/render/pc/models.ts`): every primitive baked into
+//! A model file as the game reads it: every primitive baked into
 //! the file's model space at rest (the node hierarchy flattened, under the `__root__` that takes glTF into the
 //! game's left-handed space), its moving parts (the nodes its clips move, each with everything below it), its
 //! clips sampled (`model_clips`), every named node's rest matrix, and its materials. Every build of it copies the
 //! geometry; the file is kept by `client_scene::model_files` as it was fetched (`HeldFile`), the CPU copy every
 //! reader takes vertices from.
 //!
-//! Matrices and vertex arrays are rounded to 32 bits where the TS keeps them in `Float32Array`s.
+//! Matrices and vertex arrays are rounded to 32 bits.
 
 use super::glb::{self, Glb, Gltf, Material};
 use crate::gpu::meshes::Vertex;
@@ -381,7 +381,7 @@ impl In<'_> {
 }
 
 /// A model file as `client_scene::model_files` keeps it: its bytes as fetched (the compressed copy, about a third of
-/// what they read to; the TS keeps them read), read again by each build or reader. The mesh buffers keep no copy
+/// what they read to), read again by each build or reader. The mesh buffers keep no copy
 /// of a model's vertices (`cpu_copy`): this is the one.
 #[derive(Debug, Clone)]
 pub struct HeldFile(Vec<u8>);
@@ -1138,7 +1138,7 @@ mod tests {
         assert_eq!(v[0].normal[0].unsigned_abs(), 32767);
     }
 
-    /// `web/tests/containerReload.test.ts`: a file let go of (`ModelFiles`' idle files) and wanted again is
+    /// A file let go of (`ModelFiles`' idle files) and wanted again is
     /// imported and read again, every view with it, and nothing of it is kept anywhere once it is let go of.
     #[test]
     fn a_file_loaded_again_is_opened_again_every_view_with_it() {

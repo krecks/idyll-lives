@@ -1,7 +1,6 @@
-// What the lawn's blades and the ground under them share (RUST-PLAN.md 3 "Grass blades and the lawn ground"; H-05;
-// today's shaders/grass.ts): the lawn's block and maps (the first seven bindings of group 3 in the `ground` and `lawn`
-// layout shapes, `lawn.rs` `Maps`),
-// the look's numbers, the gusts, the lawn map's read, its tone and the grade.
+// What the lawn's blades and the ground under them share: the lawn's block and maps (the first seven bindings of group
+// 3 in the `ground` and `lawn` layout shapes, `lawn.rs` `Maps`), the look's numbers, the gusts, the lawn map's read,
+// its tone and the grade.
 #include "lib/bind.wgsl"
 
 struct Lawn {
@@ -14,7 +13,7 @@ struct Lawn {
     // xy: the town's ground (m; the mask's and the lawn map's extent, 0: no town), z: from how far round it the lawn's
     // tone fades out on the ground, w: to how far.
     town: vec4f,
-    // x: the preset's share of the blades (`grassShare`), y: the share of the lawn map's tone drawn (less on a thinner
+    // x: the preset's share of the blades, y: the share of the lawn map's tone drawn (less on a thinner
     // lawn), zw: the corner (game xz) of the blades' window of patches (`grass.rs`).
     look: vec4f,
     // The pad mask's corner (x0, z0) and size (texels, a metre each; 0: no mask).
@@ -57,7 +56,7 @@ const GUST_COS: f32 = 0.8253356149096783;
 const GUST_SIN: f32 = 0.5646424733950354;
 const GROUND_ALBEDO: f32 = 0.7;
 
-// `LAWN` (shaders/grass.ts, chosen from picture sheets 2026-11-11).
+// The lawn's look (chosen from picture sheets 2026-11-11).
 // shortcut: constants, not the look block `?tune=lawn.*` writes; move them there when `?tune=` comes to the Rust client.
 const LAWN_ROOT: f32 = 0.72;
 const LAWN_TIP: f32 = 1.02;

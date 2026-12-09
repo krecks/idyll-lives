@@ -1,5 +1,5 @@
-//! Picking (`pc/picking.ts`, `shared/buildingPick.ts`; inventory tools.md 1): analytic, on the CPU, in the client
-//! worker beside the picture (section 1.1: plain calls, no mirror). A ray from the game camera through the pointer
+//! Picking: analytic, on the CPU, in the client
+//! worker beside the picture (plain calls, no mirror). A ray from the game camera through the pointer
 //! (`client_scene::camera::GameCamera::ray`) meets the floor of the storey in view, the placed things' boxes (what is
 //! drawn of each; a wall item that went with its wall is skipped, and so is the thing in hand) and the items' boxes
 //! (a plate on a table is picked before the table). Residents are picked by the game on screen (`project`); a lot's
@@ -15,10 +15,10 @@ pub type V3 = [f64; 3];
 
 /// A plate counts as on what it stands on when it is no farther than this along the ray (m).
 pub const ITEM_REACH: f64 = 0.3;
-/// The most storeys a lot with a look closed stands (`townBuildings.ts` `MOST_STOREYS`).
+/// The most storeys a lot with a look closed stands.
 pub const MOST_STOREYS: f64 = 3.0;
 
-/// A placed thing's box as drawn (`LotContents.placed`): its tiles' rectangle, its storey's floor `y0`, how high its
+/// A placed thing's box as drawn: its tiles' rectangle, its storey's floor `y0`, how high its
 /// bottom is (a wall's or the ceiling's things) and its top.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PickBox {
@@ -290,7 +290,7 @@ pub struct Building<'a> {
     pub y1: f64,
 }
 
-/// The building the ray meets first (`PCR.buildingAt`): None where the viewed lot's own ground (`ground`, its
+/// The building the ray meets first: None where the viewed lot's own ground (`ground`, its
 /// distance along the ray) is nearer, or nothing is met.
 pub fn building_at(o: V3, d: V3, buildings: &[Building], ground: Option<f64>) -> Option<f64> {
     let mut best = (f64::INFINITY, None);
@@ -316,11 +316,10 @@ mod tests {
     }
 
     fn close(a: f64, b: f64, digits: i32) {
-        // (bun's toBeCloseTo: |a - b| < 10^-digits / 2.)
+        // (|a - b| < 10^-digits / 2.)
         assert!((a - b).abs() < 10f64.powi(-digits) / 2.0, "{a} vs {b}");
     }
 
-    // web/tests/buildingPick.test.ts, the same cases and values.
     #[test]
     fn a_ray_down_at_a_tall_roof_meets_it_short_of_the_ground_behind_it() {
         let b = rect_footprint(10.0, -5.0, 20.0, 5.0);
@@ -415,10 +414,9 @@ mod tests {
         }
     }
 
-    /// The TS `Picker` in bun (a stub camera giving this ray, the upper storey in view, these boxes; goldens from
-    /// `golden_picking.ts` beside this file).
+    /// A stub camera giving this ray, the upper storey in view, these boxes; the goldens' picks.
     #[test]
-    fn picks_as_the_ts_picker_does() {
+    fn picks_as_the_golden_has_it() {
         let o = [2.0, 12.0, -6.0];
         let d = norm(1.0, -2.0, 1.5);
         let placed = [

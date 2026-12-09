@@ -1,12 +1,9 @@
-//! H-03's check: the WGSL of the cutaway, the wall hole, the dig, the underground and windowless rooms and the rooms'
-//! light (`wgsl/{cutaway,under,rooms}.wgsl`) run on the machine's GPU, case by case, against what today's shaders
-//! (`pc/shaders/{cutaway,underground,roomLights}.ts`, `chunks.ts`' room patch) give for the same uniforms and masks.
+//! The WGSL of the cutaway, the wall hole, the dig, the underground and windowless rooms and the rooms'
+//! light (`wgsl/{cutaway,under,rooms}.wgsl`) run on the machine's GPU, case by case, against the goldens for the
+//! same uniforms and masks.
 //!
 //! The libraries are assembled as `build.rs` does (each include once) with test entry points after them; the frame
 //! block, the room mask and the rooms' rows are the renderer's own (`rooms.rs`).
-//!
-//! `wallCut.test.ts`'s shader case ("the shader sends a hidden vertex to one point, not only lower") is
-//! `a_hidden_vertex_goes_to_one_point_on_every_storey`.
 
 use client_base::protocol_build::{DiagonalAxis, DiagonalWall, OpeningKind};
 use client_base::render_types::WallMode;
@@ -114,7 +111,7 @@ struct Rig {
     mask: RoomMaskMap,
     sun: wgpu::TextureView,
     cmp: wgpu::Sampler,
-    /// The sky atlas (T-04): black here, read by the reflection.
+    /// The sky atlas: black here, read by the reflection.
     sky: wgpu::TextureView,
     /// The clouds' shadows' map and its sampler (`light_sun` reads it; the block's strength is 0: none).
     clouds: wgpu::TextureView,
@@ -337,7 +334,7 @@ fn packed(c: [u8; 4]) -> f32 {
 
 #[test]
 fn a_hidden_vertex_goes_to_one_point_on_every_storey() {
-    // (`wallCut.test.ts`: `localPos = vec3(0.0, -2.0, 0.0)`, not only lowered: upstairs that was the room below.)
+    // (To one point, not only lowered: upstairs that was the room below.)
     let Some(rig) = Rig::new() else { return };
     let mut block = FrameBlock::default();
     block
@@ -362,8 +359,8 @@ fn a_hidden_vertex_goes_to_one_point_on_every_storey() {
 #[test]
 fn walls_drop_by_the_look_bits_in_both_masks_and_all_with_the_walls_down() {
     let Some(rig) = Rig::new() else { return };
-    // Cases: (the vertex, its stream, the wall mode, the camera's way) → where it goes, as `cutaway.ts`' vertex code
-    // has it: cut when the look bits hit mask A and mask B, or every wall is down; clamp to the stub less the sink.
+    // Cases: (the vertex, its stream, the wall mode, the camera's way) → where it goes: cut when the look bits hit
+    // mask A and mask B, or every wall is down; clamp to the stub less the sink.
     let p = [2.0, 2.4, 3.0];
     let stub = WALL_STUB;
     let cases: [Case; 10] = [
@@ -609,8 +606,8 @@ fn the_lamps_fall_off_and_keep_to_their_rooms_as_tuned() {
     let Some(rig) = Rig::new() else { return };
     let block = FrameBlock::default();
     let down = [0.0, -1.0, 0.0];
-    // (to the lamp, range, spot, inner, from the lamp, outer, rooms here and there) as `roomLights.ts`' falloff
-    // and spot code and `gameRoomSkip`.
+    // (to the lamp, range, spot, inner, from the lamp, outer, rooms here and there) through the falloff, the spot and
+    // the room skip.
     let cases: [LampCase; 5] = [
         ([2.0, 0.0, 0.0], 10.0, down, -0.9, down, -0.95),
         ([0.0, 3.0, 4.0], 6.0, down, 0.5, [0.0, -0.8, 0.6], 0.5),
@@ -640,7 +637,7 @@ fn the_lamps_fall_off_and_keep_to_their_rooms_as_tuned() {
         cases.len(),
     );
     for ((to, range, spot, inner, l, outer), o) in cases.iter().zip(&out) {
-        // `getFalloffWindow(r, d) / max(d·d, 1e-4)`: (saturate(1 - (d²/r²)²))² / d².
+        // The falloff window over max(d·d, 1e-4): (saturate(1 - (d²/r²)²))² / d².
         let d2: f32 = to.iter().map(|v| v * v).sum();
         let w = (1.0 - (d2 / (range * range)).powi(2)).clamp(0.0, 1.0);
         let falloff = w * w / d2.max(1e-4);
@@ -738,7 +735,7 @@ fn rooms_take_their_shares_of_the_sky_and_the_basement_and_dark_rooms_greyed_or_
         near(f, fill) && near(a, ambient) && near(d, sun),
         "{f:?} {a:?} {d:?}"
     );
-    // In room 4 (sky 0.2, bounce 0.6), by day: `chunks.ts`' patch: ambient × sky × day, fill × sky × day + bounce.
+    // In room 4 (sky 0.2, bounce 0.6), by day: ambient × sky × day, fill × sky × day + bounce.
     let (f, a, _, d) = at(1);
     let want_f: [f32; 3] =
         std::array::from_fn(|k| fill[k] * 0.2 * day[k] + [0.5, 0.4, 0.3][k] * 0.6);

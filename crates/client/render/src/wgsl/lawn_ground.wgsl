@@ -1,8 +1,7 @@
-// The ground (RUST-PLAN.md 3; H-05; today's `material.ground` on the terrain with shaders/grass.ts
-// `GAME_GRASS_GROUND` and `GAME_PAD_MASK`): the terrain format (position, normal, the land's colour with its lawn
-// share in alpha), its material row the lawn block's (`lawn.ground.x`: the ground's map, normal map and ARM laid along
-// xz, times the land's colour, sRGB decoded), lit out of doors: no room's light, no lamps, no contact shading (it
-// shaded the ground under the blades in blotches). The vertices are in the world (the tiles are not moved).
+// The ground: the terrain format (position, normal, the land's colour with its lawn share in alpha), its material row
+// the lawn block's (`lawn.ground.x`: the ground's map, normal map and ARM laid along xz, times the land's colour, sRGB
+// decoded), lit out of doors: no room's light, no lamps, no contact shading (it shaded the ground under the blades in
+// blotches). The vertices are in the world (the tiles are not moved).
 //
 // `LAWN`: where the land is lawn the ground carries the blades' look on past them (`grass.wgsl`): the shade under the
 // blades near the eye blending out towards their reach, the lawn's tone, the gusts as a slight lightening, the lawn's
@@ -12,7 +11,6 @@
 // `DIG`: the ground dug away over a basement (`cutaway.wgsl` `dug`, flags `lawn.ground.y`), only while one is in view:
 // the stand-in's lawn and pads (a small world's lot, the only one whose lawn has a mesh), not the stand-in alone.
 // (The depth passes draw the ground whole: the pads' and the dig's holes are the colour pass's alone.)
-// The farmland and town-view colour maps over it are H-08's.
 //@ pipeline stand_ground passes=main,prepass,sun vertex=terrain layout=lawn
 //@ pipeline stand_lawn passes=main,prepass vertex=terrain layout=lawn defines=LAWN,DIG
 //@ pipeline stand_pads passes=main,prepass vertex=terrain layout=lawn defines=LAWN,PADS,DIG
@@ -69,7 +67,7 @@ fn map_at(layer: u32, uv: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
 fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let mat = materials[lawn.ground.x];
     let uv = in.world.xz * mat.uv.xy + mat.uv.zw;
-    // The derivatives and the mipped reads before any branch on a varying (Tint's uniformity rule, RUST-PLAN.md 3).
+    // The derivatives and the mipped reads before any branch on a varying (Tint's uniformity rule).
     let dp1 = dpdx(in.world);
     let dp2 = dpdy(in.world);
     let duv1 = dpdx(uv);

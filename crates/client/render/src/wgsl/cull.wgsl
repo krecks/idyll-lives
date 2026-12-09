@@ -1,6 +1,5 @@
-// The cull (RUST-PLAN.md 2.1 pass 3, 2.2 "Culling"; `gpu/cull.rs` runs it and holds the same rules on the CPU as
-// the reference). Five dispatches in one compute pass, each over every view at once (x: the slots, the chunks or
-// the batches; y: the view):
+// The cull (pass 3; `gpu/cull.rs` runs it and holds the same rules on the CPU as the reference). Five dispatches in one
+// compute pass, each over every view at once (x: the slots, the chunks or the batches; y: the view):
 //
 //   test     a bit a (slot, view): the instance is not hidden, has the view's flags, its sphere is inside the
 //            view's planes, the slot's mesh is the one its distance chooses, and the slot's kind (indexed batch or

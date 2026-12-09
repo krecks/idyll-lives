@@ -1,11 +1,10 @@
-// The lawn's blades (RUST-PLAN.md 3 "Grass blades and the lawn ground"; H-05, R-14; today's shaders/grass.ts
-// `GAME_GRASS`), built in the vertex stage from nothing but the vertex and instance numbers: no mesh. An instance is a
-// bunch of `BUNCH` blades of a 2 m patch, chosen by the compute pass (`grass_cull.wgsl`: a patch in view gets the
-// blades the share at its nearest point asks for, in one of three classes, `lawn_bunches`); a class is one indexed
-// draw whose vertex numbers say the class (its blades' segments: 3, 2, 1), the blade of the bunch and the corner of
-// the blade (`grass.rs` `bunch_indices`: `2 · segments + 1` vertices a blade, a quad a segment and the last a
-// triangle to the tip, each vertex shaded once). From a hash of the patch and the blade's number come its root, turn,
-// height, width and shade; then, as today:
+// The lawn's blades, built in the vertex stage from nothing but the vertex and instance numbers: no mesh. An instance
+// is a bunch of `BUNCH` blades of a 2 m patch, chosen by the compute pass (`grass_cull.wgsl`: a patch in view gets the
+// blades the share at its nearest point asks for, in one of three classes, `lawn_bunches`); a class is one indexed draw
+// whose vertex numbers say the class (its blades' segments: 3, 2, 1), the blade of the bunch and the corner of the
+// blade (`grass.rs` `bunch_indices`: `2 · segments + 1` vertices a blade, a quad a segment and the last a triangle to
+// the tip, each vertex shaded once). From a hash of the patch and the blade's number come its root, turn, height, width
+// and shade; then:
 //
 // - a blade is drawn only while its number is within the share drawn at its distance (`grass_share`), shrinking to
 //   nothing over the last fifth of it and widened by the share's inverse; towards the reach every blade shrinks away;
@@ -16,13 +15,13 @@
 //   distance; its colour the ground's under it, dark at the root, paler and yellower at the tip, lighter in a gust,
 //   graded as the lawn is, and far off the lawn's plain colour.
 //
-// Lit matte (no highlight, no reflection: PlayCanvas's specular 0), both faces alike, the sun's shadow received, no
-// contact shading, no lamps (the landscape is kept out of them). Casts nothing. A blade with nothing to show is a
-// point under the ground; so is one over a basement in view, dug away with the ground (`cutaway.wgsl` `dug`).
+// Lit matte (no highlight, no reflection), both faces alike, the sun's shadow received, no contact shading, no lamps
+// (the landscape is kept out of them). Casts nothing. A blade with nothing to show is a point under the ground; so is
+// one over a basement in view, dug away with the ground (`cutaway.wgsl` `dug`).
 //
-// The light is worked out at the blade's vertices (`blade_shown`) and the fragment stage only passes it on
-// (FIX-P2-D): a blade is a pixel or two wide and at most a hand high, with 4 samples a lawn pixel shades two or three
-// blades, and the vertices are a third as many as those fragments. The TS lights per fragment.
+// The light is worked out at the blade's vertices (`blade_shown`) and the fragment stage only passes it on: a blade is
+// a pixel or two wide and at most a hand high, with 4 samples a lawn pixel shades two or three blades, and the vertices
+// are a third as many as those fragments.
 //@ pipeline grass passes=main vertex=none cull=none layout=lawn
 #include "lib/lawn.wgsl"
 #include "lit.wgsl"
@@ -65,7 +64,7 @@ fn blade_shown(world: vec3f, normal: vec3f, albedo: vec3f) -> vec3f {
     return shown(fogged(colour, s.world));
 }
 
-/// PCG-like, as `gameGrassHash` (the blades stand where they stood).
+/// PCG-like (the blades stand where they stood).
 fn grass_hash(vin: vec3u) -> vec3u {
     var v = vin * 1664525u + vec3u(1013904223u);
     v.x += v.y * v.z;

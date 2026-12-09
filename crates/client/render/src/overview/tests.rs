@@ -1,4 +1,4 @@
-//! `useOverlay.test.ts`: step 2's painted uses over the town.
+//! Step 2's painted uses over the town.
 
 use super::*;
 use client_worldgen::uses::{pack_uses, unpack_uses};

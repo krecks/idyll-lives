@@ -1,4 +1,4 @@
-//! The offset allocator of the mega buffers and of the batch and slot ranges (RUST-PLAN.md 2.2 "Mega buffers"):
+//! The offset allocator of the mega buffers and of the batch and slot ranges:
 //! first fit over a free list kept in offset order, neighbours joined when freed. Units are the caller's
 //! (vertices, indices, rows).
 

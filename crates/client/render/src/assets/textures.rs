@@ -1,7 +1,7 @@
-//! The game's textures on the GPU (RUST-PLAN.md 2.2 "Materials"): one `texture_2d_array` a size class, each
+//! The game's textures on the GPU: one `texture_2d_array` a size class, each
 //! created at its final layer count (every shipped texture of that size has its layer from the start, so an
 //! array is never made again and no bind group changes when one arrives), BC7 blocks uploaded as the files
-//! have them (OD-10 (a)). A material row names a texture by (array, layer).
+//! have them. A material row names a texture by (array, layer).
 //!
 //! Which textures there are, and their sizes, comes from the build's index (`optimized.json`'s `gpu`, written
 //! by `cargo assets`): source path -> [copy, width, height].
@@ -67,7 +67,7 @@ pub struct TextureArrays {
     pub arrays: Vec<Array>,
 }
 
-/// The format every array has (OD-10 (a)).
+/// The format every array has.
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bc7RgbaUnorm;
 
 impl TextureArrays {
@@ -78,7 +78,7 @@ impl TextureArrays {
             .features
             .contains(wgpu::Features::TEXTURE_COMPRESSION_BC)
         {
-            // shortcut: BC only (OD-10 (a)); a device without it needs ETC2/ASTC copies or a CPU decode (open point).
+            // shortcut: BC only; a device without it needs ETC2/ASTC copies or a CPU decode (open point).
             return Err(
                 "this GPU has no texture-compression-bc: the textures can't be uploaded".into(),
             );
@@ -212,8 +212,7 @@ impl TextureArrays {
     }
 }
 
-/// The sampler the textures are read with: repeating (they tile), trilinear, `anisotropy` 4 / 8 / 8 by preset
-/// (RUST-PLAN.md 3.1).
+/// The sampler the textures are read with: repeating (they tile), trilinear, `anisotropy` 4 / 8 / 8 by preset.
 pub fn sampler(device: &wgpu::Device, anisotropy: u16) -> wgpu::Sampler {
     device.create_sampler(&wgpu::SamplerDescriptor {
         label: Some("textures"),

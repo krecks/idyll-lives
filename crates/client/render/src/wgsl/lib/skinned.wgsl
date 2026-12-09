@@ -1,4 +1,4 @@
-// A resident's vertex as the skin pass left it (`skin.wgsl`, R-06): what a `vertex=none` surface of a part reads in
+// A resident's vertex as the skin pass left it (`skin.wgsl`): what a `vertex=none` surface of a part reads in
 // place of skinning. A part is one instanced draw for everyone wearing it; an instance's row has the resident's pose
 // row in `colour` (bit 16: the low-detail body) and, in `extra`, its slot's place less the part's first vertex (so `extra + vertex_index` is the
 // vertex's `vec4f` of the slot: the draw's base vertex is the part's first vertex at rest).

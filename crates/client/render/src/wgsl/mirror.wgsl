@@ -1,7 +1,7 @@
-// A mirror's glass (R-12, `mirrors.rs`; today's `mirrors.ts` `GLASS_EMISSIVE`): the unit square (or the disc of 40
-// sides) in its face's plane, unlit, showing its reflection looked up through the game camera's view × projection of
-// when the reflection was drawn: the reflection in gamma space times 0.92, plus a hint of the glass's tint, back to
-// linear (the image processing comes after, on the whole picture).
+// A mirror's glass (`mirrors.rs`): the unit square (or the disc of 40 sides) in its face's plane, unlit, showing its
+// reflection looked up through the game camera's view × projection of when the reflection was drawn: the reflection in
+// gamma space times 0.92, plus a hint of the glass's tint, back to linear (the image processing comes after, on the
+// whole picture).
 //@ pipeline mirror_glass passes=main vertex=none layout=post cull=none
 
 struct Glass {

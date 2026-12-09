@@ -1,16 +1,15 @@
-// The bed quilts (RUST-PLAN.md 3 "Residents"; today's shaders/blanket.ts and `characterMaterial.ts` `blanketMaterial`):
-// one quilt mesh a body, a copy per resident asleep in a bed, in that bed's colours.
+// The bed quilts: one quilt mesh a body, a copy per resident asleep in a bed, in that bed's colours.
 //
-// Per copy (`residents.rs`): its transform; in `colour` its bed's bedding colour (sRGB bytes, decoded by pow 2.2:
-// `quiltTint`, over the cover's grey, not over the turned-down sheet band); in `extra` from bit 8 the stretch and from
-// bit 20 the pull (mm over -2.048 m, 12 bits each). The stretch moves the quilt past the toes towards the bed's foot end (between the
+// Per copy (`residents.rs`): its transform; in `colour` its bed's bedding colour (sRGB bytes, decoded by pow 2.2, over
+// the cover's grey, not over the turned-down sheet band); in `extra` from bit 8 the stretch and from bit 20 the pull
+// (mm over -2.048 m, 12 bits each). The stretch moves the quilt past the toes towards the bed's foot end (between the
 // header's toe and foot-edge z, `View::quilt_range`, the arena's second `vec4f`), so one mesh fits beds of any length;
-// the pull is how far up it is drawn (local z): the rest folds down under that line, flat on the mattress. Both apply in
-// the shadow passes too (the quilt's shadow is its shape's).
+// the pull is how far up it is drawn (local z): the rest folds down under that line, flat on the mattress. Both apply
+// in the shadow passes too (the quilt's shadow is its shape's).
 //
-// The cover's quilting is today's canvas drawn as a function of the uv (u across, v metres from the top edge): diamond
-// stitch lines 0.16 m apart, a soft puff between them, the sheet band with its piped edge; filtered by the pixel's
-// footprint as the mipmapped canvas was. The cloth's sheen is PlayCanvas's (Charlie's, white at 0.45, gloss 0.12).
+// The cover's quilting is drawn as a function of the uv (u across, v metres from the top edge): diamond stitch lines
+// 0.16 m apart, a soft puff between them, the sheet band with its piped edge; filtered by the pixel's footprint as a
+// mipmapped picture would be. The cloth's sheen is Charlie's, white at 0.45, gloss 0.12.
 //@ pipeline blanket passes=main,mirror,prepass,sun,lamp cull=none defines=OWN_LIGHT
 #include "lib/vertex.wgsl"
 #if PASS_COLOR
@@ -26,7 +25,7 @@ const COVER: f32 = 230.0;
 const STITCH: f32 = 0.16;
 /// The canvas's pixels a metre (512 px over 2 m).
 const PX_M: f32 = 256.0;
-/// The sheen: its colour (linear) and gloss (PlayCanvas's `sheen`, `sheenGloss`).
+/// The sheen: its colour (linear) and gloss.
 const SHEEN: f32 = 0.45;
 const SHEEN_GLOSS: f32 = 0.12;
 
@@ -80,7 +79,7 @@ fn own_diffuse(s: Surface, to: vec3f) -> f32 {
     return max(dot(s.n, to), 0.0);
 }
 
-/// PlayCanvas's `getLightSpecularSheen` (Charlie's distribution, Neubelt's visibility; `sheenGloss` as its roughness).
+/// The sheen's highlight (Charlie's distribution, Neubelt's visibility; the gloss as its roughness).
 fn own_shine(s: Surface, to: vec3f, h: vec3f, c: vec3f) -> f32 {
     let inv_r = 1.0 / (SHEEN_GLOSS * SHEEN_GLOSS);
     var cos2h = max(dot(s.n, h), 0.0);
@@ -93,7 +92,7 @@ fn own_shine(s: Surface, to: vec3f, h: vec3f, c: vec3f) -> f32 {
     return blinn(s.gloss, s.n, h);
 }
 
-/// PlayCanvas's `addReflectionSheen`: the sky along the normal, by the sheen's share at this n·v.
+/// The sheen's reflection: the sky along the normal, by the sheen's share at this n·v.
 fn sheen_reflection(s: Surface) -> vec3f {
     let nv = dot(s.n, s.v);
     let g = SHEEN_GLOSS;
@@ -165,7 +164,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     var l = light_room_sky(s, here, &sun_share);
     light_lamps(&l, s, here);
     light_sun(&l, s, sun_share);
-    // PlayCanvas's combine with a sheen: the rest scaled down by the sheen's 0.157 of itself, the sheen's light over it.
+    // The combine with a sheen: the rest scaled down by the sheen's 0.157 of itself, the sheen's light over it.
     let pbr = light_pbr(l, s) * (1.0 - SHEEN * 0.157) + (sheen_light * frame.look.y + sheen_reflection(s)) * SHEEN;
     return vec4f(light_look(pbr, l, s), 1.0);
 }

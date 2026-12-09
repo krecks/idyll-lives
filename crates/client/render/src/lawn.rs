@@ -1,7 +1,7 @@
-//! The lawn on the GPU (H-05, R-14): what `wgsl/grass.wgsl` and `wgsl/ground.wgsl` read (`Maps`: the lawn's block,
+//! The lawn on the GPU: what `wgsl/grass.wgsl` and `wgsl/ground.wgsl` read (`Maps`: the lawn's block,
 //! the grass field's maps, the gusts, the first seven bindings of the `ground` and `lawn` layouts' group 3), the
-//! blades drawn (`grass::Blades`: chosen by the compute pass), and for a world without a ground of tiles (R-13's is a
-//! big world's) a stand-in ground mesh in the terrain format round the viewed lot.
+//! blades drawn (`grass::Blades`: chosen by the compute pass), and for a world without a ground of tiles (a big world's
+//! has them) a stand-in ground mesh in the terrain format round the viewed lot.
 
 use crate::device::Gpu;
 use crate::frame::Frame;
@@ -122,8 +122,8 @@ pub struct LawnParts {
     pub pads: Option<PadMask>,
 }
 
-/// An RGBA8 or R(G)8 level `bpp` bytes a texel, `w` × `h`, halved by a 2 × 2 box (as WebGL's `generateMipmap`
-/// averages the stored bytes); odd edges repeat their last texel.
+/// An RGBA8 or R(G)8 level `bpp` bytes a texel, `w` × `h`, halved by a 2 × 2 box (the stored bytes
+/// averaged); odd edges repeat their last texel.
 fn half(level: &[u8], w: u32, h: u32, bpp: usize) -> (Vec<u8>, u32, u32) {
     let (hw, hh) = ((w / 2).max(1), (h / 2).max(1));
     let mut out = vec![0u8; (hw * hh) as usize * bpp];
@@ -290,7 +290,7 @@ pub(crate) fn town_bytes(field: &GrassField, [x, y, w, h]: [u32; 4]) -> Vec<u8> 
 }
 
 /// The town's mask (with the ground's shade) and the lawn's map as textures; without a town, one texel of no lawn
-/// each (`pc/grass.ts` `noGrass`).
+/// each.
 fn town_textures(gpu: &Gpu, field: Option<&GrassField>) -> [wgpu::Texture; 2] {
     use wgpu::TextureFormat as F;
     let none = || {
@@ -459,7 +459,7 @@ impl Maps {
         write_levels(gpu, &self.textures[2], &field.lawn, 4);
     }
 
-    /// The land's colour changed under the lawn (the land's brushes: `GrassField.colour`): up to the GPU, whole.
+    /// The land's colour changed under the lawn (the land's brushes: `GrassField`'s colour): up to the GPU, whole.
     pub fn recoloured(&mut self, gpu: &Gpu, field: &GrassField) {
         write_levels(gpu, &self.textures[0], &field.colour, 4);
         self.colour_levels.clear();

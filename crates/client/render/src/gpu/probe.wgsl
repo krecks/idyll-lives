@@ -1,5 +1,5 @@
-// The measure's draw shader (`gpu/measure.rs`, R-02): the two draw paths of the GPU-driven core with a sun-lit
-// vertex colour, enough to see the scene and to time its geometry. The game's surfaces are H-01's.
+// The measure's draw shader (`gpu/measure.rs`): the two draw paths of the GPU-driven core with a sun-lit
+// vertex colour, enough to see the scene and to time its geometry.
 //
 // `FIRST` is replaced by the entry's place in the view's visible list: `instance` where the device has
 // `indirect-first-instance` (the draw's first instance is the batch's slice), else `first.value + instance`.

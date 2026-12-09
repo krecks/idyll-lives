@@ -1,7 +1,6 @@
-// The residents' skin pass (RUST-PLAN.md 2.1 pass 2, 2.2 "Residents"; R-06; today's vertex stage of
-// shaders/character.ts): one dispatch over a flat list of jobs, each a (resident row, part mesh, vertex range), in
-// the frame's compute pass before the cull. A job's vertices are skinned once into the resident's slot of the
-// arena; every pass that draws the part reads them there (`lib/skinned.wgsl`) and skins nothing.
+// The residents' skin pass (pass 2): one dispatch over a flat list of jobs, each a (resident row, part mesh, vertex
+// range), in the frame's compute pass before the cull. A job's vertices are skinned once into the resident's slot of
+// the arena; every pass that draws the part reads them there (`lib/skinned.wgsl`) and skins nothing.
 //
 // The arena (`residents.rs`), in `vec4f`s:
 //   0, 1            the header: x the first pose row, y the texels a row, z a row's first appearance texel, w the
@@ -12,10 +11,10 @@
 //                   the skinned slots, one `vec4f` a vertex: the position, and the normal as an octahedron's point
 //                   in 12 bits a side (`oct`: a whole number under 2^24, so a float holds it as it is)
 //
-// What a vertex goes through, as today: the face morphs (`MORPH`), the cloth's ease off the skin (`BODY`, `CUT`; not
-// the shadow-only copies), a shell's seated corrective (`CLOTH` and not `CUT`), the shadow-only copies drawn in along
-// their normals (`CASTER`), the four bones' matrices, the hair's and hems' lag (`HAIR`, `CLOTH`). The position is
-// divided by the weights' sum (today's fourth row of the summed matrices, through the perspective divide).
+// What a vertex goes through: the face morphs (`MORPH`), the cloth's ease off the skin (`BODY`, `CUT`; not the
+// shadow-only copies), a shell's seated corrective (`CLOTH` and not `CUT`), the shadow-only copies drawn in along their
+// normals (`CASTER`), the four bones' matrices, the hair's and hems' lag (`HAIR`, `CLOTH`). The position is divided by
+// the weights' sum (the summed matrices' fourth row).
 //@ compute skin entry=main layout=auto
 
 const BONE_TEXELS: u32 = 3u;

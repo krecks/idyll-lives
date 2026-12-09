@@ -1,4 +1,4 @@
-//! The trees' cards baked on the GPU (`pc/impostors.ts` `bake`): a tree's template drawn by the plants' own rows
+//! The trees' cards baked on the GPU: a tree's template drawn by the plants' own rows
 //! (`wgsl/wind.wgsl`'s `bake` pass: the surfaces of the main pass into `rgba8unorm`, one sample) from `COLUMNS` sides
 //! at each of `ROWS` heights, orthographically, a tile each of one target, in four bands: its base colour by day and
 //! by night, its normals, and its occlusion, glossiness and leaf share (`frame.look.z`: `Output`); still, no veil, at
@@ -6,7 +6,7 @@
 //! (`cards.rs`), which go into the card's layers of the lot's `card_maps`; its material row then takes its size.
 //!
 //! Drawn outside the frame's passes with the lot's vertex buffers, materials and maps, an instance and a visible list
-//! of its own. A model takes a frame for each drawing (a second one framed to the tree, as the TS) and one for each
+//! of its own. A model takes a frame for each drawing (a second one framed to the tree) and one for each
 //! picture: the frames go on meanwhile, the woods drawn as trees until their card is in.
 
 use super::cards::{self, BANDS, COLUMNS, ELEVATIONS, HEIGHT, ROWS, TILE, WIDTH};
@@ -32,7 +32,7 @@ const KINDS: [(Kind, &str); 3] = [
 const LEVELS: u32 = WIDTH.ilog2() + 1;
 
 /// The cards' pictures' array for `cards` cards (four layers each, every level; one clear texel without cards),
-/// its view, its sampler (linear, the nearer mipmap, clamped: today's pictures') and its bytes.
+/// its view, its sampler (linear, the nearer mipmap, clamped) and its bytes.
 pub fn array(gpu: &Gpu, cards: usize) -> (wgpu::Texture, wgpu::TextureView, wgpu::Sampler, u64) {
     let (width, height, levels) = match cards {
         0 => (1, 1, 1),
@@ -106,7 +106,7 @@ struct Round {
     staging: usize,
 }
 
-/// Cards drawn at once while the bake is `wide` (a town made behind a panel: U-07T): each its own read-back buffer, the
+/// Cards drawn at once while the bake is `wide` (a town made behind a panel): each its own read-back buffer, the
 /// drawings one after another on the queue (the target and the frames are written in its order).
 const WIDE: usize = 4;
 
@@ -397,7 +397,7 @@ impl Baker {
 
     /// A frame's step of the bake: the next card drawn, or its pixels taken, or a picture of them made and put in
     /// its layer. Some: that card (its place among the lot's cards) is whole, its row written.
-    /// `wide`: up to `WIDE` cards drawn at once (U-07T).
+    /// `wide`: up to `WIDE` cards drawn at once.
     pub fn step(&mut self, gpu: &Gpu, lot: &mut Lot, wide: bool) -> Option<usize> {
         let t0 = (gpu.hooks.now)();
         let done = self.advance(gpu, lot, wide);

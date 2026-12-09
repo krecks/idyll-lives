@@ -1,4 +1,4 @@
-//! GPU timing (RUST-PLAN.md 2.1 "Timing", R-01): one timing a named pass, by pass-level `timestampWrites` only
+//! GPU timing: one timing a named pass, by pass-level `timestampWrites` only
 //! (`write_timestamp` panics on the web, so this wrapper does not offer it). A frame's time is its first pass' start
 //! to its last pass' end (passes overlap on Apple GPUs: per-pass times do not add up, and are reported, not used
 //! as acceptance numbers). Read back a few frames late through a ring of mapped buffers. Without Chrome's developer

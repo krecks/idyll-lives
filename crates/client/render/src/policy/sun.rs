@@ -1,10 +1,10 @@
-//! The sun's shadow map's redraw policy (`render/pc/sunShadows.ts`): a fixed square round the viewed lot, drawn
+//! The sun's shadow map's redraw policy: a fixed square round the viewed lot, drawn
 //! again only when something in it changed (`moved`: the sun's step, a thing placed, the walls; `posed`: what moves
-//! on its own, at the preset's `shadowRate`); a car or a resident moving counts only near the square (`reaches`).
+//! on its own, at the preset's `shadow_rate`); a car or a resident moving counts only near the square (`reaches`).
 //! The menus' town follows the view and draws every frame.
 //!
-//! The still casters' picture is kept apart (pass 5a): a redraw for what moves alone copies it into the map and
-//! draws only the movers over it (5b); the picture is drawn again first when something in it changed (`moved`, the
+//! The still casters' picture is kept apart: a redraw for what moves alone copies it into the map and
+//! draws only the movers over it; the picture is drawn again first when something in it changed (`moved`, the
 //! light's view, the map, a still caster that came, went or moved), each such redraw counted by why (`Draws`).
 //! `fit_square` holds the light's view through the fit's float noise, so orbiting never redraws the picture.
 
@@ -168,7 +168,7 @@ pub struct SunShadows {
     interval: f64,
     last_draw: f64,
     pending: bool,
-    /// A redraw asked for this frame (PlayCanvas's `SHADOWUPDATE_THISFRAME`): `take_redraw` reads and clears it.
+    /// A redraw asked for this frame: `take_redraw` reads and clears it.
     now: bool,
     overview: bool,
     /// The square on the ground (game space): x0, z0, x1, z1.
@@ -184,7 +184,7 @@ pub struct SunShadows {
 }
 
 impl SunShadows {
-    /// `rate`: pose-driven redraws a second at most (`QualitySettings.shadowRate`; 0: every change).
+    /// `rate`: pose-driven redraws a second at most (the preset's `shadow_rate`; 0: every change).
     pub fn new(rate: f64) -> SunShadows {
         SunShadows {
             interval: if rate > 0.0 {
@@ -423,7 +423,6 @@ impl SunShadows {
 
 #[cfg(test)]
 mod tests {
-    // `shadowSquare.test.ts`.
     use super::*;
 
     #[test]
@@ -625,8 +624,7 @@ mod tests {
         assert_eq!(p.draw()[0], "still: house tree");
     }
 
-    // `shadowSquare.test.ts`'s "the picture is drawn the same way up as the map" guarded PlayCanvas's bottom-up
-    // target (drawn with Y flipped on WebGPU). wgpu has one texture origin, so the rule left is the one beside it:
+    // wgpu has one texture origin, so the picture is always the same way up as the map; the rule left:
     // a picture is used only with the map it was drawn for.
     #[test]
     fn the_picture_is_drawn_again_for_a_map_made_again() {
@@ -646,8 +644,8 @@ mod tests {
         assert!(!p.s.splits(1));
     }
 
-    /// The light's view as fitted: turned by `pitch` (−70° or −71°) and 30° about y (PlayCanvas's `forward` and
-    /// `right` for those Euler angles, from the TS), the square's middle at (100, 0, −40).
+    /// The light's view as fitted: turned by `pitch` (−70° or −71°) and 30° about y (`forward` and `right` for those
+    /// Euler angles), the square's middle at (100, 0, −40).
     struct Light {
         fit: Fit,
         dir: [f64; 3],

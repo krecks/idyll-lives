@@ -1,9 +1,8 @@
-// Contact shading (RUST-PLAN.md 2.1 pass 10, R-10): today's PlayCanvas SSAO (`RenderPassSsao`, Filament's scalable
-// ambient obscurance, its `ssao` chunk) and its depth-aware blur (`RenderPassDepthAwareBlur`, 9 taps across, then 9
-// down), as one compute pass of two dispatches at half the scene's size. `ao` reads the depth pre-pass (1×, reversed-Z)
-// and writes the raw occlusion with its pixel's linear depth; `blur` loads a tile of it with a 4-pixel apron into
-// workgroup memory and does both blur directions there, writing the map the lit core reads (`lit.wgsl`
-// `contact_at`). Both store 8 bits between steps, as today's two R8 targets do.
+// Contact shading (pass 10): SSAO (Filament's scalable ambient obscurance) and a depth-aware blur (9 taps across, then
+// 9 down), as one compute pass of two dispatches at half the scene's size. `ao` reads the depth pre-pass (1×,
+// reversed-Z) and writes the raw occlusion with its pixel's linear depth; `blur` loads a tile of it with a 4-pixel
+// apron into workgroup memory and does both blur directions there, writing the map the lit core reads (`lit.wgsl`
+// `contact_at`). Both store 8 bits between steps.
 //@ compute ao entry=ao layout=auto
 //@ compute ao_blur entry=blur layout=auto
 
@@ -33,7 +32,7 @@ fn depth_at(uv: vec2f) -> f32 {
     return textureLoad(depth_map, t, 0);
 }
 
-/// The view depth (m, positive) of the depth map's `d` (`getLinearScreenDepth`).
+/// The view depth (m, positive) of the depth map's `d`.
 fn linear_of(d: f32) -> f32 {
     return sao.e.x * sao.e.y / (sao.e.x + d * (sao.e.y - sao.e.x));
 }
@@ -58,7 +57,7 @@ fn random(w: vec2f) -> f32 {
 
 const PI: f32 = 3.14159;
 
-/// 8 bits, as the R8 targets between today's passes keep it.
+/// 8 bits, as kept between the steps.
 fn byte(v: f32) -> f32 {
     return round(clamp(v, 0.0, 1.0) * 255.0) / 255.0;
 }

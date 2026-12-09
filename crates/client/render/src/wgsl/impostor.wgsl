@@ -1,32 +1,31 @@
-// A tree's card (RUST-PLAN.md 2.2 "Impostors", 3; H-06; today's `pc/impostors.ts` `IMPOSTOR_SHADER`, `nature.ts`
-// `windCode`'s `GAME_IMPOSTOR` parts, `chunks.ts`'s `uv0VS`): far woods drawn as pictures of their trees, two
-// triangles a tree, instanced by the trees' own rows (the cull chooses card or tree, R-15).
+// A tree's card: far woods drawn as pictures of their trees, two triangles a tree, instanced by the trees' own rows
+// (the cull chooses card or tree).
 //
 // The card is a quad from -1 to 1 (from the vertex index: no vertex buffer), turned to face the eye from the tree's
-// middle, `half` m across, in the copy's frame (its scale kept, its turn undone). It shows the pictures of the side
-// and height the eye sees the tree from, blended with the next side and the higher height so a card never jumps,
-// lit by the tree's own normals (read at the finest level: the mipmaps' averages faced the sky and made far crowns
-// bluer by night), its occlusion and glossiness (Toksvig-like `pow(length, 8)`), and coloured by the day's or the
-// night's picture as the daylight goes, in its tree's own leaf tint (`lib/plants.wgsl` `plant_tint`, the same hash
-// as the trees) where the leaf takes it, over the tint the pictures were baked in (the hash's 0). Cut at an alpha of
-// 0.4, sunk in the land's veil, no contact shading, no lamps, casts no shadow (today's cards cast none).
+// middle, `half` m across, in the copy's frame (its scale kept, its turn undone). It shows the pictures of the side and
+// height the eye sees the tree from, blended with the next side and the higher height so a card never jumps, lit by the
+// tree's own normals (read at the finest level: the mipmaps' averages faced the sky and made far crowns bluer by
+// night), its occlusion and glossiness (Toksvig-like `pow(length, 8)`), and coloured by the day's or the night's
+// picture as the daylight goes, in its tree's own leaf tint (`lib/plants.wgsl` `plant_tint`, the same hash as the
+// trees) where the leaf takes it, over the tint the pictures were baked in (the hash's 0). Cut at an alpha of 0.4, sunk
+// in the land's veil, no contact shading, no lamps, casts no shadow.
 //
 // The card's material row is `materials[extra >> 16]` (the tree's row's `extra`, high 16 bits): `layers.x` the first of
 // its four pictures' layers in `card_maps` (the colour by day, by night, the normals: x across the picture to the
 // right, y up it, z towards the eye that drew it, as `n * 0.5 + 0.5`; the surface: r occlusion, g glossiness, b how
 // much of its tree's tint the leaf there takes); `uv` = (half the card (m), its middle's height (m), the low and the
-// high height the pictures were taken from (rad above the horizon)). The layers are `rgba8unorm-srgb`, every one
-// stored encoded (`plants/cards.rs`): read linear, filtered after decoding as today's colour pictures are. A picture
-// is `CARD_COLUMNS` sides by `CARD_ROWS` heights: column k drawn from the eye at angle 2πk / `CARD_COLUMNS` round the
-// tree (atan2 of the eye's way along the copy's z and x), row 0 the low height; in a tile v = 0 is the tree's top.
-// Baked on the GPU by the plants' own rows (`plants/bake.rs`).
+// high height the pictures were taken from (rad above the horizon)). The layers are `rgba8unorm-srgb`, every one stored
+// encoded (`plants/cards.rs`): read linear, filtered after decoding. A picture is `CARD_COLUMNS` sides by `CARD_ROWS`
+// heights: column k drawn from the eye at angle 2πk / `CARD_COLUMNS` round the tree (atan2 of the eye's way along the
+// copy's z and x), row 0 the low height; in a tile v = 0 is the tree's top. Baked on the GPU by the plants' own rows
+// (`plants/bake.rs`).
 //@ pipeline impostor passes=main vertex=none cull=none
 #include "lib/plants.wgsl"
 #include "lib/pack.wgsl"
 #include "lit.wgsl"
 
 // The cards' pictures (`plants/bake.rs`): four layers a tree model, `rgba8unorm-srgb`, and their sampler (linear, the
-// nearer mipmap, clamped: today's `impostors.ts` pictures'). Declared here alone: no other module reads them.
+// nearer mipmap, clamped). Declared here alone: no other module reads them.
 @group(2) @binding(10) var card_maps: texture_2d_array<f32>;
 @group(2) @binding(11) var card_smp: sampler;
 
@@ -45,8 +44,7 @@ struct CardOut {
     @location(1) normal: vec3f,
     // The picture of the side before the eye's at the low height.
     @location(2) uv: vec2f,
-    // x: the share of the way to the next side's picture (whole 256ths, as today's); y: of the way to the higher
-    // height's.
+    // x: the share of the way to the next side's picture (whole 256ths); y: of the way to the higher height's.
     @location(3) blend: vec2f,
     // The tree's own leaf tint (sRGB factors).
     @location(4) tint: vec3f,
@@ -134,7 +132,7 @@ fn card_read(in: CardOut, band: u32, dx: vec2f, dy: vec2f, fine: bool) -> vec4f 
 
 @fragment
 fn fs(in: CardOut) -> @location(0) vec4f {
-    // (The derivatives before any branch on a varying: Tint's uniformity rule, RUST-PLAN.md 3.)
+    // (The derivatives before any branch on a varying: Tint's uniformity rule.)
     let dx = dpdx(in.uv);
     let dy = dpdy(in.uv);
     // Wholly by day or by night one colour picture is read, not both (a branch on a uniform: four reads of sixteen

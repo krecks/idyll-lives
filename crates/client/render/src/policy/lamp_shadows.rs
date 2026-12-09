@@ -1,9 +1,9 @@
-//! Which lamps cast shadows and when their layers are drawn (`render/pc/lampShadows.ts` `LampShadows`): the lamps
+//! Which lamps cast shadows and when their layers are drawn: the lamps
 //! that can cast (`LampUse::casts`), lit, in a room on the storey in view, nearest the camera's target first (one
 //! that casts keeps its place until another is nearer by `KEEP`, `client_scene::lamp_shadows::pick_casters`); none
 //! from the town view. A lamp's shadows fade in and out over `FADE` s as it takes or gives up its layer. A layer is
 //! drawn once when its lamp takes it, then only when something that casts changed (`moved`; urgent at once, a moving
-//! part at the rate) or a resident in its room moved (`residents`, at the rate). R-09 draws the layers.
+//! part at the rate) or a resident in its room moved (`residents`, at the rate). `crate::lamp_shadow` draws the layers.
 
 use client_scene::lamp_shadows::pick_casters;
 use std::collections::HashSet;

@@ -1,5 +1,5 @@
-//! The path renderer on this machine's GPU (no TS counterpart: the TS painted with a Canvas2D, which Bun has none
-//! of): each canvas call's coverage, rule, clip, composite and paint read back from the map.
+//! The path renderer on this machine's GPU: each canvas call's coverage, rule, clip, composite and paint read back from
+//! the map.
 
 use crate::device::{Gpu, Hooks};
 use crate::ground::paths::{Canvas, Cap, Composite, Gradient, Painter, Rule, read};

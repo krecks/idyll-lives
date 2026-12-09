@@ -1,4 +1,4 @@
-//! The WGSL build (RUST-PLAN.md 3, R-03): every file under `src/wgsl/` assembled by a small `#include` and `#if`
+//! The WGSL build: every file under `src/wgsl/` assembled by a small `#include` and `#if`
 //! step, and the pipeline table generated from the `//@` lines the files carry, into `$OUT_DIR/pipelines.rs`
 //! (`src/pipelines.rs` includes it).
 //!
@@ -26,8 +26,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The pipelines of the files not written yet (RUST-PLAN.md 2.1, 3; owners in 8.3). Estimates: the owner's file
-/// replaces its rows.
+/// The pipelines of the files not written yet. Estimates: the owner's file replaces its rows.
 const PLANNED: &[(&str, &str, &str)] = &[
     // (file, stand-in, rows)
     (
@@ -139,7 +138,7 @@ const PLANNED: &[(&str, &str, &str)] = &[
         //@ pipeline far_depth passes=main vertex=none blend=none depth=far later",
     ),
     (
-        // (The bloom and FXAA rows are R-10's `post/bloom.wgsl` and `post/fxaa.wgsl`.)
+        // (The bloom and FXAA rows are `post/bloom.wgsl`'s and `post/fxaa.wgsl`.)
         "post/glass.wgsl",
         "lib/standin_post.wgsl",
         "

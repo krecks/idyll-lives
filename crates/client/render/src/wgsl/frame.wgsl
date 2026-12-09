@@ -1,9 +1,8 @@
-// The frame block (RUST-PLAN.md 2.1 pass 1, section 3; H-01): what every surface of a frame reads, one uniform
-// buffer at group 0. `units.rs` `FrameBlock` writes it: the same fields in the same order (a test holds the two
-// together). Colours are linear with their strengths and unit factors already in them (`units.rs`). Game space as
-// it is: y up, z south, nothing mirrored.
+// The frame block (pass 1): what every surface of a frame reads, one uniform buffer at group 0. `units.rs` `FrameBlock`
+// writes it: the same fields in the same order (a test holds the two together). Colours are linear with their strengths
+// and unit factors already in them (`units.rs`). Game space as it is: y up, z south, nothing mirrored.
 
-// The house's state (H-03, `rooms.rs` `RoomsBlock`): the cutaway, Build mode's wall hole, the dug-out ground, the
+// The house's state (`rooms.rs` `RoomsBlock`): the cutaway, Build mode's wall hole, the dug-out ground, the
 // underground and windowless rooms, the room mask's place and the rooms' shares of the sky's light.
 struct Rooms {
     // x: 1 while every wall is down. y: the cut walls' stub height (m, in a storey's own space). z: the look bits
@@ -35,10 +34,10 @@ struct Rooms {
     room_day_fill: vec4f,
 }
 
-// Out of doors (H-07, `units.rs` `OutdoorBlock`): the sky's dome and its clouds (`sky.wgsl`), the land's veil
+// Out of doors (`units.rs` `OutdoorBlock`): the sky's dome and its clouds (`sky.wgsl`), the land's veil
 // (`fog.wgsl`), the water (`water.wgsl`). Game space.
 struct Outdoor {
-    // The dome's colour (`fog.wgsl` `dome_colour`; today's shared/skyMap.ts `domeColour`): the horizon's (`low`) to
+    // The dome's colour (`fog.wgsl` `dome_colour`): the horizon's (`low`) to
     // the zenith's (`high`), and the glow round the sun (`glow`, its strength in it) towards `sun` (unit). low.w: the
     // dome's radius (m). high.w: the clouds' band's turn about y (rad). sun.w, glow.w: free.
     low: vec4f,
@@ -47,7 +46,7 @@ struct Outdoor {
     glow: vec4f,
     // rgb: the clouds' colour (linear, as drawn). w: their opacity (0: no band).
     clouds: vec4f,
-    // The land's veil (today's `setLandVeil`): clear within zw m either side of xy (x, z), whole `veil_fade.x` m past
+    // The land's veil: clear within zw m either side of xy (x, z), whole `veil_fade.x` m past
     // that, at strength `veil_fade.y` (0: none, the game's); whole from `veil_fade.z` m from the eye; whatever its
     // strength, whole over the last `veil_fade.w` m before it is whole (0: not; the curtain drawn).
     veil: vec4f,
@@ -78,7 +77,7 @@ struct Frame {
     ground: vec4f,
     // xyz: where the fill comes from (unit). w: free.
     hemi: vec4f,
-    // The sky's ambient harmonics (PlayCanvas's nine, in game space), rgb each.
+    // The sky's ambient harmonics (nine, in game space), rgb each.
     sh: array<vec4f, 9>,
     // rgb: the haze's colour. w: its density (1 / m).
     fog: vec4f,
@@ -93,10 +92,10 @@ struct Frame {
     // itself). w: the share of contact shading that direct light takes.
     look: vec4f,
     rooms: Rooms,
-    // The plants (H-06, `wind.wgsl`): x the wind's strength (1 as made; 0 still: Reduce motion, `?still`); yzw free.
+    // The plants (`wind.wgsl`): x the wind's strength (1 as made; 0 still: Reduce motion, `?still`); yzw free.
     plants: vec4f,
     outdoor: Outdoor,
-    // A preview studio's lights past its key, the sun (R-20; none in the game), no shadows: `extra[2i]` xyz towards
+    // A preview studio's lights past its key, the sun (none in the game), no shadows: `extra[2i]` xyz towards
     // light i (unit), w 1 if it gives highlights; `extra[2i + 1]` rgb its light (x SUN_UNITS). `extra[1].w`: how many.
     extra: array<vec4f, 6>,
 }

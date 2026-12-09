@@ -1,4 +1,4 @@
-//! The sun's shadow map on the GPU (RUST-PLAN.md 2.1 passes 5a and 5b, 6.6 row 8, R-08; `render/pc/sunShadows.ts`).
+//! The sun's shadow map on the GPU.
 //!
 //! **Fit.** The map covers a fixed square round the viewed lot (`Square`, `fit`): nothing of the eye is in it, its
 //! middle is snapped to whole texels across the light, and along the light it holds whatever can cast into it (the
@@ -12,11 +12,11 @@
 //!
 //! **When.** `policy::sun::SunShadows` says what a redraw draws and counts why; the frame's budgeter says in which
 //! frame: the picture is a heavy job (urgent for the sun's turn, the walls, a thing placed), the movers a light one,
-//! both at the preset's `shadowRate`. A caster's row written while its old or its new sphere is within reach of the
+//! both at the preset's `shadow_rate`. A caster's row written while its old or its new sphere is within reach of the
 //! square asks for it (`wrote`): no walk over draws, and what moves across town leaves the map as it is.
 //!
-//! Shadow views measure LOD distances from the square's middle (`View::lod`), never from the eye, and their
-//! pipelines ignore the wall-cut stream (R-03's table): the whole house casts. The edge's fade is `lit.wgsl`'s.
+//! Shadow views measure LOD distances from the square's middle (`View::lod`), never from the eye, and their pipelines
+//! ignore the wall-cut stream: the whole house casts. The edge's fade is `lit.wgsl`'s.
 
 use crate::budget::{Budget, JobId};
 use crate::device::Gpu;
@@ -146,8 +146,8 @@ enum Redraw {
 pub struct SunShadow {
     /// What a redraw draws, and the counts of why (`draws`).
     pub policy: SunShadows,
-    /// Instance flags that never cast the sun's shadow in this session, besides `HIDDEN` (the owner's class bits
-    /// for what the preset leaves out: `landscapeShadows`, `streetShadows`, `characterShadows`).
+    /// Instance flags that never cast the sun's shadow in this session, besides `HIDDEN` (the owner's class bits for
+    /// what the preset leaves out: `landscape_shadows`, `street_shadows`, `character_shadows`).
     pub skip: u32,
     /// Bumped whenever a still caster within reach changed (`wrote`).
     pub still_version: u32,
@@ -393,7 +393,7 @@ impl SunShadow {
         let reach = f64::from(self.square.radius) + CASTER_REACH;
         let (mut low, mut high) = (c[1] - relief, c[1] + relief);
         // shortcut: every row is looked at, each time the picture is drawn again (a few times a second at most); a
-        // town's rows want only the regions that touch the square (R-17).
+        // town's rows want only the regions that touch the square.
         for (core, row) in cores
             .iter()
             .flat_map(|c| c.instances.table.rows.iter().map(move |r| (c, r)))

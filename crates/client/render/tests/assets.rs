@@ -1,4 +1,4 @@
-//! The loaders on the shipped files (R-04): the M0 lot's models (`m0-lot.json`) read from their compressed copies
+//! The loaders on the shipped files: the sample lot's models (`m0-lot.json`) read from their compressed copies
 //! agree with their sources, and every texture's GPU-ready copy is uploaded into the arrays, its blocks where
 //! they belong. Needs the copies: `cargo assets` writes them into web/.assets/out (`#[ignore]`d for that:
 //! `cargo test -p client-render --test assets -- --ignored`).
@@ -153,7 +153,7 @@ fn check_models(sources: &[String]) -> (usize, usize, f64) {
 
 #[test]
 #[ignore = "needs `cargo assets`' copies in web/.assets/out"]
-fn the_m0_lots_models_read_from_their_copies_as_from_their_sources() {
+fn the_sample_lots_models_read_from_their_copies_as_from_their_sources() {
     let lot: serde_json::Value = serde_json::from_str(include_str!("m0-lot.json")).unwrap();
     let models: Vec<String> = lot["models"]
         .as_array()
@@ -163,7 +163,7 @@ fn the_m0_lots_models_read_from_their_copies_as_from_their_sources() {
         .collect();
     let (triangles, bytes, ms) = check_models(&models);
     println!(
-        "[assets] the M0 lot: {} model files, {triangles} triangles, {} KB, read in {ms:.1} ms",
+        "[assets] the sample lot: {} model files, {triangles} triangles, {} KB, read in {ms:.1} ms",
         models.len(),
         bytes / 1024
     );
@@ -286,7 +286,7 @@ fn every_texture_is_uploaded_into_its_arrays_layer() {
     );
 }
 
-/// FNV-1a of an array's bytes, as `tools/bench/ts-loader-dump.ts` writes it: `<type>:<bytes>:<hash>`.
+/// FNV-1a of an array's bytes, as the golden has it: `<type>:<bytes>:<hash>`.
 fn fnv(kind: &str, bytes: &[u8]) -> String {
     let mut h: u32 = 0x811c9dc5;
     for b in bytes {
@@ -320,7 +320,7 @@ fn digest(d: &VData) -> serde_json::Value {
     })
 }
 
-/// A file as the TS dump has it: its pieces' arrays by hash, its parts, named nodes and clips.
+/// A file as the golden has it: its pieces' arrays by hash, its parts, named nodes and clips.
 fn digest_file(f: &model::LoadedFile) -> serde_json::Value {
     serde_json::json!({
         "pieces": f.pieces.iter().map(|p| serde_json::json!({
@@ -362,8 +362,8 @@ fn same(a: &serde_json::Value, b: &serde_json::Value) -> bool {
     }
 }
 
-/// The files of `golden` (source → the TS loader's digest) read here from their copies: equal, bit for bit.
-fn check_against_ts(golden: &serde_json::Value) -> usize {
+/// The files of `golden` (source → digest) read here from their copies: equal, bit for bit.
+fn check_against_golden(golden: &serde_json::Value) -> usize {
     let index = index();
     let files = index["files"].as_object().unwrap();
     let mut faults = Vec::new();
@@ -371,7 +371,7 @@ fn check_against_ts(golden: &serde_json::Value) -> usize {
         let copy = files[source].as_str().unwrap();
         let got = digest_file(&model::read(&read(&format!(".assets/out/{copy}"))).unwrap());
         if !same(&got, want) {
-            faults.push(format!("{source}:\n  rs {got}\n  ts {want}"));
+            faults.push(format!("{source}:\n  got  {got}\n  want {want}"));
         }
     }
     assert!(
@@ -383,25 +383,23 @@ fn check_against_ts(golden: &serde_json::Value) -> usize {
     golden.as_object().unwrap().len()
 }
 
-/// "Vertices equal the TS loader's on 20 sampled models" (R-04, P1): `ts-loader.json` is what `importFile`
-/// (`web/src/render/pc/models.ts`, run in bun by `tools/bench/ts-loader-dump.ts`) reads from the same copies.
-/// `R04_TS_DUMP=<file>` checks a whole dump (all 843 models) instead.
+/// 20 sampled models read as `ts-loader.json` has them, from the same copies. `R04_TS_DUMP=<file>` checks a
+/// whole dump (all 843 models) instead.
 #[test]
 #[ignore = "needs `cargo assets`' copies in web/.assets/out"]
-fn sampled_models_read_as_the_ts_loader_reads_them() {
+fn sampled_models_read_as_the_golden_has_them() {
     let golden: serde_json::Value = match std::env::var("R04_TS_DUMP") {
         Ok(path) => serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap(),
         Err(_) => serde_json::from_str(include_str!("ts-loader.json")).unwrap(),
     };
-    let n = check_against_ts(&golden);
-    println!("[assets] {n} model files read as the TS loader reads them, bit for bit");
+    let n = check_against_golden(&golden);
+    println!("[assets] {n} model files read as the golden has them, bit for bit");
 }
 
-/// "Model copies held ≤ 43 MB" (R-04, P1; RUST-PLAN.md 7: the TS village's CPU copies). The mesh buffers keep no
-/// model's vertices (`cpu_copy`): the copies are the held files (`model::HeldFile`, as fetched). The TS village held
-/// 392 files at its steady end (`three-before/gameplay`, `modelFiles.files`): any 392 of the shipped files, the
-/// largest, held here, against 43 MB; and what the same files read to (the TS's `pieceBytes` + `clipBytes`: the
-/// arrays are the TS's, bit for bit) and the cost of reading one again (each build or reader).
+/// Model copies held ≤ 43 MB. The mesh buffers keep no model's vertices (`cpu_copy`): the copies are the held
+/// files (`model::HeldFile`, as fetched). The village holds 392 files at its steady end: any 392 of the shipped
+/// files, the largest, held here, against 43 MB; and what the same files read to (pieces + clips) and the cost of
+/// reading one again (each build or reader).
 #[test]
 #[ignore = "needs `cargo assets`' copies in web/.assets/out"]
 fn model_copies_held_for_the_villages_file_count_stay_under_43_mb() {

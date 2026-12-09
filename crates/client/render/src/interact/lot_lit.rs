@@ -1,17 +1,17 @@
-//! The lots lit over New game's stage (RUST-PLAN.md 6.4 row 18, R-18; today's `pc/overview.ts` highlights): a glowing
+//! The lots lit over New game's stage: a glowing
 //! ring round a lot (a band feathered either side of its outline), a glow fading inwards from it, a curtain of light
 //! standing on it, all added; and from far out a wash laid over the whole lot. Each in the colour of the states it is
 //! in, mixed by how strongly: an outline (step 4: every lot), under the pointer, the one chosen, marked (a home for
 //! sale, a household offered) and too dear (a home for sale they can't afford). Drawn into the overlays' veil (depth
-//! tested, clear of the haze), on each lot's pad. The states eased in 0.12 s by the caller (U-07R: `setup/stage.rs`);
+//! tested, clear of the haze), on each lot's pad. The states eased in 0.12 s by the caller (`setup/stage.rs`);
 //! the chosen lot's light beats in the shader (`shape::BEAT`), so a lot lit steadily is not written again.
 //!
-//! shortcut: the beat scales the chosen lot's whole light, not only its chosen share as the TS's `writeColor` does: the
+//! shortcut: the beat scales the chosen lot's whole light, not only its chosen share: the
 //! same where it is only chosen (step 5); in step 4 its outline beats with it.
 
 use super::mesh::{Mesh, from_linear, rgba, shape};
 
-/// A lot's outline inset from its edges, its corners' radius (m), and the points a quarter corner (the TS's 7: the
+/// A lot's outline inset from its edges, its corners' radius (m), and the points a quarter corner (7: the
 /// glow's 3.2 m band folds over itself inside a 1.6 m corner, and with fewer points the folds' added light showed as
 /// bright spokes at the corners).
 const INSET: f64 = 0.55;
@@ -50,7 +50,7 @@ pub fn reach(radius: f64) -> f64 {
     (t * t * (3.0 - 2.0 * t) * 20.0).round() / 20.0
 }
 
-/// The states of plot `i` as `menuScene.highlight` asks for them (`overview.ts` `updateTargets`): its outline, under
+/// The states of plot `i` as the menu's `highlight` asks for them: its outline, under
 /// the pointer (not chosen), chosen, marked (not dear, not under the pointer nor chosen), dear (not either).
 pub fn states(
     i: usize,
@@ -70,7 +70,7 @@ pub fn states(
     ]
 }
 
-/// The colour of states mixed by strength (`overview.ts` `writeColor`): linear, its strength (to 1.2), or None.
+/// The colour of states mixed by strength: linear, its strength (to 1.2), or None.
 fn mix(s: [f64; 5]) -> Option<([f64; 3], f64)> {
     let a: f64 = s.iter().sum();
     if a < 1e-4 {
@@ -103,8 +103,8 @@ fn outline(w: f64, d: f64) -> Vec<[f64; 4]> {
 }
 
 /// The lots of `lots` lit into `m` (the overlays' veil): `far`, the share into the wash (`reach`). Each lot's ring is
-/// the one made for a lot `first` (w, d: the town's first lot) stretched over it, bands and corners too, as the TS's
-/// one mesh drawn scaled.
+/// the one made for a lot `first` (w, d: the town's first lot) stretched over it, bands and corners too, as one mesh
+/// drawn scaled.
 pub fn lot_lit(m: &mut Mesh, lots: &[LitLot], far: f64, first: [f64; 2]) {
     let path = outline(first[0], first[1]);
     // (The marked lots' far wash fainter the more of the homes are marked: `CROWDED_FAR`.)

@@ -1,4 +1,4 @@
-//! The preview studio (`render/preview/studio.ts`): a lot of its own on the game's device (no second device, no
+//! The preview studio: a lot of its own on the game's device (no second device, no
 //! canvas of its own) running the game's own residents (`Characters` on the renderer's `View`: the same meshes,
 //! clips and face rig as in play, the same skin pass and surfaces) under studio lights, drawn into a texture over a
 //! transparent clear.
@@ -29,7 +29,7 @@ use client_scene::characters::rig::MAX_CHARACTERS;
 use client_scene::environment::{Lighting, RGB, XYZ};
 use std::rc::Rc;
 
-/// The synthetic snapshot's fields (`studio.ts` `FIELDS`).
+/// The synthetic snapshot's fields.
 const FIELDS: [SimField; 16] = [
     SimField::Id,
     SimField::X,
@@ -50,7 +50,7 @@ const FIELDS: [SimField; 16] = [
 ];
 const HEADER_LEN: usize = 6;
 
-/// The studio's other lights (`studio.ts` `lights`): a cool fill from the right without highlights, two rims from
+/// The studio's other lights: a cool fill from the right without highlights, two rims from
 /// behind; and its contrast after the tone mapping (`CONTRAST`).
 pub fn studio_lights() -> StudioLights {
     let light = |way, strength, colour, highlights| StudioLight {
@@ -69,7 +69,7 @@ pub fn studio_lights() -> StudioLights {
     }
 }
 
-/// The studio's light (`studio.ts` `lights`, in the dev pages' units as `page_lighting`): the warm key from the upper
+/// The studio's light (in the dev pages' units as `page_lighting`): the warm key from the upper
 /// left of the view, the sky's fill, the sky's reflections at 0.7, exposure 1.15 (the other lights: `studio_lights`).
 pub fn studio_lighting() -> Lighting {
     let rgb = |r, g, b| RGB { r, g, b };
@@ -132,7 +132,7 @@ pub struct Studio {
     pub shading: Shading,
     /// The sky the lot has (`set_sky`).
     sky: Option<Rc<SkyFile>>,
-    /// The camera the residents see (`Studio.viewer`: the creator stage's, `CreatorStage::viewer`), their idle eyes
+    /// The camera the residents see (the creator stage's, `CreatorStage::viewer`), their idle eyes
     /// on it; None for the portraits, whose directions say where to look.
     pub viewer: Option<[f32; 5]>,
 }
@@ -176,7 +176,7 @@ impl Studio {
         })
     }
 
-    /// The sky's reflections and ambient light (`environment.sky`, as today's `loadEnvironment`; until it comes: the
+    /// The sky's reflections and ambient light (`environment.sky`; until it comes: the
     /// lit core's harmonics and no reflections).
     pub fn set_sky(&mut self, gpu: &Gpu, sky: &Rc<SkyFile>) {
         if !self.sky.as_ref().is_some_and(|s| Rc::ptr_eq(s, sky)) {

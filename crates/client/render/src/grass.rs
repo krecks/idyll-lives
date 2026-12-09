@@ -1,15 +1,15 @@
-//! The lawn's blades chosen on the GPU, and the lawn's maps kept up as the lot changes (RUST-PLAN.md R-14; today's
-//! `pc/grass.ts` `Grass.frame`, `refresh`, `setPushers`).
+//! The lawn's blades chosen on the GPU, and the lawn's maps kept up as the lot changes.
 //!
-//! **The cull** (`wgsl/grass_cull.wgsl`, in the frame's one compute pass). Today the CPU sorts the 2 m patches in view
-//! into seven draws by distance, each a mesh with a fixed number of blades, and the vertex stage runs every blade of
-//! the draw and collapses those past the share. Here the patches round the eye are a window of cells (`window`: the
-//! ground under each and whether any grass grows, written when the eye crosses a patch or the field changes) and the
-//! compute pass chooses: a cell in reach and in view gets exactly the blades the share at its nearest point asks for,
-//! in bunches of `BUNCH`, in one of three classes (its blades' segments). The bunches are compacted in cell order
-//! (no atomics: the same order every frame) into one list a class, and a class is one indexed indirect draw, an
-//! instance a bunch (`wgsl/grass.wgsl`): a blade's vertices are shaded once each (7, 5 or 3, not 15, 9 or 3) and a
-//! blade past the share is never emitted. `chosen` is the same rule on the CPU (the tests' reference, `census`).
+//! **The cull** (`wgsl/grass_cull.wgsl`, in the frame's one compute pass). Drawn a patch at a time, the CPU would sort
+//! the 2 m patches in view into seven draws by distance, each a mesh with a fixed number of blades, and the vertex
+//! stage would run every blade of the draw and collapse those past the share. Here the patches round the eye are a
+//! window of cells (`window`: the ground under each and whether any grass grows, written when the eye crosses a patch
+//! or the field changes) and the compute pass chooses: a cell in reach and in view gets exactly the blades the share at
+//! its nearest point asks for, in bunches of `BUNCH`, in one of three classes (its blades' segments). The bunches are
+//! compacted in cell order (no atomics: the same order every frame) into one list a class, and a class is one indexed
+//! indirect draw, an instance a bunch (`wgsl/grass.wgsl`): a blade's vertices are shaded once each (7, 5 or 3, not 15,
+//! 9 or 3) and a blade past the share is never emitted. `chosen` is the same rule on the CPU (the tests' reference,
+//! `census`).
 //!
 //! **The maps** (`lawn::Maps`): `refresh` grows the town's mask again where the lot changed and sends only the
 //! rectangle round the changed texels; the lawn's map (with its mips) only when it changed; a town of another size
@@ -36,9 +36,9 @@ pub const BUNCH: u32 = 16;
 const ROW: u32 = 128;
 /// The words before the lists in the bunches' buffer: each class's first.
 const HEADS: u64 = 4;
-/// The eye's room today's draws are chosen with (`pc/grass.ts` `SLACK`), kept in the segments' rule.
+/// The eye's room the draws are chosen with, kept in the segments' rule.
 const SLACK: f32 = 0.4;
-/// A patch's sphere (`pc/grass.ts`: `GRASS.patch * 0.75 + 0.4`).
+/// A patch's sphere's radius (m).
 const RADIUS: f32 = 1.9;
 /// A cell's bunches at most (every blade of a patch).
 const MOST: u64 = (448 / BUNCH) as u64;
@@ -126,8 +126,8 @@ pub fn chosen(cell: [f32; 4], corner: [f32; 2], view: &View, q: &GrassQuality) -
     chosen_near(cell, corner, view, q, 0.0)
 }
 
-/// The three draws' indices: a bunch of `BUNCH` blades each, a quad a segment and the last a triangle to the tip (as
-/// today's patch mesh), class after class. A class's vertex numbers start at `class << 8`: the vertex stage reads its
+/// The three draws' indices: a bunch of `BUNCH` blades each, a quad a segment and the last a triangle to the tip,
+/// class after class. A class's vertex numbers start at `class << 8`: the vertex stage reads its
 /// class, blade and corner from them. And each class's (first index, count).
 pub fn bunch_indices() -> (Vec<u16>, [(u32, u32); 3]) {
     let mut list = Vec::new();
@@ -158,8 +158,8 @@ pub struct Census {
     pub vertices: u64,
     pub indices: u64,
     /// The same view drawn a patch at a time, as before the cull (every blade of the draw the patch's nearest point
-    /// chooses, `GRASS.lods`, with the eye's slack): the vertex stage's runs without an index buffer (a blade's 15,
-    /// 9 or 3: the Rust client before), and the meshes' vertices with one (7, 5 or 3: the TS client).
+    /// chooses, with the eye's slack): the vertex stage's runs without an index buffer (a blade's 15, 9 or 3), and
+    /// the meshes' vertices with one (7, 5 or 3).
     pub before: [u64; 2],
 }
 
@@ -189,7 +189,7 @@ pub fn census(field: &GrassField, view: &View, q: &GrassQuality) -> Census {
             out.vertices += blades * (2 * segments + 1);
             out.indices += blades * (6 * segments - 3);
         }
-        // Before: `pc/grass.ts` `Grass.frame`.
+        // Before: a patch at a time.
         if cell[3] < 0.5 {
             continue;
         }
@@ -418,7 +418,7 @@ fn same_bytes(a: &[u8], b: &[u8], tiles: Option<&[[f64; 4]]>, row: usize) -> boo
 impl Maps {
     /// The lawn grows as the lot is now (rooms and furniture changed): `field`'s town mask again, where it changed
     /// (`mask`, `bare`: the world's `lawn_mask` and bare tiles, if the caller has them; `change`: what changed,
-    /// `lawn_changes`), and up to the GPU what changed of it (`pc/grass.ts` `Grass.refresh`). Says what it sent.
+    /// `lawn_changes`), and up to the GPU what changed of it. Says what it sent.
     pub fn refresh(
         &mut self,
         gpu: &Gpu,

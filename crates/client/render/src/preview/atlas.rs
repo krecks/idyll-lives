@@ -1,4 +1,4 @@
-//! A picture atlas (RUST-PLAN.md 2.1 pass 15: portraits and catalog pictures stay GPU textures the interface
+//! A picture atlas (portraits and catalog pictures stay GPU textures the interface
 //! samples; no read-back, no encoding): one texture of square cells, each a picture under its key, the least
 //! recently used given to the next picture when all are taken. A cell's generation moves on when it is given to
 //! another key, so whoever shows an old `Cell` sees it is gone (`current`) and asks again.

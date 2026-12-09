@@ -1,5 +1,4 @@
-//! The ground's two colour maps, painted as `groundTiles.ts` paints them (`paintPaving`, `TownGroundMap.bake`,
-//! `paintFarmland`, `FieldMap.bake`) onto the path renderer's canvas (`paths`), not a Canvas2D:
+//! The ground's two colour maps, painted onto the path renderer's canvas (`paths`):
 //!
 //! - the farmland's map: a big world's fields over the box they reach (`MAP_PER_M` texels a metre, at most `MAP_MAX` a
 //!   side), each field's crop in its rows inside its margin and its hedges (`client_scene::farmland::paint_fields`),
@@ -8,8 +7,8 @@
 //!   streets and their pavements, bridges' decks, trails, junctions' pads, avenues' medians, motorways' barriers and
 //!   overpasses) over the whole world, laid over the ground by the town view's blend.
 //!
-//! Both premultiplied (drawn so: the mips stay true at an edge). Painted once a town (the TS's keys: another town or
-//! other fields farmed make them again; the land editor's strokes are R-13's open point, `notes/R-13.md`).
+//! Both premultiplied (drawn so: the mips stay true at an edge). Painted once a town (another town or other fields
+//! farmed make them again; the land editor's strokes do not yet).
 
 use super::paths::{Canvas, Cap, Composite, Gradient, Painter, Rule};
 use crate::device::{Gpu, wgpu};
@@ -38,7 +37,7 @@ const SOIL: &str = "#6B4E37";
 const FURROW: &str = "#5A412E";
 const MEDIAN: &str = "#66783F";
 const CONCRETE: &str = "#AFACA4";
-/// A bridge's stone deck reaches this far past its road either side (`street.ts` `BRIDGE.apron`).
+/// A bridge's stone deck reaches this far past its road either side.
 const BRIDGE_APRON: f64 = 2.0;
 /// How far either side of a road (past its width) and round a lot (m) the farmland stops: the verge, the lot's edge.
 const FIELD_VERGE: f64 = 2.5;
@@ -124,7 +123,7 @@ impl FieldPainter for Canvas {
     }
 }
 
-/// A polygon as the canvas's path (`moveTo`, `lineTo`s, `closePath`).
+/// A polygon as the canvas's path (a move, lines, closed).
 fn poly(g: &mut Canvas, p: &[[f64; 2]]) {
     for (i, &[x, z]) in p.iter().enumerate() {
         if i == 0 {
@@ -139,7 +138,7 @@ fn poly(g: &mut Canvas, p: &[[f64; 2]]) {
 /// The town's paving into the map (`g`, in town metres over a `w` × `d` ground): the tiles it lays whole a row's run
 /// at a time, the stone's joints over them (`COURSE` m apart, `JOINT` wide), the tiles laid in part along a piece's
 /// edge as far as it, cut at their joints, then the pieces laid by their own outlines (a car park's apron) less the
-/// lots in them, and the bays' lines (`paintPaving`).
+/// lots in them, and the bays' lines.
 pub fn paint_paving(g: &mut Canvas, paving: &TownPaving, w: usize, d: usize) {
     let laid = paving.laid(w, d);
     let whole = |i: usize| {
@@ -197,8 +196,7 @@ pub fn paint_paving(g: &mut Canvas, paving: &TownPaving, w: usize, d: usize) {
             k += 1.0;
         }
     }
-    // (Each cell of a part on its own: two pieces' parts in one tile may overlap. In tile order: the TS's insertion
-    // order is the generator's.)
+    // (Each cell of a part on its own: two pieces' parts in one tile may overlap. In tile order: the generator's.)
     let mut parts: Vec<_> = laid.parts.iter().collect();
     parts.sort_by_key(|(i, _)| **i);
     for (&i, polys) in parts {
@@ -446,7 +444,7 @@ pub fn town_map(layout: &LandscapeLayout) -> Option<(Canvas, [f32; 4])> {
     Some((g, [0.0, 0.0, (1.0 / w) as f32, (1.0 / d) as f32]))
 }
 
-/// The farmland's map's canvas for `layout` (None: no farmland): `FieldMap.bake`'s painting (`paintFarmland`).
+/// The farmland's map's canvas for `layout` (None: no farmland).
 pub fn field_map(layout: &LandscapeLayout) -> Option<(Canvas, [f32; 4])> {
     let painter = layout.painter();
     let farmland = painter.farmland()?;

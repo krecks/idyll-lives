@@ -1,10 +1,10 @@
-//! The save's picture and the debug report's screenshot (`pc/thumbnail.ts`, RUST-PLAN.md 2.1 passes 8 and 15): the
+//! The save's picture and the debug report's screenshot: the
 //! game camera's view drawn at the picture's own size (not the canvas' sampled down) through the lot's own chain,
 //! in the game's frame before the game's view, and read back (`copy_texture_to_buffer`, `map_async`). The app
 //! encodes it (JPEG at 0.8 through `OffscreenCanvas.convertToBlob`, in the worker).
 //!
 //! The lot's scene targets are sized for the picture and then for the game's next view again: two allocations a
-//! picture (a save every few minutes), as today's target and chain were resized for another size.
+//! picture (a save every few minutes).
 
 use super::portraits::Ticket;
 use crate::budget::{Budget, JobId};
@@ -65,7 +65,7 @@ impl Thumbnails {
         }
     }
 
-    /// A picture `width` × `height` of the game's next drawn view (`captureThumbnail`). Urgent: the next frame
+    /// A picture `width` × `height` of the game's next drawn view. Urgent: the next frame
     /// without another heavy job (the owner asks for frames even behind a full-screen menu: `busy`).
     pub fn request(&mut self, budget: &mut Budget, width: u32, height: u32, now: f64) -> Ticket {
         self.tickets += 1;

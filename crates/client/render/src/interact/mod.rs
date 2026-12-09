@@ -1,10 +1,9 @@
-//! Interaction (RUST-PLAN.md 6.4 rows 2.4 and 2.5, 6.9 rows 1 to 8; R-11): picking, the thing in hand, the resize
+//! Interaction: picking, the thing in hand, the resize
 //! handles and the hover tile, the selection marker, the build effects, Build mode's previews and overlays, the wall
 //! hole, the land cursor.
 //!
-//! `Interact` holds what the game set (today's setters on the renderer: `setPlacementGhost`, `setHandles`,
-//! `setHoverTile`, `setEdgePreview`, `setPaintPreview`, `setFloorPreview`, `setGaragePreview`, `setPorchPreview`,
-//! `setRoomOverlay`, `setBuildGrid`, `setLandBrush`, `buildEffect`, the selected resident) and writes the overlays'
+//! `Interact` holds what the game set (the thing in hand, the handles, the hover tile, the previews, the room
+//! overlay, the build grid, the land brush, the build effects, the selected resident) and writes the overlays'
 //! three lists each frame something of it changed or moves (`meshes`). `Overlay` draws them into the lot's main pass
 //! (`Lot::draw_with`) after its blended things: `marker` (opaque), `veil` (in the world, depth tested), `over` (over
 //! everything). What is drawn for real (the wall tools' walls, the coverings laid, the thing in hand where it fits)
@@ -59,7 +58,7 @@ pub struct Interact {
     pub fx: fx::Effects,
     pub reduced_motion: bool,
     /// The storey in view's first lot row (the lists are in lot rows; the world draws its rows over the ground's),
-    /// and its floor's height (`storeyLayer`: the previews, the grid, the hover tile and the thing in hand ride on it).
+    /// and its floor's height (the previews, the grid, the hover tile and the thing in hand ride on it).
     pub shift: f64,
     pub lift: f64,
     /// Something changed since the last `meshes`.
@@ -91,12 +90,12 @@ pub fn axes(eye: [f32; 3], target: [f32; 3]) -> marker::Axes {
 }
 
 impl Interact {
-    /// Whether frames must keep coming (today's `placing.animating`): a thing in hand, an effect playing, the marker.
+    /// Whether frames must keep coming: a thing in hand, an effect playing, the marker.
     pub fn animating(&self) -> bool {
         self.ghost.shown || self.fx.playing() || self.marker.is_some()
     }
 
-    /// The thing in hand (`setPlacementGhost`); true when it is a new model (the caller fetches its template into
+    /// The thing in hand; true when it is a new model (the caller fetches its template into
     /// `ghost_parts` and adds it to the lot).
     pub fn set_ghost(&mut self, g: Option<&PlacementGhost>) -> bool {
         self.ghost.reduced_motion = self.reduced_motion;
@@ -205,7 +204,7 @@ pub struct Overlay {
     /// Each list's indices: first and count.
     ranges: [(u32, u32); 3],
     /// A `veil` list of its own, written only when it changes (`upload_still`): New game's stage's lots lit that are
-    /// not fading (U-07R), so a fade writes only its few lots each frame. Its vertices, indices and count.
+    /// not fading, so a fade writes only its few lots each frame. Its vertices, indices and count.
     still: Option<(wgpu::Buffer, wgpu::Buffer, u32)>,
 }
 

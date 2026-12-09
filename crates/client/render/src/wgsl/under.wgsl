@@ -1,7 +1,7 @@
-// Daylight kept out of a basement in view and out of the rooms without windows on the storey in view (RUST-PLAN.md 3
-// "Underground and windowless rooms"; today's shaders/underground.ts; H-03): there the sun, the sky's fill and the
-// environment are scaled to `frame.rooms.under.xyz`, so only the lamps light them, day and night. In the basement the
-// fill and the environment keep their brightness, not their colour (`grey`): no moonlight's blue down there.
+// Daylight kept out of a basement in view and out of the rooms without windows on the storey in view: there the sun,
+// the sky's fill and the environment are scaled to `frame.rooms.under.xyz`, so only the lamps light them, day and
+// night. In the basement the fill and the environment keep their brightness, not their colour (`grey`): no moonlight's
+// blue down there.
 //
 // - The basement: inside `frame.rooms.dig` while `under.w`.
 // - Windowless rooms: a byte a tile of `dark_area` in the room mask's rows from `DARK_ROW` (its red), read only

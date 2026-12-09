@@ -1,4 +1,4 @@
-//! H-07's check: the sky's dome, the clouds' band and the water drawn on this machine's GPU through the real pipeline
+//! The sky's dome, the clouds' band and the water drawn on this machine's GPU through the real pipeline
 //! table (`sky`, `clouds`, `water`), lit as the look has 18 hours (the sun low, its glow in the sky), from a camera a
 //! little over a lake that runs fast on its right (the flow map's rapids, with foam) and lies still on its left.
 //!
@@ -271,7 +271,7 @@ fn the_sky_and_the_water_are_drawn() {
     pollster::block_on(fill);
     let pipeline = |name| set.render(pipelines::find(name, Pass::Main).unwrap());
 
-    // The lake: a sheet 400 m a side at 0 (the static format, as the core draws it: R-16), one instance as it is.
+    // The lake: a sheet 400 m a side at 0 (the static format, as the core draws it), one instance as it is.
     let mut vertices = Vec::new();
     for (x, z) in [
         (-200.0f32, -200.0f32),
@@ -361,7 +361,7 @@ fn the_sky_and_the_water_are_drawn() {
                 false,
                 &[255],
             )),
-            // (The sky's reflections, T-04's atlas: black.)
+            // (The sky's reflections' atlas: black.)
             wgpu::BindingResource::TextureView(&one(
                 &gpu,
                 wgpu::TextureFormat::R8Unorm,
@@ -625,7 +625,7 @@ fn the_sky_and_the_water_are_drawn() {
     assert_eq!(changed(0, 4), 0.0, "nothing past the band's top");
 
     // The water, from 6 m up looking down at it: the rapids (x past 60, on the right) lighter with foam and more broken
-    // up than the still water (far off its noise's mips even out, and there is no foam: as today).
+    // up than the still water (far off its noise's mips even out, and there is no foam).
     let mut down = frame;
     down.eye = [60.0, 6.0, 20.0, 0.0];
     down.view_proj = mul(
