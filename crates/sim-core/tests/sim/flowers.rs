@@ -1,4 +1,4 @@
-//! Cut flowers for a vase (Q-18): the flower bed gives a bunch (`cut`, in the hand while it's cut) and the
+//! Cut flowers for a vase: the flower bed gives a bunch (`cut`, in the hand while it's cut) and the
 //! empty vase takes it (`putFlowers`, the bunch in the arms on the way, the vase's own flowers grown up as it
 //! goes in). The
 //! vase stands open with them in it, saved that way, until they are taken out again.
@@ -176,7 +176,7 @@ fn a_bed_of_tulips_gives_a_bunch_too() {
     assert!(in_hand, "the tulips in hand as they're cut");
 }
 
-/// The daisies' chain (Q-18): the one real use the beds were still missing. It is the bed's own daisies,
+/// The daisies' chain: the one real use the beds were still missing. It is the bed's own daisies,
 /// made at the bed, and the chain is in the hand while it's made.
 #[test]
 fn the_daisies_make_a_daisy_chain() {

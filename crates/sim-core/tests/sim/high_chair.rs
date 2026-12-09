@@ -1,4 +1,4 @@
-//! A baby at the high chair and the changing table (G-66, I-kids-01, I-kids-05), with the shipped
+//! A baby at the high chair and the changing table, with the shipped
 //! content: by day a grown-up feeding the baby lifts them out of the crib, carries them in the arms
 //! to the high chair, puts them in it and feeds them from beside it, then carries them back to the
 //! crib; at night the feed stays at the crib, in the arms. The baby is changed at the changing

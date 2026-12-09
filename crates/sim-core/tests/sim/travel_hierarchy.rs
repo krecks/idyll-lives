@@ -1,6 +1,6 @@
 //! The road hierarchy (`travel::RoadKind`'s avenue, motorway and ramp, one-way roads): a small
-//! world of every kind, `hierarchy()`, the same layout as the web's
-//! `web/src/render/roadHierarchyFixture.ts` (road for road, in the same order):
+//! world of every kind, `hierarchy()`, the same layout as the client's road hierarchy fixture
+//! (`worldgen::road_hierarchy_fixture`, road for road, in the same order):
 //!
 //! - a motorway edge to edge along z = 200 to 209: two one-way carriageways 9 m apart, laid for
 //!   traffic on the right as the game draws it (`cars::right_of`: z north; eastbound the southern,
@@ -701,10 +701,10 @@ fn poses(w: &World, a: [f32; 2], b: [f32; 2]) -> Vec<([f32; 2], f32)> {
 }
 
 /// An avenue's lanes, right of its middle line the way a car goes (m): its median's half and its
-/// carriageway's two lanes (`roadKinds.ts`: 14 m, 1.35 m sidewalks, a 2.6 m median).
+/// carriageway's two lanes (14 m, 1.35 m sidewalks, a 2.6 m median).
 const AVENUE_INNER: f32 = 1.3 + 2.175 * 0.5;
 const AVENUE_OUTER: f32 = 1.3 + 2.175 * 1.5;
-/// A motorway carriageway's outer lane (m from its middle line, away from its pair: `motorway.ts`
+/// A motorway carriageway's outer lane (m from its middle line, away from its pair: the renderer's
 /// `MOTORWAY`, 0.55 in from its inside edge, two 3.5 m lanes, its 9 m width's half).
 const MOTORWAY_OUTER: f32 = 0.55 + 3.5 * 1.5 - 4.5;
 
@@ -1881,7 +1881,7 @@ fn nobody_turns_round_on_the_motorway_or_a_ramp() {
 }
 
 /// Traffic keeps to the right as the game draws it (the owner's choice, 2026-11-24: German rules),
-/// pinned end to end with `web/tests/rightHand.test.ts`, which takes the same convention through
+/// pinned end to end with the renderer's `movers` `right_hand` tests, which take the same convention through
 /// the renderer's mirror and camera to the screen. The town's x runs east and its z north, a yaw
 /// clockwise from above: going +x, the right is -z (`cars::right_of`). A car going north up
 /// Bridge Street keeps east of its middle line, one coming south west of it; each lit junction's

@@ -1,5 +1,5 @@
-//! The neighbourhood birds' songs (was `web/src/audio/birdsong.ts`; `world.ts` decides when they sing): the
-//! species, and how each version of a bird's song is made.
+//! The neighbourhood birds' songs (the client's audio decides when they sing): the species, and how each version
+//! of a bird's song is made.
 
 use crate::dsp::m::*;
 use crate::dsp::{Rng, add};
@@ -25,8 +25,7 @@ fn note(len: f64, gap: f64, pitch: Vec<f64>, level: f64) -> Note {
     }
 }
 
-/// A species, as far as its song is made (the TypeScript's `Species` also held when and how loud it sings: the
-/// player's).
+/// A species, as far as its song is made (when and how loud it sings is the player's).
 #[derive(Clone, Copy, Debug)]
 pub struct Species {
     pub name: &'static str,

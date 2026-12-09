@@ -148,7 +148,7 @@ impl UiSync {
         self.inspected = sim;
     }
 
-    /// The next UI update (JSON; `UiUpdate` in `protocol.ts`): what changed since the last one,
+    /// The next UI update (JSON; `UiUpdate` in `client_base::protocol_ui`): what changed since the last one,
     /// or everything.
     pub fn update_json(&mut self, world: &World) -> String {
         let full = std::mem::take(&mut self.full);
@@ -378,7 +378,7 @@ pub fn ui_state_json(world: &World) -> String {
     UiSync::new().update_json(world)
 }
 
-/// Writes the fields of resident `s` that changed (`SimView` in `protocol.ts`); with `detail`
+/// Writes the fields of resident `s` that changed (the client's `SimView`); with `detail`
 /// false only the summary (who, where, which job), the details being the UI's defaults.
 fn sim_patch(
     world: &World,

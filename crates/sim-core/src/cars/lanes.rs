@@ -4,7 +4,7 @@
 //! - **A two-way street, lane or country road** (`classic`): one lane each way, `lane_on` right of
 //!   its middle line. A way along only such roads drives exactly as it always did.
 //! - **An avenue**: two lanes each way between its median (`AVENUE_MEDIAN`) and its kerbs, where
-//!   the renderer paints them (`markings.ts` `laneLayout`). A car keeps to the outer lane, but on
+//!   the renderer paints them (`scene::roads::markings::lane_layout`). A car keeps to the outer lane, but on
 //!   a stretch at whose end it turns left at a junction: there, the inner one.
 //! - **A motorway carriageway**: two lanes (`MOTORWAY_LANE`) out from its inside, towards the
 //!   other carriageway (`Graph::inside`), its shoulder outside them. Everyone keeps to the outer
@@ -24,9 +24,9 @@
 use super::*;
 use crate::travel::{Graph, NearestPoint, Road, RoadKind, dist};
 
-/// An avenue's median (m: `roadKinds.ts` `ROAD_KIND.avenue.median`).
+/// An avenue's median (m).
 pub(crate) const AVENUE_MEDIAN: f32 = 2.6;
-/// A motorway carriageway's lanes (m: `motorway.ts` `MOTORWAY.inner`, `MOTORWAY.lane`): how far in
+/// A motorway carriageway's lanes (m, as the renderer's `MOTORWAY`): how far in
 /// from its inside edge the inner lane begins, and each lane's width.
 pub(crate) const MOTORWAY_INNER: f32 = 0.55;
 pub(crate) const MOTORWAY_LANE: f32 = 3.5;
@@ -46,7 +46,7 @@ const LEFT_AT: f32 = TURN_AT;
 const BOX_LOOK: f32 = 20.0;
 const BOX_STEP: f32 = 0.5;
 
-/// How many lanes a road of `kind` has each way (`roadKinds.ts` `lanesEachWay`).
+/// How many lanes a road of `kind` has each way (as the client's `road_kinds::lanes_each_way`).
 pub(crate) fn lanes_each_way(kind: RoadKind) -> u8 {
     match kind {
         RoadKind::Avenue | RoadKind::Motorway => 2,

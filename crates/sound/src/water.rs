@@ -1,7 +1,6 @@
 //! Water for the sounds of the world, synthesised (no sound files): a shower, a tap running into a basin,
 //! washing up, a bath filling and someone soaking in it, a washing machine, a fountain and a toilet's flush;
-//! and, made from the same parts, a tumble dryer and a dishwasher, running and being loaded (was
-//! `web/src/audio/water.ts`).
+//! and, made from the same parts, a tumble dryer and a dishwasher, running and being loaded.
 //!
 //! Each is a stereo loop several seconds long, made once and played on repeat, so it costs nothing while
 //! playing. Running water is mostly two things, and both are built here (`dsp`):
@@ -17,7 +16,7 @@
 use crate::dsp::m::*;
 use crate::dsp::*;
 
-/// The water sounds, by name (`WATER`), in the TypeScript's order.
+/// The water sounds, by name (`WATER`), in a fixed order.
 pub const WATER: [&str; 11] = [
     "shower",
     "tap",
@@ -53,8 +52,8 @@ pub fn make(kind: &str, rate: f64) -> Option<Stereo> {
     })
 }
 
-/// `x ** n` for a whole `n` (0 to 1000) as the TypeScript's sounds were made (by bun: JavaScriptCore squares and
-/// multiplies for such a power rather than calling `pow`), so `x ** 3` is `x * (x * x)`, which `pow(x, 3.0)` is not
+/// `x ** n` for a whole `n` (0 to 1000) as the recorded sounds were made (JavaScriptCore squares and multiplies
+/// for such a power rather than calling `pow`), so `x ** 3` is `x * (x * x)`, which `pow(x, 3.0)` is not
 /// always in its last bit (`x ** 2` is `x * x` either way).
 pub fn powi(mut x: f64, mut n: u32) -> f64 {
     let mut result = 1.0;

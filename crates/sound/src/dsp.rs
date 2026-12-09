@@ -1,23 +1,21 @@
-//! The building blocks every sound is made from (most were `web/src/audio/water.ts`'s and `mono.ts`'s): a
-//! seeded generator, pink noise, a two-pole filter as the browser's node computes it, slow wandering, bubbles,
+//! The building blocks every sound is made from: a seeded generator, pink noise, a two-pole filter as the browser's node computes it, slow wandering, bubbles,
 //! clicks, clinks, thuds and sloshes, a small room, and the loop's seam folded and its level set; and, since,
 //! tones without a `sin` or an `exp` a sample: a sine by rotation (`Osc`), overtones from one `sin`
 //! (`harmonics`), a recursive decay (`Decay`), a bank of decaying modes (`Modal`), a plucked string (`Pluck`)
 //! and a saw without false tones (`saw`).
 //!
-//! The arithmetic is JavaScript's as the sounds were written in it: f64 throughout, every buffer of samples
-//! f32 (a `Float32Array`: what is read back from one is the value rounded to f32), `Math.round` rounding
+//! The arithmetic is JavaScript's, so the sounds stay what they were recorded as: f64 throughout, every buffer of
+//! samples f32 (a `Float32Array`: what is read back from one is the value rounded to f32), `Math.round` rounding
 //! halves up (`js_round`), and `sin`, `exp`, `pow`… from `libm` (fdlibm, as V8's `Math`), so a sound is the
-//! same here and in the browser's wasm, and what the TypeScript made: to rounding where a tone is now turned
-//! by rotation (a clink, something struck, a motor). The music, the knock and the knife's chop have moved on
-//! from it.
+//! same natively and in the browser's wasm: to rounding where a tone is turned by rotation (a clink, something
+//! struck, a motor). The music, the knock and the knife's chop are made differently.
 
 pub mod m;
 
 use m::*;
 
-/// A small seeded generator, so the sounds are the same every time (xorshift32: `random(seed)` in the
-/// TypeScript, `seed >>> 0 || 1`): numbers in 0..1.
+/// A small seeded generator, so the sounds are the same every time (xorshift32, seeded `seed >>> 0 || 1`):
+/// numbers in 0..1.
 #[derive(Clone, Debug)]
 pub struct Rng(u32);
 
@@ -87,7 +85,7 @@ impl Track {
 }
 
 /// Room for a loop of `seconds`, plus a little more to cross-fade into its start (none for a sound played
-/// once: `overlap` 0; the TypeScript's default is 0.6).
+/// once: `overlap` 0; most loops use 0.6).
 pub fn track(rate: f64, seconds: f64, overlap: f64) -> Track {
     let n = round_usize((seconds + overlap) * rate);
     Track {
@@ -280,7 +278,7 @@ pub fn clink(
         let f = f0 * k * (0.97 + 0.06 * rnd());
         let a = (if under { 0.6 } else { 1.0 }) / (1.0 + i * if under { 3.0 } else { 0.9 });
         let tau = (ring * if under { 0.35 } else { 1.0 }) / (1.0 + i * 0.8);
-        // (6.28 as the TypeScript has it, not 2π: the phases are what they were.)
+        // (6.28, not 2π: the phases are what they were recorded as.)
         #[allow(clippy::approx_constant)]
         let phase = rnd() * 6.28;
         // (Under 0.45 of the rate too: a partial a low rate cannot carry is left out, not held at its top.)
@@ -429,7 +427,7 @@ pub fn room(d: &mut [f32], rate: f64, delays: &[f64], feedback: f64, damping: f6
 
 /// Folds the overlap at the end into the start (an equal-power cross-fade, so the loop runs on without a
 /// seam or a dip), cuts the overlap off, then sets the level: to an average of `rms`, or with 0 to a peak of
-/// `peak` (the TypeScript's default 1); any peaks over 0.7 are rounded off.
+/// `peak` (usually 1); any peaks over 0.7 are rounded off.
 pub fn finish(t: Track, rms: f64, peak: f64) -> Stereo {
     set_level(fold(t), rms, peak)
 }
@@ -501,7 +499,7 @@ pub fn wander(r: &mut Rng, n: usize, rate: f64, tau: f64) -> Vec<f32> {
 }
 
 /// Pink noise (equal energy per octave, like most of nature's noises), about ±1. It draws from the
-/// generator it is given each time (the TypeScript's `new Pink(r)` kept `r`).
+/// generator it is given each time.
 #[derive(Clone, Debug, Default)]
 pub struct Pink {
     b0: f64,
@@ -676,8 +674,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_generator_is_the_typescripts() {
-        // random(11)'s first numbers, as the TypeScript gives them.
+    fn the_generator_gives_the_recorded_numbers() {
+        // random(11)'s first numbers, as the recorded sounds were made with.
         let mut r = Rng::new(11.0);
         let first: Vec<f64> = (0..3).map(|_| r.next()).collect();
         assert_eq!(

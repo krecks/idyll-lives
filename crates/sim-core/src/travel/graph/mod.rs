@@ -97,11 +97,11 @@ impl Default for Layer {
     }
 }
 
-/// How far a motorway carriageway's pair may be from its edge (m: `motorway.ts` `MOTORWAY.apart`).
+/// How far a motorway carriageway's pair may be from its edge (m, as the renderer's `MOTORWAY`).
 const PAIR_APART: f32 = 24.0;
 
 /// Each road's inside as a motorway carriageway (`Graph::inside`), where the renderer draws its
-/// lanes from (`motorway.ts` `insideOf`, of the opposite sign): towards its pair, the other carriageway nearest it at its middle
+/// lanes from (`scene::roads::motorway::inside_of`, of the opposite sign): towards its pair, the other carriageway nearest it at its middle
 /// running alongside it (within `PAIR_APART` of its edge); with none, the left of the way its cars
 /// go, as they keep to the right. Its lanes run out from there, its shoulder outside them.
 fn motorway_insides(roads: &[Road]) -> Vec<i8> {

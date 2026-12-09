@@ -1,7 +1,6 @@
 //! Content packs: merging `base.json` with the files it lists in `"include"`.
 //!
-//! Rules (mirrored exactly by `mergeContent` in `web/src/content/content.ts`; see
-//! `docs/content-packs.md`), applied file by file in order:
+//! Rules (see `docs/content-packs.md`), applied file by file in order:
 //! - top-level arrays are appended; an `id` that appears twice in one merged array is an
 //!   error naming both files;
 //! - top-level objects are merged shallowly (keys added or replaced);
@@ -51,8 +50,7 @@ const PATCH_MAPS: [&str; 6] = [
 ];
 
 /// Content keys renamed when moodlets became feelings: (old, new). Kept so content packs
-/// written before the rename still merge and load; `mergeContent` in TypeScript uses the
-/// same list.
+/// written before the rename still merge and load.
 const LEGACY_KEYS: [(&str, &str); 11] = [
     ("moodlets", "feelings"),
     ("moodlet", "feeling"),

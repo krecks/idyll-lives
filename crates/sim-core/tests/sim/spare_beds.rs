@@ -1,5 +1,5 @@
 //! A spare bed's night (content `spare`): the sofa bed pulled out for a night's sleep is a bed for
-//! someone without one, and doesn't make the living room a bedroom (G-61, I-living-04).
+//! someone without one, and doesn't make the living room a bedroom.
 
 use crate::common;
 

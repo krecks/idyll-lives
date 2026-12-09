@@ -147,7 +147,7 @@ pub(crate) fn flats_of(plots: &[Plot]) -> &[Plot] {
 }
 
 /// When a public place is open: minutes of the day `[open, close)` on the days in `days` (bit 0
-/// Monday), as the town file and saves carry it (`plots[].hours`, the page's `TownPlace.hours`).
+/// Monday), as the town file and saves carry it (`plots[].hours`, the client's `TownPlace.hours`).
 /// A `close` at or before `open` runs on past midnight into the next morning.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct PlotHours {

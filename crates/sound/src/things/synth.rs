@@ -43,8 +43,7 @@ impl From<Ev> for Stereo {
     }
 }
 
-/// A track whose events wrap round its end into its start (a loop of events, no overlap; the TypeScript's
-/// `loop`).
+/// A track whose events wrap round its end into its start (a loop of events, no overlap).
 pub(super) fn looped(rate: f64, seconds: f64) -> Ev {
     let t = track(rate, seconds, 0.0);
     Ev {
@@ -113,7 +112,7 @@ pub(super) fn strike(t: &mut Ev, at: f64, amp: f64, pan: f64, modes: &[Mode], bu
     }
 }
 
-/// A rustle or a rub: noise in a band (`hz`, `q`; the TypeScript's defaults 4000 and 0.5), swelling and
+/// A rustle or a rub: noise in a band (`hz`, `q`; usually 4000 and 0.5), swelling and
 /// fading over `seconds`.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn rustle(

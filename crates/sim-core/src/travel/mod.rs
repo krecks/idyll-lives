@@ -94,21 +94,20 @@ pub enum RoadKind {
 }
 
 impl RoadKind {
-    /// Whether it's the motorway's, grade separated: a carriageway or a ramp (`roadKinds.ts`
-    /// `walkers: false`). Nobody on foot is on it, no car comes onto it but at its ends (no
+    /// Whether it's the motorway's, grade separated: a carriageway or a ramp (no walkers).
+    /// Nobody on foot is on it, no car comes onto it but at its ends (no
     /// driveway, bay or kerb: `Road::enterable`), and it has a level of its own
     /// (`Graph::layer_at`).
     pub fn separated(self) -> bool {
         matches!(self, RoadKind::Motorway | RoadKind::Ramp)
     }
 
-    /// Whether cars go only one way along it, whatever its `OneWay` says (`roadKinds.ts`
-    /// `oneway`): a motorway's carriageway, a ramp. Nobody comes the other way there.
+    /// Whether cars go only one way along it, whatever its `OneWay` says: a motorway's carriageway, a ramp. Nobody comes the other way there.
     pub fn oneway_always(self) -> bool {
         matches!(self, RoadKind::Motorway | RoadKind::Ramp)
     }
 
-    /// Whether its width takes in sidewalks (`roadKinds.ts` `sidewalk`): a street's, a lane's, an
+    /// Whether its width takes in sidewalks: a street's, a lane's, an
     /// avenue's. Not a country road (its verge), a trail, nor the motorway (its shoulders): their
     /// kerbs are their edges (`cars::kerb_of`).
     pub fn has_sidewalk(self) -> bool {

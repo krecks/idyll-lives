@@ -172,13 +172,13 @@ fn family_check() {
 }
 
 /// Generated houses to look round in the game: with `HOUSES` (a file made by
-/// `tools/housegen/sample.ts`) and `PICK` (indices into it, e.g. `80,140,160`), writes each as
+/// `cargo house-sample`) and `PICK` (indices into it, e.g. `80,140,160`), writes each as
 /// `debug-states/generated-<index>.json` with a resident at the door, free will off.
 #[test]
 #[ignore]
 fn generated_houses_to_look_at() {
     let (Ok(path), Ok(pick)) = (std::env::var("HOUSES"), std::env::var("PICK")) else {
-        eprintln!("set HOUSES (from tools/housegen/sample.ts) and PICK (indices)");
+        eprintln!("set HOUSES (from cargo house-sample) and PICK (indices)");
         return;
     };
     let houses: Vec<serde_json::Value> =

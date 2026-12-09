@@ -1,4 +1,4 @@
-//! Today's towns stay exactly as they were through changes to how the grid is stored and
+//! The saved towns stay exactly as they were through changes to how the grid is stored and
 //! searched (chunked tiles, the stair index, bounded searches, incremental reach): the saved
 //! towns in `tests/saves/` and a generated town give byte-identical `structure_json` when
 //! loaded, and the same residents in the same places with the same needs, and the same
@@ -34,7 +34,7 @@ fn residents(w: &World) -> u64 {
 /// their poles' layout for the renderer (`junctions`, `lightPoles`), and where the cars stand and
 /// which way they face (each car's `x`, `z` and `yaw`; whose car, its body and paint stay in).
 /// The game runs on the WASM's own maths; the layout and the cars have their own tests
-/// (`traffic`, `travel_cars`, `web/tests/junctions.test.ts`).
+/// (`traffic`, `travel_cars`, the client's road junction tests).
 fn structure_hash(w: &World) -> u64 {
     let mut v: serde_json::Value = serde_json::from_str(&structure_json(w)).expect("structure");
     if let Some(m) = v.as_object_mut() {
@@ -67,7 +67,7 @@ fn fingerprint(name: &str, mut w: World) -> String {
 }
 
 #[test]
-fn todays_towns_stay_identical() {
+fn the_saved_towns_stay_identical() {
     let content = common::content();
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
     let mut names: Vec<_> = std::fs::read_dir(dir.join("saves"))

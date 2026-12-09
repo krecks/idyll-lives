@@ -1,7 +1,6 @@
 //! Footsteps, synthesised (no sound files): one step on a wooden floor, tiles, carpet, grass or paving, in
 //! shoes or barefoot, a few versions of each so a walk isn't one sound over and over. A step is samples made at
-//! a sample rate, the same every time; `footsteps.ts` plays them as the residents in view put their feet down
-//! (was `web/src/audio/steps.ts`).
+//! a sample rate, the same every time; the client plays them as the residents in view put their feet down.
 //!
 //! A step is the heel coming down and, a moment later, the ball of the foot: on a hard floor each a click of
 //! the sole (a short band of noise) over the floor's own knock (a low tone that dies at once: a board lower and
@@ -12,7 +11,7 @@
 use crate::dsp::m::*;
 use crate::dsp::*;
 
-/// The surfaces underfoot, in the TypeScript's order (it seeds each step).
+/// The surfaces underfoot, in a fixed order (it seeds each step).
 pub const SURFACES: [&str; 5] = ["wood", "tile", "carpet", "grass", "paving"];
 /// What is on the feet.
 pub const FOOTWEAR: [&str; 2] = ["shoe", "bare"];

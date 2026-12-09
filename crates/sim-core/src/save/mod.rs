@@ -108,7 +108,7 @@
 //! facing), built and taken down in Build mode. A file before it had its porches drawn by the
 //! renderer over the front door the garden path met.
 //! Still 39: the land may be shaped in play (Build mode's Land tab, `land.rs`). Its heights, water
-//! levels and cover are the page's, carried in the meta (`meta.land`: the land's size and its
+//! levels and cover are the client's, carried in the meta (`meta.land`: the land's size and its
 //! tiles, `h` and `wl` coded strings by tile, `cover` run-length; `meta.zones` worked out again
 //! from it), saved and loaded as the rest of the meta is, without the simulation reading it. The
 //! town file's water mask (`openWorld.terrain.water`) may now change in play too, and is saved as

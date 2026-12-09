@@ -33,18 +33,18 @@
 //!   of the garden, ripe (a crop comes ripe with a lot), for their "when ripe" uses
 //!   (`check.mjs play --use-existing <def>`).
 //! - `review-baby`: the same stage with a dining table (`tableDining4`) and the high chair pulled up to it (at
-//!   `BABY_TABLE`), for the baby's care (G-66): Ada (0) feeding Eve (5) from the crib carries her
+//!   `BABY_TABLE`), for the baby's care: Ada (0) feeding Eve (5) from the crib carries her
 //!   to the high chair and feeds her there, and changes her at the crib's changing table
 //!   (`check.mjs play --use-existing crib --use feed`, `--use change`). Eve's hunger and bladder low.
 //! - `crowded-garden`: `common::garden_home()` (two parents and two children in the front yard,
 //!   Saturday noon, free will off, needs at 0.5) with its back garden from (5, 14) to (15, 22)
 //!   packed with garden things at random (`garden_cluster`, `Packed(31)`: what buying allowed).
 //!   The first sun lounger, at (10, 16) facing −z, has both its sides shut in by the beds round
-//!   it and only its foot free (I-garden-01): `check.mjs play --use-existing sunLounger`.
+//!   it and only its foot free: `check.mjs play --use-existing sunLounger`.
 //! - `review-resized`: `garden_home()` with things that have moving parts bought resized, each
 //!   against a wall of the room (`RESIZED`: a fridge two tiles wide and 30 cm taller, a toilet,
 //!   a filing cabinet, a washing machine, a wall bed three by three): their clips with the
-//!   resize (A-systems-01; resizing is off in Buy mode, `RESIZING` in `buildmode.ts`).
+//!   resize (resizing is off in Buy mode).
 //!   `review-resized-base`: the same things at their own size.
 
 use crate::common;
@@ -265,7 +265,7 @@ fn town_street_night() {
     common::dump_state(&world, "town-street-night");
 }
 
-/// A street's depth in tiles, as the game's towns lay them (`STREET` in web/src/game/town.ts).
+/// A street's depth in tiles, as the game's towns lay them.
 const STREET: i64 = 6;
 
 /// `town-things` (see the module's docs), its lots `street` tiles back from the top edge with a

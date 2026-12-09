@@ -35,7 +35,7 @@ pub enum CarAge {
 }
 
 impl CarAge {
-    /// As the renderer has it (`shared/cars.ts` `CarAge`): 0 old, 1 used, 2 new.
+    /// As the renderer has it (`CarAge`): 0 old, 1 used, 2 new.
     pub fn index(self) -> u8 {
         match self {
             CarAge::Old => 0,
@@ -57,8 +57,8 @@ pub struct CarLook {
     pub age: CarAge,
 }
 
-/// A body a household's car may have (`carBodies`, in the renderer's order: `shared/cars.ts`
-/// `CARS`): its size, which parking and driving go by.
+/// A body a household's car may have (`carBodies`, in the renderer's order: `CARS`): its size,
+/// which parking and driving go by.
 #[derive(Debug, Clone)]
 pub struct CarBodyDef {
     pub id: String,

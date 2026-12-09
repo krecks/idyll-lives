@@ -3,7 +3,7 @@
 use super::*;
 /// Whether the edge from tile `a` to its neighbour `b` stands shut to voices and eyes: a wall, a
 /// window, or a front door (between the house and outdoors), which stays shut but for someone
-/// going through it (as the renderer swings it: `doors.ts`). A doorway inside the house stands
+/// going through it (as the renderer swings it). A doorway inside the house stands
 /// open, and fences and gates are talked over.
 pub(super) fn shut(lot: &Lot, (ax, az): (i32, i32), (bx, bz): (i32, i32)) -> bool {
     let side = match (bx - ax, bz - az) {

@@ -14,7 +14,7 @@
 //! `HOURS=6` (game hours to run, default 4) in the environment. The world is a town with roads and
 //! areas; `OPEN=0` makes it one without them (as the first baseline was measured on).
 //! `--features profile` adds where the ticks' time went, phase by phase (`profile.rs`).
-//! `WORLDS=worlds.json` (a file of `tools/worlds/sample.ts`'s shape) runs a real Big town instead,
+//! `WORLDS=worlds.json` (a file from `cargo world-sample`) runs a real Big town instead,
 //! the `WORLD`th in it (default 0), as it was made (`SIZE` and `RESIDENTS` don't apply), the view on
 //! the player's home.
 //!

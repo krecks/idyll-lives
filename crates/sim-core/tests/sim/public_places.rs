@@ -37,9 +37,9 @@ fn footprint(content: &Value, def: &str) -> (i64, i64) {
 type Stamped = (Vec<Value>, Vec<Value>, Vec<Value>, Vec<Value>, [f64; 2]);
 
 /// A public place stamped on a plot at `(x0, 0)` of its lot's size (`frame`), turned round (the
-/// south side of the street) like `town.ts` does it: walls, doors, windows, objects (turns kept,
+/// south side of the street) like the town generator does it: walls, doors, windows, objects (turns kept,
 /// offsets the other way) and where visitors arrive. Its storey above (`upper`), if it has one, goes
-/// `rows` further on (the lot's depth: its next block of rows), as `layoutTown` lifts it by the town's.
+/// `rows` further on (the lot's depth: its next block of rows), as `layout_town` lifts it by the town's.
 fn stamp(
     content: &Value,
     place: &Value,
@@ -431,7 +431,7 @@ fn a_places_hours_load_and_are_saved() {
     );
     assert_eq!(inn.opens_next(1, 0.0), Some((7, 1080)), "on Sunday");
     assert_eq!(home.opens_next(1, 0.0), None);
-    // The web's view of the plots has them: absent for a home.
+    // The client's view of the plots has them: absent for a home.
     let view: Value = serde_json::from_str(&sim_core::view::structure_json(&world)).unwrap();
     assert!(view["plots"][0].get("hours").is_none(), "none for a home");
     assert_eq!(
@@ -842,7 +842,7 @@ fn cake_and_a_pastry_from_the_case_at_a_cafe_table() {
     );
 }
 
-// ---- Vendors and shopkeepers (I-community-09, Q-17; `staff.rs`) ---------------------------------
+// ---- Vendors and shopkeepers (`staff.rs`) -------------------------------------------------------
 
 use sim_core::snapshot::{self, HEADER_LEN, SIM_STRIDE, header, sim};
 

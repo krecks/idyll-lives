@@ -154,7 +154,7 @@ pub(super) fn bay_axis(yaw: f32, to_road: [f32; 2]) -> [f32; 2] {
     }
 }
 
-/// A public parking spot at `at` as a bay off the road (one of a big world's, `macro.ts`: square
+/// A public parking spot at `at` as a bay off the road (one of a big world's: square
 /// to the road, off its verge): the point of the road it's nearest (one a car may leave and come
 /// onto there, `enterable_near`), the road's tangent there and
 /// the way from the spot to it. None: no road near, or the spot is on the road itself (pulled into
@@ -173,7 +173,7 @@ pub(crate) fn parking_bay(
 }
 
 /// How far from its middle line a road's kerbs are (m): its width takes in the sidewalks of a
-/// street or lane (`roads.ts` `SIDEWALK`); a country road has none.
+/// street or lane (`SIDEWALK`); a country road has none.
 pub(super) fn kerb_off(road: &crate::travel::Road) -> f32 {
     kerb_of(road.width, road.kind)
 }

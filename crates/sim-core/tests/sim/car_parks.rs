@@ -1,4 +1,4 @@
-//! Car parks (a real town's public parking, `parking.ts`): rows of nose-in bays 3 m apart, square
+//! Car parks (a real town's public parking, `worldgen::parking`): rows of nose-in bays 3 m apart, square
 //! to the street beyond its verge, on one apron with a P sign. A car parks at exactly the bay's
 //! pose as the town file gives it (the one the renderer draws), its body inside the bay's lines.
 //! A row fills and empties: its drivers get out between the cars and walk on, come back, get in,

@@ -49,7 +49,7 @@ impl Road {
             kind: raw.kind,
             area: raw.area,
             // (A carriageway or a ramp is one-way whatever it says: with none, the way its points run,
-            // as the town file reads it, `roadKinds.ts` `onewayOf`.)
+            // as the town file reads it, `road_kinds::oneway_of`.)
             oneway: if raw.oneway.is_both() && raw.kind.oneway_always() {
                 OneWay::Along
             } else {

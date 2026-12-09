@@ -1,8 +1,8 @@
 //! Lanes: bending, rounding corners and gentle bends.
 //!
 //! **Which side is right.** The town's x runs east and its z north, a yaw turning clockwise seen
-//! from above (`Car::yaw`: forward is (sin, cos)): a left-handed frame, as the renderer draws it
-//! (`web/src/render/pc/space.ts`). So the right of going (x, z) is (z, -x) (`right_of`): going
+//! from above (`Car::yaw`: forward is (sin, cos)): a left-handed frame, as the renderer draws it.
+//! So the right of going (x, z) is (z, -x) (`right_of`): going
 //! east, the south. Traffic keeps to the right as the game shows it (German rules): every right
 //! and left of the traffic (`shifted`, `offset_right_by`, `bend_out`, `turned`, the bays', the
 //! kerbs', the taxis', the walkers', `Graph::inside`) is this one. (The town map draws z down the

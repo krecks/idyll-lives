@@ -1,23 +1,23 @@
 //! Build mode's Land tab: the land shaped by the player (`Command::ShapeLand`).
 //!
-//! The land itself, its heights, its water levels and what covers it, is the page's (`game/land.ts`):
+//! The land itself, its heights, its water levels and what covers it, is the client's:
 //! the simulation is flat, and carries the land in the town's `meta` (`meta.land`, coded in tiles
 //! of 64 × 64 samples) without reading it, as it carries the rest of `meta`. A stroke of the land
 //! brushes sends the tiles it touched, merged into `meta.land` by index (and, the first time, the
-//! land's header with them); the zones the page works out from the land's cover and water, all of
+//! land's header with them); the zones the client works out from the land's cover and water, all of
 //! them, replacing `meta.zones`; and, when the stroke changed the water, the world's whole water
 //! mask (1 m tiles, run-length, as the town file's `terrain.water`), which is the one thing here
 //! the simulation reads: nobody walks on water (`Travel::base_blocked`).
 //!
 //! New water may not go on a lot, on a road, on anyone, or where something stands; such a stroke
 //! is refused whole, with why. Water that dries leaves its tiles to walk on (but for a lit
-//! junction's, kept off as ever). The page prices a stroke (content `build.land`) and the
+//! junction's, kept off as ever). The client prices a stroke (content `build.land`) and the
 //! simulation charges it as other build edits are charged: free in Creative, refused in Living
 //! past the household's funds, refunded when negative (the stroke undone: the land keeps its own
 //! undo, which sends the reverse stroke). It isn't a home edit, so it leaves the home edits kept
 //! for undo as they are, but for what it changed under them (`World::keep_land_in_edits`).
 //!
-//! A stroke whose water crosses a road bridges it there (the page's automatic bridges): `meta.roads`
+//! A stroke whose water crosses a road bridges it there (the client's automatic bridges): `meta.roads`
 //! sends each such road's deck spans by its index, merged into `meta.roads[i].bridges`; the deck's
 //! tiles stay dry in the water mask, so the road's check below holds.
 //!

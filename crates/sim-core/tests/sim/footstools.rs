@@ -1,6 +1,6 @@
 //! A footstool in front of an armchair: it can be put there (the armchair is sat in from beside
 //! it then), and the armchair is still sat in; a fridge with its front blocked still isn't
-//! allowed. (The feet go up on it in the renderer: characters.ts `footstoolFor`.) A desk, sat
+//! allowed. (The feet go up on it in the renderer: `footstool_for`.) A desk, sat
 //! at from behind, may stand with its screen to a wall, between other things; with its back to
 //! one and its front tile taken, it is sat at from the other half of its front.
 

@@ -1,6 +1,6 @@
-//! The street and the weather, synthesised (no sound files; was `web/src/audio/outdoors.ts`): a car's engine
+//! The street and the weather, synthesised (no sound files): a car's engine
 //! and its tyres on the road, the town heard from above, and the wind in the leaves and the grass. Each a loop
-//! made once, its end running on into its start; `outside.ts` plays them by what the camera sees: a car by its
+//! made once, its end running on into its start; the client plays them by what the camera sees: a car by its
 //! speed and how near it passes, the town by how far out the camera is, the leaves by the gusts the grass shows.
 //!
 //! - An engine heard from the kerb is a low hum: the firing's tone (55 Hz at the loop's own speed; played

@@ -1,13 +1,12 @@
-//! The world's sounds of one channel, synthesised (was `web/src/audio/mono.ts`): a sizzling pan, a knife on a
-//! board, a television's murmur, drums, the outdoor bed of wind, crickets and a knock at the door. Each is made
-//! whole here, its filter included, as samples at a sample rate; `world.ts` gives each a place left to right (a
-//! stereo panner) and its level (`catalog.ts`).
+//! The world's sounds of one channel, synthesised: a sizzling pan, a knife on a board, a television's murmur,
+//! drums, the outdoor bed of wind, crickets and a knock at the door. Each is made whole here, its filter
+//! included, as samples at a sample rate; the client's audio gives each a place left to right (a stereo panner)
+//! and its level.
 //!
-//! They were Web Audio graphs once (a buffer through a `BiquadFilterNode`; the knock oscillators and a burst of
-//! noise): `node_filter` and `sweep` (in `dsp`) are those nodes' own arithmetic, and what the sizzle, the TV,
-//! the drums, the bed and the crickets make here is what the graphs made (compared sample by sample against
-//! Chromium's rendering of them when they moved). The knife's chop and the knock have moved on: each is now
-//! rung from the modes of what is struck (a blade and a board, a door's panel: `Modal`).
+//! The sizzle, the TV, the drums, the bed and the crickets are what Web Audio graphs make (a buffer through a
+//! `BiquadFilterNode`): `node_filter` and `sweep` (in `dsp`) are those nodes' own arithmetic, checked sample by
+//! sample against Chromium's rendering. The knife's chop and the knock are rung from the modes of what is struck
+//! (a blade and a board, a door's panel: `Modal`).
 
 use crate::dsp::m::*;
 use crate::dsp::{Decay, Filter, Modal, Mode, Rng, add, node_filter, raw, sample_at, sweep};

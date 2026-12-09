@@ -1,5 +1,5 @@
 //! Shared test fixtures: the shipped content and a whole town built from the shipped house
-//! layouts, laid out like the web's `game/town.ts` (two rows of plots on a street, the north
+//! layouts, laid out like the game's towns (two rows of plots on a street, the north
 //! row turned to face it, a park in the middle) but deterministic.
 
 #![allow(dead_code)]
@@ -55,7 +55,7 @@ pub fn look_at(w: &mut World, plot: u32) {
 }
 
 /// The renderer's watch for a camera on (`x`, `z`), as a big town's game sends it
-/// (`render/shared/focus.ts` `Roam`, `PlayCanvasRenderer.reportWatch`): the bounds of the 64 m
+/// (`render::world::watch`): the bounds of the 64 m
 /// chunks streamed in round the camera's target at the default zoom (24 m out, its first turn,
 /// a 16:9 view, the default preset's stream), clipped to the town (tiles).
 pub fn stream_watch(w: &World, x: f32, z: f32) -> [i32; 4] {
@@ -1624,7 +1624,7 @@ pub fn town_with(content: &str, seed: u64, player_size: usize, layout: Layout) -
             );
 
             let player = households.is_empty();
-            // Neighbours fit their house, as in the game (`town.ts`): its bedrooms, maybe one more.
+            // Neighbours fit their house, as in the game: its bedrooms, maybe one more.
             let bedrooms = h["bedrooms"].as_u64().unwrap_or(1) as usize;
             let size = if player {
                 player_size

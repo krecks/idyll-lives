@@ -2,11 +2,11 @@
 //! street and the weather (`outdoors`), the music (`music`), the sounds of one channel (`mono`: a sizzling pan,
 //! the TV through a wall, the knock at the door…), the birds' songs (`birdsong`), the interface's blips
 //! (`blips`), footsteps (`steps`) and the rooms' reverb (`rooms`). Each is samples at a sample rate, made
-//! the same every time; the browser plays them (`web/src/audio/`, through `crates/sound-wasm`).
+//! the same every time; the client's audio plays them.
 //!
-//! Was `web/src/audio/*.ts`; the arithmetic is the TypeScript's, so most sounds are what they were (`dsp`), the
-//! struck things and the motors to rounding (their tones now turned by rotation). The music (plucked strings,
-//! saws and shaped drums), the knock at the door and the knife's chop (rung from their modes) have moved on.
+//! The arithmetic is kept to JavaScript's (`dsp`), so most sounds stay what they were recorded as, the struck
+//! things and the motors to rounding (their tones turned by rotation). The music (plucked strings, saws and
+//! shaped drums), the knock at the door and the knife's chop (rung from their modes) are made differently.
 
 pub mod birdsong;
 pub mod blips;
@@ -28,7 +28,7 @@ pub enum Made {
     Stereo(Stereo),
 }
 
-/// A sound made by kind off the main thread (`made.ts` `makeSound`): the water's and the things' loops, the
+/// A sound made by kind off the main thread: the water's and the things' loops, the
 /// outdoors' and the pieces of music. None: no such kind.
 pub fn make(kind: &str, rate: f64) -> Option<Made> {
     if let Some(s) = music::make(kind, rate) {
