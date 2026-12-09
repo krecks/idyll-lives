@@ -129,7 +129,7 @@ What each model has now:
 |---|---|---|---|---|---|
 | `model.counter` | 1.000 × 0.950 × 0.660 m | 2,428 (was 1,404) | 2,428 | top drawer | `drawer_open` 1.4 s (sandwich, `hold` 1.5 s) |
 | `model.counterCorner` | 1.000 × 1.261 × 0.930 m | 3,540 (was 1,520) | 3,540 | top drawer | `drawer_open` (sandwich, `hold` 1.5 s) |
-| `model.counterEnd` | 1.000 × 0.950 × 0.660 m | 2,608 (was 1,320) | 2,608 | — | static (one worktop over the unit and the open end, no seam: G-41) |
+| `model.counterEnd` | 1.000 × 0.950 × 0.660 m | 2,608 (was 1,320) | 2,608 | — | static (one worktop over the unit and the open end, no seam) |
 | `model.counterCornerOuter` | 0.810 × 1.035 × 0.660 m | 1,784 (was 972) | 1,784 | — | static |
 | `model.counterDrawers` | 1.000 × 0.950 × 0.660 m | 2,900 (was 1,620) | 2,900 | top drawer | `drawer_open` (putting clean dishes away: `fetch` at its prep station, `hold` 1.5 s) |
 | `model.counterOpenShelf` | 1.000 × 0.950 × 0.660 m | 3,888 (was 1,560) | 3,888 | — | static |

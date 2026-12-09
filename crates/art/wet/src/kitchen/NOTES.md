@@ -122,10 +122,10 @@ What each has since the detail pass (2026-10-22), on the fridge's pattern (doors
   display and a round bar handle, its seal; three drawers flush with the door with long pulls; a vented kick plate.
 
 The built-in's freezer door and the French-door freezer drawer play `freezer_open` for "Get some ice
-cream"; `model.fridge`'s freezer door does the same (`fridge_uses`, by the interaction `frozenTreat`; the G-17
+cream"; `model.fridge`'s freezer door does the same (`fridge_uses`, by the interaction `frozenTreat`; the
 rebuild of 2026-10-21 had lost it, as the family's build never named it: back the same day).
 
-Fixed 2026-10-21 (G-41, M-kitchen-06): the wine fridge's door is a dark frame round a pane of smoked `glass` (it was
+Fixed 2026-10-21 (M-kitchen-06): the wine fridge's door is a dark frame round a pane of smoked `glass` (it was
 a solid slab with the glass in front of it, so it drew black), and what slides out is its top shelf of bottles
 behind the door, not the drawer stack's top front beside it; the French-door fridge's sides, top and bottom come
 forward 5 cm to the doors' backs, so a shut door sits flush on the cabinet instead of standing off it.
