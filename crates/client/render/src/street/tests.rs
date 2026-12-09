@@ -1013,9 +1013,13 @@ fn a_porch_built_after_the_lot_is_up_is_drawn_too() {
     let first = Rc::new(town());
     let mut street = Street::new(Options::default());
     planned(&mut street, &first, 0.0);
+    // (No GPU, no shot: nothing to count, as the other shot tests.)
+    if shot().is_none() {
+        return;
+    }
     let count = |street: &mut Street| {
-        let Some(mut s) = shot() else { return None };
-        let mut lot = lot_with(&mut s, street);
+        let mut s = shot()?;
+        let lot = lot_with(&mut s, street);
         let share = street.lot_share.as_ref()?;
         Some((share.added.meshes.len(), lot.draws.0))
     };
@@ -1028,7 +1032,6 @@ fn a_porch_built_after_the_lot_is_up_is_drawn_too() {
     let second = Rc::new(world);
     planned(&mut street, &second, 0.0);
     let after = count(&mut street);
-    println!("before {before:?}   after {after:?}");
     assert!(
         after.is_some() && before.is_some() && after.unwrap().0 > before.unwrap().0,
         "the porch built later is drawn: {before:?} then {after:?}"
