@@ -1305,11 +1305,6 @@ impl Long {
         }
     }
 
-    /// Whether the run's story has an event of `kind` (`"Born"`).
-    pub fn told(&self, kind: &str) -> bool {
-        self.story.get(kind).is_some_and(|&n| n > 0)
-    }
-
     /// Panics with every problem noted and everyone found stuck.
     pub fn assert_ok(&self) {
         let counts: Vec<String> = self.noted.iter().map(|(k, n)| format!("{n} {k}")).collect();

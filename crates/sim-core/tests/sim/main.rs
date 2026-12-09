@@ -9,7 +9,6 @@ mod accidents;
 mod age_rules;
 mod animations;
 mod babies;
-mod balance;
 mod basement;
 mod beds;
 mod bedtime;

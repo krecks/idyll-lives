@@ -48,7 +48,7 @@ The game is **English only for now; other languages will follow, for text and fo
 - **Voices** are recorded or synthesised per language; spoken lines are keyed, not looked up by English text.
 
 ### Balance targets (Living mode)
-`crates/sim-core/tests/sim/balance.rs` states what Living mode should feel like: a working household saves about a room's worth or less per week (median $100 to two rooms, about $2,000), nobody holds more than $50k after 60 days, residents climb at most 8 grades (6 on average) in 60 days: nobody climbs from A to J (`cargo test --release -p sim-core --test sim balance:: -- --ignored --nocapture`, 180 game days).
+What Living mode should feel like: a working household saves about a room's worth or less per week (median $100 to two rooms, about $2,000), nobody holds more than $50k after 60 days, residents climb at most 8 grades (6 on average) in 60 days: nobody climbs from A to J (measured over 60 game days with the content below).
 - Now (careers paced, 0.7.0): grades $12–60/h bent by each track's `payFactor`; a shift fills `performancePerShift` 18 at the entry grade, ±`performancePerMood` 20 by mood and `performancePerFit` 2 per spare skill level, divided by 1 + grade × `performanceSlowdown` 0.15: the first promotion after 4–5 workdays, A to J in about 50 workdays happy. Median $1,640–1,975, richest $37–43k, 4.4–4.8 grades on average, at most 8.
 - Goal ideas nobody answers are taken on after two days (`planner.suggestionDays`), so an idle household still has something to work toward.
 
