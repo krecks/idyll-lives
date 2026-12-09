@@ -46,7 +46,7 @@ palette! { SF:
     lantern = ("#F6EBCF", satin, glow("#FFD596")),
     sign = ("#F2F0EA", matte, glow("#FFF1D2")),
     // the traffic light's backboard and hoods, and its three lenses: dark glass, each glowing its colour while it's
-    // the one the light shows (by day too: render/pc/signals.ts), plain, so the head stays one draw
+    // the one the light shows (by day too), plain, so the head stays one draw
     board = ("#171A19", matte),
     lens_red = ("#4A1714", gloss, glow("#FF4A2E")),
     lens_amber = ("#4A3812", gloss, glow("#FFB21E")),

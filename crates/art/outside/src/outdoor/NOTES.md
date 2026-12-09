@@ -99,7 +99,7 @@ Built 2026-10-14; they sat in Validate › Loungers until signed off (back to Ou
 - **Sun lounger** (`sunLounger`): a slatted frame, a seat cushion and a beach towel; the back is its own part, an
   upholstered pad and pillow hinged at the seat's end, raised 35°. `recline` lowers it 30° (nearly flat) for
   sunbathe and doze, so the lying resident (`BEDS` 0.35 m) lies along it; it rises again after.
-- **Hammock** (`hammock`): a 2.8 m wooden stand on its 1 × 3 tiles (Q-07; it was 1.86 m on 1 × 2, lain in
+- **Hammock** (`hammock`): a 2.8 m wooden stand on its 1 × 3 tiles (it was 1.86 m on 1 × 2, lain in
   folded); the sling (a sagging striped mesh 0.74 m wide, spreader bars, ropes, a pillow) is hinged on the line
   through the hooks (1.1 m). `sway` rocks it ±8° in 2 s, a loop for swing and doze, and the resident rides it
   (`ride`). They lie in the sling's dip (`furniture.json` `beds.hammock.sling`, its heights from `leisure/hammock.rs`'s `sling` and
@@ -119,7 +119,7 @@ Built 2026-10-14; they sat in Validate › Loungers until signed off (back to Ou
   back over the back half on the seam (half a second), then lifts the two together, turns them down behind the tub
   and lowers them to hang there on their folded edge, as on a cover lifter, the round edge just off the ground
   (before, it stood on end in the air behind the tub; then, 2026-10-21, one part squashed to half its depth about its
-  back edge). The second half is a fourth draw, as the shower's door was (Q-05; 2026-10-26, review A-outdoor-01). It is the model's `open` clip too: soaking
+  back edge). The second half is a fourth draw, as the shower's door was (2026-10-26). It is the model's `open` clip too: soaking
   leaves the tub open (content `leaves`), so the cover stays off until a resident puts it back on.
 
 | Model | Size (w × h × d) | Triangles | Draws | Colour parts |
@@ -130,7 +130,7 @@ Built 2026-10-14; they sat in Validate › Loungers until signed off (back to Ou
 | swingSet | 1.92 × 1.99 × 1.51 | 1628 | 2 | Frame, Seats |
 | hotTubCedar | 1.88 × 0.93 × 1.90 | 4368 | 4 | Cedar, Cover |
 
-`check-glb`: 0 failed; one warning, the hot tub's 4 draws (aim for 3; at most 4, as the shower's, Q-05). Khronos
+`check-glb`: 0 failed; one warning, the hot tub's 4 draws (aim for 3; at most 4, as the shower's). Khronos
 validator: 0 errors, 0 warnings each.
 
 **In the game** (2026-10-14, headless WebGPU): all five bought; a resident sunbathing on the reclined lounger, lying
@@ -145,7 +145,7 @@ Built 2026-10-16; they sat in Validate › Grills until signed off (back to Outd
   catcher; inside, a bed of red coals and a grate with burgers and sausages. The rim is at 0.79 m and the grate at
   0.77 (a 57 cm kettle's; they were 0.99 and 0.97, at the cook's elbow), 1.04 m with the lid. The lid (with a vent
   and a front handle) is hinged at the back of the rim: `lid_open` swings it up 95° for the whole of cook. The coals
-  glow at night (`coal_hot`): the glow's copy no longer shows through the shut lid (`models.ts`, the glows).
+  glow at night (`coal_hot`): the glow's copy no longer shows through the shut lid.
 - **Gas grill station** (`grillStation`): a stainless cart on a plinth, two doors with bar handles and a control
   panel's chrome knobs, under a dark counter at 0.9 m (the content's `surface`); a chopping board with a tray of
   patties on the left, a bottle and a pepper mill at the back right, off the surface. The grill in the middle (a dark
@@ -179,8 +179,7 @@ cargo art outdoor --preview  # previews/outdoor/bench.png, parasol@stir.png, …
 
 ## Grilling at them (2026-11-03)
 
-The game draws the cook's food on the grate and what they carried out beside it (`STATION_SPOTS`, `SET_DOWN_SPOTS` in
-`web/src/render/shared/characters/actions.ts`); the models leave room for both.
+The game draws the cook's food on the grate and what they carried out beside it (`characters::actions::set_down_spots`); the models leave room for both.
 
 - **grill**: the burgers and sausages on its grate are gone: the cook's own (`tool.grillFood`) showed on top of them.
   The lid hides the bare grate at rest. A round enamel side tray (r 0.165, top at 0.70) is hooked onto the bowl's front

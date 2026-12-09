@@ -3,8 +3,8 @@
 //! (`model.busStop`), the post box (`model.postBox`), the notice board (`model.noticeBoard`), the phone box
 //! (`model.phoneBooth`), the town fountain (`model.fountainTown`) and the founder's statue (`model.townStatue`); and
 //! the traffic light (`model.trafficLight`), which isn't bought: the renderer stands one at each signal head of the
-//! sim's lit junctions (render/pc/signals.ts); and the motorway's direction sign (`model.motorwaySign`), not bought
-//! either: the street stands it by the motorway's exits and ramps (render/shared/motorway.ts `signSpots`). Notes:
+//! sim's lit junctions (`street::signals`); and the motorway's direction sign (`model.motorwaySign`), not bought
+//! either: the street stands it by the motorway's exits and ramps (`roads::motorway::sign_spots`). Notes:
 //! NOTES.md.
 //!
 //! Each is built in game axes (`GameFrame`) where the game places it, at the content's heights (the bench's and

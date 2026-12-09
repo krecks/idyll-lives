@@ -30,7 +30,7 @@ One moving part:
   stops at the wall's face) in 0.8 s.
 
 `motions`: `{"uses": {"treat": {"clip": "till", "delay": 3.9, "hold": 1.1}}}`: as the game's shopkeeper takes the
-money (`characters/clips/serve.ts`, paid at 4.2 s). The sweet jar is
+money (`clips::serve`, paid at 4.2 s). The sweet jar is
 opaque gloss with the sweets pressed into its sides, as if seen through it: real glass would have been a fourth draw
 call.
 
@@ -45,7 +45,7 @@ crescent croissants (one swept piece each, plump in the middle) and cupcakes in 
   it 84 cm left, in front of the fixed pane, in 1 s.
 
 `motions`: `pastry` and `takeCake` each `{"clip": "door", "delay": 1.0, "hold": 1.4}`: the baker reaches in through
-it a second into the sale (`characters/clips/serve.ts`), and it shuts as they hand the pastry over. The door is plain glass with no handle, so the model stays at 3 draws.
+it a second into the sale (`clips::serve`), and it shuts as they hand the pastry over. The door is plain glass with no handle, so the model stays at 3 draws.
 
 ## The rest
 

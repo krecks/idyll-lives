@@ -18,7 +18,7 @@ mod shelves;
 
 use common::M;
 
-const TILL_DELAY: f64 = 3.9; // as the shopkeeper takes the money (the game's `sell` clip, clips/serve.ts: paid at 4.2 s)
+const TILL_DELAY: f64 = 3.9; // as the shopkeeper takes the money (the game's `sell` clip, `clips::serve`: paid at 4.2 s)
 const TILL_HOLD: f64 = 1.1; // and shuts again this long after it opened
 const DOOR_DELAY: f64 = 1.0; // as the baker reaches in (`sell`: 1.5-2.1 s)
 const DOOR_HOLD: f64 = 1.4; // and shuts again this long after it opened

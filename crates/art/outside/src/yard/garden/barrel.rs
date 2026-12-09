@@ -3,7 +3,7 @@
 use super::*;
 
 // --- the rain barrel (1x1): a ribbed green barrel with a lid and its inlet, a brass tap ------------------------
-// Free-standing, so no downpipe (Q-06): one ended in mid-air wherever the barrel stood. It stands in the middle of its
+// Free-standing, so no downpipe: one ended in mid-air wherever the barrel stood. It stands in the middle of its
 // tile (it stood 0.15 m back, the pipe against the wall).
 const RB_Z: f64 = 0.0;
 

@@ -35,7 +35,7 @@ shared colours plus its own body), which names its materials in the pack's `mate
   pillar, swings 65° in (its bottom edge to the back) over a dark opening, in 0.5 s.
 - **Phone box** (`door_open`, use `call`: `delay` 0.3 s, `hold` 2.4 s, `out` 1.6 s): the door swings 90° out, square
   to the front, in 0.8 s. The caller stands back from the tile in front while it opens, steps inside onto the plinth
-  (`STEP_IN` in characters.ts) and it shuts behind them; when the call ends it opens again and they step back out.
+  (`STEP_IN` in `characters::actions`) and it shuts behind them; when the call ends it opens again and they step back out.
   (It swung in until 2026-10-17, to clear a caller who stayed on the tile in front; with them inside it would sweep
   through them.) Seen in play.
 - **Town fountain** (`water_run`, `idle`): the water runs all the time near the camera (not on Low). Two parts move
@@ -86,7 +86,7 @@ Rebuilt in detail on 2026-10-22 with the forms and the kit, each at most half it
   end in rails, white safety bands; a two-slat bench on cantilevered brackets with slim legs; the fares (a yellow
   head lettered TAXI, `kit::taxi_word!`, over lines of fares) and a town map on the back glass; on the roof the rank's
   sign: a yellow case, a light box lettered TAXI on both faces (lit at night), the chequers under it, in the language
-  of the taxi's roof sign (`render/shared/cars.ts` `paintTaxi`). Its shapes are the bus shelter's; its id stays
+  of the taxi's roof sign (`cars::paint_taxi`). Its shapes are the bus shelter's; its id stays
   `busStop`, so towns and saves keep it.
 - **Post box**: a red pillar box turned in one piece (foot moulding, band, shaft, stepped cornice, domed cap) on a black
   plinth, the door's outline cast round the front with a keyhole, the slot's arched hood, sill and cheeks round a dark
@@ -98,7 +98,7 @@ Rebuilt in detail on 2026-10-22 with the forms and the kit, each at most half it
   kick panels, a band with four TELEPHONE signs, a cornice, an arched pediment with a crown on each side and the shallow
   dome between them; the door with a bar pull (`kit::pull!`). Inside, the phone (case, dial, a
   coiled cord, the coin box) on a panel, and a shelf of directories. Its handset isn't in the model: a part of its own
-  would be a fifth draw call, so the game draws it on its hook by code (the held things' `receiver`, actions.ts `REST_PROPS`),
+  would be a fifth draw call, so the game draws it on its hook by code (the held things' `receiver`),
   and in the caller's hand while they call.
 - **Town fountain**: a square basin on a granite slab: walls on a plinth band, three raised panels a face, a moulded
   coping with a rounded nose all round (`kit::moulding!`, its top the seat), water; in the middle a moulded foot, a fluted
@@ -140,7 +140,7 @@ Khronos validator: 0 errors, 0 warnings on all twenty files (each model and its 
 
 ## The traffic light (`model.trafficLight`)
 
-Built 2026-11-05. Not buyable and in no content (`.code()`): `render/pc/signals.ts` stands one at each signal head
+Built 2026-11-05. Not buyable and in no content (`.code()`): the renderer stands one at each signal head
 the sim has (the snapshot's `light` rows, sim-core `traffic.rs`: one per arm of each lit junction). Its origin is the
 pole's axis, where the snapshot stands it, so it isn't centred (`settle!(centre = false)`, `.centre(0.0, 0.15)`: the
 head reaches forward); its head faces +z, towards the traffic coming in.
@@ -158,7 +158,7 @@ head reaches forward); its head faces +z, towards the traffic coming in.
 ## The motorway sign (`model.motorwaySign`)
 
 Built 2026-11-23 for the road hierarchy. Not buyable and in no content (`.code()`): the street stands it by the
-motorway (render/shared/motorway.ts `signSpots`: before an exit, in its gore, where a ramp leaves the street), its face
+motorway (`roads::motorway::sign_spots`: before an exit, in its gore, where a ramp leaves the street), its face
 (+z) to the traffic coming. Its origin is between its feet, not centred (`settle!(centre = false)`, `.centre(0.0,
 -0.125)`: the panel stands in front of the posts).
 

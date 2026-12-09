@@ -1,7 +1,7 @@
 //! The farm (CM5): the red barn (`model.farm.barn`), the grain silo (`model.farm.silo`), the little tractor
 //! (`model.farm.tractor`), the round hay bale (`model.farm.hayBale`), the stack of hay bales (`model.farm.hayStack`),
 //! the scarecrow (`model.farm.scarecrow`), the water trough (`model.farm.trough`) and the chicken coop
-//! (`model.farm.coop`). They stand on the farm lots of farm worlds (web/src/game/town.ts `farmstead`) and are seen
+//! (`model.farm.coop`). They stand on the farm lots of farm worlds (worldgen `town::farmstead`) and are seen
 //! from afar in the town overview, so each has a far version (E7), built by hand (the model's plain shapes) but the
 //! scarecrow's, decimated. Notes: NOTES.md.
 //!

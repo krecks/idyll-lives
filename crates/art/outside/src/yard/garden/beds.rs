@@ -304,7 +304,7 @@ pub fn raised_bed() -> Vec<Obj> {
         },
     ); // the ripe crop picked away (and back after, if not picked)
     // Tending: the plants and their crop rustle, 3° back and forth about the soil line through the bed's middle, on
-    // top of the growth stage (objectMotion.ts plays a use clip after it).
+    // top of the growth stage (a use clip plays after it).
     for part in [plants, crop] {
         rock(
             part,

@@ -237,7 +237,7 @@ pub fn street_lamp() -> Vec<Obj> {
 // Its pole's axis is the origin (the snapshot's pole, sim-core `traffic::SignalArm`), its head in front of the pole
 // facing +z (towards those coming in). The three lenses are each a material of their own (`lens_red`,
 // `lens_amber`, `lens_green`), dark glass with the colour they glow (`glow`): the renderer
-// (render/pc/signals.ts) draws each lens's glow apart, only the one the snapshot's light shows.
+// draws each lens's glow apart, only the one the snapshot's light shows.
 const SIGNAL_FRONT: f64 = 0.27; // the head's front face (m in front of the pole's axis)
 
 pub fn traffic_light() -> Vec<Obj> {

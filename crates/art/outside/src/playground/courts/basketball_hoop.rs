@@ -291,7 +291,7 @@ pub fn basketball_hoop() -> Vec<Obj> {
     });
     join(&still, "hoop", Some(P3::from((0, 0, 0))));
     // the ball, at rest on the ground in front: its seams. A part of its own, gone while someone plays (it is in
-    // their hands: actions.ts `PROPS.basketball`).
+    // their hands: `characters::actions::PROPS`).
     let ball_parts = new_parts(|| {
         fsphere!(
             F,

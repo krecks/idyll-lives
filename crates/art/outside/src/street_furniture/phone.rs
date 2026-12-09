@@ -289,7 +289,7 @@ pub fn phone_booth() -> Vec<Obj> {
             m.chrome
         );
         // (The handset on its hook is drawn by code, in the caller's hand while they call: the held things'
-        // `receiver`, actions.ts `REST_PROPS`. A part of its own here would be a fifth draw.)
+        // `receiver`. A part of its own here would be a fifth draw.)
         fsweep!(
             f,
             "cord",
@@ -403,7 +403,7 @@ pub fn phone_booth() -> Vec<Obj> {
     settle_all();
     // Out, about its hinge, to stand square to the front, as a real kiosk's: the caller stands back from the tile in
     // front while it opens, steps inside and it shuts behind them (and it opens again to let them out: the motions'
-    // `out`; `STEP_IN` in characters.ts times their steps to it). Opening in, it swept through them inside.
+    // `out`; `STEP_IN` in `characters::actions` times their steps to it). Opening in, it swept through them inside.
     swing(
         door,
         "door_open",
