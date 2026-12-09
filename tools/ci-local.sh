@@ -55,7 +55,8 @@ step() {
     # Accepted parts held by their sha256 (tools/pins/pins.json).
     pins) cargo pins ;;
     fmt) cargo fmt --all --check ;;
-    clippy) cargo clippy --workspace --all-targets --locked -- -D warnings ;;
+    # The slow tests too (behind their features, so a plain build never compiles them).
+    clippy) cargo clippy --workspace --all-targets --features sim-core/slow-tests,client-game/slow-tests,client-worldgen/slow-tests --locked -- -D warnings ;;
     # (The long runs only with SLOW_TESTS: `#[cfg_attr(not(feature = "slow-tests"), ignore)]`.) Then
     # tickbench, which `cargo test` only compiles, run once (the tests' build, so its timings are rough).
     sim)
@@ -113,7 +114,7 @@ step() {
     clips) cargo check-clips --body all --stage all ;;
     # The character build, the object gate, the models' kernel, runner and families, and the content and
     # texture tools, in the build the aliases above and below run (Cargo.toml's `tools` profile).
-    tools) "${run_tests[@]}" -p ll-tools -p ll-dev -p sound -p artkit -p ll-art -p art-nature -p art-wet -p art-rooms -p art-packs -p art-outside -p art-things "$cargo_profile" tools --locked ;;
+    tools) "${run_tests[@]}" -p ll-tools -p ll-dev -p ll-bench -p sound -p artkit -p ll-art -p art-nature -p art-wet -p art-rooms -p art-packs -p art-outside -p art-things "$cargo_profile" tools --locked ;;
     # Every shipped model against the reference's kinds (what is outside held by tools/art/gate-baseline.json);
     # every use the renderer can play; every model at the gate, with the Khronos glTF validator (web/'s package,
     # about 10 s).

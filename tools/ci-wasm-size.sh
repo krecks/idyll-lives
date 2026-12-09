@@ -51,7 +51,7 @@ if [[ "${1:-}" == --update ]]; then
       twiggy top -n 25 "$dir/$pkg/$file" || true
     fi
   done < "$now"
-  { echo "# package gzip-bytes raw-bytes: tools/ci-wasm-size.sh --update (RUST-PLAN.md 1.6: more than 2 % over this fails)"; cat "$now"; } > "$baseline"
+  { echo "# package gzip-bytes raw-bytes: tools/ci-wasm-size.sh --update (more than 2 % over this fails)"; cat "$now"; } > "$baseline"
   exit "$fail"
 fi
 
