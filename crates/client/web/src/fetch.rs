@@ -52,12 +52,6 @@ thread_local! {
     static NEW_VERSION: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Whether a file of this build could not be found (most likely a new version was published meanwhile): the
-/// banner offers a reload.
-pub fn new_version() -> bool {
-    NEW_VERSION.with(Cell::get)
-}
-
 /// A 404 or 410 for a file asked for by this build's query says the build's files are gone.
 fn note_status(url: &str, status: u16) {
     if matches!(status, 404 | 410)

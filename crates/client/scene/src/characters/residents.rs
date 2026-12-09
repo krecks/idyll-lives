@@ -10,8 +10,7 @@
 //!
 //! Sans-IO:
 //! - Files come through `CharacterFiles`: `init`, `build` and `close_up` are async on it.
-//! - Props are built by the owner between frames (`build_props`); a
-//!   model file that came after failing is passed in (`model_file_arrived`) instead of a listener on the view.
+//! - Props are built by the owner between frames (`build_props`).
 //! - `performance.now()` (the voice lines' clock and `updateMs`) is `set_clock_ms`'s value, the owner's.
 //! - The `?debug` window hooks are not here (the dev overlay reads the public fields).
 
@@ -638,20 +637,16 @@ pub struct Characters<V: ResidentView> {
     bunk_up: Vec<(String, f64)>,
     bunk_down: Vec<(String, f64)>,
     lane_seq: HashMap<String, Rc<Vec<String>>>,
-    /// Builds again the props drawn without a model file that came (`model_file_arrived`).
-    refresh_props: bool,
     /// Residents posed in full since this was last read (`choose`'s calls; the tests count them).
     pub chosen: u32,
 }
 
 impl<V: ResidentView> Characters<V> {
-    /// `refresh_props`: builds again the props drawn without a model file that came (`model_file_arrived`; the
-    /// game's). `casts_shadows`: Sims cast sun shadows (the shadow-only copies are built).
+    /// `casts_shadows`: Sims cast sun shadows (the shadow-only copies are built).
     pub fn new(
         view: V,
         assets: Rc<AssetRegistry>,
         content: Option<Rc<Content>>,
-        refresh_props: bool,
         casts_shadows: bool,
     ) -> Self {
         let n = MAX_CHARACTERS;
@@ -842,7 +837,6 @@ impl<V: ResidentView> Characters<V> {
             bunk_up: super::actions::bunk_up(),
             bunk_down: super::actions::bunk_down(),
             lane_seq: HashMap::new(),
-            refresh_props,
             chosen: 0,
         }
     }
@@ -861,9 +855,6 @@ impl<V: ResidentView> Characters<V> {
     /// The pose texture's data (one row per resident) and its width (texels).
     pub fn data(&self) -> &[f32] {
         &self.data
-    }
-    pub fn data_mut(&mut self) -> &mut [f32] {
-        &mut self.data
     }
     pub fn width(&self) -> usize {
         self.width

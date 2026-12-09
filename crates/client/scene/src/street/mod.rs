@@ -1,5 +1,5 @@
 //! The street: the town outside the viewed lot as the game and the menus draw it, engine-free, with its buildings,
-//! fences, signals and garden pools. `TownStreet` lays the town out once and plans it per 64 m
+//! fences and signals. `TownStreet` lays the town out once and plans it per 64 m
 //! chunk for a focus lot (`ChunkPlan`); the renderer draws the plans. No GPU code.
 
 // `6.28`, not TAU (the goldens hold its turns); nested ifs and tuple-shaped caches kept.
@@ -14,7 +14,6 @@ pub mod decks;
 pub mod fences;
 pub mod furniture;
 pub mod garden_fences;
-pub mod garden_pools;
 pub mod painter;
 pub mod panes;
 pub mod plan;

@@ -251,10 +251,6 @@ impl ResidentView for RecView {
     fn show_prop(&mut self, prop: &mut TestProp, count: usize) {
         prop.count = count;
     }
-    fn on_model_file(&mut self, _listener: Box<dyn FnMut(&str)>) -> usize {
-        0
-    }
-    fn stop_model_file(&mut self, _id: usize) {}
     async fn file_colour(&mut self, _entry: Option<&str>, _name: &str) -> Option<String> {
         None
     }
@@ -275,7 +271,7 @@ pub(super) type Chars = Characters<RecView>;
 
 /// Characters on a recording view, initialised on the shipped set.
 pub(super) fn characters(view: RecView, casts_shadows: bool) -> Chars {
-    let mut c = Characters::new(view, assets(), Some(content()), false, casts_shadows);
+    let mut c = Characters::new(view, assets(), Some(content()), casts_shadows);
     assert!(block_on(c.init(&mut Public::default())));
     c
 }
@@ -467,7 +463,7 @@ fn numbers(v: &serde_json::Value) -> Vec<f64> {
 fn a_second_user_of_the_set_fetches_nothing_and_shares_its_clips() {
     let first = characters(RecView::default(), false);
     let mut files = Public::default();
-    let mut second = Characters::new(RecView::default(), assets(), Some(content()), false, false);
+    let mut second = Characters::new(RecView::default(), assets(), Some(content()), false);
     assert!(block_on(second.init(&mut files)));
     assert!(files.fetched.is_empty(), "{:?}", files.fetched);
     let (a, b) = (

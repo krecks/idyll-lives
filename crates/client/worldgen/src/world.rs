@@ -1053,22 +1053,13 @@ pub fn place(kind: WorldKind) -> Place {
     }
 }
 
-/// World kinds from before places and options, and the place and town size each is now (`LEGACY_KINDS`).
-pub fn legacy_kind(kind: &str) -> Option<(WorldKind, Option<TownSize>)> {
-    match kind {
-        "small" => Some((WorldKind::Country, Some(TownSize::Village))),
-        "medium" => Some((WorldKind::Country, Some(TownSize::Town))),
-        "dense" => Some((WorldKind::Country, Some(TownSize::City))),
-        _ => None,
-    }
-}
-
-/// The place a kind names: a place as it is, a legacy kind's place, else the countryside.
+/// The place a kind names, else the countryside.
 pub fn place_of(kind: &str) -> WorldKind {
-    if let Some(k) = WORLD_KINDS.iter().find(|k| k.as_str() == kind) {
-        return *k;
-    }
-    legacy_kind(kind).map_or(WorldKind::Country, |(k, _)| k)
+    WORLD_KINDS
+        .iter()
+        .find(|k| k.as_str() == kind)
+        .copied()
+        .unwrap_or(WorldKind::Country)
 }
 
 /// The options a place starts with.

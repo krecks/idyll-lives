@@ -306,8 +306,6 @@ pub const BENCH_KNEE: f64 = 0.92;
 pub const BENCH_HIP: f64 = 0.09;
 /// Legs out along a seat: the ankles this far below the hips' joints (m, body scale 1).
 pub const LEGS_OUT_DROP: f64 = 0.04;
-/// How a held part is held (content `held.grip`).
-pub type HeldGrip = Grip;
 
 /// Where the legs are in a clip (`measureLegs`; body space, scale 1).
 #[derive(Clone, Copy, Debug, Default)]

@@ -5,7 +5,7 @@ use client_base::js;
 use client_base::protocol_town::RoadPlan;
 use client_worldgen::edit::ground::RoadSpot;
 use client_worldgen::edit::lots::{lot_key, slot_of};
-use client_worldgen::roads::{Pt, RoadIndex, nearest, point_at};
+use client_worldgen::roads::{RoadIndex, nearest};
 use client_worldgen::town_types::{NeighbourhoodDraft, Templates, plot_rect};
 
 /// What a tool may point at: a lot (its slot), a road, a village (an area past the main town), the main town.
@@ -192,9 +192,4 @@ pub fn find(draft: &NeighbourhoodDraft, key: &str) -> Option<Picked> {
         "town" => Some(Picked::Town),
         _ => None,
     }
-}
-
-/// The middle of a road's line (m): used by the Problems list.
-pub fn road_point(r: &RoadPlan, s: f64) -> Pt {
-    point_at(&r.points, s, &client_worldgen::roads::lengths(&r.points)).p
 }

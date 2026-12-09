@@ -147,7 +147,7 @@ pub fn house_template(
     t.houses.iter().find(|h| h.id == id).cloned().map(Arc::new)
 }
 
-/// The generated houses among `ids` as nobody lives in them yet (for another thread's cache: `prime_houses`).
+/// The generated houses among `ids` as nobody lives in them yet.
 pub fn generated_houses<'a>(
     t: &Templates,
     ids: impl IntoIterator<Item = &'a str>,
@@ -157,16 +157,6 @@ pub fn generated_houses<'a>(
         .filter(|id| id.starts_with("gen:") && seen.insert(*id))
         .map(|id| (id.to_string(), house_template(t, id, None)))
         .collect()
-}
-
-/// Houses another thread generated (`generated_houses`): the same id always gives the same house.
-pub fn prime_houses(t: &Templates, houses: Vec<(String, Option<Arc<HouseTemplate>>)>) {
-    for (id, house) in houses {
-        t.flats.kept_house(
-            format!("{id}#{}", crate::housegen_types::residents_key(None)),
-            || house,
-        );
-    }
 }
 
 /// Plot `s`'s coordinates onto the town (see `turner`).

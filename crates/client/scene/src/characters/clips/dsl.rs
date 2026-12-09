@@ -8,7 +8,6 @@
 //! unless it sets the finger bones itself (or `hands: open`). Keys are at phase t in 0..1 of the clip.
 
 use crate::characters::data::{CharacterSet, Clip, OrdMap};
-use client_base::noise::clamp;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
@@ -143,9 +142,6 @@ impl Key {
     }
     pub fn out(self) -> Key {
         self.ease(Ease::Out)
-    }
-    pub fn ease_in(self) -> Key {
-        self.ease(Ease::In)
     }
     pub fn linear(self) -> Key {
         self.ease(Ease::Linear)
@@ -426,7 +422,7 @@ thread_local! {
     static BAKING: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
-/// An IK solve's reach (`ik::two_bone`, `leg_ik`): `want` m to the target, on bones `l1` and `l2` long.
+/// An IK solve's reach (`ik::two_bone`): `want` m to the target, on bones `l1` and `l2` long.
 pub fn reached(limb: &str, want: f64, l1: f64, l2: f64) {
     REPORT.with(|r| {
         if let Some(v) = r.borrow_mut().as_mut() {
@@ -445,43 +441,6 @@ pub fn reached(limb: &str, want: f64, l1: f64, l2: f64) {
 pub fn reference() -> Rc<Reference> {
     REF.with(|r| r.borrow().clone())
         .expect("reference: only while baking clips")
-}
-
-/// Thigh, calf and foot rotations that put the ankle of leg `side` at its rest position + `ankle` (m, reference
-/// skeleton) while the pelvis is moved by `mv`, the knee bending forward and the sole staying level.
-pub fn leg_ik(side: char, ankle: Vec3, mv: Vec3) -> PoseSpec {
-    let r = reference();
-    let hip = r.joint(&format!("thigh_{side}"));
-    let foot = r.joint(&format!("foot_{side}"));
-    let dx = foot[0] + ankle[0] - (hip[0] + mv[0]);
-    let dy = foot[1] + ankle[1] - (hip[1] + mv[1]);
-    let dz = foot[2] + ankle[2] - (hip[2] + mv[2]);
-    let (l1, l2) = (r.thigh, r.shin);
-    reached(
-        &format!("leg_{side}"),
-        (dx * dx + dy * dy + dz * dz).sqrt(),
-        l1,
-        l2,
-    );
-    let d = (dx * dx + dy * dy + dz * dz).sqrt().min((l1 + l2) * 0.9995);
-    let knee = std::f64::consts::PI
-        - clamp((l1 * l1 + l2 * l2 - d * d) / (2.0 * l1 * l2), -1.0, 1.0).acos();
-    let lift = clamp((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0).acos();
-    let pitch = dz.atan2(-dy);
-    let roll = clamp(dx / d.max(1e-6), -1.0, 1.0).asin();
-    let k = r.joint(&format!("calf_{side}"));
-    let rest1 = (k[2] - hip[2]).atan2(hip[1] - k[1]);
-    let rest2 = (foot[2] - k[2]).atan2(k[1] - foot[1]);
-    let thigh = -(pitch + lift - rest1);
-    let calf = rest2 - thigh - (pitch + lift - knee);
-    let deg = 180.0 / std::f64::consts::PI;
-    PoseSpec::new()
-        .with(format!("thigh_{side}"), [thigh * deg, 0.0, roll * deg])
-        .with(format!("calf_{side}"), [calf * deg, 0.0, 0.0])
-        .with(
-            format!("foot_{side}"),
-            [-(thigh + calf) * deg, 0.0, -roll * deg],
-        )
 }
 
 // --- baking -----------------------------------------------------------------------------------

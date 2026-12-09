@@ -1,7 +1,6 @@
 //! The editor's tests (session, Street tool, zone brush...) over hand-made towns, and a fake editor for the tools to
 //! work on.
 
-mod chosen;
 mod generated;
 mod idea_toasts;
 mod session;

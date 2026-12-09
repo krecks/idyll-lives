@@ -149,13 +149,7 @@ pub(crate) fn bench(w: u32, h: u32) -> Option<Bench> {
     let (set, fill) = Set::start(&renderer.gpu, &layouts, key, How::default());
     pollster::block_on(fill);
     let content = Rc::new(Content::new(client_base::testing::merged_content()).unwrap());
-    let mut chars = Characters::new(
-        View::default(),
-        assets(),
-        Some(content.clone()),
-        false,
-        false,
-    );
+    let mut chars = Characters::new(View::default(), assets(), Some(content.clone()), false);
     assert!(block_on(chars.init(&mut Public)), "the shipped set");
     let sun = SunShadow::new(
         &renderer.gpu,

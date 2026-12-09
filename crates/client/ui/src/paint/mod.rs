@@ -819,13 +819,6 @@ impl Painter {
         self.set_image(gpu, id, &view);
     }
 
-    /// Image `id` is let go.
-    pub fn drop_image(&mut self, id: u32) {
-        if id != 0 {
-            self.images.remove(&id);
-        }
-    }
-
     fn instance_buffer(device: &wgpu::Device, size: u64) -> wgpu::Buffer {
         device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("ui quads"),

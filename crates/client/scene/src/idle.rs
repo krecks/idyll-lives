@@ -4,11 +4,6 @@
 
 /// Idle time (ms) left below which `BuildAhead` waits for the next idle moment.
 pub const IDLE_SLICE_MS: f64 = 6.0;
-/// The longest wait (ms) a caller gives an idle moment before taking it as it is.
-pub const IDLE_TIMEOUT_MS: f64 = 2000.0;
-/// Where there is no frame slack to read: the wait (ms) standing in for an idle moment, and the time (ms) it is taken to have.
-pub const NO_IDLE_WAIT_MS: f64 = 50.0;
-pub const NO_IDLE_SLICE_MS: f64 = 8.0;
 
 /// An idle moment: ends at `end` (the `performance.now()` clock, ms).
 #[derive(Clone, Copy)]

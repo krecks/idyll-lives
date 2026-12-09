@@ -549,20 +549,6 @@ impl<W: Clone + 'static, H: EditorHost<W>> TownEditorState<W, H> {
         slot_of(&s.settled, &lot_key(lot.x, lot.z))
     }
 
-    /// The lot picked and the one pointed at, as plots of the town on screen (for its lights).
-    pub fn selected_plot(&self) -> Option<usize> {
-        match self.selected() {
-            Some(Picked::Lot(s)) => self.shown_plot(Some(s)),
-            _ => None,
-        }
-    }
-    pub fn hover_plot(&self) -> Option<usize> {
-        match self.hovered {
-            Some(Picked::Lot(s)) => self.shown_plot(Some(s)),
-            _ => None,
-        }
-    }
-
     /// The camera to where a problem is (the lot of the town on screen nearest it).
     pub fn glide(&mut self, issue: &Issue) {
         let (Some(s), Some(t), Some((x, z))) =

@@ -1024,11 +1024,6 @@ impl CharacterSet {
             None => false,
         }
     }
-
-    /// The bone's index, panicking on a bone the set doesn't have (the clips name only the rig's).
-    pub fn bone_index(&self, name: &str) -> usize {
-        self.bone[name]
-    }
 }
 
 #[cfg(test)]

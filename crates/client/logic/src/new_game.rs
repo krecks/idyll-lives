@@ -29,7 +29,7 @@ use client_worldgen::roads::Pt;
 use client_worldgen::town::{EMPTY_LOT, with_lot};
 use client_worldgen::town_types::{DraftHousehold, NeighbourhoodDraft, Templates};
 use client_worldgen::uses::layout_hash;
-use client_worldgen::world::{defaults_of, land_size, legacy_kind, place_of, size_for, town_fits};
+use client_worldgen::world::{defaults_of, place_of, size_for, town_fits};
 use client_worldgen::world_code::{ReadCode, WorldCode, WorldKind, read_code};
 use client_worldgen::world_options::PartialWorldOptions;
 
@@ -116,15 +116,6 @@ impl Chosen {
             people_seed: self.people_seed,
         }
     }
-}
-
-/// Step 1's Size choices, smallest first, each with how wide its land is.
-pub fn size_choices() -> [(LandSize, &'static str, f64); 3] {
-    [
-        (LandSize::Small, "Small", land_size(LandSize::Small)),
-        (LandSize::Medium, "Medium", land_size(LandSize::Medium)),
-        (LandSize::Large, "Large", land_size(LandSize::Large)),
-    ]
 }
 
 /// The town sizes and the villages' counts, smallest first.
@@ -229,22 +220,14 @@ pub fn code_from(text: &str, current: Chosen) -> Option<Chosen> {
 }
 
 /// The code step 1 opens with: `?code=` if the page's URL has one (a bare number: the seed), over `?world=` and
-/// `?options=` (the timing tools' worlds; a kind from before places is its place at its size), else the countryside's own
-/// from `seed`.
+/// `?options=` (the timing tools' worlds), else the countryside's own from `seed`.
 pub fn first_code(
     code_text: Option<&str>,
     world: Option<(&str, PartialWorldOptions)>,
     seed: f64,
 ) -> Chosen {
-    let legacy = world
-        .as_ref()
-        .and_then(|(k, _)| legacy_kind(k))
-        .and_then(|(_, t)| t);
     let kind = place_of(world.as_ref().map_or("country", |(k, _)| k));
-    let mut options = world.map(|(_, o)| o).unwrap_or_default();
-    if options.town.is_none() {
-        options.town = legacy;
-    }
+    let options = world.map(|(_, o)| o).unwrap_or_default();
     let asked = start_code(kind, seed, &options);
     code_text.and_then(|t| code_from(t, asked)).unwrap_or(asked)
 }
@@ -387,16 +370,6 @@ pub fn goes_words(ask: &[Ask]) -> String {
         })
         .collect::<Vec<_>>()
         .join(", and ")
-}
-
-/// The player's changes to a town, in words for a question: "your change", "your 3 changes" ("your changes" when not
-/// counted).
-pub fn changes_word(n: usize) -> String {
-    match n {
-        1 => "your change".into(),
-        n if n > 1 => format!("your {n} changes"),
-        _ => "your changes".into(),
-    }
 }
 
 /// A road as `added_streets` tells roads apart: its kind, width and line (its name and area left out, which Build gives

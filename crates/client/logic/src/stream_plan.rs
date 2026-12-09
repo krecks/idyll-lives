@@ -114,25 +114,6 @@ impl UrlSet {
     }
 }
 
-/// Icons and character sets the menus and character creation show (boot's first loading screen).
-pub fn menu_asset_urls(files: Files, assets: &AssetRegistry) -> Vec<String> {
-    let mut urls = UrlSet::default();
-    for key in assets.keys(AssetType::Icon) {
-        let url = assets.icon(&key).url;
-        if !url.is_empty() && !url.starts_with("data:") {
-            urls.add(&files.optimized.optimized_url(files.build, &url));
-        }
-    }
-    for key in assets.keys(AssetType::Character) {
-        if let Some(AssetEntry::Character(c)) = assets.get(&key, AssetType::Character)
-            && !c.url.is_empty()
-        {
-            urls.add(&files.optimized.optimized_url(files.build, &c.url));
-        }
-    }
-    urls.list
-}
-
 /// Every game's files, whatever its world: surfaces, the garden, the street, the residents and the catalog's and held items' models.
 pub fn game_data_urls(files: Files, content: &Content, assets: &AssetRegistry) -> Vec<String> {
     let (home, rest) = game_asset_plan(files, content, assets, &[], None, &[]);
@@ -270,54 +251,6 @@ pub fn stream_ranks<'a>(
     ranks
 }
 
-/// Model files read ahead of time at once at most (`parseAheadFiles`): kept until wanted.
-const PARSE_AHEAD: usize = 24;
-
-/// A model file to read ahead: as its entry names it (`url`, what a build loads) and as the stream keys its download (`file`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ParseAhead {
-    pub url: String,
-    pub file: String,
-}
-
-/// The model files of the town's things to read ahead of time, in idle moments (`Renderer.parseAhead`):
-/// those round the camera, then the rest, nearest first (`ranks`, from `stream_ranks`: 1 and up; the
-/// focus lot's are built anyway), at most `limit` (`parseAheadFiles`' default is `PARSE_AHEAD`, 24).
-/// Each as its entry names it (`url`, what a build loads) and as the stream keys its download (`file`).
-pub fn parse_ahead_files(
-    files: Files,
-    content: &Content,
-    assets: &AssetRegistry,
-    objects: &[ObjectPlacement],
-    ranks: &HashMap<String, f64>,
-    limit: Option<usize>,
-) -> Vec<ParseAhead> {
-    let limit = limit.unwrap_or(PARSE_AHEAD);
-    let mut out: Vec<(ParseAhead, f64)> = Vec::new();
-    let mut seen: HashSet<String> = HashSet::new();
-    for o in objects {
-        let key = def_model(content, &o.def);
-        if !seen.insert(key.clone()) {
-            continue;
-        }
-        let Some(url) = model_file(assets, &key) else {
-            continue;
-        };
-        let file = files
-            .build
-            .without_build(&files.optimized.optimized_url(files.build, &url));
-        let Some(&rank) = ranks.get(&file) else {
-            continue;
-        };
-        if rank < 1.0 || out.iter().any(|(f, _)| f.url == url) {
-            continue;
-        }
-        out.push((ParseAhead { url, file }, rank));
-    }
-    out.sort_by(|a, b| a.1.total_cmp(&b.1));
-    out.into_iter().take(limit).map(|(f, _)| f).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -404,54 +337,5 @@ mod tests {
         let (home, rest) = game_asset_plan(files, &content, &assets, &objects, Some(&view), &warm);
         assert!(home.contains(&file("chair")) && home.contains(&file("table")));
         assert_eq!(rest, vec![file("bed")]);
-    }
-
-    #[test]
-    fn files_read_ahead_round_the_camera_first_then_the_nearest_not_the_focus_lot_none_twice() {
-        let (build, optimized, assets, content) = setup();
-        let files = Files {
-            build: &build,
-            optimized: &optimized,
-        };
-        let objects = [
-            at("chair", 1.0, 1.0),
-            at("table", 50.0, 50.0),
-            at("bed", 200.0, 5.0),
-            at("lamp", 52.0, 50.0),
-            at("sofa", 90.0, 5.0),
-            at("table", 51.0, 50.0),
-        ];
-        let view = Rect {
-            x: 0.0,
-            z: 0.0,
-            w: 10.0,
-            d: 10.0,
-        };
-        let watch = Rect {
-            x: 40.0,
-            z: 40.0,
-            w: 20.0,
-            d: 20.0,
-        };
-        let ranks = stream_ranks(
-            files,
-            &content,
-            &assets,
-            objects.iter(),
-            Some(&view),
-            Some(&watch),
-        );
-        let list = parse_ahead_files(files, &content, &assets, &objects, &ranks, None);
-        let names: Vec<String> = list
-            .iter()
-            .map(|f| f.url.replace("https://game.test/assets/model.", ""))
-            .collect();
-        assert_eq!(names, ["table.glb", "lamp.glb", "sofa.glb", "bed.glb"]);
-        // (Keyed for the stream as it keys its downloads: without the build's query.)
-        assert_eq!(list[0].file, file("table"));
-        assert_eq!(
-            parse_ahead_files(files, &content, &assets, &objects, &ranks, Some(2)).len(),
-            2
-        );
     }
 }

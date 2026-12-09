@@ -124,7 +124,7 @@ impl Life {
             let (into, of, none) = (built.clone(), world.clone(), failed.clone());
             let (ride, phase) = (moving.clone(), moving.clone());
             wasm_bindgen_futures::spawn_local(async move {
-                let mut chars = Characters::new(view, registry, Some(content), false, casts);
+                let mut chars = Characters::new(view, registry, Some(content), casts);
                 chars.set_ride(Some(Box::new(move |id| {
                     ride.borrow().get(&(id as i64)).and_then(|m| m.0)
                 })));

@@ -136,7 +136,6 @@ pub mod materials {
     pub const TRIM: &str = "material.trim";
     pub const ROOF: &str = "material.roof";
     pub const GLASS: &str = "material.window";
-    pub const GLASS_INNER: &str = "material.window.inner";
     /// See-through glazing of the viewed house.
     pub const CLEAR_GLASS: &str = "material.window.clear";
     pub const FLOOR_WOOD: &str = "material.floor.wood";
@@ -222,19 +221,6 @@ fn finish_pattern(finish: &str) -> Option<SurfacePattern> {
         "whitewash" => Some(SurfacePattern::Whitewash),
         _ => None,
     }
-}
-
-/// The surface (and its pattern) a wall or floor covering of `finish` is drawn with; None for a finish there isn't.
-pub fn covering_surface(wall: bool, finish: &str) -> Option<(String, Option<SurfacePattern>)> {
-    let key = if wall {
-        FINISHES
-            .iter()
-            .find(|f| finish_name(**f) == finish)
-            .map(|f| finish_material(*f).to_string())
-    } else {
-        floor_material(finish)
-    }?;
-    Some((key, finish_pattern(finish)))
 }
 
 /// What each textured surface makes of a vertex colour from far off (linear light, a channel each).
@@ -500,10 +486,6 @@ pub const ROOM_FURNITURE: [(&str, &[&str]); 4] = [
     ("bedroom", &BEDROOM),
     ("living", &LIVING),
 ];
-
-fn room_kind_def(def: &str) -> bool {
-    BATH.contains(&def) || KITCHEN.contains(&def) || BEDROOM.contains(&def) || LIVING.contains(&def)
-}
 
 /// A light of the viewed house (`place_lights`).
 #[derive(Clone, Debug, PartialEq)]
@@ -976,65 +958,6 @@ impl<K: Hash + Eq + Clone, V> Ordered<K, V> {
 fn pick<'a>(list: &[&'a str], x: f64, z: f64, salt: f64) -> &'a str {
     let n = list.len() as f64;
     list[((hash(x, z, salt) * n).floor() % n) as usize]
-}
-
-/// The objects `HousePlanner::build` depends on, as a key (room-kind furniture, what stands on the tree spots; off
-/// the player's home every object), with the stairs (`stairs`) on any storey of the lot in view.
-pub fn house_object_key(
-    world: &WorldStructure,
-    view: Option<&ViewRect>,
-    stairs: &dyn Fn(&str) -> bool,
-) -> String {
-    let d = world.storey_depth.unwrap_or(world.depth);
-    let n = js::number_to_string;
-    let flights: Vec<String> = world
-        .objects
-        .iter()
-        .filter(|o| {
-            stairs(&o.def)
-                && view.is_none_or(|v| {
-                    o.x >= v.x && o.z % d >= v.z && o.x < v.x + v.w && o.z % d < v.z + v.d
-                })
-        })
-        .map(|o| format!("{},{},{}", n(o.x), n(o.z), n(o.rot)))
-        .collect();
-    format!("{}|{}", house_object_key_of(world, view), flights.join(";"))
-}
-
-fn house_object_key_of(world: &WorldStructure, view: Option<&ViewRect>) -> String {
-    let in_view = |x: f64, z: f64| {
-        view.is_none_or(|v| x >= v.x && z >= v.z && x < v.x + v.w && z < v.z + v.d)
-    };
-    let home_id = world
-        .households
-        .iter()
-        .find(|h| h.player)
-        .and_then(|h| h.plot);
-    let home = home_id.and_then(|id| world.plots.get(id as usize));
-    let is_home = matches!((view, home), (Some(v), Some(h)) if h.x == v.x && h.z == v.z);
-    let spots: Vec<[f64; 2]> = view.map_or(Vec::new(), |v| {
-        vec![
-            [v.x + 1.0, v.z + 1.0],
-            [v.x + v.w - 2.0, v.z + 1.0],
-            [v.x + 1.0, v.z + v.d - 2.0],
-            [v.x + v.w - 2.0, v.z + v.d - 2.0],
-        ]
-    });
-    let n = js::number_to_string;
-    world
-        .objects
-        .iter()
-        .filter(|o| {
-            in_view(o.x, o.z)
-                && (!is_home
-                    || room_kind_def(&o.def)
-                    || spots.iter().any(|[sx, sz]| {
-                        *sx >= o.x && *sx < o.x + o.w && *sz >= o.z && *sz < o.z + o.d
-                    }))
-        })
-        .map(|o| format!("{}@{},{},{},{}", o.def, n(o.x), n(o.z), n(o.w), n(o.d)))
-        .collect::<Vec<_>>()
-        .join(";")
 }
 
 /// Look of one house, chosen from its position, with the roof the player chose (`HousePlanner::scheme_with`): colour,

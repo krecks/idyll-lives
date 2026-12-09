@@ -6,7 +6,7 @@
 //! file (`StandIn`), and a placed plant's natural variation.
 
 use crate::math::{compose, quat_axis_angle};
-use client_base::assets_types::{ModelEntry, PartBone, PartTint, PrimitivePart, Vec3, paint_slots};
+use client_base::assets_types::{ModelEntry, PartTint, PrimitivePart, Vec3, paint_slots};
 use client_base::content_index::Content;
 use client_base::content_types_a::{Layer, ObjectDef};
 use client_base::js::{self, Record};
@@ -18,8 +18,6 @@ use serde::{Deserialize, Serialize};
 
 /// `NonNullable<PrimitivePart['tint']>`.
 pub type TintSlot = PartTint;
-/// `NonNullable<PrimitivePart['bone']>`.
-pub type BoneName = PartBone;
 
 /// `StandIn.layer`: an object's layer, or `item`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -361,10 +361,6 @@ impl OrbitControls {
             self.movement.reset_rotation();
         }
     }
-    pub fn inertial_beta_offset(&self) -> f64 {
-        let m = &self.movement;
-        left_over(self.inertial_beta, m.rotation_input.y, m.rotation_delta.y)
-    }
     pub fn set_inertial_beta_offset(&mut self, value: f64) {
         self.inertial_beta = value;
         if value == 0.0 {

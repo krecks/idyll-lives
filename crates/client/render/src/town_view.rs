@@ -375,12 +375,6 @@ impl TownView {
         self.due = true;
     }
 
-    /// The buildings to change in place (who is up in a far lot's house: `lot_up`): written again.
-    pub fn lots_mut(&mut self) -> &mut [TownBuilding] {
-        self.due = true;
-        &mut self.lots
-    }
-
     /// How many buildings (walls' copies) there are.
     pub fn count(&self) -> usize {
         self.lots.len()

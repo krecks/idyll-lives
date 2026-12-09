@@ -10,7 +10,8 @@ const SKY_BAND: vec2f = vec2f(0.02, 0.75);
 const SKY_GLOW: vec4f = vec4f(0.55, 6.0, 0.6, 48.0);
 const GLOW_FROM: f32 = -0.05;
 /// Near its edge the veil rises to whole over `veil_fade.w` m, over its whole band from these distances from the eye
-/// on.
+/// on: from a camera low in the band looking along it, the veil rising over only its last 60 m stood as a pale wall
+/// over the land and the water; further off, the far hills are in no more of the haze than they were.
 const VEIL_EDGE_SOFT: vec2f = vec2f(500.0, 1000.0);
 
 /// The sky's dome along `d` (unit, game space), linear: the horizon's colour to the zenith's and the glow round the

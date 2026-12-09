@@ -1255,16 +1255,6 @@ impl SimBridge {
         Some(frames.step0)
     }
 
-    /// Whether a snapshot has arrived (the first one can be later than the start).
-    pub fn has_snapshot(&self) -> bool {
-        self.inner
-            .borrow()
-            .core
-            .frames
-            .as_ref()
-            .is_some_and(Frames::has_data)
-    }
-
     /// The world as last handed out.
     pub fn world(&self) -> Option<Rc<World>> {
         self.inner.borrow().core.world().cloned()
@@ -1274,26 +1264,6 @@ impl SimBridge {
     pub fn item(&self, id: f64) -> Option<ItemPlacement> {
         let inner = self.inner.borrow();
         inner.core.items()?.iter().find(|it| it.id == id).cloned()
-    }
-
-    /// Whether lamp `id` is switched off, as last sent.
-    pub fn lamp_off(&self, id: i64) -> bool {
-        self.inner
-            .borrow()
-            .core
-            .lamps_off
-            .as_ref()
-            .is_some_and(|s| s.contains(&id))
-    }
-
-    /// Whether curtains `id` are drawn shut, as last sent.
-    pub fn curtain_shut(&self, id: i64) -> bool {
-        self.inner
-            .borrow()
-            .core
-            .curtains_shut
-            .as_ref()
-            .is_some_and(|s| s.contains(&id))
     }
 
     /// Another game took the worker over (New game's stage made again for an edited town): this one is let go

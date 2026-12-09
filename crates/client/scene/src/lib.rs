@@ -51,7 +51,6 @@ pub mod objects;
 pub mod orbit;
 pub mod overview_camera;
 pub mod pacing;
-pub mod parked;
 pub mod refresh;
 pub mod roads;
 pub mod room_light;

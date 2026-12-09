@@ -5,10 +5,6 @@
 use super::{Effect, Session};
 use client_base::saves_rules::{SaveMeta, SaveRecord};
 
-/// A save's picture (`THUMBNAIL`).
-pub const THUMBNAIL: (u32, u32) = (320, 200);
-/// Longest wait for a save's picture (it needs a drawn frame); the save then keeps the last one (ms).
-pub const THUMBNAIL_WAIT_MS: f64 = 1000.0;
 /// Leaving the page (tab hidden, closed) autosaves at most this often (ms).
 pub const LEAVE_AUTOSAVE_MS: f64 = 60_000.0;
 

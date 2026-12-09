@@ -902,21 +902,6 @@ fn prop(name: &str) -> &'static HandProp {
 pub fn prop_item(item: &str) -> bool {
     item == "babyBottle"
 }
-/// Props drawn on an object at rest by code, not in its model, that a resident takes in hand while using it
-/// (`HandProp.rest`): the phone box's receiver on its hook. `at` is where its origin is in the model (game axes, m),
-/// `turn` how it is turned there (degrees about x, then y, then z).
-pub struct RestProp {
-    pub key: &'static str,
-    pub at: [f64; 3],
-    pub turn: [f64; 3],
-}
-pub fn rest_prop(def: &str) -> Option<RestProp> {
-    (def == "phoneBooth").then_some(RestProp {
-        key: "tool.receiver",
-        at: [-0.1, 1.42, -0.31],
-        turn: [-90.0, 0.0, 0.0],
-    })
-}
 /// What a plate is eaten with at the table (`ACTIONS.eat`; content `items`): the rest by hand.
 fn eaten_with(plate: &str) -> Option<&'static HandProp> {
     Some(match plate {
@@ -1278,7 +1263,7 @@ pub fn manner(how: &str, height: f64) -> Option<Manner> {
         // A notice board or the taxi rank's fares (`read`) read looking at them, not at a book in the hands.
         "board" => st(&["idle"]),
         // Calls (`phone`) made to a screen, talked to, hands free, not with a phone at the ear; in the phone box with
-        // its receiver (its model's, `rest_prop`: a part of its own would be a fifth draw call).
+        // its receiver (its model's: a part of its own would be a fifth draw call).
         "screen" => Manner {
             sit: Some("sitTalk"),
             upper: Some(""),

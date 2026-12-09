@@ -23,8 +23,6 @@ pub const MAX_CHARACTERS: usize = client_base::snapshot_layout::MAX_CHARACTERS a
 
 /// A Sim's pose (`sim.pose`) as an integer: standing, sitting, lying.
 pub const POSE_STAND: i32 = 0;
-pub const POSE_SIT: i32 = 1;
-pub const POSE_LIE: i32 = 2;
 
 /// How far the feet reach past the slot centre for a lying Sim: babies (much smaller) lie centred in the crib, on the mattress.
 pub fn lie_centre(rig: &SimRig) -> f64 {
