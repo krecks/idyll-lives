@@ -1,9 +1,9 @@
-//! The simulation's words the client speaks too: enums of the content files and of the wire
-//! (commands, the world and the HUD's updates) that sim-core and the client both read or write, so
-//! each is written once. Only what is the same on both sides, to the variant: the shapes whose
-//! numbers differ (the client's `f64` against the simulation's integers and `f32`) stay each side's.
-//! Re-exported where each side had its own (`sim_core::content::Pose`, `client_base::content_types_a::Pose`).
-
+//! The simulation's words the client speaks too: the enums of the content files and of the wire
+//! (commands, the world and the HUD's updates) that sim-core and the client both read or write, and
+//! the clock and limits the client keeps time and checks by, each written once. Only what is the
+//! same on both sides, to the variant: the shapes whose numbers differ (the client's `f64` against
+//! the simulation's integers and `f32`) stay each side's. Re-exported where each side had its own
+//! (`sim_core::content::Pose`, `client_base::content_types_a::Pose`).
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -434,6 +434,39 @@ pub enum Misfit {
     Crowded,
 }
 
+// ---- The simulation's clock and limits, which the client keeps time and checks by ----
+
+/// Fixed simulation rate in ticks per real second (at normal speed; 20 before 0.7.0).
+pub const TICKS_PER_SECOND: u32 = 60;
+/// Ticks in a game minute (20 before 0.7.0): a game minute is a second and a quarter at normal
+/// speed, a game day 30 real minutes. The clock counts these whole ticks (see `clock.rs`); `MINUTES_PER_TICK`
+/// is only for durations.
+pub const TICKS_PER_MINUTE: u64 = 75;
+/// How many times as fast as real time the traffic's clock runs (drive time): a vehicle's speed of
+/// so many m a second is so many m a second of drive time, `DRIVE_SCALE` times that a real second,
+/// and everything that times how vehicles move and take turns (a route's timing, look-aheads,
+/// claims, jams, the lights) goes by it, so they keep in step. At real speeds against the 48× game
+/// clock a drive across a big world took two game hours; at 4 it takes about half an hour.
+pub const DRIVE_SCALE: f32 = 4.0;
+/// How fast residents walk (m a real second at normal speed).
+pub const WALK_PACE: f32 = 1.5;
+/// Ticks simulated per real step (one step = 1 / TICKS_PER_SECOND seconds) for each speed:
+/// paused, normal, fast, faster, and super speed's most. Super speed runs as many ticks of a
+/// step as the machine has time for, up to its most (`World::advance_more`): 60 while it's quiet
+/// at home, `SUPER_BUSY` the rest of the time.
+pub const TICKS_PER_STEP: [u32; 5] = [0, 1, 3, 10, 60];
+pub const MAX_SPEED: u8 = 4;
+/// Super speed: up to 30× (`SUPER_BUSY`), and up to 60× while the player's household is all
+/// asleep or out with nothing to see to (`World::calm`). Gone to by itself as the household falls
+/// quiet (`World::auto_fast`), it drops back to the speed chosen before it when that ends
+/// (`World::resume_speed`); picked by the player, it stays.
+pub const SUPER_SPEED: u8 = 4;
+/// The highest top (centimetres) a door or window may have: just under the ceiling.
+pub const MAX_HEAD: u16 = 270;
+/// The lowest top of a door (centimetres): people walk through it.
+pub const MIN_DOOR_HEAD: u16 = 180;
+/// The least height (centimetres) of a window, sill to top.
+pub const MIN_WINDOW: u16 = 30;
 #[cfg(test)]
 mod tests {
     use super::*;

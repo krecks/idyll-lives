@@ -420,13 +420,7 @@ pub struct EdgeEdit {
     pub head: Option<u16>,
 }
 
-/// The highest top (centimetres) a door or window may have: just under the ceiling.
-pub const MAX_HEAD: u16 = 270;
-/// The lowest top of a door (centimetres): people walk through it.
-pub const MIN_DOOR_HEAD: u16 = 180;
-/// The least height (centimetres) of a window, sill to top.
-pub const MIN_WINDOW: u16 = 30;
-
+pub use sim_types::{MAX_HEAD, MIN_DOOR_HEAD, MIN_WINDOW};
 impl EdgeEdit {
     /// An edit with the default look (full-height, automatic covering, first style).
     pub fn new(axis: EdgeAxis, x: i32, z: i32, kind: EdgeKind) -> Self {

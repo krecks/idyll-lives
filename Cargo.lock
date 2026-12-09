@@ -461,7 +461,6 @@ dependencies = [
  "libm",
  "serde",
  "serde_json",
- "sim-core",
  "sim-types",
 ]
 
@@ -563,6 +562,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sim-core",
+ "sim-types",
 ]
 
 [[package]]

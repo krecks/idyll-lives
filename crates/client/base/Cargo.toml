@@ -20,5 +20,3 @@ content-pack = { path = "../../content-pack", optional = true }
 
 [dev-dependencies]
 client-base = { path = ".", features = ["test-support"] }
-# This crate's own tests hold its copies of the simulation's constants to the simulation's.
-sim-core = { path = "../../sim-core" }

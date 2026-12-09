@@ -67,9 +67,9 @@ pub struct EdgeEdit {
 }
 
 /// Doors and windows (sim-core `MAX_HEAD`, `MIN_DOOR_HEAD`, `MIN_WINDOW`): the highest top, a door's lowest top, a window's least height (centimetres).
-pub const MAX_HEAD: f64 = 270.0;
-pub const MIN_DOOR_HEAD: f64 = 180.0;
-pub const MIN_WINDOW: f64 = 30.0;
+pub const MAX_HEAD: f64 = sim_types::MAX_HEAD as f64;
+pub const MIN_DOOR_HEAD: f64 = sim_types::MIN_DOOR_HEAD as f64;
+pub const MIN_WINDOW: f64 = sim_types::MIN_WINDOW as f64;
 
 /// A fence or gate on a grid edge (as `WallEdge`); not a wall: it makes no rooms.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
