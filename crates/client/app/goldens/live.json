@@ -327,7 +327,8 @@
    "z": 6,
    "yaw": 0.5,
    "shown": 1,
-   "kind": 0
+   "kind": 0,
+   "doors": 0
   },
   {
    "car": 1,
@@ -335,7 +336,8 @@
    "z": 3,
    "yaw": 1,
    "shown": 0,
-   "kind": 1
+   "kind": 1,
+   "doors": 0
   },
   {
    "car": 2,
@@ -343,7 +345,8 @@
    "z": 11,
    "yaw": 2,
    "shown": 2,
-   "kind": 0
+   "kind": 0,
+   "doors": 0
   }
  ],
  "lights": [
