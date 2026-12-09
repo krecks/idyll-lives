@@ -403,20 +403,6 @@ impl<V: ResidentView> Characters<V> {
         list.push((key, pm));
         Some(list.len() - 1)
     }
-    pub(crate) fn pm(&self, at: usize, shadow: bool) -> &PartMesh<V::Mesh> {
-        if shadow {
-            &self.shadow_meshes[at].1
-        } else {
-            &self.meshes[at].1
-        }
-    }
-    pub(crate) fn pm_mut(&mut self, at: usize, shadow: bool) -> &mut PartMesh<V::Mesh> {
-        if shadow {
-            &mut self.shadow_meshes[at].1
-        } else {
-            &mut self.meshes[at].1
-        }
-    }
 
     /// Enables or disables a part mesh.
     pub(crate) fn enable_part(&mut self, at: usize, shadow: bool, on: bool) {

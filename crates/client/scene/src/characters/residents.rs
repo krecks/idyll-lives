@@ -33,9 +33,9 @@ use super::measure::{PoseKit, lying_pose, measure_legs, measure_sit, outfit_fit}
 use super::outfit::{OutfitParams, WEARS, Wear, outfit_for, write_outfit};
 use super::parts::{FACE_PARTS, Range, YOUNG_STAGES, skin_chunks, wisps_of};
 use super::pose::{Additive, PoseScratch, make_additive, reset_additive};
-use super::rig::{MAX_CHARACTERS, SimRig, advance, clamp_build, clamp_height, player, split_key};
+use super::rig::{MAX_CHARACTERS, SimRig, advance, clamp_build, clamp_height, split_key};
 use super::seats::{LegFit, PlacedObject, SeatFit, SitClips, sit_clips};
-use super::stride::{StrideCache, new_stride};
+use super::stride::StrideCache;
 use super::view::{ResidentProp, ResidentView};
 use crate::char_layout::{
     APPEARANCE_TEXELS, BONE_FLOATS, BONE_TEXELS, EXPRESSION_TEXELS, MORPH_TEXELS,
@@ -350,13 +350,6 @@ pub(crate) struct Blanket<Q> {
     pub body: String,
 }
 
-/// A ghost of the `stress` test.
-struct Ghost {
-    x: f64,
-    z: f64,
-    clip: &'static str,
-}
-
 /// No prop in a slot: slots hold interned prop keys (`prop_keys`).
 pub(crate) const NONE: u32 = u32::MAX;
 /// A prop slot (one per row).
@@ -616,7 +609,6 @@ pub struct Characters<V: ResidentView> {
     lists_stale: bool,
     beds: HashMap<String, bool>,
     land_y: Vec<f64>,
-    ghosts: Vec<Ghost>,
     /// The owner's clock (ms): voice lines play by it.
     clock_ms: f64,
     pub(crate) actions: ActionCache,
@@ -814,7 +806,6 @@ impl<V: ResidentView> Characters<V> {
             lists_stale: true,
             beds: HashMap::new(),
             land_y: vec![f64::NAN; n],
-            ghosts: Vec::new(),
             clock_ms: 0.0,
             actions: ActionCache::default(),
             gestures: HashMap::new(),
@@ -1279,7 +1270,6 @@ impl<V: ResidentView> Characters<V> {
             Vec::new()
         };
         self.sims.clear();
-        self.ghosts.clear();
         self.data.fill(0.0);
         self.visible.fill(0);
         self.bare.fill(0);
@@ -1674,216 +1664,6 @@ impl<V: ResidentView> Characters<V> {
         if d > 0.0 { z - (z / d).floor() * d } else { z }
     }
 
-    /// `?debug` stress test: `n` extra animated Sims in a grid around (x, z), cloned from Sim 0.
-    pub fn stress(&mut self, n: usize, x: f64, z: f64) {
-        let Some(set) = self.set.take() else { return };
-        let Some(base) = self.sims.iter().flatten().next().map(|b| (**b).clone()) else {
-            self.set = Some(set);
-            return;
-        };
-        self.still_key += 1.0;
-        let count = self.sims.len();
-        const CLIPS: [&str; 6] = ["idle", "walk", "talk", "foldArms", "idle", "walk"];
-        // Young adults of both genders in a T-shirt, trousers and sneakers.
-        let bodies = [base_body_of(&set, "male"), base_body_of(&set, "female")];
-        let clothes: Vec<String> = ["top.tee", "bottom.trousers", "shoes.sneakers"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
-        let mut parts: Vec<String> = FACE_PARTS.iter().map(|s| s.to_string()).collect();
-        parts.push("hair.short".into());
-        parts.extend(clothes.iter().cloned());
-        let mut chunks: Vec<String> = Vec::new();
-        for b in &bodies {
-            for c in skin_chunks(b, &clothes) {
-                if !chunks.contains(&c) {
-                    chunks.push(c);
-                }
-            }
-        }
-        parts.extend(chunks);
-        parts.push("lod.body".into());
-        parts.extend(clothes.iter().map(|c| format!("lod.{c}")));
-        self.ghosts.clear();
-        let mut k = 0;
-        while k < n && count + k < MAX_CHARACTERS {
-            let id = count + k;
-            self.ghosts.push(Ghost {
-                x: x + (k % 5) as f64 * 1.1,
-                z: z + (k / 5) as f64 * 1.1,
-                clip: CLIPS[k % CLIPS.len()],
-            });
-            let body = bodies[k % 2].clone();
-            // (`{ ...base, ... }`: the first resident's state, with its own body, players and face.)
-            let mut rig = Box::new(base.clone());
-            rig.id = id as i32;
-            rig.scale = super::actions::base_height(&body.name).unwrap_or(1.72) / body.height;
-            rig.body = body.clone();
-            rig.head = 1.0;
-            rig.stoop = 0.0;
-            rig.build = 1.0;
-            rig.size = 1.0;
-            rig.cur = player();
-            rig.prev = player();
-            rig.stride = new_stride();
-            rig.upper = player();
-            rig.upper_prev = player();
-            rig.upper_fade = 1.0;
-            rig.visible = true;
-            rig.x = 0.0;
-            rig.z = 0.0;
-            rig.yaw = k as f64;
-            rig.seed = hash_int(id as f64);
-            rig.face = super::face::neutral();
-            rig.face_state = vec![0.0; set.morphs.as_ref().map_or(0, |m| m.expressions)];
-            rig.eyes = [0.0; 4];
-            rig.speech = None;
-            let face = super::identity::face_of(None, id as i32);
-            self.write_face(&set, &mut rig, id, &face);
-            let look: Appearance = serde_json::from_str(
-                r##"{"body":"#5F86C9","skin":"#C08A64","hair":"#2B2320","hairStyle":"short","height":1,"top":"top.tee","bottom":"bottom.trousers","shoes":"shoes.sneakers"}"##,
-            )
-            .unwrap();
-            let o = outfit_for(
-                id as f64,
-                &body.name,
-                Some(&look),
-                &body,
-                Wear::Day,
-                None,
-                0,
-                false,
-            );
-            let at = self.row(id) + set.bones.len() * BONE_FLOATS;
-            write_outfit(&o, &mut self.data, at);
-            if self.sims.len() <= id {
-                self.sims.resize_with(id + 1, || None);
-            }
-            self.sims[id] = Some(rig);
-            k += 1;
-        }
-        // The ghosts' meshes (and the low-detail ones' shadow copies), even where nobody in the world wears them.
-        for body in &bodies {
-            for part in &parts {
-                let shadows: &[bool] = if self.casts_shadows && part.starts_with("lod.") {
-                    &[false, true]
-                } else {
-                    &[false]
-                };
-                for &shadow in shadows {
-                    if let Some(pm) = self.part_mesh(body, part, shadow)
-                        && !self.pm(pm, shadow).enabled
-                    {
-                        self.pm_mut(pm, shadow).all.clear();
-                        self.enable_part(pm, shadow, true);
-                    }
-                }
-            }
-        }
-        for shadow in [false, true] {
-            let n = if shadow {
-                self.shadow_meshes.len()
-            } else {
-                self.meshes.len()
-            };
-            for at in 0..n {
-                let (key, pm) = if shadow {
-                    &self.shadow_meshes[at]
-                } else {
-                    &self.meshes[at]
-                };
-                if !pm.enabled {
-                    continue;
-                }
-                let (body_name, part) = split_key(key);
-                let mut ids: Vec<f64> = pm.all.iter().step_by(4).map(|&v| f64::from(v)).collect();
-                for k in 0..self.ghosts.len() {
-                    if bodies[k % 2].name == body_name && parts.iter().any(|p| p == part) {
-                        ids.push((count + k) as f64);
-                    }
-                }
-                self.set_instances(at, shadow, &ids);
-            }
-        }
-        self.set = Some(set);
-    }
-
-    fn pose_ghosts(&mut self, set: &mut CharacterSet, count: usize, dt: f64, time: f64) {
-        for k in 0..self.ghosts.len() {
-            let i = count + k;
-            let (gx, gz, clip) = (self.ghosts[k].x, self.ghosts[k].z, self.ghosts[k].clip);
-            let Some(mut rig) = self.sims[i].take() else {
-                continue;
-            };
-            if rig.cur.key != clip {
-                self.start(set, &mut rig, clip, 0.2, 1.0, true, 0.0, 0.0, 0.0);
-            }
-            advance(&mut rig.cur, dt);
-            rig.w = 1.0;
-            super::pose::sample_clip(
-                set,
-                rig.cur.clip.as_ref().unwrap(),
-                rig.cur.time,
-                &mut self.q_a,
-                &mut self.p_a,
-            );
-            let pa = self.p_a;
-            super::pose::blend_into(
-                &mut self.q_a,
-                &mut self.p_a,
-                &set.source_rest_q,
-                &pa,
-                0.6,
-                Some(&self.finger_mask),
-            );
-            reset_additive(&mut self.add);
-            // (A ghost shares the first resident's bearing, eased by each in turn.)
-            let base = self
-                .sims
-                .iter()
-                .position(Option::is_some)
-                .filter(|&b| b < count);
-            if let Some(b) = base {
-                rig.bearing = self.sims[b].as_ref().unwrap().bearing;
-            }
-            self.procedural(set, &mut rig, i, 0, 0, None, 0.0, false, time, dt);
-            if let Some(b) = base {
-                self.sims[b].as_mut().unwrap().bearing = rig.bearing;
-            }
-            self.posed_at[i * 2] = gx as f32;
-            self.posed_at[i * 2 + 1] = gz as f32;
-            let pl = super::pose::Placement {
-                qx: 0.0,
-                qy: (rig.yaw / 2.0).sin(),
-                qz: 0.0,
-                qw: (rig.yaw / 2.0).cos(),
-                x: gx,
-                y: 0.0,
-                z: gz,
-                scale: rig.scale,
-                head: Some(rig.head),
-                build: Some(rig.build),
-                eyes: Some(&rig.eyes),
-            };
-            let row = self.row(i);
-            super::pose::skin(
-                set,
-                &rig.body,
-                &self.q_a,
-                &self.p_a,
-                &self.add,
-                &pl,
-                &mut self.scratch,
-                &mut self.data,
-                row,
-                &mut self.head_tmp,
-                true,
-            );
-            self.visible[i] = 1;
-            self.sims[i] = Some(rig);
-        }
-    }
-
     /// Stops listening for model files (the renderer goes).
     pub fn dispose(&mut self) {}
 
@@ -1893,7 +1673,6 @@ impl<V: ResidentView> Characters<V> {
         self.restart_clock();
         self.still_key += 1.0;
         self.sims.clear();
-        self.ghosts.clear();
         self.restful.clear();
         self.usable.clear();
         self.footstools.clear();

@@ -428,6 +428,26 @@ pub(super) fn base64(text: &str) -> Vec<u8> {
     }
     out
 }
+/// `bytes` in standard base64, as [`base64`] reads it.
+fn base64_of(bytes: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for c in bytes.chunks(3) {
+        let n = c
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (i, &b)| n | u32::from(b) << (16 - 8 * i));
+        for i in 0..4 {
+            out.push(if i <= c.len() {
+                A[(n >> (18 - 6 * i) & 63) as usize] as char
+            } else {
+                '='
+            });
+        }
+    }
+    out
+}
+
 fn f32s(text: &str) -> Vec<f32> {
     base64(text)
         .chunks(4)
@@ -953,9 +973,9 @@ fn track() -> client_media::visemes::VisemeTrack {
     }
 }
 
-/// Pose data, rows, props and quilts per frame, as recorded (`residents.json`): the scripted lot (sleeping, a cuddle at
-/// the crib, sitting at a table, a ride, talking and hugging, carrying, a guitar, a shower stepped into, walkers, the
-/// stress ghosts, a rebuild) over 24 s.
+/// Pose data, rows, props and quilts per frame, as recorded (`residents.json`; `BLESS=1` re-records it): the scripted
+/// lot (sleeping, a cuddle at the crib, sitting at a table, a ride, talking and hugging, carrying, a guitar, a shower
+/// stepped into, walkers, a rebuild) over 24 s.
 #[test]
 fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
     let g: serde_json::Value = serde_json::from_slice(
@@ -989,9 +1009,14 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
     let speaker = lot.actors.iter().position(|a| a.role == 1.0).unwrap();
     c.view_mut().log.clear();
     let mut drawn_gold: Vec<String> = Vec::new();
+    // (The recording writes the parts drawn only when they change: null for as before.)
+    let mut drawn_was: Option<Vec<String>> = None;
     let mut worst = (0.0f64, String::new());
     let mut full_worst = 0f64;
     let mut bad: Vec<String> = Vec::new();
+    let bless = std::env::var_os("BLESS").is_some();
+    let (mut out_sums, mut out_frames, mut out_full) =
+        (Vec::new(), Vec::new(), serde_json::Map::new());
     for (f, fr) in frames.iter().enumerate() {
         let tt = f as f64 / 30.0;
         t.set(tt);
@@ -1011,9 +1036,6 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
         ]);
         if f == 60 {
             c.set_speech(speaker, Some(track()), now);
-        }
-        if f == 300 {
-            c.stress(5, 0.0, 6.0);
         }
         if f == 450 {
             block_on(c.build_props());
@@ -1048,6 +1070,7 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
                 f64::from(shadows[i * 16 + 14]),
                 f64::from(c.visible[i]),
             ];
+            out_sums.extend(ours.iter().map(|&v| v as f32));
             for (n, &v) in ours.iter().enumerate() {
                 let want = f64::from(sums[(f * rows + i) * per + n]);
                 // (The golden's sums are float32: within its rounding, and float noise.)
@@ -1063,6 +1086,11 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
         }
         // Every number of the rows, at some frames.
         if let Some(full) = g["full"].get(f.to_string()) {
+            let bytes: Vec<u8> = data[..rows * width * 4]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect();
+            out_full.insert(f.to_string(), base64_of(&bytes).into());
             let want = f32s(full.as_str().unwrap());
             for (k, (&v, &w)) in data[..rows * width * 4].iter().zip(&want).enumerate() {
                 let (v, w) = (f64::from(v), f64::from(w));
@@ -1193,12 +1221,37 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
         if !same && bad.len() < 40 {
             bad.push(format!("frame {f} pulled {pulled:?} vs {pulled_gold:?}"));
         }
+        let ring_at = [0, 2, 12, 14].map(|k| f64::from(ring[k]));
+        let drawn_out = (drawn_was.as_ref() != Some(&drawn)).then(|| drawn.clone());
+        drawn_was = Some(drawn);
+        out_frames.push(serde_json::json!({
+            "drawn": drawn_out,
+            "log": log,
+            "ring": ring_at,
+            "covered": covered,
+            "held": held,
+            "pulled": pulled,
+        }));
     }
     eprintln!(
         "worst: {} ({}); every float of the full rows within {full_worst}",
         worst.0, worst.1
     );
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
+    if bless {
+        let out = serde_json::json!({
+            "width": width,
+            "rows": rows,
+            "perRow": per,
+            "sums": base64_of(&out_sums.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>()),
+            "frames": out_frames,
+            "full": out_full,
+        });
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/residents.json");
+        std::fs::write(path, serde_json::to_string(&out).unwrap()).unwrap();
+    } else {
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
     // Quit: no part left drawn, the shadow-only copies with the rest.
     c.clear();
     assert!(c.view().parts.iter().all(|p| !p.enabled));
