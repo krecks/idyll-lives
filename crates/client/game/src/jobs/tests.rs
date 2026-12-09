@@ -28,6 +28,29 @@ fn templates() -> Templates {
     templates_of(content(), &h, &g).unwrap()
 }
 
+/// The templates as `TownJobs` posts them.
+#[cfg(feature = "slow-tests")]
+fn posted() -> Vec<u8> {
+    let (h, g) = files();
+    [h.as_bytes(), &[0], g.as_bytes()].concat()
+}
+
+/// A job as the worker runs it, and its world steps told.
+#[cfg(feature = "slow-tests")]
+fn in_worker(job: &TownJob) -> (TownResult, Vec<WorldStep>) {
+    let notes = RefCell::new(vec![]);
+    let (no, note) = (
+        || false,
+        |n: &[u8]| notes.borrow_mut().push(decode(n).unwrap()),
+    );
+    let mut pass = Pass::new(&no, &note, Some(content()));
+    if TEMPLATES.with(|k| k.borrow().is_none()) {
+        keep_templates(&pass, &posted()).unwrap();
+    }
+    let out = work(&mut pass, &encode(job)).unwrap();
+    (decode(&out).unwrap(), notes.into_inner())
+}
+
 #[cfg(feature = "slow-tests")]
 fn golden<P: AsRef<str>>(parts: impl IntoIterator<Item = (P, Value)>) {
     testing::check_golden("crates/client/game/goldens/jobs.json", parts);
