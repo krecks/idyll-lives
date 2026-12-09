@@ -133,7 +133,6 @@ fn town() -> WorldStructure {
         }
     }
     let (w, d) = (LOTS as f64 * LOT_W, 46.0);
-    let m = json!({ "positions": [], "normals": [], "uvs": [], "indices": [] });
     let objects: Vec<Value> = [(1.0, 44.0, 2.0), (2.0, 61.0, 30.0), (3.0, 141.0, 3.0)]
         .iter()
         .map(|(id, x, z)| {
@@ -141,13 +140,10 @@ fn town() -> WorldStructure {
                 "sellValue": null })
         })
         .collect();
-    serde_json::from_value(json!({ "version": 0, "lotVersion": 0, "mode": "living", "exits": [], "sims": [],
-        "households": [], "walls": [], "openings": openings, "objects": objects,
-        "meshes": { "walls": m, "wallsLow": m, "floors": m },
+    client_base::testing::world(json!({ "openings": openings, "objects": objects,
         "width": w, "depth": d, "plots": plots, "rooms": vec![0; (w * d) as usize],
         "meta": { "kind": "town", "name": "Test", "streets": [], "paths": paths, "facing": facing, "seed": 1,
             "roads": [{ "points": [[-10, 23], [w + 10.0, 23]], "width": 6, "ends": ["out", "out"] }] } }))
-    .expect("a world")
 }
 
 fn source() -> Source {

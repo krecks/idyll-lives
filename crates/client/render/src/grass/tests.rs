@@ -4,9 +4,9 @@
 
 use super::*;
 use crate::gpu::measure::tests::renderer;
-use crate::ground::tests::fixtures::big_world;
 use crate::lot::{look_at, mul, perspective};
 use client_base::quality::{GraphicsPreset, quality};
+use client_base::testing::lands::big_world;
 use client_scene::environment::RGB;
 use client_scene::nature::grass::{GrassLand, grass_field};
 use client_scene::nature::{BareTiles, lawn_changes, lawn_mask};
@@ -66,55 +66,7 @@ fn view(eye: [f32; 3], target: [f32; 3]) -> View {
 
 /// `buffer` read back as words.
 fn words(gpu: &Gpu, buffer: &wgpu::Buffer) -> Vec<u32> {
-    let staging = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: buffer.size(),
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let mut encoder = gpu.device.create_command_encoder(&Default::default());
-    encoder.copy_buffer_to_buffer(buffer, 0, &staging, 0, buffer.size());
-    gpu.queue.submit([encoder.finish()]);
-    staging.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
-    bytemuck::pod_collect_to_vec(&staging.slice(..).get_mapped_range().expect("mapped"))
-}
-
-/// The first level of `texture` (`bpp` bytes a texel) read back, row after row.
-fn texels(gpu: &Gpu, texture: &wgpu::Texture, bpp: u32) -> Vec<u8> {
-    let (w, h) = (texture.width(), texture.height());
-    let stride = (w * bpp).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-    let staging = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: u64::from(stride * h),
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let mut encoder = gpu.device.create_command_encoder(&Default::default());
-    encoder.copy_texture_to_buffer(
-        texture.as_image_copy(),
-        wgpu::TexelCopyBufferInfo {
-            buffer: &staging,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(stride),
-                rows_per_image: None,
-            },
-        },
-        wgpu::Extent3d {
-            width: w,
-            height: h,
-            depth_or_array_layers: 1,
-        },
-    );
-    gpu.queue.submit([encoder.finish()]);
-    staging.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
-    let bytes = staging.slice(..).get_mapped_range().expect("mapped");
-    bytes
-        .chunks(stride as usize)
-        .flat_map(|row| row[..(w * bpp) as usize].to_vec())
-        .collect()
+    bytemuck::pod_collect_to_vec(&gpu.read_buffer(buffer, 0, buffer.size()))
 }
 
 /// The cull's pipelines made here and now from its file (it includes nothing).
@@ -366,9 +318,9 @@ fn the_rectangle_round_the_change_is_sent_and_the_lawn_map_only_when_it_changed(
     assert_eq!(kept.field.town, grown.town);
     assert_eq!(kept.field.shade, grown.shade);
     assert_ne!(bytes, fresh(&world).1);
-    assert_eq!(texels(gpu, &kept.maps.textures[1], 2), bytes);
+    assert_eq!(gpu.read_texture(&kept.maps.textures[1], 2), bytes);
     assert_eq!(kept.maps.lawn_sent, kept.field.lawn);
-    assert_eq!(texels(gpu, &kept.maps.textures[2], 4), grown.lawn);
+    assert_eq!(gpu.read_texture(&kept.maps.textures[2], 4), grown.lawn);
     // A stool (shade, no worn earth): the mask's rectangle sent, the lawn's map not.
     let stool = with_things(
         &world,
@@ -383,7 +335,7 @@ fn the_rectangle_round_the_change_is_sent_and_the_lawn_map_only_when_it_changed(
             remade: false
         }
     );
-    assert_eq!(texels(gpu, &kept.maps.textures[1], 2), fresh(&stool).1);
+    assert_eq!(gpu.read_texture(&kept.maps.textures[1], 2), fresh(&stool).1);
     // Nothing changed: nothing sent.
     let again = WorldStructure {
         version: 2.0,
@@ -397,8 +349,8 @@ fn the_rectangle_round_the_change_is_sent_and_the_lawn_map_only_when_it_changed(
     );
     let sent = kept.refresh(gpu, moved.clone());
     assert!(sent.town.is_some() && !sent.remade);
-    assert_eq!(texels(gpu, &kept.maps.textures[1], 2), fresh(&moved).1);
-    assert_eq!(texels(gpu, &kept.maps.textures[2], 4), kept.field.lawn);
+    assert_eq!(gpu.read_texture(&kept.maps.textures[1], 2), fresh(&moved).1);
+    assert_eq!(gpu.read_texture(&kept.maps.textures[2], 4), kept.field.lawn);
 }
 
 #[test]
@@ -426,8 +378,8 @@ fn a_town_of_another_size_gets_textures_of_its_own_sized_to_it() {
         (kept.field.town_w, kept.field.town_d)
     );
     assert_eq!((lawn.width(), lawn.height()), (32, 32));
-    assert_eq!(texels(gpu, town, 2), fresh(&bigger).1);
+    assert_eq!(gpu.read_texture(town, 2), fresh(&bigger).1);
     assert_eq!(kept.maps.lawn_sent, kept.field.lawn);
-    assert_eq!(texels(gpu, lawn, 4), kept.field.lawn);
+    assert_eq!(gpu.read_texture(lawn, 4), kept.field.lawn);
     assert_eq!(kept.maps.block.town[..2], [32.0, 32.0]);
 }

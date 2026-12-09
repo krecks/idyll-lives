@@ -23,13 +23,9 @@ pub fn world_of(
     car_parks: Option<&[CarPark]>,
     size: &Value,
 ) -> WorldStructure {
-    let m = json!({ "positions": [], "normals": [], "uvs": [], "indices": [] });
-    let mut w: WorldStructure = serde_json::from_value(json!({
-        "version": 0, "lotVersion": 0, "mode": "living", "width": size["width"], "depth": size["depth"], "storeyDepth": size.get("storeyDepth"),
-        "objects": [], "sims": [], "households": [], "plots": [], "exits": [], "rooms": [], "walls": [], "openings": [],
-        "meshes": { "walls": m, "wallsLow": m, "floors": m },
-    }))
-    .expect("a world");
+    let mut w = client_base::testing::world(
+        json!({ "width": size["width"], "depth": size["depth"], "storeyDepth": size.get("storeyDepth") }),
+    );
     w.plots = plots.to_vec();
     w.meta = Some(meta.clone());
     w.parking = parking.map(<[ParkingBay]>::to_vec);

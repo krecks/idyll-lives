@@ -329,18 +329,7 @@ fn core(gpu: &Gpu, views: u32) -> Core {
 
 /// `buffer` read back as floats.
 fn floats(gpu: &Gpu, buffer: &wgpu::Buffer) -> Vec<f32> {
-    let staging = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: buffer.size(),
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let mut encoder = gpu.device.create_command_encoder(&Default::default());
-    encoder.copy_buffer_to_buffer(buffer, 0, &staging, 0, buffer.size());
-    gpu.queue.submit([encoder.finish()]);
-    staging.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
-    bytemuck::pod_collect_to_vec(&staging.slice(..).get_mapped_range().expect("mapped"))
+    bytemuck::pod_collect_to_vec(&gpu.read_buffer(buffer, 0, buffer.size()))
 }
 
 /// `lib/skinned.wgsl`'s `unoct`.

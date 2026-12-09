@@ -640,10 +640,10 @@ fn flow_texture(gpu: &Gpu, (width, height): (u32, u32)) -> wgpu::Texture {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ground::tests::fixtures::{SIDE, plain};
     use crate::ground::tests::on_gpu::grounded;
     use crate::lot::{Camera, Light, look_at, mul, perspective};
     use client_base::render_types::{Shading, WallMode};
+    use client_base::testing::lands::{SIDE, plain};
     use client_scene::land_bake::bake_land;
     use client_scene::nature::Growth;
 

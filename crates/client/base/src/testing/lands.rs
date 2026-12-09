@@ -1,10 +1,10 @@
-//! Hand-made big worlds for the landscape's tests. A town in a valley with
+//! Hand-made big worlds for the landscape's tests (the scene's and the renderer's). A town in a valley with
 //! hamlets, roads, woods, meadows, fields, an orchard and a pond; the same with a relief grid; a river with a bridge over
 //! it; an island whose sea touches all four edges.
 
-use client_base::protocol_town::Relief;
-use client_base::protocol_world::WorldStructure;
-use client_worldgen::roads_basics::inside;
+use crate::pmath::inside;
+use crate::protocol_town::Relief;
+use crate::protocol_world::WorldStructure;
 use serde_json::{Value, json};
 use std::f64::consts::PI;
 
@@ -32,12 +32,10 @@ fn blob(cx: f64, cz: f64, r: f64) -> Vec<[f64; 2]> {
 
 /// A world of `meta` round `plots`, with nothing indoors.
 pub fn big_world(meta: Value, plots: Value, side: f64) -> WorldStructure {
-    let m = json!({ "positions": [], "normals": [], "uvs": [], "indices": [] });
-    serde_json::from_value(json!({
-        "version": 1, "lotVersion": 1, "mode": "living", "width": side, "depth": side, "objects": [], "sims": [], "households": [],
-        "plots": plots, "exits": [], "rooms": vec![0; (side * side) as usize], "walls": [], "openings": [], "meta": meta, "meshes": { "walls": m, "wallsLow": m, "floors": m }
+    super::world(json!({
+        "version": 1, "lotVersion": 1, "width": side, "depth": side, "plots": plots,
+        "rooms": vec![0; (side * side) as usize], "meta": meta
     }))
-    .expect("a world")
 }
 
 fn town_plots() -> Value {
@@ -126,7 +124,7 @@ pub fn valley_relief(top: f64, low: f64) -> Relief {
             h.push(if water.iter().any(|p| inside(p, x, z)) {
                 0.0
             } else {
-                client_base::js::round(m * 10.0)
+                crate::js::round(m * 10.0)
             });
         }
     }

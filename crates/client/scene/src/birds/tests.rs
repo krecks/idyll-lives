@@ -207,7 +207,6 @@ fn lot() -> Lot {
             rooms[z * W + x] = 1;
         }
     }
-    let m = json!({ "positions": [], "normals": [], "uvs": [], "indices": [] });
     let plot = |id: u32, x: f64, z: f64, w: f64, d: f64, house: [f64; 4], extra: Value| {
         let mut p = json!({ "id": id, "name": format!("Plot {id}"), "x": x, "z": z, "w": w, "d": d, "public": false, "entry": null, "house": house });
         for (k, v) in extra.as_object().into_iter().flatten() {
@@ -215,16 +214,13 @@ fn lot() -> Lot {
         }
         p
     };
-    let world: WorldStructure = serde_json::from_value(json!({
-        "version": 1, "lotVersion": 1, "mode": "living", "width": W, "depth": W, "storeys": 2,
+    let world = client_base::testing::world(json!({
+        "version": 1, "lotVersion": 1, "width": W, "depth": W, "storeys": 2,
         "objects": [{ "id": 1, "def": "chair", "x": 16, "z": 18, "w": 1, "d": 1, "rot": 0, "quality": 0, "sellValue": null }],
-        "sims": [], "households": [], "exits": [], "walls": [], "openings": [],
         "plots": [plot(0, 16.0, 16.0, 20.0, 20.0, [20.0, 22.0, 30.0, 30.0], json!({})), plot(1, 38.0, 16.0, 16.0, 20.0, [42.0, 22.0, 50.0, 30.0], json!({ "roof": [0, 0], "storeys": 1 }))],
         "rooms": rooms, "floors": [[18, 20, 1]],
-        "meta": { "streets": [{ "x": 0, "z": 38, "w": W, "d": 4 }], "paths": [{ "x": 24, "z": 30, "w": 2, "d": 8 }] },
-        "meshes": { "walls": m, "wallsLow": m, "floors": m }
-    }))
-    .expect("the lot's world");
+        "meta": { "streets": [{ "x": 0, "z": 38, "w": W, "d": 4 }], "paths": [{ "x": 24, "z": 30, "w": 2, "d": 8 }] }
+    }));
     // A gabled roof's ridge along x at z 26, 7.35 m up.
     let (ridge, roof_top) = roof_ridge(|f| {
         let mut x = 20.0;
