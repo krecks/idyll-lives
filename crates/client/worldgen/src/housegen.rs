@@ -535,12 +535,163 @@ fn attempt_house(
     };
     let max_w = lot.width - 2.0 * margins.side;
     let max_d = lot.depth - front - margins.back;
-    let mut w_ = max_w.min(between(rng, cls.width));
-    let mut d_ = max_d.min(between(rng, cls.depth));
+    let w_ = max_w.min(between(rng, cls.width));
+    let d_ = max_d.min(between(rng, cls.depth));
     if w_ < 6.0 || d_ < 6.0 {
         return Attempt::None;
     }
 
+    let (mut lists, base, w_, d_) = room_lists(
+        cfg, rng, lot_size, bedrooms, living, two, extra_bath, row, w_, d_,
+    );
+    let Some((mut g, house, w_)) = ground_floor(cfg, rng, lot, front, &mut lists, base, w_, d_)
+    else {
+        return Attempt::None;
+    };
+
+    let mut up: Option<Floor> = None;
+    if two {
+        up = upper_floor(cfg, info, rng, &house, &mut g, &lists[1]);
+        while up.is_none() && lists[1].len() > base[1] {
+            lists[1].pop();
+            up = upper_floor(cfg, info, rng, &house, &mut g, &lists[1]);
+        }
+        if up.is_none() {
+            return Attempt::None;
+        }
+    }
+    let mut has: HashSet<String> = lists[0].iter().chain(lists[1].iter()).cloned().collect();
+    // What the rooms become for the people living here (a draw of its own).
+    let fs = seed_of(rng);
+    let furnishing = {
+        let rooms: Vec<(u32, usize, &Room)> = g
+            .rooms
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (g.id, i, r))
+            .chain(
+                up.iter()
+                    .flat_map(|u| u.rooms.iter().enumerate().map(|(i, r)| (u.id, i, r))),
+            )
+            .collect();
+        fit_for(cfg, info, &mut random(fs), &rooms, residents)
+    };
+    // A basement, if the house gets one and it fits (fewer rooms down there if they don't).
+    let (basement, below) = basement_under(
+        cfg,
+        info,
+        below_rng,
+        lot_size,
+        &mut has,
+        &house,
+        &mut g,
+        lamp_tiles,
+        &furnishing,
+    );
+    garden_door(&mut g, &house, rng);
+    windows(cfg, rng, &mut g, &house, window_tiles, None);
+    if let Some(u) = up.as_mut() {
+        windows(cfg, rng, u, &house, window_tiles, None);
+    }
+    // A stairwell that leaves the ground floor without room for what must be there: try the house without a basement.
+    if !furnish(cfg, info, rng, &mut g, &has, lamp_tiles, &furnishing) {
+        return if basement.is_some() {
+            Attempt::Basement
+        } else {
+            Attempt::None
+        };
+    }
+    if let Some(u) = up.as_mut()
+        && !furnish(cfg, info, rng, u, &has, lamp_tiles, &furnishing)
+    {
+        return Attempt::None;
+    }
+    let door = g
+        .edges
+        .iter()
+        .find(|&(e, k)| k == EdgeKind::Door && e.h && e.zf() == house.z);
+    let door_x = door.map_or(house.x + (w_ / 2.0).floor(), |(e, _)| e.xf());
+    // Named before the garden is laid out (a bigger garden draws more numbers: the same house keeps its name).
+    let house_word = vec!["House".to_string()];
+    let first = pick(rng, &cfg.names.first).clone();
+    let name = format!(
+        "{first} {}",
+        pick(rng, cfg.names.second.get(&cls.label).unwrap_or(&house_word))
+    );
+    // The lot: the whole one, or one cut to fit the house.
+    let plot = match fit {
+        Some((spec, seed)) => fit_lot(spec, &mut random(seed), &house, door_x, row),
+        None => LotCut {
+            x: 0.0,
+            width: lot.width,
+            depth: lot.depth,
+        },
+    };
+    // (A shell has nothing in its garden: the last numbers drawn, so the rest is as anyone's.)
+    if !matches!(residents, Some(Furnishing::Shell)) {
+        let line = washes_without_drying(info, &[Some(&g), up.as_ref(), basement.as_ref()]);
+        lay_garden(cfg, info, rng, &mut g, &house, plot, line);
+    }
+
+    // Spawns in front of the front door.
+    let spawns = vec![
+        [door_x + 0.5, house.z - 1.5],
+        [door_x + 1.5, house.z - 1.5],
+        [door_x - 0.5, house.z - 1.5],
+        [door_x + 2.5, house.z - 1.5],
+    ];
+
+    let description = describe(
+        cfg, cls, bedrooms, two, extra_bath, &lists, base, &g, &below,
+    );
+
+    let out = |f: &Floor| {
+        let mut e = edges_out(f);
+        // The front door first (the garden path and driveway start from it).
+        e.doors
+            .sort_by_key(|d| !(d.axis == Axis::X && d.z == house.z));
+        Storey {
+            walls: e.walls,
+            doors: e.doors,
+            windows: Some(e.windows),
+            objects: f.objects.iter().map(placement).collect(),
+            rooms: Some(planned(&f.rooms)),
+        }
+    };
+    let ground = out(&g);
+    let template = HouseTemplate {
+        id: String::new(),
+        name,
+        description,
+        bedrooms,
+        walls: ground.walls,
+        doors: ground.doors,
+        windows: ground.windows,
+        objects: ground.objects,
+        spawns,
+        upper: up.as_ref().map(out),
+        basement: basement.as_ref().map(out),
+        rooms: ground.rooms,
+        class: Some(cls.label.clone()),
+        lot: None,
+    };
+    Attempt::House(Box::new((template, fit.map(|_| plot))))
+}
+
+/// The rooms of each floor, and the footprint shrunk until they need it (`lists[0]` the ground, `lists[1]` upstairs).
+#[allow(clippy::too_many_arguments)]
+fn room_lists(
+    cfg: &HouseGenConfig,
+    rng: &mut Rng,
+    lot_size: &str,
+    bedrooms: f64,
+    living: bool,
+    two: bool,
+    extra_bath: bool,
+    row: bool,
+    mut w_: f64,
+    mut d_: f64,
+) -> ([Vec<String>; 2], [usize; 2], f64, f64) {
     // Who goes where (lists[0] the ground, lists[1] upstairs).
     let mut lists: [Vec<String>; 2] = [vec!["kitchen".into()], vec![]];
     if living || two {
@@ -644,6 +795,22 @@ fn attempt_house(
             lists[l].pop();
         }
     }
+    (lists, base, w_, d_)
+}
+
+/// The ground floor and where it stands, an extra room fewer or a smaller house each time it fails.
+#[allow(clippy::too_many_arguments)]
+fn ground_floor(
+    cfg: &HouseGenConfig,
+    rng: &mut Rng,
+    lot: Dims,
+    front: f64,
+    lists: &mut [Vec<String>; 2],
+    base: [usize; 2],
+    mut w_: f64,
+    mut d_: f64,
+) -> Option<(Floor, Rect, f64)> {
+    let margins = &cfg.margins;
     // A floor that doesn't fall into rooms of their sizes: an extra room fewer, else a smaller house.
     let mut g: Option<Floor> = None;
     let mut house = Rect::new(0.0, front, w_, d_);
@@ -673,38 +840,22 @@ fn attempt_house(
             break;
         }
     }
-    let Some(mut g) = g else {
-        return Attempt::None;
-    };
+    g.map(|g| (g, house, w_))
+}
 
-    let mut up: Option<Floor> = None;
-    if two {
-        up = upper_floor(cfg, info, rng, &house, &mut g, &lists[1]);
-        while up.is_none() && lists[1].len() > base[1] {
-            lists[1].pop();
-            up = upper_floor(cfg, info, rng, &house, &mut g, &lists[1]);
-        }
-        if up.is_none() {
-            return Attempt::None;
-        }
-    }
-    let mut has: HashSet<String> = lists[0].iter().chain(lists[1].iter()).cloned().collect();
-    // What the rooms become for the people living here (a draw of its own).
-    let fs = seed_of(rng);
-    let furnishing = {
-        let rooms: Vec<(u32, usize, &Room)> = g
-            .rooms
-            .iter()
-            .enumerate()
-            .map(|(i, r)| (g.id, i, r))
-            .chain(
-                up.iter()
-                    .flat_map(|u| u.rooms.iter().enumerate().map(|(i, r)| (u.id, i, r))),
-            )
-            .collect();
-        fit_for(cfg, info, &mut random(fs), &rooms, residents)
-    };
-    // A basement, if the house gets one and it fits (fewer rooms down there if they don't).
+/// The basement and its rooms' kinds, if the house gets one (`below_rng` drawn) and it fits; adds them to `has`.
+#[allow(clippy::too_many_arguments)]
+fn basement_under(
+    cfg: &HouseGenConfig,
+    info: Info,
+    below_rng: Option<&mut Rng>,
+    lot_size: &str,
+    has: &mut HashSet<String>,
+    house: &Rect,
+    g: &mut Floor,
+    lamp_tiles: f64,
+    furnishing: &Fit,
+) -> (Option<Floor>, Vec<String>) {
     let mut basement: Option<Floor> = None;
     let mut below: Vec<String> = Vec::new();
     let bspec = cfg.basement.as_ref();
@@ -741,15 +892,7 @@ fn attempt_house(
             let mut with = has.clone();
             with.extend(kinds.iter().cloned());
             basement = basement_floor(
-                cfg,
-                info,
-                brng,
-                &house,
-                &mut g,
-                &kinds,
-                &with,
-                lamp_tiles,
-                &furnishing,
+                cfg, info, brng, house, g, &kinds, &with, lamp_tiles, furnishing,
             );
             if basement.is_none() {
                 continue;
@@ -759,59 +902,23 @@ fn attempt_house(
         }
         has.extend(below.iter().cloned());
     }
-    garden_door(&mut g, &house, rng);
-    windows(cfg, rng, &mut g, &house, window_tiles, None);
-    if let Some(u) = up.as_mut() {
-        windows(cfg, rng, u, &house, window_tiles, None);
-    }
-    // A stairwell that leaves the ground floor without room for what must be there: try the house without a basement.
-    if !furnish(cfg, info, rng, &mut g, &has, lamp_tiles, &furnishing) {
-        return if basement.is_some() {
-            Attempt::Basement
-        } else {
-            Attempt::None
-        };
-    }
-    if let Some(u) = up.as_mut()
-        && !furnish(cfg, info, rng, u, &has, lamp_tiles, &furnishing)
-    {
-        return Attempt::None;
-    }
-    let door = g
-        .edges
-        .iter()
-        .find(|&(e, k)| k == EdgeKind::Door && e.h && e.zf() == house.z);
-    let door_x = door.map_or(house.x + (w_ / 2.0).floor(), |(e, _)| e.xf());
-    // Named before the garden is laid out (a bigger garden draws more numbers: the same house keeps its name).
-    let house_word = vec!["House".to_string()];
-    let first = pick(rng, &cfg.names.first).clone();
-    let name = format!(
-        "{first} {}",
-        pick(rng, cfg.names.second.get(&cls.label).unwrap_or(&house_word))
-    );
-    // The lot: the whole one, or one cut to fit the house.
-    let plot = match fit {
-        Some((spec, seed)) => fit_lot(spec, &mut random(seed), &house, door_x, row),
-        None => LotCut {
-            x: 0.0,
-            width: lot.width,
-            depth: lot.depth,
-        },
-    };
-    // (A shell has nothing in its garden: the last numbers drawn, so the rest is as anyone's.)
-    if !matches!(residents, Some(Furnishing::Shell)) {
-        let line = washes_without_drying(info, &[Some(&g), up.as_ref(), basement.as_ref()]);
-        lay_garden(cfg, info, rng, &mut g, &house, plot, line);
-    }
+    (basement, below)
+}
 
-    // Spawns in front of the front door.
-    let spawns = vec![
-        [door_x + 0.5, house.z - 1.5],
-        [door_x + 1.5, house.z - 1.5],
-        [door_x - 0.5, house.z - 1.5],
-        [door_x + 2.5, house.z - 1.5],
-    ];
-
+/// The house's one-line description: bedrooms, living room, bathrooms, extras and basement.
+#[allow(clippy::too_many_arguments)]
+fn describe(
+    cfg: &HouseGenConfig,
+    cls: &HouseClass,
+    bedrooms: f64,
+    two: bool,
+    extra_bath: bool,
+    lists: &[Vec<String>; 2],
+    base: [usize; 2],
+    g: &Floor,
+    below: &[String],
+) -> String {
+    let bspec = cfg.basement.as_ref();
     let words = ["no", "one", "two", "three", "four", "five", "six"];
     let mut parts: Vec<String> = vec![format!(
         "{} bedroom{}",
@@ -822,7 +929,7 @@ fn attempt_house(
     )];
     if lists[0].iter().any(|k| k == "living") {
         parts.push(
-            if has_open_plan(&g) {
+            if has_open_plan(g) {
                 "an open kitchen and living room"
             } else {
                 "a living room"
@@ -864,38 +971,7 @@ fn attempt_house(
         cls.label,
         list_of(&parts)
     );
-
-    let out = |f: &Floor| {
-        let mut e = edges_out(f);
-        // The front door first (the garden path and driveway start from it).
-        e.doors
-            .sort_by_key(|d| !(d.axis == Axis::X && d.z == house.z));
-        Storey {
-            walls: e.walls,
-            doors: e.doors,
-            windows: Some(e.windows),
-            objects: f.objects.iter().map(placement).collect(),
-            rooms: Some(planned(&f.rooms)),
-        }
-    };
-    let ground = out(&g);
-    let template = HouseTemplate {
-        id: String::new(),
-        name,
-        description,
-        bedrooms,
-        walls: ground.walls,
-        doors: ground.doors,
-        windows: ground.windows,
-        objects: ground.objects,
-        spawns,
-        upper: up.as_ref().map(out),
-        basement: basement.as_ref().map(out),
-        rooms: ground.rooms,
-        class: Some(cls.label.clone()),
-        lot: None,
-    };
-    Attempt::House(Box::new((template, fit.map(|_| plot))))
+    description
 }
 
 /// A placed thing as a layout lists it.
@@ -1559,66 +1635,9 @@ fn basement_floor(
             && d >= kinds.iter().fold(0.0, |n, k| n + min_side(cfg, k))
             && d <= kinds.iter().fold(0.0, |n, k| n + longest(k, w))
     };
-    struct Spot {
-        across: bool,
-        u: f64,
-        first: bool,
-        room: Room,
-        dark: bool,
-    }
-    let mut spots: Vec<Spot> = Vec::new();
-    let down: Vec<Room> = g
-        .rooms
-        .iter()
-        .filter(|r| DOWN_ROOMS.contains(&r.kind.as_str()))
-        .cloned()
-        .collect();
-    for room in shuffle(rng, down) {
-        let r = room.r;
-        // Its outside walls (towards the street, then clockwise).
-        let out = [
-            r.z == house.z,
-            r.x + r.w == house.x + house.w,
-            r.z + r.d == house.z + house.d,
-            r.x == house.x,
-        ];
-        let only = out.iter().filter(|&&o| o).count() == 1;
-        // Never there in a kitchen or living room open to the other (its windows light both).
-        let opened = g
-            .open
-            .as_ref()
-            .is_some_and(|o| o.iter().any(|&(x, z)| inside(&r, x as f64, z as f64)));
-        for across in [false, true] {
-            let (u0, n) = if across { (r.z, r.d) } else { (r.x, r.w) };
-            let (low, high) = (
-                only && out[if across { 0 } else { 3 }],
-                only && out[if across { 2 } else { 1 }],
-            );
-            if !(low && opened) {
-                spots.push(Spot {
-                    across,
-                    u: u0,
-                    first: true,
-                    room: room.clone(),
-                    dark: low,
-                });
-            }
-            if !(high && opened) {
-                spots.push(Spot {
-                    across,
-                    u: u0 + n - 1.0,
-                    first: false,
-                    room: room.clone(),
-                    dark: high,
-                });
-            }
-        }
-    }
-    // The kitchen last (it wants its floor for an island), and a room's only outside wall only if nothing else will do.
-    let mut spots = shuffle(rng, spots);
-    spots.sort_by_key(|s| 2 * s.dark as i32 + (s.room.kind == "kitchen") as i32);
+    let spots = stair_spots(rng, house, g);
     let mut total = 0;
-    for Spot {
+    for StairSpot {
         across,
         u,
         first,
@@ -1767,6 +1786,71 @@ fn basement_floor(
         }
     }
     None
+}
+
+/// Where stairs down may go: along a wall of a ground-floor room, across or along it, at either end.
+struct StairSpot {
+    across: bool,
+    u: f64,
+    first: bool,
+    room: Room,
+    dark: bool,
+}
+
+/// The stairs' spots in the order to try them: shuffled, the kitchen and a room's only outside wall last.
+fn stair_spots(rng: &mut Rng, house: &Rect, g: &Floor) -> Vec<StairSpot> {
+    let mut spots: Vec<StairSpot> = Vec::new();
+    let down: Vec<Room> = g
+        .rooms
+        .iter()
+        .filter(|r| DOWN_ROOMS.contains(&r.kind.as_str()))
+        .cloned()
+        .collect();
+    for room in shuffle(rng, down) {
+        let r = room.r;
+        // Its outside walls (towards the street, then clockwise).
+        let out = [
+            r.z == house.z,
+            r.x + r.w == house.x + house.w,
+            r.z + r.d == house.z + house.d,
+            r.x == house.x,
+        ];
+        let only = out.iter().filter(|&&o| o).count() == 1;
+        // Never there in a kitchen or living room open to the other (its windows light both).
+        let opened = g
+            .open
+            .as_ref()
+            .is_some_and(|o| o.iter().any(|&(x, z)| inside(&r, x as f64, z as f64)));
+        for across in [false, true] {
+            let (u0, n) = if across { (r.z, r.d) } else { (r.x, r.w) };
+            let (low, high) = (
+                only && out[if across { 0 } else { 3 }],
+                only && out[if across { 2 } else { 1 }],
+            );
+            if !(low && opened) {
+                spots.push(StairSpot {
+                    across,
+                    u: u0,
+                    first: true,
+                    room: room.clone(),
+                    dark: low,
+                });
+            }
+            if !(high && opened) {
+                spots.push(StairSpot {
+                    across,
+                    u: u0 + n - 1.0,
+                    first: false,
+                    room: room.clone(),
+                    dark: high,
+                });
+            }
+        }
+    }
+    // The kitchen last (it wants its floor for an island), and a room's only outside wall only if nothing else will do.
+    let mut spots = shuffle(rng, spots);
+    spots.sort_by_key(|s| 2 * s.dark as i32 + (s.room.kind == "kitchen") as i32);
+    spots
 }
 
 /// Descending by number, as `(a, b) => b - a` sorts (stable).
@@ -2152,60 +2236,7 @@ fn fit_for(
     let Some(residents) = residents else {
         return fit;
     };
-    #[derive(Clone, Copy, PartialEq, Debug)]
-    enum Sleeper {
-        Couple,
-        Adults,
-        Children,
-        Adult,
-        Child,
-    }
-    let mut sleepers: Vec<Sleeper> =
-        std::iter::repeat_n(Sleeper::Couple, residents.couples as usize)
-            .chain(std::iter::repeat_n(
-                Sleeper::Adult,
-                residents.adults as usize,
-            ))
-            .chain(std::iter::repeat_n(
-                Sleeper::Child,
-                residents.children as usize,
-            ))
-            .collect();
-    let mut bedrooms: Vec<(u32, usize, &Room)> = rooms
-        .iter()
-        .filter(|(_, _, r)| r.kind == "bedroom")
-        .copied()
-        .collect();
-    bedrooms.sort_by(|a, b| cmp_asc(b.2.r.w * b.2.r.d, a.2.r.w * a.2.r.d));
-    // Two of `one` into a room for two.
-    let pair = |sleepers: &mut Vec<Sleeper>, one: Sleeper, two: Sleeper| {
-        let Some(i) = sleepers.iter().position(|&s| s == one) else {
-            return false;
-        };
-        let Some(j) = sleepers
-            .iter()
-            .skip(i + 1)
-            .position(|&s| s == one)
-            .map(|j| j + i + 1)
-        else {
-            return false;
-        };
-        sleepers.remove(j);
-        sleepers[i] = two;
-        true
-    };
-    while sleepers.len() > bedrooms.len()
-        && (pair(&mut sleepers, Sleeper::Child, Sleeper::Children)
-            || pair(&mut sleepers, Sleeper::Adult, Sleeper::Adults))
-    {}
-    let order = [
-        Sleeper::Couple,
-        Sleeper::Adults,
-        Sleeper::Children,
-        Sleeper::Adult,
-        Sleeper::Child,
-    ];
-    sleepers.sort_by_key(|s| order.iter().position(|o| o == s));
+    let (sleepers, bedrooms) = sleepers_and_bedrooms(&residents, rooms);
     let toys: Vec<Slot> = spec.child_room.clone().unwrap_or_default();
     // Beds every child here may sleep in; none such, a single bed.
     let for_children = |beds: Option<&Vec<String>>| {
@@ -2260,6 +2291,70 @@ fn fit_for(
         }
     }
     fit
+}
+
+/// Who sleeps in a bedroom: alone, a couple, or two adults or children sharing.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Sleeper {
+    Couple,
+    Adults,
+    Children,
+    Adult,
+    Child,
+}
+
+/// The sleepers, paired up while short of bedrooms, in order of need, and the bedrooms biggest first.
+fn sleepers_and_bedrooms<'a>(
+    residents: &Residents,
+    rooms: &[(u32, usize, &'a Room)],
+) -> (Vec<Sleeper>, Vec<(u32, usize, &'a Room)>) {
+    let mut sleepers: Vec<Sleeper> =
+        std::iter::repeat_n(Sleeper::Couple, residents.couples as usize)
+            .chain(std::iter::repeat_n(
+                Sleeper::Adult,
+                residents.adults as usize,
+            ))
+            .chain(std::iter::repeat_n(
+                Sleeper::Child,
+                residents.children as usize,
+            ))
+            .collect();
+    let mut bedrooms: Vec<(u32, usize, &Room)> = rooms
+        .iter()
+        .filter(|(_, _, r)| r.kind == "bedroom")
+        .copied()
+        .collect();
+    bedrooms.sort_by(|a, b| cmp_asc(b.2.r.w * b.2.r.d, a.2.r.w * a.2.r.d));
+    // Two of `one` into a room for two.
+    let pair = |sleepers: &mut Vec<Sleeper>, one: Sleeper, two: Sleeper| {
+        let Some(i) = sleepers.iter().position(|&s| s == one) else {
+            return false;
+        };
+        let Some(j) = sleepers
+            .iter()
+            .skip(i + 1)
+            .position(|&s| s == one)
+            .map(|j| j + i + 1)
+        else {
+            return false;
+        };
+        sleepers.remove(j);
+        sleepers[i] = two;
+        true
+    };
+    while sleepers.len() > bedrooms.len()
+        && (pair(&mut sleepers, Sleeper::Child, Sleeper::Children)
+            || pair(&mut sleepers, Sleeper::Adult, Sleeper::Adults))
+    {}
+    let order = [
+        Sleeper::Couple,
+        Sleeper::Adults,
+        Sleeper::Children,
+        Sleeper::Adult,
+        Sleeper::Child,
+    ];
+    sleepers.sort_by_key(|s| order.iter().position(|o| o == s));
+    (sleepers, bedrooms)
 }
 
 /// What `furnish` may take back: everything placed on the floor and the tiles it took.
@@ -3122,83 +3217,8 @@ fn table_set(f: &mut Floor, r: &Rect, info: Info, rng: &mut Rng, set: &TableSet)
     for def in shuffle(rng, tables) {
         let table = info.get(&def).unwrap();
         let [fw, fd] = table.footprint;
-        struct Spot {
-            x: f64,
-            z: f64,
-            rot: f64,
-            score: f64,
-        }
-        let mut spots: Vec<Spot> = Vec::new();
-        if set.wall == Some(true) {
-            // Back to a wall, front into the room (as `place` puts furniture).
-            for side in 0..4 {
-                let rot = [0.0, 3.0, 2.0, 1.0][side];
-                let (w, d) = if rot % 2.0 == 0.0 { (fw, fd) } else { (fd, fw) };
-                let line = if side % 2 == 0 { r.w - w } else { r.d - d };
-                let mut i = 0.0;
-                while i <= line {
-                    let x = if side == 0 || side == 2 {
-                        r.x + i
-                    } else if side == 3 {
-                        r.x
-                    } else {
-                        r.x + r.w - w
-                    };
-                    let z = if side == 1 || side == 3 {
-                        r.z + i
-                    } else if side == 0 {
-                        r.z
-                    } else {
-                        r.z + r.d - d
-                    };
-                    spots.push(Spot {
-                        x,
-                        z,
-                        rot,
-                        score: rng(),
-                    });
-                    i += 1.0;
-                }
-            }
-        } else {
-            let (cx, cz) = (r.x + r.w / 2.0, r.z + r.d / 2.0);
-            for turned in [0.0, 1.0] {
-                let (w, d) = if turned == 1.0 { (fd, fw) } else { (fw, fd) };
-                let mut z = r.z;
-                while z + d <= r.z + r.d {
-                    let mut x = r.x;
-                    while x + w <= r.x + r.w {
-                        // Facing into the room, either way if both are (an island's cook at the front, its stools behind).
-                        let rots: Vec<f64> = [turned, turned + 2.0]
-                            .into_iter()
-                            .filter(|&rot| {
-                                let t = front_tile(x, z, w, d, rot);
-                                inside(r, t[0], t[1])
-                            })
-                            .collect();
-                        // Room for chairs and a way round them on every side; else as near the middle as can be.
-                        let gap = (x - r.x)
-                            .min(z - r.z)
-                            .min(r.x + r.w - x - w)
-                            .min(r.z + r.d - z - d);
-                        for rot in rots {
-                            spots.push(Spot {
-                                x,
-                                z,
-                                rot,
-                                score: gap.min(2.0) * 4.0
-                                    - pmath::hypot(x + w / 2.0 - cx, z + d / 2.0 - cz)
-                                    + rng(),
-                            });
-                        }
-                        x += 1.0;
-                    }
-                    z += 1.0;
-                }
-            }
-        }
-        spots.sort_by(|a, b| cmp_desc(a.score, b.score));
-        for &Spot { x, z, rot, .. } in spots.iter().take(48) {
+        let spots = table_spots(r, [fw, fd], set.wall == Some(true), rng);
+        for &TableSpot { x, z, rot, .. } in spots.iter().take(48) {
             let (w, d) = if rot % 2.0 == 0.0 { (fw, fd) } else { (fd, fw) };
             let mine = tiles_of(x, z, w, d);
             let front = front_tile(x, z, w, d, rot);
@@ -3302,6 +3322,89 @@ fn table_set(f: &mut Floor, r: &Rect, info: Info, rng: &mut Rng, set: &TableSet)
         }
     }
     false
+}
+
+/// Where a table may stand in a room, and the score it is tried in order of.
+struct TableSpot {
+    x: f64,
+    z: f64,
+    rot: f64,
+    score: f64,
+}
+
+/// The spots for a table `[fw, fd]` big, best first: back to a wall (`wall`), else free in the room.
+fn table_spots(r: &Rect, [fw, fd]: [f64; 2], wall: bool, rng: &mut Rng) -> Vec<TableSpot> {
+    let mut spots: Vec<TableSpot> = Vec::new();
+    if wall {
+        // Back to a wall, front into the room (as `place` puts furniture).
+        for side in 0..4 {
+            let rot = [0.0, 3.0, 2.0, 1.0][side];
+            let (w, d) = if rot % 2.0 == 0.0 { (fw, fd) } else { (fd, fw) };
+            let line = if side % 2 == 0 { r.w - w } else { r.d - d };
+            let mut i = 0.0;
+            while i <= line {
+                let x = if side == 0 || side == 2 {
+                    r.x + i
+                } else if side == 3 {
+                    r.x
+                } else {
+                    r.x + r.w - w
+                };
+                let z = if side == 1 || side == 3 {
+                    r.z + i
+                } else if side == 0 {
+                    r.z
+                } else {
+                    r.z + r.d - d
+                };
+                spots.push(TableSpot {
+                    x,
+                    z,
+                    rot,
+                    score: rng(),
+                });
+                i += 1.0;
+            }
+        }
+    } else {
+        let (cx, cz) = (r.x + r.w / 2.0, r.z + r.d / 2.0);
+        for turned in [0.0, 1.0] {
+            let (w, d) = if turned == 1.0 { (fd, fw) } else { (fw, fd) };
+            let mut z = r.z;
+            while z + d <= r.z + r.d {
+                let mut x = r.x;
+                while x + w <= r.x + r.w {
+                    // Facing into the room, either way if both are (an island's cook at the front, its stools behind).
+                    let rots: Vec<f64> = [turned, turned + 2.0]
+                        .into_iter()
+                        .filter(|&rot| {
+                            let t = front_tile(x, z, w, d, rot);
+                            inside(r, t[0], t[1])
+                        })
+                        .collect();
+                    // Room for chairs and a way round them on every side; else as near the middle as can be.
+                    let gap = (x - r.x)
+                        .min(z - r.z)
+                        .min(r.x + r.w - x - w)
+                        .min(r.z + r.d - z - d);
+                    for rot in rots {
+                        spots.push(TableSpot {
+                            x,
+                            z,
+                            rot,
+                            score: gap.min(2.0) * 4.0
+                                - pmath::hypot(x + w / 2.0 - cx, z + d / 2.0 - cz)
+                                + rng(),
+                        });
+                    }
+                    x += 1.0;
+                }
+                z += 1.0;
+            }
+        }
+    }
+    spots.sort_by(|a, b| cmp_desc(a.score, b.score));
+    spots
 }
 
 /// Small things on tops in room `r`: each on the emptiest top of a kind it may go on (a table's in its middle,
@@ -3600,149 +3703,7 @@ fn mount(
         true
     };
     match layer {
-        MountLayer::Wall => {
-            // Only what belongs over a window (curtains) hangs on one, and that only over one, just as wide.
-            let window = thing.is_some_and(|t| t.over_window == Some(true));
-            let backed = |f: &Floor, e: Edge| {
-                f.edges.is(e, EdgeKind::Wall) || (window && f.edges.is(e, EdgeKind::Window))
-            };
-            let glass = |f: &Floor, e: Edge| f.edges.is(e, EdgeKind::Window);
-            let beyond = |backs: &[Edge]| {
-                let (first, last) = (backs[0], backs[backs.len() - 1]);
-                if first.h {
-                    [
-                        Edge {
-                            x: first.x - 1,
-                            ..first
-                        },
-                        Edge {
-                            x: last.x + 1,
-                            ..last
-                        },
-                    ]
-                } else {
-                    [
-                        Edge {
-                            z: first.z - 1,
-                            ..first
-                        },
-                        Edge {
-                            z: last.z + 1,
-                            ..last
-                        },
-                    ]
-                }
-            };
-            let hangs = |f: &Floor, backs: &[Edge]| {
-                backs.iter().all(|&e| backed(f, e))
-                    && (!window
-                        || (backs.iter().all(|&e| glass(f, e))
-                            && !beyond(backs).iter().any(|&e| glass(f, e))))
-            };
-            // Over a piece in the room: turned as it is, centred on it, its back on the same wall.
-            let pieces: Vec<Placed> = match over {
-                Some(over) => f
-                    .objects
-                    .iter()
-                    .filter(|o| over.contains(&o.def) && inside(&r, o.x, o.z))
-                    .cloned()
-                    .collect(),
-                None => vec![],
-            };
-            for o in pieces {
-                let [ow, od] = info.footprint(&o.def).unwrap_or([1.0, 1.0]);
-                let (pw, pd) = if o.rot % 2.0 == 0.0 {
-                    (ow, od)
-                } else {
-                    (od, ow)
-                };
-                let (w, d) = if o.rot % 2.0 == 0.0 {
-                    (fw, fd)
-                } else {
-                    (fd, fw)
-                };
-                let x = o.x + ((pw - w) / 2.0).floor();
-                let z = o.z + ((pd - d) / 2.0).floor();
-                let backs: Vec<Edge> = if o.rot == 0.0 {
-                    (0..w as i32).map(|i| Edge::h(x + i as f64, o.z)).collect()
-                } else if o.rot == 2.0 {
-                    (0..w as i32)
-                        .map(|i| Edge::h(x + i as f64, o.z + pd))
-                        .collect()
-                } else if o.rot == 3.0 {
-                    (0..d as i32)
-                        .map(|i| Edge::v(o.x + pw, z + i as f64))
-                        .collect()
-                } else {
-                    (0..d as i32).map(|i| Edge::v(o.x, z + i as f64)).collect()
-                };
-                let (wx, wz) = if o.rot == 2.0 {
-                    (x, o.z + pd - d)
-                } else if o.rot == 3.0 {
-                    (o.x + pw - w, z)
-                } else if o.rot == 0.0 {
-                    (x, o.z)
-                } else {
-                    (o.x, z)
-                };
-                if hangs(f, &backs) && fits(f, wx, wz, w, d, o.rot) && take(f, wx, wz, w, d, o.rot)
-                {
-                    return true;
-                }
-            }
-            for side in shuffle(rng, vec![0usize, 1, 2, 3]) {
-                let rot = [0.0, 3.0, 2.0, 1.0][side];
-                let (w, d) = if rot % 2.0 == 0.0 { (fw, fd) } else { (fd, fw) };
-                let mut spots: Vec<(f64, f64, Vec<Edge>)> = Vec::new();
-                if side == 0 || side == 2 {
-                    let mut x = r.x;
-                    while x + w <= r.x + r.w {
-                        if side == 0 {
-                            spots.push((
-                                x,
-                                r.z,
-                                (0..w as i32).map(|i| Edge::h(x + i as f64, r.z)).collect(),
-                            ));
-                        } else {
-                            spots.push((
-                                x,
-                                r.z + r.d - d,
-                                (0..w as i32)
-                                    .map(|i| Edge::h(x + i as f64, r.z + r.d))
-                                    .collect(),
-                            ));
-                        }
-                        x += 1.0;
-                    }
-                } else {
-                    let mut z = r.z;
-                    while z + d <= r.z + r.d {
-                        if side == 3 {
-                            spots.push((
-                                r.x,
-                                z,
-                                (0..d as i32).map(|i| Edge::v(r.x, z + i as f64)).collect(),
-                            ));
-                        } else {
-                            spots.push((
-                                r.x + r.w - w,
-                                z,
-                                (0..d as i32)
-                                    .map(|i| Edge::v(r.x + r.w, z + i as f64))
-                                    .collect(),
-                            ));
-                        }
-                        z += 1.0;
-                    }
-                }
-                for (x, z, backs) in shuffle(rng, spots) {
-                    if hangs(f, &backs) && fits(f, x, z, w, d, rot) && take(f, x, z, w, d, rot) {
-                        return true;
-                    }
-                }
-            }
-            false
-        }
+        MountLayer::Wall => mount_on_wall(f, info, r, thing, [fw, fd], rng, over, &fits, &take),
         MountLayer::Ceiling => {
             // Turned whichever way has its front in the room (along a corridor a tile wide, too).
             let mut spots: Vec<(f64, f64, f64)> = Vec::new();
@@ -3794,6 +3755,161 @@ fn mount(
     }
 }
 
+/// `mount` on a wall: over one of the `over` pieces in the room, else anywhere along its walls (curtains only over a window).
+#[allow(clippy::too_many_arguments)]
+fn mount_on_wall(
+    f: &mut Floor,
+    info: Info,
+    r: Rect,
+    thing: Option<&ObjectInfo>,
+    [fw, fd]: [f64; 2],
+    rng: &mut Rng,
+    over: Option<&[String]>,
+    fits: &impl Fn(&Floor, f64, f64, f64, f64, f64) -> bool,
+    take: &impl Fn(&mut Floor, f64, f64, f64, f64, f64) -> bool,
+) -> bool {
+    // Only what belongs over a window (curtains) hangs on one, and that only over one, just as wide.
+    let window = thing.is_some_and(|t| t.over_window == Some(true));
+    let backed = |f: &Floor, e: Edge| {
+        f.edges.is(e, EdgeKind::Wall) || (window && f.edges.is(e, EdgeKind::Window))
+    };
+    let glass = |f: &Floor, e: Edge| f.edges.is(e, EdgeKind::Window);
+    let beyond = |backs: &[Edge]| {
+        let (first, last) = (backs[0], backs[backs.len() - 1]);
+        if first.h {
+            [
+                Edge {
+                    x: first.x - 1,
+                    ..first
+                },
+                Edge {
+                    x: last.x + 1,
+                    ..last
+                },
+            ]
+        } else {
+            [
+                Edge {
+                    z: first.z - 1,
+                    ..first
+                },
+                Edge {
+                    z: last.z + 1,
+                    ..last
+                },
+            ]
+        }
+    };
+    let hangs = |f: &Floor, backs: &[Edge]| {
+        backs.iter().all(|&e| backed(f, e))
+            && (!window
+                || (backs.iter().all(|&e| glass(f, e))
+                    && !beyond(backs).iter().any(|&e| glass(f, e))))
+    };
+    // Over a piece in the room: turned as it is, centred on it, its back on the same wall.
+    let pieces: Vec<Placed> = match over {
+        Some(over) => f
+            .objects
+            .iter()
+            .filter(|o| over.contains(&o.def) && inside(&r, o.x, o.z))
+            .cloned()
+            .collect(),
+        None => vec![],
+    };
+    for o in pieces {
+        let [ow, od] = info.footprint(&o.def).unwrap_or([1.0, 1.0]);
+        let (pw, pd) = if o.rot % 2.0 == 0.0 {
+            (ow, od)
+        } else {
+            (od, ow)
+        };
+        let (w, d) = if o.rot % 2.0 == 0.0 {
+            (fw, fd)
+        } else {
+            (fd, fw)
+        };
+        let x = o.x + ((pw - w) / 2.0).floor();
+        let z = o.z + ((pd - d) / 2.0).floor();
+        let backs: Vec<Edge> = if o.rot == 0.0 {
+            (0..w as i32).map(|i| Edge::h(x + i as f64, o.z)).collect()
+        } else if o.rot == 2.0 {
+            (0..w as i32)
+                .map(|i| Edge::h(x + i as f64, o.z + pd))
+                .collect()
+        } else if o.rot == 3.0 {
+            (0..d as i32)
+                .map(|i| Edge::v(o.x + pw, z + i as f64))
+                .collect()
+        } else {
+            (0..d as i32).map(|i| Edge::v(o.x, z + i as f64)).collect()
+        };
+        let (wx, wz) = if o.rot == 2.0 {
+            (x, o.z + pd - d)
+        } else if o.rot == 3.0 {
+            (o.x + pw - w, z)
+        } else if o.rot == 0.0 {
+            (x, o.z)
+        } else {
+            (o.x, z)
+        };
+        if hangs(f, &backs) && fits(f, wx, wz, w, d, o.rot) && take(f, wx, wz, w, d, o.rot) {
+            return true;
+        }
+    }
+    for side in shuffle(rng, vec![0usize, 1, 2, 3]) {
+        let rot = [0.0, 3.0, 2.0, 1.0][side];
+        let (w, d) = if rot % 2.0 == 0.0 { (fw, fd) } else { (fd, fw) };
+        let mut spots: Vec<(f64, f64, Vec<Edge>)> = Vec::new();
+        if side == 0 || side == 2 {
+            let mut x = r.x;
+            while x + w <= r.x + r.w {
+                if side == 0 {
+                    spots.push((
+                        x,
+                        r.z,
+                        (0..w as i32).map(|i| Edge::h(x + i as f64, r.z)).collect(),
+                    ));
+                } else {
+                    spots.push((
+                        x,
+                        r.z + r.d - d,
+                        (0..w as i32)
+                            .map(|i| Edge::h(x + i as f64, r.z + r.d))
+                            .collect(),
+                    ));
+                }
+                x += 1.0;
+            }
+        } else {
+            let mut z = r.z;
+            while z + d <= r.z + r.d {
+                if side == 3 {
+                    spots.push((
+                        r.x,
+                        z,
+                        (0..d as i32).map(|i| Edge::v(r.x, z + i as f64)).collect(),
+                    ));
+                } else {
+                    spots.push((
+                        r.x + r.w - w,
+                        z,
+                        (0..d as i32)
+                            .map(|i| Edge::v(r.x + r.w, z + i as f64))
+                            .collect(),
+                    ));
+                }
+                z += 1.0;
+            }
+        }
+        for (x, z, backs) in shuffle(rng, spots) {
+            if hangs(f, &backs) && fits(f, x, z, w, d, rot) && take(f, x, z, w, d, rot) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// A spot against a wall of a room: the side, its turn, its size turned and its corner.
 #[derive(Clone, Copy)]
 struct WallSpot {
@@ -3833,63 +3949,12 @@ fn place(
         .overhang
         .as_ref()
         .map(|v| v.iter().map(|&[a, b]| (a, b)).collect());
-    // Tiles round the tiles inside the room's doors.
-    let mut doorway: HashSet<Tile> = HashSet::new();
-    if aside {
-        for (e, k) in f.edges.iter() {
-            if k != EdgeKind::Door {
-                continue;
-            }
-            for [x, z] in sides(e) {
-                if !inside(r, x, z) {
-                    continue;
-                }
-                for dz in -1..=1 {
-                    for dx in -1..=1 {
-                        doorway.insert(key(x + dx as f64, z + dz as f64));
-                    }
-                }
-            }
-        }
-    }
+    let doorway = doorway_tiles(f, r, aside);
     let mut side_list = shuffle(rng, vec![0usize, 1, 2, 3]);
     if let Some(p) = prefer {
         side_list.sort_by_key(|&s| s as f64 != p);
     }
-    let along = |side: usize| -> Vec<WallSpot> {
-        // Back to the wall on `side`, front into the room: rot 0 faces +z (back to the street-side wall).
-        let rot = [0.0, 3.0, 2.0, 1.0][side];
-        let (w, d) = if rot % 2.0 == 0.0 { (fw, fd) } else { (fd, fw) };
-        let mut out = Vec::new();
-        if side == 0 || side == 2 {
-            let mut x = r.x;
-            while x + w <= r.x + r.w {
-                out.push(WallSpot {
-                    side,
-                    rot,
-                    w,
-                    d,
-                    x,
-                    z: if side == 0 { r.z } else { r.z + r.d - d },
-                });
-                x += 1.0;
-            }
-        } else {
-            let mut z = r.z;
-            while z + d <= r.z + r.d {
-                out.push(WallSpot {
-                    side,
-                    rot,
-                    w,
-                    d,
-                    x: if side == 3 { r.x } else { r.x + r.w - w },
-                    z,
-                });
-                z += 1.0;
-            }
-        }
-        out
-    };
+    let along = |side: usize| wall_spots(r, [fw, fd], side);
     let beneath = |f: &Floor, t: [f64; 2]| -> Beneath {
         let k = key(t[0], t[1]);
         if !inside(r, t[0], t[1])
@@ -4037,6 +4102,66 @@ fn place(
         }
     }
     None
+}
+
+/// The tiles round the tiles inside the room's doors (none unless `aside`).
+fn doorway_tiles(f: &Floor, r: &Rect, aside: bool) -> HashSet<Tile> {
+    // Tiles round the tiles inside the room's doors.
+    let mut doorway: HashSet<Tile> = HashSet::new();
+    if aside {
+        for (e, k) in f.edges.iter() {
+            if k != EdgeKind::Door {
+                continue;
+            }
+            for [x, z] in sides(e) {
+                if !inside(r, x, z) {
+                    continue;
+                }
+                for dz in -1..=1 {
+                    for dx in -1..=1 {
+                        doorway.insert(key(x + dx as f64, z + dz as f64));
+                    }
+                }
+            }
+        }
+    }
+    doorway
+}
+
+/// The spots along the wall on `side` for a thing `[fw, fd]` big, its back to the wall.
+fn wall_spots(r: &Rect, [fw, fd]: [f64; 2], side: usize) -> Vec<WallSpot> {
+    // Back to the wall on `side`, front into the room: rot 0 faces +z (back to the street-side wall).
+    let rot = [0.0, 3.0, 2.0, 1.0][side];
+    let (w, d) = if rot % 2.0 == 0.0 { (fw, fd) } else { (fd, fw) };
+    let mut out = Vec::new();
+    if side == 0 || side == 2 {
+        let mut x = r.x;
+        while x + w <= r.x + r.w {
+            out.push(WallSpot {
+                side,
+                rot,
+                w,
+                d,
+                x,
+                z: if side == 0 { r.z } else { r.z + r.d - d },
+            });
+            x += 1.0;
+        }
+    } else {
+        let mut z = r.z;
+        while z + d <= r.z + r.d {
+            out.push(WallSpot {
+                side,
+                rot,
+                w,
+                d,
+                x: if side == 3 { r.x } else { r.x + r.w - w },
+                z,
+            });
+            z += 1.0;
+        }
+    }
+    out
 }
 
 /// Every free tile of the room the doors need is still connected, and so is a way to everything in it: its front
