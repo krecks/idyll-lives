@@ -39,6 +39,15 @@ if command -v bun >/dev/null && [[ "$(bun --version)" != "$pinned" ]]; then
   bun_ci=(bunx "bun@$pinned")
 fi
 
+# cargo-nextest when installed (CI installs it): every test in its own process, the binaries at once, about twice
+# `cargo test`'s speed (the client crates' 38 s against 75 s, 2026-12-01). It runs no doctests: these crates have
+# none (their doc blocks are `text`). Its own `--profile` is its config's, so Cargo's is `--cargo-profile`.
+if command -v cargo-nextest >/dev/null; then
+  run_tests=(cargo nextest run) cargo_profile=--cargo-profile
+else
+  run_tests=(cargo test) cargo_profile=--profile
+fi
+
 step() {
   printf '\n== %s\n' "$1"
   case "$1" in
@@ -49,14 +58,12 @@ step() {
     # (The long runs only with SLOW_TESTS: `#[cfg_attr(not(feature = "slow-tests"), ignore)]`.) Then
     # tickbench, which `cargo test` only compiles, run once (the tests' build, so its timings are rough).
     sim)
-      cargo test -p sim-core --locked ${SLOW_TESTS:+--features slow-tests}
+      "${run_tests[@]}" -p sim-core --locked ${SLOW_TESTS:+--features slow-tests}
       cargo run -p sim-core --example tickbench --locked ${SLOW_TESTS:+--features slow-tests}
       ;;
     # The Rust client's crates (crates/client/*, the sim worker): their unit and golden tests (the goldens the
     # TypeScript client recorded, kept as fixtures in the crates), which read the content in web/public.
-    # cargo-nextest when installed: the 16 test binaries in parallel, 38 s where `cargo test` took 75 s (2026-12-01).
-    # (It runs no doctests: these crates have none.)
-    clients) $(command -v cargo-nextest >/dev/null && echo 'cargo nextest run' || echo 'cargo test') --locked -p client -p audio-engine -p client-audio -p client-base -p client-game -p client-logic -p client-media -p client-ml -p client-render -p client-scene -p client-shell -p client-sw -p client-ui -p client-web -p client-worldgen -p sim-worker ;;
+    clients) "${run_tests[@]}" --locked -p client -p audio-engine -p client-audio -p client-base -p client-game -p client-logic -p client-media -p client-ml -p client-render -p client-scene -p client-shell -p client-sw -p client-ui -p client-web -p client-worldgen -p sim-worker ;;
     # The ignored generated_* tests need sample files made first. In Cargo.toml's `checks` profile
     # (optimised, the debug assertions and overflow checks kept, the ticks the same to the bit): the
     # 43-game-hour runs are some 95 % ticking, so its build pays for itself many times over.
@@ -105,7 +112,7 @@ step() {
     clips) cargo check-clips --body all --stage all ;;
     # The character build, the object gate, the models' kernel, runner and families, and the content and
     # texture tools, in the build the aliases above and below run (Cargo.toml's `tools` profile).
-    tools) cargo test -p ll-tools -p sound -p artkit -p ll-art -p art-nature -p art-wet -p art-rooms -p art-packs -p art-outside -p art-things --profile tools --locked ;;
+    tools) "${run_tests[@]}" -p ll-tools -p sound -p artkit -p ll-art -p art-nature -p art-wet -p art-rooms -p art-packs -p art-outside -p art-things "$cargo_profile" tools --locked ;;
     # Every shipped model against the reference's kinds (what is outside held by tools/art/gate-baseline.json);
     # every use the renderer can play; every model at the gate, with the Khronos glTF validator (web/'s package,
     # about 10 s).

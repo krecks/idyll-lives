@@ -30,7 +30,7 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 
-# The Rust client's day-to-day builds (`bun run rs:dev`, tools/wasm-cache.sh with LL_RS_PROFILE=client-dev):
+# The Rust client's day-to-day builds (`cargo client-loader --dev`: tools/wasm-cache.sh with LL_RS_PROFILE=client-dev):
 # release without fat LTO, 16 units, incremental, so a one-line client edit builds again in seconds (fat LTO
 # was 113 s against 22 s for one sim edit). Never used for gate or bench numbers.
 [profile.client-dev]
