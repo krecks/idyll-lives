@@ -80,8 +80,9 @@ opt-level = 0
 [profile.release]
 opt-level = 3
 lto = "fat"
-# Parallel per-crate codegen (32-50 s faster cold WASM build) while fat LTO still links across units.
-codegen-units = 16
+# One unit: the shipped wasm is 7-9 % smaller than with 16 (and optimised as a whole), for 32-50 s more of a cold
+# release build; the day-to-day client builds have their own 16-unit profile (client-dev, below).
+codegen-units = 1
 panic = "abort"
 
 # The Rust client's day-to-day builds (`cargo client-loader --dev`: tools/wasm-cache.sh with LL_RS_PROFILE=client-dev):

@@ -2,7 +2,7 @@
 
 All notable changes to Idyll Lives. Versions follow [semantic versioning](https://semver.org); each release is a git tag `vX.Y.Z`.
 
-## 0.10.4 — 2026-12-09
+## 0.10.4 — 2026-12-10
 
 - **Cleaner contact shading:** small things in front of a shaded crease (a soap bottle or tap by the wall, a pot on the stove) keep their own colour instead of taking on the crease's grey; the shade where a worktop meets the wall stays.
 - **The menu comes up sooner:** the game now runs on the published wgpu instead of a patched copy of it, and makes its drawing pipelines at once; the page reaches the main menu about 0.3 s sooner, and the wait from the menu into the game is unchanged.
