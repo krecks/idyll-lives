@@ -2,7 +2,7 @@
 # the Rust client's tests, the residents' clip check, the tools' tests and the client's wasm sizes.
 # The generated houses and worlds (the ignored sample tests that need files made first: 16 to 20
 # minutes, every world a Big one) run only on a release tag (`v*`) and by hand from the Actions tab,
-# and so do the slow tests (`SLOW_TESTS`: the simulation's long runs), so a pull request is checked
+# and so do the slow tests (`SLOW_TESTS`: the simulation's long runs, the clients' whole-world goldens), so a pull request is checked
 # in a few minutes; before a push, `tools/ci-local.sh` still runs them all.
 # The release work — the models fetched, the site built and the Pages deploy — stays in pages.yml,
 # run by hand or on a tag; it runs none of these tests again, and publishes only once this workflow
