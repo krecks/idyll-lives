@@ -84,10 +84,15 @@ pub fn main_with(args: &[String]) -> i32 {
         |d| d.display().to_string(),
     );
     println!("serve: http://localhost:{port}/ ({what})");
-    if config.site.is_none() && !config.repo.join("web/.assets/out/optimized.json").is_file() {
-        println!(
-            "serve: no web/.assets/out/optimized.json: the Rust client draws its maps white until `cargo assets`"
-        );
+    if config.site.is_none() {
+        // (Off the accept path: hashing every source takes a moment.)
+        std::thread::spawn(|| {
+            if let Some(why) = crate::assets::out_of_date() {
+                println!(
+                    "serve: {why}: the Rust client draws those maps white until `cargo assets`"
+                );
+            }
+        });
     }
     accept(listener, config);
     0
