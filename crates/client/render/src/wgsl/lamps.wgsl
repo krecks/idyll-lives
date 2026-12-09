@@ -1,7 +1,5 @@
-// The interior lamps (RUST-PLAN.md 3 "Room lights", "Lamp falloff and cones", "Lamps by room"; R-07; today's
-// shaders/roomLights.ts and the clustered loop's patches): a fragment loops only its room's list (`rooms[here]`,
-// written by `lamps.rs` when a lamp or its fade changes), so a lamp lights only its room. Row 0 is every lamp (a
-// fragment of no known room, as today a fragment the mask does not know is lit by every lamp); a room past the
+// The interior lamps: a fragment loops only its room's list (`rooms[here]`, written by `lamps.rs` when a lamp or its
+// fade changes), so a lamp lights only its room. Row 0 is every lamp (a fragment of no known room); a room past the
 // table takes row 0 and skips the lamps of other known rooms (the light record's room, `cone.z`).
 //
 // The falloff, the cone and the room tests are `rooms.wgsl`'s (`lamp_falloff`, `lamp_spot`, `room_skips`).
@@ -11,13 +9,13 @@
 
 /// A shadow layer's texels a side (`lamp_shadow.rs` `TEXELS`).
 const LAMP_TEXELS: f32 = 1024.0;
-/// How far a receiver is read out along its normal (m; `LAMP_SHADOWS.normalBias`), at most.
+/// How far a receiver is read out along its normal (m), at most.
 const LAMP_NORMAL_BIAS: f32 = 0.03;
 /// The cosines of a layer's cone's edge and of where its shadows start fading out (`lamp_shadow.rs` `cone()`:
 /// 156° across, the last 5°).
 const LAMP_SHADOW_CONE: vec2f = vec2f(0.22495106, 0.30901700);
 
-/// `lit.wgsl`'s 3 × 3 filter (PlayCanvas's four linear compare reads) on layer `layer` of the lamps' maps.
+/// `lit.wgsl`'s 3 × 3 filter (four linear compare reads) on layer `layer` of the lamps' maps.
 fn lamp_pcf3(uv_in: vec2f, z: f32, layer: i32) -> f32 {
     let inv = 1.0 / LAMP_TEXELS;
     let uv = uv_in * LAMP_TEXELS;

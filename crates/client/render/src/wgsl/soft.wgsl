@@ -1,8 +1,7 @@
-// The soft look (RUST-PLAN.md 3 "Soft look / Classic"; today's shaders/softLook.ts): the light that falls on a
-// surface (the sun and the lamps with their cast shadows, the sky's fill) keeps its amount and colour but is drawn
-// again as a wide ramp; what is around it (the sky's ambient, the reflections) stays at a fraction, so shadows are
-// cool and readable instead of dark. A soft rim and a little more saturation finish it. Soft or Classic is a
-// uniform (`frame.look.x`): the switch compiles nothing.
+// The soft look: the light that falls on a surface (the sun and the lamps with their cast shadows, the sky's fill)
+// keeps its amount and colour but is drawn again as a wide ramp; what is around it (the sky's ambient, the reflections)
+// stays at a fraction, so shadows are cool and readable instead of dark. A soft rim and a little more saturation finish
+// it. Soft or Classic is a uniform (`frame.look.x`): the switch compiles nothing.
 
 const LUM: vec3f = vec3f(0.2126, 0.7152, 0.0722);
 

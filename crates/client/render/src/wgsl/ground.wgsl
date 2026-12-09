@@ -1,14 +1,12 @@
-// The landscape's ground (RUST-PLAN.md 3 "Town ground map and farmland map", "Dig"; R-13's file; today's
-// `material.ground` with `shaders/fieldGround.ts`, `townGround.ts` and `grass.ts`' `GAME_PAD_MASK`): the terrain tiles
-// and the lots' slabs, in the static vertex format, out of doors (no room's light, no lamps), without contact shading
-// (as today's ground: the blades would shade it in blotches).
+// The landscape's ground: the terrain tiles and the lots' slabs, in the static vertex format, out of doors (no room's
+// light, no lamps), without contact shading (the blades would shade it in blotches).
 //
 // - Its colour: the ground map's albedo × the vertex colour (the terrain's, sRGB) × the entry's colour; then where the
-//   land is lawn (the vertex colour's alpha) the blades' look carried on past them (`lib/lawn_ground.wgsl`: today's
-//   `GAME_GRASS_GROUND`, on the tiles and the slabs alike); then the farmland's map over the box its fields
-//   reach (`ground.field_area`); then the town's ground map at altitude by the town view's blend (`ground.town.x`; 0:
-//   not read). Both maps are premultiplied sRGB, their alpha where they have something; drawn by the path renderer
-//   (`ground/paths.rs`), clamped at their edges.
+//   land is lawn (the vertex colour's alpha) the blades' look carried on past them (`lib/lawn_ground.wgsl`, on the
+//   tiles and the slabs alike); then the farmland's map over the box its fields reach (`ground.field_area`); then the
+//   town's ground map at altitude by the town view's blend (`ground.town.x`; 0: not read). Both maps are premultiplied
+//   sRGB, their alpha where they have something; drawn by the path renderer (`ground/paths.rs`), clamped at their
+//   edges.
 // - On a land the town follows, nothing of an instance with `FLAG_PADS` (the terrain) is drawn inside a lot
 //   (`pad_mask`, a byte a metre over `ground.pad_area`): its pad is a slab of its own. The pre-pass discards there too.
 // - What is over a basement in view is dug away (`cutaway.wgsl` `dug`; the tiles and the slabs carry `FLAG_DIG`): a
@@ -121,7 +119,7 @@ fn laid(albedo: vec3f, m: vec4f, uv: vec2f, share: f32) -> vec3f {
 fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let mat = materials[in.slot];
     let uv = in.uv * mat.uv.xy + mat.uv.zw;
-    // The derivatives taken before any branch on a varying (Tint's uniformity rule, RUST-PLAN.md 3).
+    // The derivatives taken before any branch on a varying (Tint's uniformity rule).
     let dp1 = dpdx(in.world);
     let dp2 = dpdy(in.world);
     let duv1 = dpdx(uv);

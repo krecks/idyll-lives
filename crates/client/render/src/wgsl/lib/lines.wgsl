@@ -1,4 +1,4 @@
-// Line-list debug pipelines (`dev` only, RUST-PLAN.md 2.2): wireframes and the inspect page's overlays.
+// Line-list debug pipelines (`dev` only): wireframes and the inspect page's overlays.
 // Vertex: position f32 × 3 and colour unorm8 × 4 (16 B).
 //@ pipeline lines passes=main vertex=lines blend=alpha depth=test lines dev later
 //@ pipeline lines_over passes=main vertex=lines blend=alpha depth=always lines dev later

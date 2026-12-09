@@ -1,9 +1,8 @@
-// The landscape's water (RUST-PLAN.md 3 "Water"; render-plan/inventory/world.md 9; today's shaders/water.ts on the
-// water's StandardMaterial in pc/nature.ts `waterMat`): the sea's sheet and a height field's ponds, lit as the game's
-// surfaces are (`lit.wgsl`, the soft look, the haze), out of doors (no room's light, no lamps), see-through.
+// The landscape's water: the sea's sheet and a height field's ponds, lit as the game's surfaces are (`lit.wgsl`, the
+// soft look, the haze), out of doors (no room's light, no lamps), see-through.
 //
 // The surface is rippled by a small tiling texture (`ripples`, made by `water.rs` `ripple_texels`), read two ways and
-// blended by how fast the water runs (the flow map, `flow`, a texel a sample of the land: shared/waterFlow.ts):
+// blended by how fast the water runs (the flow map, `flow`, a texel a sample of the land):
 //
 // - Still water (lakes, the sea, a river's slack edges): two layers of ripples at different sizes drifting slowly two
 //   ways (the second still with Reduce motion: `water_clock.y`).
@@ -13,12 +12,10 @@
 // The slope tilts the normal (the sky's reflection breaks up in it); a ripple's crest is a little lighter than its
 // trough. The foam is where the flow map has it (the rapids), in streaks drawn out along the flow (its noise read three
 // times back up the way it runs); it lightens the water, makes it opaque and rough. The sun's own highlight is held to
-// a glint (`SUN_GLINT`, at most `SUN_MOST`; the sky's reflection as it is). Eleven reads a pixel, every one outside
-// any branch (implicit derivatives want uniform control flow). The look's numbers are today's `WATER` (tune.ts
-// `water`), as constants: `?tune=water` is not read (a live tune needs them in a uniform block).
-// Over a basement in view it is dug away whole, as today's (`digInto(.., water)`).
-// Its depth written, as today's (a blended StandardMaterial keeps `depthWrite`; R-16: with `depth=test` the sheet drew
-// nothing from the lot's bundles, not chased: render-plan/notes/R-16.md).
+// a glint (`SUN_GLINT`, at most `SUN_MOST`; the sky's reflection as it is). Eleven reads a pixel, every one outside any
+// branch (implicit derivatives want uniform control flow). The look's numbers are constants: `?tune=water` is not read
+// (a live tune needs them in a uniform block). Over a basement in view it is dug away whole. Its depth written (with
+// `depth=test` the sheet drew nothing from the lot's bundles, not chased).
 //@ pipeline water passes=main blend=alpha depth=write layout=outdoor
 #include "lib/vertex.wgsl"
 #include "lit.wgsl"

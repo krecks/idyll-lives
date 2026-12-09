@@ -1,22 +1,21 @@
-//! The lamps' shadows on the GPU (RUST-PLAN.md 2.1 pass 6, 3 "Lamp shadows", 6.6 row 10, R-09;
-//! `render/pc/lampShadows.ts`).
+//! The lamps' shadows on the GPU.
 //!
 //! **Layers.** A `depth32float` 2D array of 1024² layers, one a lamp that casts (the preset's 0 / 2 / 4: Low makes a
 //! one-texel stand-in and draws nothing). A lamp keeps its layer while it casts; each layer is its own pass, cleared.
 //!
-//! **A layer's view.** The lamp's light seen from where it stands, along its shade's way or straight down for a
-//! lamp without a shade (which still lights all round), over a cone of `FOV`°; near at a thousandth of its reach,
-//! far at its reach (PlayCanvas's spot shadow camera). Past the cone (its last `EDGE`°) the lamp shines unshadowed:
-//! `wgsl/lamps.wgsl` `lamp_shadow`, the matrix in the lamp's record (`LampRow::shadow`).
+//! **A layer's view.** The lamp's light seen from where it stands, along its shade's way or straight down for a lamp
+//! without a shade (which still lights all round), over a cone of `FOV`°; near at a thousandth of its reach, far at its
+//! reach (a spot light's shadow camera). Past the cone (its last `EDGE`°) the lamp shines unshadowed: `wgsl/lamps.wgsl`
+//! `lamp_shadow`, the matrix in the lamp's record (`LampRow::shadow`).
 //!
 //! **What casts.** Instances with `flags::CASTS_LAMP`: the lot's things but the lamps that can cast (they would
 //! shadow their own light), and residents; not the house (a lamp lights only its own room). A layer's LOD is
 //! measured from the lamp.
 //!
-//! **When.** `policy::lamp_shadows::LampShadows` (S-11) chooses the lamps, fades them and says when a layer is
-//! drawn (once on taking it, then when something that casts changed or a resident moved in its room, at
-//! `lampShadowRate`); the budgeter's heavy job `lamp layers` says in which frame (not one with the sun's picture).
-//! Otherwise a layer is kept: no draws, only the read where the lamp lights.
+//! **When.** `policy::lamp_shadows::LampShadows` chooses the lamps, fades them and says when a layer is drawn (once on
+//! taking it, then when something that casts changed or a resident moved in its room, at `lamp_shadow_rate`); the
+//! budgeter's heavy job `lamp layers` says in which frame (not one with the sun's picture). Otherwise a layer is kept:
+//! no draws, only the read where the lamp lights.
 
 use crate::budget::{Budget, JobId};
 use crate::device::Gpu;
@@ -31,10 +30,10 @@ use crate::policy::lamp_shadows::{LAYERS, LampShadows, ShadowLamp, ShadowView};
 use crate::units::{FrameBlock, Mat4};
 use client_base::quality::QualitySettings;
 
-/// A layer's side (texels): an atlas's quarter, as today's.
+/// A layer's side (texels): an atlas's quarter.
 pub const TEXELS: u32 = 1024;
-/// The cone a layer covers (degrees across) and its last degrees, over which the shadows fade out
-/// (`LAMP_SHADOWS.fov`, `edge`; `wgsl/lamps.wgsl` has their cosines, `cone()`).
+/// The cone a layer covers (degrees across) and its last degrees, over which the shadows fade out (`wgsl/lamps.wgsl`
+/// has their cosines, `cone()`).
 pub const FOV: f64 = 156.0;
 pub const EDGE: f64 = 5.0;
 
@@ -89,7 +88,7 @@ pub struct LampShadow {
 }
 
 impl LampShadow {
-    /// The preset's layers (`lampShadows`, at most `LAYERS`), drawn again at `lampShadowRate`, in frames `budget`'s
+    /// The preset's layers (`lamp_shadows`, at most `LAYERS`), drawn again at `lamp_shadow_rate`, in frames `budget`'s
     /// heavy job gives; `lights`: how many interior lights there will ever be; `frame_layout`: the scene's group 0.
     pub fn new(
         gpu: &Gpu,

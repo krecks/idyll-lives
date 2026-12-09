@@ -1,10 +1,9 @@
-// The ground's colour maps (RUST-PLAN.md 6.7 row 19; H-08; today's pc/shaders/{fieldGround,townGround}.ts), for the
-// ground's shader (`ground.wgsl`, H-05) to lay over its colour:
+// The ground's colour maps, for the ground's shader (`ground.wgsl`) to lay over its colour:
 //
 // - the farmland map: a big world's fields, their crops in rows inside their margins and hedges (the ground's points
 //   are 2 m apart and cannot draw them), always on;
 // - the town map: what the town lays on its land (streets, pavements, junction pads, paving, water, fields), laid over
-//   by the town view's blend as it comes in (0 in play: R-13 may leave its read out there).
+//   by the town view's blend as it comes in (0 in play, where its read may be left out).
 //
 // Both are premultiplied sRGB with alpha the coverage (true mips at an edge), over a rectangle of the world (`area`:
 // x0, z0 in m, 1 / its width, 1 / its depth), read with a filtering, mipmapped sampler. Farmland first, then the town.

@@ -1,7 +1,6 @@
-//! Mirror reflections (RUST-PLAN.md 2.1 pass 7, R-12; today's `render/pc/mirrors.ts`). Every mirror's glass (a
-//! model's `mirror` pieces and parts: `Scene::mirrors`) is a flat face a hair in front of it; the nearest few on
-//! screen facing the camera show the lot drawn once more by a reflected camera, into a target of their own at a share
-//! of the render size; the rest keep their glossy glass.
+//! Mirror reflections. Every mirror's glass (a model's `mirror` pieces and parts: `Scene::mirrors`) is a flat face a
+//! hair in front of it; the nearest few on screen facing the camera show the lot drawn once more by a reflected camera,
+//! into a target of their own at a share of the render size; the rest keep their glossy glass.
 //!
 //! - The reflected view: the game camera's view times the glass's mirror matrix (the winding flips: the `mirror`
 //!   pipelines take clockwise fronts), its projection with the near plane turned into the glass's plane (Lengyel's
@@ -15,9 +14,8 @@
 //! - The glass (`wgsl/mirror.wgsl`): unlit, the reflection looked up through the game camera's view × projection of
 //!   when it was drawn, in gamma space times 0.92 plus a hint of tint, back to linear. A held reflection stays on
 //!   the glass while the camera moves on (only its parallax lags until the next draw).
-//! - When (`policy::mirrors`, S-11): drawn again when the camera, the light or the size changed, at the preset's rate
-//!   and by the glass's size on screen; held in between; its target let go 10 s after its last use. No allocation
-//!   per frame.
+//! - When (`policy::mirrors`): drawn again when the camera, the light or the size changed, at the preset's rate and by
+//!   the glass's size on screen; held in between; its target let go 10 s after its last use. No allocation per frame.
 
 use crate::device::{Gpu, wgpu};
 use crate::frame::Diag;
@@ -43,7 +41,7 @@ pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// Glasses the pick looks at.
 const MAX_GLASSES: usize = 16;
 
-/// How the mirrors reflect (the preset's `mirrors`, `mirrorScale`, `mirrorRate`; its lighting step).
+/// How the mirrors reflect (the preset's `mirrors`, `mirror_scale`, `mirror_rate`; its lighting step).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Quality {
     /// Reflections at once (0: none, `?diag=nomirrors`).
@@ -52,7 +50,7 @@ pub struct Quality {
     pub scale: f64,
     /// Draws a second at most (0: every frame something changed).
     pub rate: f64,
-    /// Game minutes the light may move before a held reflection is drawn again (today: each lighting step tells it).
+    /// Game minutes the light may move before a held reflection is drawn again (each lighting step tells it).
     pub step: f64,
 }
 
@@ -76,8 +74,8 @@ fn nearest_pot(x: f64) -> f64 {
     if c - x < x - f { c } else { f }
 }
 
-/// A reflection's size for the render size `(w, h)`: each side times `scale`, eased up when small, the nearest power
-/// of two, at most the render size's power of two below (today's `Mirrors.size`).
+/// A reflection's size for the render size `(w, h)`: each side times `scale`, eased up when small, the nearest power of
+/// two, at most the render size's power of two below.
 pub fn size(scale: f64, (w, h): (u32, u32)) -> (u32, u32) {
     let best = |d: u32| {
         let d = f64::from(d.max(1));
@@ -714,7 +712,6 @@ mod tests {
 
     #[test]
     fn a_reflection_is_a_share_of_the_render_size_in_powers_of_two() {
-        // `Mirrors.size` (mirrors.ts) run in bun at these sizes and scales.
         let cases = [
             (
                 (1920, 1080),

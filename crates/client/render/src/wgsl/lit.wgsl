@@ -1,21 +1,20 @@
-// The lit core (RUST-PLAN.md 3, H-01): the light on a surface, with the intermediate terms the look hooks into kept
-// apart (`Light`: the sky's fill, the direct light, the ambient, the highlights, the reflection), as today's
-// PlayCanvas standard material with the game's patches has them (render-plan/inventory/materials.md 1, 4, 8 to 10):
+// The lit core: the light on a surface, with the intermediate terms the look hooks into kept apart (`Light`: the sky's
+// fill, the direct light, the ambient, the highlights, the reflection):
 //
 // - a light of colour c lights a surface to albedo · c · n·l (Lambert without 1 / π: `units.rs` SUN_UNITS has it);
-// - its highlight is PlayCanvas's Blinn (the game's materials shine by it) times the full Schlick term of v·h,
+// - its highlight is Blinn's (the game's materials shine by it) times the full Schlick term of v·h,
 //   times `frame.look.y` (SPECULAR_UNITS);
 // - the sky's fill is a hemispheric light, `mix(ground, sky, n·dir · 0.5 + 0.5)`, counted as direct light;
-// - the sky's ambient is its nine harmonics less the surface's specularity (PlayCanvas takes it off);
+// - the sky's ambient is its nine harmonics less the surface's specularity;
 // - the sky's reflection rises at a slant by Lagarde's roughness-aware Schlick;
 // - the diffuse colour is the base colour less a dielectric's reflectance (× 0.96) and less its metal;
 // - the AO map occludes the direct light as well as the ambient; contact shading the fill and the ambient in
 //   full, direct light by `frame.look.w` of it, the highlights and reflections not at all;
 // - then the soft ramp (`soft.wgsl`) or plain PBR, the emission, the haze (`fog.wgsl`).
 //
-// A surface's fragment stage fills a `Surface` and calls `lit`; one with its own lights or shares (rooms and lamps:
-// H-03, R-07; residents: H-02; finish layers: H-04) calls the parts: `light_start`, `light_from`, `light_sun`,
-// `light_end` (itself `light_pbr`, then `light_look`: a finish's layers go between the two).
+// A surface's fragment stage fills a `Surface` and calls `lit`; one with its own lights or shares (rooms and lamps,
+// residents, finish layers) calls the parts: `light_start`, `light_from`, `light_sun`, `light_end` (itself `light_pbr`,
+// then `light_look`: a finish's layers go between the two).
 #include "lib/bind.wgsl"
 #include "soft.wgsl"
 #include "fog.wgsl"
@@ -90,10 +89,9 @@ fn pow5(x: f32) -> f32 {
     return x2 * x2 * x;
 }
 
-/// A normal map's texel `t` (-1..1) at `strength` on the mesh's normal `n`: x and y scaled, z left
-/// (`normalize(t · (b, b, 1))`, as the textures were tuned; today's shaders/bump.ts), in the frame the surface's
-/// and the uv's screen derivatives give (no tangents in the vertex formats). The derivatives are the caller's, taken
-/// before any branch on a varying.
+/// A normal map's texel `t` (-1..1) at `strength` on the mesh's normal `n`: x and y scaled, z left (`normalize(t · (b,
+/// b, 1))`, as the textures were tuned), in the frame the surface's and the uv's screen derivatives give (no tangents
+/// in the vertex formats). The derivatives are the caller's, taken before any branch on a varying.
 fn bumped(n: vec3f, t: vec3f, strength: f32, dp1: vec3f, dp2: vec3f, duv1: vec2f, duv2: vec2f) -> vec3f {
     let m = normalize(t * vec3f(strength, strength, 1.0));
     let dp2perp = cross(dp2, n);
@@ -102,21 +100,21 @@ fn bumped(n: vec3f, t: vec3f, strength: f32, dp1: vec3f, dp2: vec3f, duv1: vec2f
     let bitangent = dp2perp * duv1.y + dp1perp * duv2.y;
     let denom = max(dot(tangent, tangent), dot(bitangent, bitangent));
     let inv = select(inverseSqrt(denom), 0.0, denom == 0.0);
-    // PlayCanvas's frame on WebGPU is (-T, B, n) in its space (`tbnBasis` -1), the game's mirrored in z; the mirror
+    // The maps were tuned in the frame (-T, B, n) of render space, the game's mirrored in z; the mirror
     // turns both cross products once more: (T, -B, n) here.
     return normalize((tangent * m.x - bitangent * m.y) * inv + n * m.z);
 }
 
 /// Contact shading's share of the light at a fragment (`@builtin(position)`): 1 where nothing is near.
 fn contact_at(position: vec4f) -> f32 {
-    // The half-size map read between its texels (R-10; today's occlusion target is linear-filtered), clamped half a
-    // texel in from its edges as a clamping sampler would be (`smp` repeats).
+    // The half-size map read between its texels (linear-filtered), clamped half a texel in from its edges as a clamping
+    // sampler would be (`smp` repeats).
     let edge = 0.5 / vec2f(textureDimensions(ao_map));
     let uv = clamp(position.xy * frame.pixel.xy, edge, 1.0 - edge);
     return textureSampleLevel(ao_map, smp, uv, 0.0).r;
 }
 
-/// The sky's ambient light on a surface facing `n` (PlayCanvas's harmonics, its order).
+/// The sky's ambient light on a surface facing `n` (nine harmonics).
 fn ambient_sky(n: vec3f) -> vec3f {
     let c = frame.sh[0].rgb
         + frame.sh[1].rgb * n.x
@@ -135,7 +133,7 @@ fn fill_sky(n: vec3f) -> vec3f {
     return mix(frame.ground.rgb, frame.sky.rgb, dot(n, frame.hemi.xyz) * 0.5 + 0.5);
 }
 
-/// The sky atlas' side (`envAtlasPS`'s `atlasSize`).
+/// The sky atlas' side.
 const SKY_ATLAS: f32 = 512.0;
 const SKY_PI: f32 = 3.141592653589793;
 
@@ -145,14 +143,14 @@ var<private> sky_shiny: f32 = 0.0;
 var<private> sky_shiny_dir: vec3f = vec3f(0.0);
 var<private> sky_shiny_uv: vec2f = vec2f(0.0);
 
-/// `toSphericalUv`: the equirect (u, v) of a direction, v = 0 straight up.
+/// The equirect (u, v) of a direction, v = 0 straight up.
 fn sky_uv(dir: vec3f) -> vec2f {
     let a = select(0.0, atan2(dir.x, dir.z), any(dir.xz != vec2f(0.0)));
     return vec2f(a / (2.0 * SKY_PI) + 0.5, 0.5 - asin(clamp(dir.y, -1.0, 1.0)) / SKY_PI);
 }
 
-/// PlayCanvas's `shinyMipLevel` of the sky seen along `dir`: derivatives, so in uniform flow only (`sky_shiny`).
-/// (Its second read takes `fract` of the uv in texels, as PlayCanvas's does.)
+/// The shiny mip level of the sky seen along `dir`: derivatives, so in uniform flow only (`sky_shiny`).
+/// (Its second read takes `fract` of the uv in texels.)
 fn sky_level(dir: vec3f) -> f32 {
     sky_shiny_dir = dir;
     sky_shiny_uv = sky_uv(dir);
@@ -166,14 +164,14 @@ fn sky_level(dir: vec3f) -> f32 {
     return clamp(0.5 * log2(maxd) - 1.0, 0.0, 5.0);
 }
 
-/// `mapUv` into an atlas rectangle (x, y, w, h as shares), a texel in from its edges.
+/// A uv into an atlas rectangle (x, y, w, h as shares), a texel in from its edges.
 fn sky_rect(uv: vec2f, rect: vec4f) -> vec2f {
     let seam = 1.0 / SKY_ATLAS;
     return vec2f(mix(rect.x + seam, rect.x + rect.z - seam, uv.x), mix(rect.y + seam, rect.y + rect.w - seam, uv.y));
 }
 
-/// A level's picture (`mapShinyUv` along the diagonal, `mapRoughnessUv` down the left), decoded from RGBP after
-/// the filtering, as PlayCanvas reads it.
+/// A level's picture (the shiny levels along the diagonal, the rough ones down the left), decoded from RGBP after
+/// the filtering.
 fn sky_read(uv: vec2f, level: f32, shiny: bool) -> vec3f {
     let t = 1.0 / exp2(level);
     let at = sky_rect(uv, vec4f(select(0.0, 1.0 - t, shiny), 1.0 - t, t, t * 0.5));
@@ -182,9 +180,8 @@ fn sky_read(uv: vec2f, level: f32, shiny: bool) -> vec3f {
     return c * c;
 }
 
-/// What the sky shows along `dir` to a surface of `gloss`, at the environment's strength: PlayCanvas's
-/// `calcReflection` on the pre-filtered sky (T-04), the shiny levels by the pixel's footprint (`sky_shiny`), the
-/// rough ones by the gloss.
+/// What the sky shows along `dir` to a surface of `gloss`, at the environment's strength: on the pre-filtered sky, the
+/// shiny levels by the pixel's footprint (`sky_shiny`), the rough ones by the gloss.
 fn reflected_sky(dir: vec3f, gloss: f32) -> vec3f {
     var uv = sky_shiny_uv;
     if (any(dir != sky_shiny_dir)) {
@@ -195,7 +192,6 @@ fn reflected_sky(dir: vec3f, gloss: f32) -> vec3f {
     let il2 = floor(sky_shiny);
     let shiny = il == 0.0;
     var near = sky_read(uv, select(il, il2, shiny), shiny);
-    // (PlayCanvas reads the rough level twice here; once is the same.)
     if (shiny) {
         near = mix(near, sky_read(uv, il2 + 1.0, true), sky_shiny - il2);
     }
@@ -206,7 +202,7 @@ fn reflected_sky(dir: vec3f, gloss: f32) -> vec3f {
     return c * frame.ground.w;
 }
 
-/// PlayCanvas's 3 × 3 filter of a depth map (four linear compare reads): the lit share at `uv`, depth `z`.
+/// A 3 × 3 filter of a depth map (four linear compare reads): the lit share at `uv`, depth `z`.
 fn shadow_pcf3(uv_in: vec2f, z: f32) -> f32 {
     let size = frame.sun_map.x;
     let inv = 1.0 / size;
@@ -247,7 +243,7 @@ fn sun_shadow(world: vec3f, ng: vec3f) -> f32 {
     return mix(1.0, mix(lit, 1.0, fade), frame.sun_dir.w);
 }
 
-/// PlayCanvas's Blinn highlight (normalised) of a light whose half vector with the eye is `h`.
+/// The Blinn highlight (normalised) of a light whose half vector with the eye is `h`.
 fn blinn(gloss: f32, n: vec3f, h: vec3f) -> f32 {
     let power = max(exp2(gloss * 11.0), 0.0001);
     return pow(max(dot(h, n), 0.0), power) * (power + 2.0) / 8.0;
@@ -272,9 +268,9 @@ fn lagarde(s: Surface) -> vec3f {
     return f0 + (max(vec3f(s.gloss), f0) - f0) * slant;
 }
 
-/// Adds a light: `to` towards it (unit), `colour` its light on a surface square on to it here (shadowed, fallen off).
-/// A row with `OWN_LIGHT` (residents, quilts: H-02) gives each light's diffuse share and highlight itself, as today's
-/// per-material `lightDiffuseLambertPS` and `lightSpecularBlinnPS` do: `own_diffuse(s, to)`, `own_shine(s, to, h, c)`.
+/// Adds a light: `to` towards it (unit), `colour` its light on a surface square on to it here (shadowed, fallen off). A
+/// row with `OWN_LIGHT` (residents, quilts) gives each light's diffuse share and highlight itself: `own_diffuse(s,
+/// to)`, `own_shine(s, to, h, c)`.
 fn light_from(l: ptr<function, Light>, s: Surface, to: vec3f, colour: vec3f) {
     light_add(l, s, to, colour, 1.0);
 }
@@ -298,18 +294,18 @@ fn light_add(l: ptr<function, Light>, s: Surface, to: vec3f, colour: vec3f, high
 }
 
 /// Adds the sun (or the moon) with its cast shadow, `share` of it (1 out of doors; a room's share of the sky's light
-/// and a basement's are H-03's).
+/// and a basement's are `rooms.wgsl`'s).
 fn light_sun(l: ptr<function, Light>, s: Surface, share: f32) {
     light_from(l, s, frame.sun_dir.xyz, frame.sun_colour.rgb * (share * sun_shadow(s.world, s.ng) * cloud_shade(s.world)));
-    // A preview studio's other lights (none in the game): no shadows, as today's.
+    // A preview studio's other lights (none in the game): no shadows.
     for (var i = 0u; i < u32(frame.extra[1].w); i++) {
         let to = frame.extra[2u * i];
         light_add(l, s, to.xyz, frame.extra[2u * i + 1u].rgb * share, to.w);
     }
 }
 
-/// The share of the sun a cloud's shadow leaves at `world` (today's shaders/clouds.ts: the map read where the point
-/// stands, PlayCanvas's x and z, the game's z mirrored; `frame.cloud.w` 0 at night, on Low and with `noclouds`).
+/// The share of the sun a cloud's shadow leaves at `world` (the map read where the point stands, render space's x and
+/// z, the game's z mirrored; `frame.cloud.w` 0 at night, on Low and with `noclouds`).
 fn cloud_shade(world: vec3f) -> f32 {
     let uv = vec2f(world.x, -world.z) * frame.cloud.z + frame.cloud.xy;
     return 1.0 - frame.cloud.w * textureSampleLevel(cloud_map, smp, uv, 0.0).r;
@@ -337,9 +333,8 @@ fn light_pbr(l: Light, s: Surface) -> vec3f {
     // hand from the wall, which is all reflection, goes black.
     let shine = s.ao * s.contact / max(s.contact, 0.05);
     let diffuse = diffuse_colour(s);
-    // The reflection is occluded twice, as PlayCanvas does it: `occludeSpecular` multiplies `dReflection` whole, its
-    // weight (a) with its colour, and the look gives the contact back to the colour alone. (Measured on the village:
-    // roofs, road and lawn were 1 to 3.5 of 255 lighter than the TS's without it.)
+    // The reflection is occluded twice: whole, its weight (a) with its colour, and the look gives the contact back to
+    // the colour alone. (Measured on the village: roofs, road and lawn were 1 to 3.5 of 255 lighter without it.)
     return diffuse * light_falling(l, s) + diffuse * l.ambient * (s.ao * s.contact)
         + l.specular * (frame.look.y * shine) + l.reflection * (shine * s.ao * s.contact);
 }

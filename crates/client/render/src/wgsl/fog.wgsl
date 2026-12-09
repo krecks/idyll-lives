@@ -1,23 +1,20 @@
-// The haze (RUST-PLAN.md 3 "Fog"; today's shaders/fog.ts): exponential-squared by the
-// eye's distance, not the depth along the view (as thick at the picture's sides as in its middle), counted from
-// `frame.haze.x` m out, the factor taken into linear space (the 2.2: about 2.2 times as strong near).
-// Then the land's veil (H-07; today's `setLandVeil`, shared/landVeil.ts): what stands in it goes to the sky's dome
-// behind it, not to the haze's one colour, so the far hills meet the sky in the sky's colour.
+// The haze: exponential-squared by the eye's distance, not the depth along the view (as thick at the picture's
+// sides as in its middle), counted from `frame.haze.x` m out, the factor taken into linear space (the 2.2: about
+// 2.2 times as strong near). Then the land's veil: what stands in it goes to the sky's dome behind it, not to the
+// haze's one colour, so the far hills meet the sky in the sky's colour.
 #include "lib/bind.wgsl"
 
-/// The dome's colour goes from the horizon's to the zenith's over this band of a direction's height (its sine);
-/// the glow round the sun is these shares of its colour at these powers of the cosine from it, from `GLOW_FROM` up
-/// (shared/skyMap.ts `SKY_BAND`, `SKY_GLOW`, `GLOW_FROM`).
+/// The dome's colour goes from the horizon's to the zenith's over this band of a direction's height (its sine); the
+/// glow round the sun is these shares of its colour at these powers of the cosine from it, from `GLOW_FROM` up.
 const SKY_BAND: vec2f = vec2f(0.02, 0.75);
 const SKY_GLOW: vec4f = vec4f(0.55, 6.0, 0.6, 48.0);
 const GLOW_FROM: f32 = -0.05;
-/// Near its edge the veil rises to whole over `veil_fade.w` m, over its whole band from these distances from the
-/// eye on (shared/landVeil.ts `VEIL_EDGE_SOFT`).
+/// Near its edge the veil rises to whole over `veil_fade.w` m, over its whole band from these distances from the eye
+/// on.
 const VEIL_EDGE_SOFT: vec2f = vec2f(500.0, 1000.0);
 
 /// The sky's dome along `d` (unit, game space), linear: the horizon's colour to the zenith's and the glow round the
-/// sun, decoded twice, as the look was tuned with it (today's `domeColour`). Worked out per pixel: today's dome has it
-/// at the vertices of a 32-segment sphere and between them.
+/// sun, decoded twice, as the look was tuned with it. Worked out per pixel, not at a sphere's vertices.
 fn dome_colour(d: vec3f) -> vec3f {
     let o = frame.outdoor;
     let s = max(0.0, dot(d, o.sun.xyz));
@@ -34,7 +31,7 @@ fn fog_left(world: vec3f) -> f32 {
 }
 
 /// How much of the land's veil lies on `world`: 0 to 1, 0 without a veil (the game over its landscape). What
-/// stands in it sinks by it too (H-06's veil sink: the copy scaled by `(1 - veiled)²` about its foot).
+/// stands in it sinks by it too (the veil sink: the copy scaled by `(1 - veiled)²` about its foot).
 fn veiled(world: vec3f) -> f32 {
     let f = frame.outdoor.veil_fade;
     // (A uniform branch: nothing to work out without a veil, as the game nearly always is.)
@@ -59,8 +56,8 @@ fn fogged(colour: vec3f, world: vec3f) -> vec3f {
 }
 
 /// A fragment's colour as the scene's target takes it: linear; or, in the views that show the colour itself
-/// (`?diag=linear`, `albedo`, `normals`: `frame.look.z` from 4), encoded for the screen there and then, as today's
-/// client draws them straight onto the canvas: what is blended over a surface there blends in gamma space.
+/// (`?diag=linear`, `albedo`, `normals`: `frame.look.z` from 4), encoded for the screen there and then, as if drawn
+/// straight onto the canvas: what is blended over a surface there blends in gamma space.
 fn shown(colour: vec3f) -> vec3f {
     if (frame.look.z >= 4.0) {
         return pow(max(colour, vec3f(0.0)), vec3f(1.0 / 2.2));

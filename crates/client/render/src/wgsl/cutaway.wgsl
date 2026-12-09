@@ -1,4 +1,4 @@
-// The wall cutaway, Build mode's wall hole and the dug-out ground (RUST-PLAN.md 3; today's shaders/cutaway.ts; H-03).
+// The wall cutaway, Build mode's wall hole and the dug-out ground.
 // None of them applies in the shadow passes: the house casts with its walls at full height in every wall mode (the
 // sun comes in through windows and doorways), and the sun's rows of a house take the static format (`build.rs`).
 //

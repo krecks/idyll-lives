@@ -1,12 +1,10 @@
-// The picture after the light (RUST-PLAN.md 2.1 passes 13 and 14, H-01; today's shaders/post.ts): the scene's
-// linear colour to the display's. In this order: exposure;
-// the vignette (multiplied, before tone mapping); ACES (Stephen Hill's fit); to gamma space by pow(x, 1 / 2.2), not
-// the sRGB curve, and clamped; contrast; the colour curves (analytic); then the night grade (today's nightGrade.ts).
+// The picture after the light (passes 13 and 14): the scene's linear colour to the display's. In this order:
+// exposure; the vignette (multiplied, before tone mapping); ACES (Stephen Hill's fit); to gamma space by
+// pow(x, 1 / 2.2), not the sRGB curve, and clamped; contrast; the colour curves (analytic); then the night grade.
 // Every step always runs, driven by `Post` (`units.rs` `PostBlock`): the look changes live and nothing compiles.
 //
-// `compose` writes the scene-size 8-bit picture (Low: FXAA reads it, R-10); `present` is the same straight to the
-// canvas, upscaling as it reads (Medium and High, if R-10's shots match). An interface-only change draws `present`
-// again from the kept picture.
+// `compose` writes the scene-size 8-bit picture (Low: FXAA reads it); `present` is the same straight to the canvas,
+// upscaling as it reads (Medium and High). An interface-only change draws `present` again from the kept picture.
 //@ pipeline compose passes=post vertex=none target=ldr defines=TO_FXAA
 //@ pipeline present passes=post vertex=none target=canvas
 
@@ -59,7 +57,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
         // (The colour itself: the scene drew it encoded for the screen, `fog.wgsl` `shown`.)
         return vec4f(clamp(scene, vec3f(0.0), vec3f(1.0)), 1.0);
     }
-    // The bloom (R-10) is added before the image processing, as PlayCanvas's compose adds it (0 by day).
+    // The bloom is added before the image processing (0 by day).
     let bloomed = max(scene + textureSampleLevel(bloom_map, smp, in.uv, 0.0).rgb * post.bloom.x, vec3f(0.0));
     let shown = clamp(image_processing(bloomed, in.uv), vec3f(0.0), vec3f(1.0));
 #if TO_FXAA

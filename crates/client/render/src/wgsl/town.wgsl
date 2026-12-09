@@ -1,25 +1,22 @@
-// The town view's buildings (RUST-PLAN.md 6.7 rows 18; H-08; today's pc/shaders/townBuilding.ts, drawn by
-// pc/townView.ts): every far lot's house and building as copies of a few unit meshes (a box of walls; a gable, hip,
-// flat, mansard roof; a spire), one draw a mesh for the whole world.
+// The town view's buildings: every far lot's house and building as copies of a few unit meshes (a box of walls; a
+// gable, hip, flat, mansard roof; a spire), one draw a mesh for the whole world.
 //
 // The vertex colour picks the copy's colour (red 1: the wall's, 0: the roof's; a gable's ends are wall), its green a
-// tone over it, its alpha the plain finish (`encodeFinish`). The windows are not geometry: they are drawn here in bands
-// a storey (3 m) apart and in bays along each face, in the face's own metres (the copy's scale undone), fading to
-// their average where a bay is under a pixel or two; a shop's ground floor has a shopfront on its long faces under a
-// fascia in the shop's colour; at night a share of the windows glows. The draw fades in by a dither as the town view
-// comes in.
+// tone over it, its alpha the plain finish. The windows are not geometry: they are drawn here in bands a storey (3 m)
+// apart and in bays along each face, in the face's own metres (the copy's scale undone), fading to their average where
+// a bay is under a pixel or two; a shop's ground floor has a shopfront on its long faces under a fascia in the shop's
+// colour; at night a share of the windows glows. The draw fades in by a dither as the town view comes in.
 //
-// What a copy carries (R-18 writes it; today's three instance streams, to the bit):
+// What a copy carries:
 // - `extra`: bit 0 the part (0 the walls' draw, 1 a roof's: windows only on the walls' sides), from bit 1 the index
 //   of its look in the arena (binding 5): three `vec4f`, (wall sRGB, plinth m: walls under the floor), (roof sRGB,
 //   style: 0 none, 1 house, 2 shop, 3 flats), (its number 0..1, floor to eaves m, the fascia's number 0..1, the share
 //   of its windows lit at night). The walls' copy and the roof's share one look.
 // - its material row (the mesh's slot): `emissive.rgb` the lit windows' glow (linear: the street's glow × the lamps'
-//   level, `townView.ts` `setNight`), `emissive.w` the fade (0..1, 1: whole).
+//   level), `emissive.w` the fade (0..1, 1: whole).
 //
-// Lit as the plain finish out of doors: no lamps, no contact shading (as today's `withoutContact` and
-// `excludeFromLights`); the sun's map read where there is one. The sun pass draws its depth alone (the menus' town
-// casts; the game's town view leaves `CASTS_SUN` off).
+// Lit as the plain finish out of doors: no lamps, no contact shading; the sun's map read where there is one. The sun
+// pass draws its depth alone (the menus' town casts; the game's town view leaves `CASTS_SUN` off).
 //@ pipeline town_building passes=main,sun
 #include "lib/vertex.wgsl"
 #if PASS_COLOR
@@ -156,7 +153,7 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let t = town_albedo(in.col, in.win, in.seed, fw);
     var s = surface_at(in.world, normalize(in.normal) * select(-1.0, 1.0, front));
     s.albedo = t.albedo;
-    // The plain finish (`encodeFinish`; the unit meshes are all dielectric: no metal's sky rule).
+    // The plain finish (the unit meshes are all dielectric: no metal's sky rule).
     let finish = in.finish;
     s.metal = step(0.5, finish);
     s.gloss = 1.0 - clamp((finish - 0.5 * step(0.5, finish)) * 2.0, 0.03, 1.0) + 0.0000001;

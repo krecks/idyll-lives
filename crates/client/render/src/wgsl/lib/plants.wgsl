@@ -1,4 +1,4 @@
-// The plants' shared parts (H-06): the wind, the leaves' tint, the land's veil and the sinking into it, for the
+// The plants' shared parts: the wind, the leaves' tint, the land's veil and the sinking into it, for the
 // plants' surfaces (`wind.wgsl`) and the trees' cards (`impostor.wgsl`).
 #include "lib/bind.wgsl"
 #include "lib/instance.wgsl"
@@ -33,7 +33,7 @@ const LEAF_NEEDLES: f32 = 0.75;
 const LEAF_NIGHT: f32 = 1.2;
 const LEAF_PETAL_NIGHT: f32 = 0.85;
 
-/// The copy's column `k` of its transform (today's `instance_line1..4`).
+/// The copy's column `k` of its transform.
 fn column(i: Instance, k: u32) -> vec3f {
     return vec3f(i.m0[k], i.m1[k], i.m2[k]);
 }
@@ -89,8 +89,8 @@ fn leaf_share(c: vec3f) -> f32 {
 }
 
 /// A leaf's vertex colour `stored` (sRGB, as the vertex has it) in its plant's tint, `normal` its world normal,
-/// `daylight` 0 (night) to 1; stored again. Worked on the linear colour, as today's vertex stage has it there
-/// (PlayCanvas's `vertexColorGamma` decodes it first), and clamped to 1 as its fragment stage takes it.
+/// `daylight` 0 (night) to 1; stored again. Worked on the linear colour (decoded first), and clamped to 1 as the
+/// fragment stage takes it.
 fn leaf_tinted(i: Instance, stored: vec4f, normal: vec3f, daylight: f32) -> vec4f {
     let c = pow(max(stored.rgb, vec3f(0.0)), vec3f(2.2));
     // (Leaves only: a petal, light already, keeps its colour.)

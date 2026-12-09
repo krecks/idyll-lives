@@ -1,5 +1,4 @@
-// The lot's surfaces: house, placed things, cut-outs, decals, glass, glows, films (RUST-PLAN.md 3; H-04's file;
-// today's shaders/surface.ts, cutout.ts, envBrdf.ts's room picture, softLook.ts's layers in the combine).
+// The lot's surfaces: house, placed things, cut-outs, decals, glass, glows, films.
 //
 // A lit surface's colour: its material row's albedo map × the entry's colour × the vertex colour × the instance's
 // (all sRGB but the entry's, decoded by pow 2.2; with `FLAG_TINT_WHITE` the instance's only where the vertex colour
@@ -12,8 +11,8 @@
 // its highlights and reflections where it is see-through. Decals (road paint) are drawn a little towards the eye.
 // Glows and films are unlit.
 //
-// The rooms' and the underground's light, the cutaway and the preview's wall hole are H-03's (`rooms.wgsl`,
-// `cutaway.wgsl`).
+// The rooms' and the underground's light, the cutaway and the preview's wall hole are `rooms.wgsl`'s and
+// `cutaway.wgsl`'s.
 //@ pipeline house passes=main,mirror,prepass,sun,lamp vertex=house
 //@ pipeline house_preview passes=main,mirror vertex=house defines=PREVIEW later
 //@ pipeline object passes=main,mirror,prepass,sun,lamp
@@ -33,7 +32,7 @@
 #endif
 
 #if CUTOUT
-/// Off where MSAA takes the cover as a sample mask (a preset value: one compile each, RUST-PLAN.md 2.2).
+/// Off where MSAA takes the cover as a sample mask (a preset value: one compile each).
 override ALPHA_TEST: bool = true;
 #endif
 
@@ -133,7 +132,7 @@ fn map_side(layer: u32) -> f32 {
 }
 
 #if CUTOUT
-/// A cut-out's alpha made to hold (today's cutout.ts): raised a quarter of itself for each mip level the map is drawn
+/// A cut-out's alpha made to hold: raised a quarter of itself for each mip level the map is drawn
 /// at (`texel`: the uv in the map's texels), gone within 2.4 m of the eye in the colour passes, then stretched by its
 /// own change across a pixel to an edge one pixel wide. Derivatives in uniform flow: call it before any branch.
 fn cutout_alpha(alpha_in: f32, texel: vec2f, world: vec3f) -> f32 {
@@ -171,7 +170,7 @@ fn whitewash(albedo: vec3f) -> vec3f {
     return vec3f(1.0) - (vec3f(1.0) - mix(albedo, vec3f(dot(albedo, vec3f(0.3, 0.59, 0.11))), 0.3)) * 0.65;
 }
 
-/// The unit picture of a room a glossy thing reflects along `dir` (envBrdf.ts `ROOM`): its walls and ceiling 1, its
+/// The unit picture of a room a glossy thing reflects along `dir`: its walls and ceiling 1, its
 /// floor 0.45, turning over half the direction's height; `room_around` gives it the room's light.
 fn room_picture(dir: vec3f) -> f32 {
     return mix(0.45, 1.0, smoothstep(-0.5, 0.5, dir.y));
@@ -182,9 +181,9 @@ fn room_around(l: Light, s: Surface) -> vec3f {
     return (light_falling(l, s) + l.ambient * (s.ao * s.contact)) * 0.7;
 }
 
-/// A finish's layers (today's PlayCanvas sheen and clear coat lobes, `materials.ts` `layer`).
+/// A finish's layers (sheen and clear coat lobes).
 struct Layers {
-    /// The sheen's colour (linear; black: none) and its roughness, taken as PlayCanvas's sheen gloss is (as it is).
+    /// The sheen's colour (linear; black: none) and its roughness, taken as the sheen's gloss (as it is).
     sheen: vec3f,
     sheen_rough: f32,
     /// The clear coat (0: none) and its gloss.
@@ -210,8 +209,8 @@ fn coat_fresnel(cos_theta: f32) -> f32 {
     return 0.04 + 0.96 * pow5(1.0 - saturate(cos_theta));
 }
 
-/// Adds a light to the layers (`to` towards it, `colour` its light square on): the sheen's Charlie lobe and the
-/// coat's Blinn on the mesh's own normal, as PlayCanvas's `getLightSpecularSheen` and clear coat have them.
+/// Adds a light to the layers (`to` towards it, `colour` its light square on): the sheen's Charlie lobe and the coat's
+/// Blinn on the mesh's own normal.
 fn layers_from(ly: ptr<function, Layers>, s: Surface, to: vec3f, colour: vec3f) {
     let c = colour * max(dot(s.n, to), 0.0);
     let h = normalize(to + s.v);
@@ -225,13 +224,13 @@ fn layers_from(ly: ptr<function, Layers>, s: Surface, to: vec3f, colour: vec3f) 
     (*ly).coat_light += c * blinn((*ly).coat_gloss, s.ng, h) * coat_fresnel(dot(s.v, h));
 }
 
-/// A light on a layered surface: on the surface and on its layers (R-07's lamps call this for such a surface).
+/// A light on a layered surface: on the surface and on its layers (the lamps call this for such a surface).
 fn light_layered_from(l: ptr<function, Light>, ly: ptr<function, Layers>, s: Surface, to: vec3f, colour: vec3f) {
     light_from(l, s, to, colour);
     layers_from(ly, s, to, colour);
 }
 
-/// `pbr` under the layers (PlayCanvas's `combineColor`): the sheen over it, then the coat; their highlights in the
+/// `pbr` under the layers: the sheen over it, then the coat; their highlights in the
 /// look's units; their reflections the sky's, or in a room (`room`) its picture as bright as the room's light.
 fn layered(pbr: vec3f, l: Light, ly: Layers, s: Surface, room: bool) -> vec3f {
     var ret = pbr;
@@ -282,7 +281,7 @@ fn shade(in: VsOut, front: bool) -> vec4f {
     let mat = materials[in.slot];
     let flags = mat.layers.w;
     let uv = in.uv * mat.uv.xy + mat.uv.zw;
-    // The derivatives taken before any branch on a varying (Tint's uniformity rule, RUST-PLAN.md 3).
+    // The derivatives taken before any branch on a varying (Tint's uniformity rule).
     let dp1 = dpdx(in.world);
     let dp2 = dpdy(in.world);
     let duv1 = dpdx(uv);
@@ -295,7 +294,7 @@ fn shade(in: VsOut, front: bool) -> vec4f {
     let stripe_width = fwidth(stripe_at);
     let in_alpha = (flags & MAT_FINISH_IN_ALPHA) != 0u;
     // (With MSAA a pixel's centre off a far sliver's edge has the vertex colour extrapolated far past 0..1: a white
-    // speck on small things in the town view. Kept in 0..1; at the centroid instead the edges differ from the TS's.)
+    // speck on small things in the town view. Kept in 0..1; at the centroid instead the edges differ.)
     let vertex = saturate(in.colour);
     var alpha = base.a * select(vertex.a, 1.0, in_alpha);
 #if PREVIEW
@@ -330,7 +329,7 @@ fn shade(in: VsOut, front: bool) -> vec4f {
     var rough = mat.rough_metal.x * arm.g;
     s.metal = mat.rough_metal.y * arm.b;
     if (in_alpha) {
-        // `encodeFinish`: alpha from 0.5 a metal, the rest twice the roughness.
+        // The finish in alpha: from 0.5 a metal, the rest twice the roughness.
         let finish = vertex.a;
         s.metal = step(0.5, finish);
         rough = clamp((finish - 0.5 * step(0.5, finish)) * 2.0, 0.03, 1.0);
@@ -338,7 +337,7 @@ fn shade(in: VsOut, front: bool) -> vec4f {
     s.gloss = 1.0 - rough + 0.0000001;
     s.ao = arm.r;
 #if WIND
-    // (No contact shading among leaves and twigs: today's `withoutContact`.)
+    // (No contact shading among leaves and twigs.)
     s.contact = 1.0;
 #else
     s.contact = contact_at(in.clip);
@@ -360,8 +359,8 @@ fn shade(in: VsOut, front: bool) -> vec4f {
     let sun = frame.sun_colour.rgb * (sun_share * sun_shadow(s.world, s.ng) * cloud_shade(s.world));
     light_layered_from(&l, &ly, s, frame.sun_dir.xyz, sun);
     let room = here >= 2u;
-    // (What a see-through thing's opacity takes of its reflection: in a room the room's unit picture, as PlayCanvas
-    // has it there, before the room's light.)
+    // (What a see-through thing's opacity takes of its reflection: in a room the room's unit picture, before the room's
+    // light.)
     var mirrored = l.reflection;
     if (room) {
         mirrored = room_picture(dir) * lagarde(s);
@@ -370,7 +369,7 @@ fn shade(in: VsOut, front: bool) -> vec4f {
     let pbr = layered(light_pbr(l, s), l, ly, s, room);
     var colour = light_look(pbr, l, s);
 #if WIND
-    // The trees' cards' bake (`plants/bake.rs`; today's `GAME_DIAG_SURFACE`): the occlusion, the glossiness and the
+    // The trees' cards' bake (`plants/bake.rs`): the occlusion, the glossiness and the
     // leaf's share of its plant's tint, as they are.
     if ((u32(frame.look.z) & 3u) == 3u) {
 #if LEAVES
@@ -386,12 +385,11 @@ fn shade(in: VsOut, front: bool) -> vec4f {
         colour = shown(fogged(pbr + s.emissive, s.world));
     }
 #if GLASS
-    // See-through, its highlights and reflections kept (PlayCanvas's `opacityFadesSpecular` off). Its fronts only,
-    // and written to the depth, as today's glass is: a table top's far side or the shelf under it would lay a
-    // second sheet over the first.
+    // See-through, its highlights and reflections kept (the opacity does not fade them). Its fronts only, and written
+    // to the depth: a table top's far side or the shelf under it would lay a second sheet over the first.
     var shine = dot(l.specular + mirrored, LUM);
     if (frame.look.z >= 4.0) {
-        // (The views that show the colour itself take it decoded, as PlayCanvas does drawing onto the canvas.)
+        // (The views that show the colour itself take it decoded, as drawn onto the canvas.)
         shine = pow(shine, 2.2);
     }
     alpha = clamp(alpha + shine, 0.0, 1.0);

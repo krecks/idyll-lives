@@ -1,8 +1,7 @@
-// Bloom on the lights (RUST-PLAN.md 2.1 pass 12, R-10): today's PlayCanvas bloom (`FramePassBloom`, its downsample
-// and upsample chunks), drawn only at night. The resolved scene is box-filtered to half size (`bloom_half`, negative
-// values dropped); then halved again level by level by a 13-tap filter (`bloom_first` keeps only what is above the
-// threshold, with a soft knee; `bloom_down` the rest), and added back up the chain by a 9-tap tent (`bloom_up`, blended
-// onto each level's own downsample). The compose adds level 0 (`post.wgsl`).
+// Bloom on the lights (pass 12), drawn only at night. The resolved scene is box-filtered to half size (`bloom_half`,
+// negative values dropped); then halved again level by level by a 13-tap filter (`bloom_first` keeps only what is above
+// the threshold, with a soft knee; `bloom_down` the rest), and added back up the chain by a 9-tap tent (`bloom_up`,
+// blended onto each level's own downsample). The compose adds level 0 (`post.wgsl`).
 //@ pipeline bloom_half passes=post vertex=none defines=BOX later
 //@ pipeline bloom_first passes=post vertex=none defines=PREFILTER later
 //@ pipeline bloom_down passes=post vertex=none later

@@ -1,5 +1,5 @@
-// The stand-in full-screen pass (build.rs `PLANNED`, R-10's `post/*` until written): a full-screen triangle, a
-// 13-tap filter, exposure, ACES and the night grade. Never drawn.
+// The stand-in full-screen pass (build.rs `PLANNED`): a full-screen triangle, a 13-tap filter, exposure, ACES and the
+// night grade. Never drawn.
 #if STANDIN
 const SALT: f32 = STANDIN_SALT;
 #else

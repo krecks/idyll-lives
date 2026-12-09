@@ -1,17 +1,15 @@
-// Rooms (RUST-PLAN.md 3 "Room lights", "Per-room bounce and sky share", "Lamp falloff and cones"; today's
-// shaders/roomLights.ts and the room parts of chunks.ts' patches; H-03): every lit fragment knows its room from the
-// lot's room mask (`room_mask`, a texel a tile on every storey shown, rg16uint: the tile's room, and a split tile's
-// half 1's with `ROOM_SPLIT` and `ROOM_SPLIT_DN`). 0 is unknown (off the lot in view, storeys not shown), 1 outdoors,
-// 2 and up a room. A fragment is classed by a point `ROOM_OUT` m out along its normal, so a wall's two faces belong to
-// the rooms they face.
+// Rooms: every lit fragment knows its room from the lot's room mask (`room_mask`, a texel a tile on every storey shown,
+// rg16uint: the tile's room, and a split tile's half 1's with `ROOM_SPLIT` and `ROOM_SPLIT_DN`). 0 is unknown (off the
+// lot in view, storeys not shown), 1 outdoors, 2 and up a room. A fragment is classed by a point `ROOM_OUT` m out along
+// its normal, so a wall's two faces belong to the rooms they face.
 //
 // - The room's own light (`rooms[id].bounce`: x its lamps' bounce, 0..1 of `frame.rooms.room_bounce`; w the share of
 //   the sky's and the moon's light left in it): what is outdoors by the mask but inside an outside wall (a window's
 //   reveal, a door's edge, a cut wall's outer half) has the wall's room's (`room_lit_at`), not the garden's blue.
 // - By day a room's shares of the ambient and of the fill are `room_day_ambient` and `room_day_fill`, in its tint.
-// - Lamps keep to the mask's own rooms (`room_skips`, for R-07's loop over a room's lamps): letting them through at a
+// - Lamps keep to the mask's own rooms (`room_skips`, for the loop over a room's lamps): letting them through at a
 //   wall's edge made orange specks at the corner seams of outside walls.
-// - The lamps' falloff as they were tuned: 1 / d² with PlayCanvas's window to zero at the range; a shade without an
+// - The lamps' falloff as they were tuned: 1 / d² with a window to zero at the range; a shade without an
 //   inner cone a spherical Gaussian (1 / 100 at its edge), one with an inner cone the glTF cone squared, a lamp whose
 //   inner cosine is under -0.5 all round; a lamp's shadow faded out past its map's cone (`lamp_shadow_cone`).
 // `lit_room` is a surface's whole light under the sky and the sun in a room, underground or out of doors.
@@ -115,9 +113,9 @@ fn lamp_shadow_cone(shadow: f32, spot: vec3f, l: vec3f, cone: vec2f) -> f32 {
     return mix(1.0, shadow, smoothstep(cone.x, cone.y, dot(l, spot)));
 }
 
-/// The light on `s` from the sky and the sun, in its room or underground (no lamps: R-07 adds them with
-/// `light_from`, a room's at a time), before `light_end`. `here`: its room, for the lamps.
-/// The room's light before the sun: `sun_share` out is the share of the sun's light that reaches the surface.
+/// The light on `s` from the sky and the sun, in its room or underground (no lamps: `lamps.wgsl` adds them with
+/// `light_from`, a room's at a time), before `light_end`. `here`: its room, for the lamps. The room's light before the
+/// sun: `sun_share` out is the share of the sun's light that reaches the surface.
 fn light_room_sky(s: Surface, here: u32, sun_share: ptr<function, f32>) -> Light {
     var l = light_start(s);
     let u = under_at(s.world);

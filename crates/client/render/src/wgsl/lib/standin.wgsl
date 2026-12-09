@@ -10,7 +10,7 @@ const SALT: f32 = 0.0;
 #endif
 
 #if CUTOUT
-/// Off where MSAA does alpha-to-coverage (a preset value: one compile each, RUST-PLAN.md 2.2).
+/// Off where MSAA does alpha-to-coverage (a preset value: one compile each).
 override ALPHA_TEST: bool = true;
 #endif
 
@@ -103,7 +103,7 @@ fn soft_ramp(c: vec3f, nl: f32) -> vec3f {
 fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let mat = materials[in.slot];
     let uv = in.uv * mat.uv.xy + mat.uv.zw;
-    // Sampled before any branch on a varying (Tint's uniformity rule, RUST-PLAN.md 3).
+    // Sampled before any branch on a varying (Tint's uniformity rule).
     let base = textureSample(big_maps, smp, uv, mat.layers.x);
     let bump = textureSample(small_maps, smp, uv, mat.layers.y).xyz * 2.0 - 1.0;
     let ao = textureLoad(ao_map, vec2u(in.clip.xy * 0.5), 0).r;
