@@ -1,5 +1,5 @@
-//! LFM2.5 on one CPU thread: the reference the GPU path is checked against (native tests, against today's runtime's
-//! ids), and the single-thread speed OD-19 is decided by (in wasm, simd128 from the target's flags).
+//! LFM2.5 on one CPU thread: the reference the GPU path is checked against (native tests, against ONNX Runtime's
+//! ids), and the single-thread speed (in wasm, simd128 from the target's flags).
 
 use super::pack::{Pack, meta_num, meta_str};
 

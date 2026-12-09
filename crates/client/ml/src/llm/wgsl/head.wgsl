@@ -1,4 +1,4 @@
-// The output layer's end (the GEMV with MODE 3, appended by the host): `generate.ts`'s rules on each logit as it is
+// The output layer's end (the GEMV with MODE 3, appended by the host): the generation's rules on each logit as it is
 // written, so the sampler reads them done: the repetition penalty on tokens written so far (a bit each, st[SEEN..]),
 // then barred tokens to OUT: the reply's first token's barred starts (st[BARS..]), and while the reply has fewer
 // sentences than asked, every token not plain (`subs`). Each workgroup's likeliest logit (the first of equals) goes

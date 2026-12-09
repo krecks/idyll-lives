@@ -1,5 +1,5 @@
-//! Checks against today's runtime: `fixtures.json` (written by `oracle.mjs` with ONNX Runtime) and the pack
-//! (`cargo ml-pack llm`). Without the pack (a checkout without `bun run llm`) they say so and pass.
+//! Checks against ONNX Runtime: `fixtures.json` (written by `oracle.mjs` with ONNX Runtime) and the pack
+//! (`cargo ml-pack llm`). Without the pack (a checkout without `cargo fetch-llm`) they say so and pass.
 
 use super::cpu::{CpuLlm, argmax};
 use super::pack::Pack;
@@ -21,7 +21,7 @@ pub(crate) fn pack() -> Option<Pack> {
 use super::{FIXTURES, fixture_ids_in as ids};
 
 #[test]
-fn cpu_writes_what_todays_runtime_writes() {
+fn cpu_writes_what_the_reference_runtime_writes() {
     let Some(p) = pack() else { return };
     let mut m = CpuLlm::new(&p, 256).unwrap();
     let greedy = &FIXTURES[FIXTURES.find("\"greedy\"").unwrap()..];

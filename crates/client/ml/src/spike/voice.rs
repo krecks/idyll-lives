@@ -1,6 +1,6 @@
 //! One Supertonic ConvNeXt block (the vector estimator's first; the vocoder's ten are the same shape): on one CPU
-//! thread (the reference, and OD-19's number) and on the GPU (three dispatches). gate-3.md scales its measured time
-//! by the four graphs' multiply-adds (`cargo ml-pack voice` puts them in the pack's meta) into an estimate of a line.
+//! thread (the reference, and the CPU path's speed) and on the GPU (three dispatches). Its measured time, scaled
+//! by the four graphs' multiply-adds (`cargo ml-pack voice` puts them in the pack's meta), gives an estimate of a line.
 
 use super::gpu::{Kernel, bind, read_back};
 use super::pack::{Header, Pack, meta_num};
@@ -16,9 +16,9 @@ const TT: usize = 8;
 /// Latent frames a second of speech (44.1 kHz, 512-sample hop, 6 frames a latent frame) and vocoder frames a second.
 pub const LATENT_HZ: f64 = 44100.0 / 512.0 / 6.0;
 pub const VOCODER_HZ: f64 = 44100.0 / 512.0;
-/// Characters a second of speech (the text encoder's frames; about today's lines).
+/// Characters a second of speech (the text encoder's frames; about the game's lines).
 pub const CHARS_HZ: f64 = 15.0;
-/// Flow-matching steps a line (`voice/supertonic.ts` STEPS).
+/// Flow-matching steps a line.
 pub const STEPS: f64 = 6.0;
 
 /// Abramowitz and Stegun 7.1.26 (|error| < 1.5e-7), as the shader has it; its published constants.

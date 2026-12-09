@@ -1,5 +1,4 @@
-//! When the voices and the language model may work (`web/src/ml/schedule.svelte.ts`, minus the Svelte store and the
-//! timers): so they do not fight the game or each other.
+//! When the voices and the language model may work: so they do not fight the game or each other.
 //!
 //! - their models start loading only once the page has booted (`start_models`) and not while the game holds them
 //!   off;
@@ -10,7 +9,7 @@
 //!
 //! A plain value with an explicit clock (ms): the service polls it, nothing here sleeps or calls back. A request
 //! returns a `Ticket`; `granted(ticket)` says when its turn came, `free` gives a slot back, `cancel` withdraws a
-//! request still waiting (the TS `AbortSignal`).
+//! request still waiting.
 
 /// A hold the game forgot to let go of ends by itself after this long (a session that failed to start).
 pub const HOLD_MAX_MS: f64 = 120_000.0;
@@ -179,8 +178,6 @@ impl Schedule {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // `web/tests/inferenceSchedule.test.ts`, case for case.
 
     #[test]
     fn one_job_at_a_time_on_the_graphics_card_in_order_the_processor_beside_it() {

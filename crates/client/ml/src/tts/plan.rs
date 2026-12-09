@@ -150,7 +150,7 @@ pub enum Op {
 pub const LATENT: u32 = 144;
 pub const HOP: u32 = 512;
 pub const CHUNK: u32 = 6;
-/// Flow steps a line (`STEPS` in `supertonic.ts`: 6 is within a hair of the reference's 8).
+/// Flow steps a line (6 is within a hair of the reference's 8).
 pub const STEPS: usize = 6;
 /// The positions table's length (`increments`): the longest text and latent the graphs take.
 pub const MAX_LEN: usize = 1000;

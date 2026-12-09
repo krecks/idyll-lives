@@ -1,4 +1,4 @@
-//! A line's text as Supertonic reads it: today's `prepareText` (`web/src/voice/supertonic.ts`) and the character
+//! A line's text as Supertonic reads it: `prepareText` and the character
 //! ids through the model's indexer.
 
 /// Unicode NFKD through the pack's table (`oracle.mjs nfkd`: the browser's own decompositions) and the Hangul
@@ -109,7 +109,6 @@ mod tests {
 
     #[test]
     fn prepares_as_the_reference() {
-        // bun -e: supertonic.ts prepareText on each.
         let none: &[u32] = &[0];
         assert_eq!(prepare("Hello there!", none), "<en>Hello there!</en>");
         assert_eq!(prepare("  wait  ,  what  ", none), "<en>wait , what.</en>");

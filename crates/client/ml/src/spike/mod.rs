@@ -1,11 +1,10 @@
-//! ML-01, the model spike (GATE-3, `render-plan/gate-3.md`): LFM2.5's decode on our own WGSL kernels (4-bit GEMV,
+//! The model bench: LFM2.5's decode on our own WGSL kernels (4-bit GEMV,
 //! attention over a KV cache, short convolutions, chained on-GPU sampling, 8 tokens a submit), its weights streamed
 //! to the GPU, one Supertonic ConvNeXt block, and the same on one CPU thread; the `llm-bench` and `voice-bench`
-//! pages with today's hooks (`__llmPerf`, `__voicePerf`). ML-02 to ML-04 take what holds into `llm`, `tts`,
-//! `kernels`; the rest goes with this folder.
+//! pages with their hooks (`__llmPerf`, `__voicePerf`).
 
 pub mod cpu;
-/// The GPU helpers the voice block shares with the language model (ML-03 took the model into `llm`).
+/// The GPU helpers the voice block shares with the language model.
 pub use crate::llm::gpu;
 pub mod pack;
 pub mod voice;
@@ -15,7 +14,7 @@ pub(crate) mod tests;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 
-/// What the spike is checked and timed with: written by `oracle.mjs` from today's runtime and tokenizer.
+/// What the bench is checked and timed with: written by `oracle.mjs` from ONNX Runtime and its tokenizer.
 pub(crate) const FIXTURES: &str = include_str!("fixtures.json");
 
 /// `"key":[1,2,3]` out of the fixtures (the first such key).
@@ -39,7 +38,7 @@ use client_media::talk_prompt::{
     self, LineEvent, Partner, Persona, Situation, SocialPhase, TalkText,
 };
 
-/// The bench's five game asks (`web/src/llm/bench.ts` `gameAsks`): one persona, five moments, 1 to 5 sentences.
+/// The bench's five game asks: one persona, five moments, 1 to 5 sentences.
 pub fn game_asks(text: &TalkText) -> Vec<(Vec<String>, usize)> {
     let persona = Persona {
         first: "Mia".into(),

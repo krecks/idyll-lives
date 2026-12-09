@@ -17,7 +17,7 @@ fn tokenizers() -> Option<(Tokenizer, tokenizers::Tokenizer)> {
         std::fs::metadata(dir.join("tokenizer.json")),
     ) else {
         eprintln!(
-            "skipped: no tokenizer.lltk / tokenizer.json (cargo ml-pack tokenizer, bun run llm)"
+            "skipped: no tokenizer.lltk / tokenizer.json (cargo fetch-llm, cargo ml-pack tokenizer)"
         );
         return None;
     };
@@ -112,8 +112,8 @@ fn tokenizer_equals_the_tokenizers_crate_on_the_prompt_corpus() {
 }
 
 #[test]
-fn the_bench_prompts_are_todays_ids() {
-    // `fixtures.json` holds today's tokenizer's ids (`@huggingface/tokenizers` in Bun) of the bench's prompts.
+fn the_bench_prompts_match_the_reference_ids() {
+    // `fixtures.json` holds the reference tokenizer's ids (`@huggingface/tokenizers` in Bun) of the bench's prompts.
     let Some((ours, _)) = tokenizers() else {
         return;
     };
@@ -127,10 +127,10 @@ fn the_bench_prompts_are_todays_ids() {
         long
     );
     let at = fx.find("\"lines\":[").unwrap();
-    let today: Vec<&str> = fx[at..].split("\"parts\":").skip(1).collect();
+    let want: Vec<&str> = fx[at..].split("\"parts\":").skip(1).collect();
     let asks = crate::spike::game_asks(&super::check::talk());
-    assert_eq!(asks.len(), today.len());
-    for ((parts, _), t) in asks.iter().zip(today) {
+    assert_eq!(asks.len(), want.len());
+    for ((parts, _), t) in asks.iter().zip(want) {
         let ids: Vec<Vec<u32>> = t[1..t.find("]]").unwrap()]
             .split("],[")
             .map(|p| {
@@ -204,7 +204,7 @@ fn greedy() -> Sample {
 }
 
 #[test]
-fn gpu_writes_what_todays_runtime_writes() {
+fn gpu_writes_what_the_reference_runtime_writes() {
     let Some(p) = pack() else { return };
     let Some(mut m) = model(&p) else { return };
     let fx = crate::spike::FIXTURES;
@@ -259,7 +259,7 @@ fn gpu_writes_what_todays_runtime_writes() {
 
 #[test]
 fn kept_prefixes_come_back_after_others() {
-    // Two residents on one shared part: each one's persona comes back after the other's was read, as today's
+    // Two residents on one shared part: each one's persona comes back after the other's was read: the
     // cache keeps both; the oldest goes first past `max_prefixes`, a prefix after those that extend it.
     let Some(p) = pack() else { return };
     let Some(mut e) = engine(&p, 3) else { return };

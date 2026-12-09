@@ -1,9 +1,9 @@
-//! Text generation, `web/src/llm/generate.ts`'s `generate` on our runtime: the prompt's parts tokenized, the state
+//! Text generation on our runtime: the prompt's parts tokenized, the state
 //! after every part but the last kept (`GpuLlm::cached` / `read_prompt`, keyed by the text up to there), then tokens
 //! written `chain` at a time on the GPU with the sampler keeping the rules that steer each token (barred starts,
 //! plain speech until the sentences asked for, the closing quote's plain stand-in); the rules that only end the
 //! reply (stop tokens, the line break, `stopAt`, the last sentence, the length, `aborted`) run here on each chain's
-//! ids, as the TS runs them on each token. Up to `chain - 1` tokens past the end are written and thrown away.
+//! ids. Up to `chain - 1` tokens past the end are written and thrown away.
 
 use super::gpu::{Chain, GpuLlm, Keep, MAX_BARS, Sample};
 use super::tokenizer::Tokenizer;
@@ -20,7 +20,7 @@ pub enum Stop {
     Text,
     Length,
     Aborted,
-    /// The caller's deadline passed (`aborted` was asked for it): the worker says which (ML-04).
+    /// The caller's deadline passed (`aborted` was asked for it): the worker says which.
     Deadline,
 }
 

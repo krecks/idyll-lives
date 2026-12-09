@@ -13,12 +13,12 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 use wgpu::util::DeviceExt;
 
-/// Decode steps a submit (RUST-PLAN.md 5: 8 ids come back at once; at most 7 written past a stop).
+/// Decode steps a submit (8 ids come back at once; at most 7 written past a stop).
 pub const CHAIN: usize = 8;
 /// Prompt tokens a submit (at most; a kept prefix's end ends one too).
 pub const PREFILL_CHAIN: usize = 64;
 
-/// How the sampler picks (`GenParams` as the GPU reads it) and `generate.ts`'s rules it keeps on the GPU.
+/// How the sampler picks (`GenParams` as the GPU reads it) and the generation's rules it keeps on the GPU.
 #[derive(Clone, Debug, Default)]
 pub struct Sample {
     pub temperature: f32,
@@ -75,7 +75,7 @@ pub struct Keep {
     pub parent: Option<(String, usize)>,
 }
 
-/// A kept prompt prefix (`generate.ts`'s `PrefixCache` entry): its tokens, the conv state after them, and the KV
+/// A kept prompt prefix: its tokens, the conv state after them, and the KV
 /// rows from where its parent prefix ends (all of them without a parent).
 struct Entry {
     key: String,
@@ -294,7 +294,7 @@ pub struct GpuLlm {
 
 pub(super) const CONV_LAYER: u64 = 8192;
 
-/// The limits the spike asks for: the defaults, with the adapter's storage buffers a stage (the voice GEMM binds 9).
+/// The limits asked for: the defaults, with the adapter's storage buffers a stage (the voice GEMM binds 9).
 pub fn limits(adapter: &wgpu::Adapter) -> wgpu::Limits {
     let a = adapter.limits();
     wgpu::Limits {
@@ -734,7 +734,7 @@ impl GpuLlm {
     }
 
     /// Each dispatch of a decode step run `reps` times alone: (kernel label, workgroups, ms a dispatch). Natively
-    /// (the device waits); the kernel work ML-01b starts from.
+    /// (the device waits).
     pub fn profile(&self, reps: usize, now: &dyn Fn() -> f64) -> Vec<(String, u32, f64)> {
         let names = [
             "gemv in",

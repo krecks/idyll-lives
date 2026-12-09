@@ -1,8 +1,7 @@
-//! The spike in the browser: the bench pages' hooks (`window.__llmPerf`, `window.__voicePerf`, today's names and
-//! report shapes, `web/src/llm/bench.ts`, `web/src/voice/bench.ts`) start an ML worker (`ml_main`, this module again)
-//! with its own GPU device, which streams the weights to the GPU (fetch → `DecompressionStream` → 8 MB staging →
-//! `writeBuffer`, SHA-256 on the way) and runs the measures. The page meanwhile counts its animation frames: the
-//! frames-while-writing proxy of gate-3.md (no renderer exists yet).
+//! The bench in the browser: the bench pages' hooks (`window.__llmPerf`, `window.__voicePerf`) start an ML worker
+//! (`ml_main`, this module again) with its own GPU device, which streams the weights to the GPU (fetch →
+//! `DecompressionStream` → 8 MB staging → `writeBuffer`, SHA-256 on the way) and runs the measures. The page
+//! meanwhile counts its animation frames (frames while writing).
 
 use super::cpu::CpuLlm;
 use super::pack::{self, Pack};
@@ -21,7 +20,7 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, future_to_promise, spawn_local};
 
-/// Positions the spike's KV cache holds (a line's prompt and reply are under 800 tokens).
+/// Positions the bench's KV cache holds (a line's prompt and reply are under 800 tokens).
 const CTX: usize = 1024;
 /// The LLM pack's SHA-256 (`cargo ml-pack llm` prints it; the pack is deterministic), checked as it streams.
 const PACK_SHA256: &str = "bfcee98ddd7bc6e95f3008c0fb08592d592cdcdf12842d6f0c9e3ac6d5f99e99";
@@ -392,7 +391,7 @@ pub(crate) fn mark(name: &str) {
 /// The ML worker's entry: answers one request (`{ kind, options, base }`) with `{ report }` or `{ error }`.
 #[cfg_attr(feature = "entries", wasm_bindgen)]
 pub fn ml_main() {
-    // A panic traps and leaves this module broken (`__wasmPanic` of the TS's `tts.worker.ts`): its message goes to the
+    // A panic traps and leaves this module broken: its message goes to the
     // service first, as an error that asks for a new worker (`restart`), not a reply that never comes.
     std::panic::set_hook(Box::new(|info| {
         let message = format!("[ml] {info}");
@@ -405,7 +404,7 @@ pub fn ml_main() {
     }));
     let on = Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |e: web_sys::MessageEvent| {
         let d = e.data();
-        // The services' messages (`type`: load, generate, speak, abort; ML-04) before the bench's (`kind`).
+        // The services' messages (`type`: load, generate, speak, abort) before the bench's (`kind`).
         if crate::service::web::handle(&d) {
             return;
         }
@@ -415,7 +414,7 @@ pub fn ml_main() {
             let base = get(&d, "base").as_string().unwrap_or_default();
             let r = match kind.as_str() {
                 "llm" => llm_bench(&options, &base).await,
-                // The whole speech runtime (ML-02); `{ spike: true }` for ML-01's one-block estimate.
+                // The whole speech runtime; `{ spike: true }` for the one-block estimate.
                 "voice" if !get(&options, "spike").is_truthy() => {
                     crate::tts::web::bench(&options, &base).await
                 }
@@ -604,7 +603,7 @@ fn fixture_ids(key: &str) -> Vec<u32> {
         .collect()
 }
 
-/// The shape of `web/src/llm/bench.ts`'s `PerfSample` (tokens a second as gate-3.md counts them: the tokens the GPU
+/// A `PerfSample` (tokens a second: the tokens the GPU
 /// wrote after the first chain over the time after it).
 fn sample(name: &str, r: &GenResult, total_ms: f64) -> Object {
     let per = |v: f64| {
@@ -952,7 +951,7 @@ pub(crate) fn wasm_memory() -> usize {
         .byte_length() as usize
 }
 
-/// The whole model on one CPU thread in the worker (OD-19's number): the pack in wasm memory, the bench's decode
+/// The whole model on one CPU thread in the worker: the pack in wasm memory, the bench's decode
 /// prompt read and `tokens` written greedily. No lines (seconds each).
 async fn cpu_llm_bench(url: &str, tokens: usize) -> Result<Object, String> {
     let started = now();
@@ -1050,8 +1049,8 @@ async fn cpu_llm_bench(url: &str, tokens: usize) -> Result<Object, String> {
     ]))
 }
 
-/// The voice spike: one block on the GPU and on one CPU thread at the frame counts of a line's graphs, and the
-/// estimate of whole lines from them (gate-3.md). Today's report fields where they have a meaning.
+/// The voice bench: one block on the GPU and on one CPU thread at the frame counts of a line's graphs, and the
+/// estimate of whole lines from them. The report's fields where they have a meaning.
 async fn voice_bench(_options: &JsValue, base: &str) -> Result<Object, String> {
     let url = format!("{}voice/supertonic-3/block.llpk", site_root(base));
     let started = now();

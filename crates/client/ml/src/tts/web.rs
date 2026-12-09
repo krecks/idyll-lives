@@ -1,7 +1,6 @@
-//! The speech runtime in the ML worker: `window.__voicePerf(options)` on the bench page (today's report,
-//! `web/src/voice/bench.ts` `VoiceReport`, plus `client: "rs"`), so `bun tools/voice/bench.mjs --url …/rs` measures
-//! it as it measures today's. The pack streams to the GPU (fetch → `DecompressionStream` → 8 MB staging →
-//! `writeBuffer`); only its CPU section stays in wasm memory. `device: "cpu"` runs one CPU thread (OD-19's number),
+//! The speech runtime in the ML worker: `window.__voicePerf(options)` on the bench page (a `VoiceReport`, plus
+//! `client: "rs"`). The pack streams to the GPU (fetch → `DecompressionStream` → 8 MB staging →
+//! `writeBuffer`); only its CPU section stays in wasm memory. `device: "cpu"` runs one CPU thread,
 //! the whole pack in wasm memory.
 
 use super::gpu::GpuBackend;
@@ -18,7 +17,7 @@ use wasm_bindgen::JsValue;
 /// Bytes staged before a `writeBuffer` (wasm memory never shrinks: kept small).
 pub(crate) const STAGE: usize = 2 << 20;
 
-/// `BENCH_LINES` (`web/src/voice/bench.ts`): name, text, style, pitch, depth, speed.
+/// `BENCH_LINES`: name, text, style, pitch, depth, speed.
 const LINES: [(&str, &str, &str, f32, f32, f64); 8] = [
     ("arlo-short", "Hello there!", "M1", 1.0, 1.0, 1.0),
     (
@@ -183,7 +182,7 @@ async fn fetch_all(url: &str) -> Result<Vec<u8>, String> {
     Ok(std::mem::take(&mut *out.borrow_mut()))
 }
 
-/// Each bench line `runs` times: today's `LineSample` fields.
+/// Each bench line `runs` times: the `LineSample` fields.
 async fn lines<B: Backend>(
     m: &Model,
     b: &mut B,

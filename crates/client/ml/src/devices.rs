@@ -1,11 +1,10 @@
-//! The device test (`web/src/talk/devices.svelte.ts`): whether the language model and the voices run fast enough and
-//! right on this computer. See the TS file's header for what it measures and why.
+//! The device test: whether the language model and the voices run fast enough and right on this computer.
 //!
 //! The pure parts (reports and their storage, which device the model runs on, the verdict, what a report means for
 //! the settings, the five prompts, the pieces a line is spoken in) are plain functions. The run is generic over an
 //! `Env` (the services, the clock and the frame watch in the game; a fake in the tests), so the same steps run in
-//! both. Results are kept per model version, voice model, GPU and device, under the same `localStorage` keys as the
-//! TS client (`littlelives.deviceTests.5`), so both clients read each other's.
+//! both. Results are kept per model version, voice model, GPU and device, under the `localStorage` key
+//! `littlelives.deviceTests.5`.
 
 use crate::llm::generate::Stop;
 use crate::schedule::Device;
@@ -418,7 +417,7 @@ pub fn test_prompts(text: &TalkText) -> Vec<Option<BuiltMessages>> {
 }
 
 /// A line in the pieces it is spoken in: its sentences, short ones joined to the next (or the last)
-/// (`speechPieces`, `web/src/voice/lines.ts`).
+/// (`speechPieces`).
 pub fn speech_pieces(text: &str) -> Vec<String> {
     let c: Vec<char> = text.chars().collect();
     let end = |x: char| matches!(x, '.' | '!' | '?' | '…');
@@ -798,9 +797,9 @@ mod tests {
             .unwrap()
     }
 
-    // Goldens from `cd web && bun /tmp/golden.ts` on the TS (`speechPieces`, `buildMessages` as `testPrompts` calls it).
+    // Recorded goldens (`speechPieces`, `buildMessages` as `testPrompts` calls it).
     #[test]
-    fn speech_pieces_as_todays() {
+    fn speech_pieces_match_the_golden() {
         let want: Vec<(&str, Vec<&str>)> = vec![
             ("Hello there!", vec!["Hello there!"]),
             (
@@ -848,7 +847,7 @@ mod tests {
     }
 
     #[test]
-    fn the_five_prompts_are_todays() {
+    fn the_five_prompts_match_the_golden() {
         use client_media::llm_chat::ChatRole;
         let want = [
             ("766eb7b6f32393d0", 8),

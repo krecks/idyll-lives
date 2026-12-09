@@ -1,4 +1,4 @@
-//! `tools/llm/check.mjs`'s moments and prompts (the cargo port of `check:llm`, in `llm::tests`): the game's own prompt
+//! The `check:llm` moments and prompts (run in `llm::tests`): the game's own prompt
 //! (`client_media::talk_prompt`, `content/talk/en.json`) for six moments, everything filled in.
 
 use client_base::testing::public_file;

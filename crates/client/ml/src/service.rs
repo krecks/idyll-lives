@@ -1,4 +1,4 @@
-//! The two services that own the ML worker (`web/src/llm/service.svelte.ts`, `web/src/voice/service.svelte.ts`): a
+//! The two services that own the ML worker: a
 //! status for the settings screens, the worker started once models may start (`schedule`), jobs one after another
 //! each in its turn on the device, a lost graphics device restarted a few times a session, the clip cache.
 //!
@@ -6,7 +6,7 @@
 //! moves what waits on the schedule. What a job gave comes out of `take_outcomes`. The worker is a `Worker`: the
 //! wasm one posts messages to the real ML worker (`web`); the tests use a fake.
 //!
-//! Different from today: a reply's `params` are complete (`MODEL.defaults` with what differs), as `GenParams` has no
+//! A reply's `params` are complete (`MODEL.defaults` with what differs), as `GenParams` has no
 //! unset fields.
 
 use crate::files::ModelFile;
@@ -33,8 +33,8 @@ pub enum State {
 }
 
 /// The language model's files under `root` (the site's base URL): the pack (gzipped, SHA-256 of the unpacked file) and
-/// the tokenizer's rank table, and the cache they are kept in. The cache's prefix is the Rust client's own, so it
-/// never prunes the TS client's `littlelives-llm-*` beside it.
+/// the tokenizer's rank table, and the cache they are kept in. The cache's prefix (`-rs-`) keeps it
+/// apart from the older `littlelives-llm-*` caches, which it never prunes.
 pub const LLM_CACHE_PREFIX: &str = "littlelives-rs-llm-";
 pub const LLM_PACK_SHA256: &str =
     "bfcee98ddd7bc6e95f3008c0fb08592d592cdcdf12842d6f0c9e3ac6d5f99e99";
@@ -86,7 +86,7 @@ pub const BUSY_WINDOW_MS: f64 = 5000.0;
 
 // ---- the language model ---------------------------------------------------------------------------------------------
 
-/// What the model's worker is sent (`web/src/llm/protocol.ts`).
+/// What the model's worker is sent.
 #[derive(Clone, Debug)]
 pub enum ToLlm {
     Load {
@@ -1035,7 +1035,7 @@ mod tests {
         })
     }
 
-    /// `llmRestart.test.ts`: a lost graphics device starts the model again on the same device.
+    /// A lost graphics device starts the model again on the same device.
     #[test]
     fn a_lost_graphics_device_starts_the_model_again_on_the_same_device() {
         let (log, spawn) = factory::<ToLlm>();
@@ -1072,7 +1072,7 @@ mod tests {
     }
 
     #[test]
-    fn the_files_name_their_caches_apart_from_the_ts_clients() {
+    fn the_files_name_their_caches_apart_from_the_older_ones() {
         assert!(
             llm_cache().starts_with("littlelives-rs-llm-")
                 && !llm_cache().starts_with("littlelives-llm-")
