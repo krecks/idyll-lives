@@ -1,11 +1,11 @@
 //! A scene to play the directors in: a snapshot with residents and cars in it, a view that projects by a flat map.
 
 use crate::feed::{Frame, Game, View};
-use crate::testing::{Rig, rig};
+use crate::testing::{Rig, rig, sim_layout};
 use client_base::content_index::Content;
 use client_base::render_types::{DoorSound, SeenBird, SimStride};
 use client_base::snapshot_layout::SnapshotLayout;
-use client_base::testing::{merged_content, sim_layout};
+use client_base::testing::merged_content;
 use sim_core::snapshot::{self as s, sim};
 use std::rc::Rc;
 

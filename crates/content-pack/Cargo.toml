@@ -1,0 +1,9 @@
+[package]
+name = "content-pack"
+description = "Merging the content files (`base.json` and its includes): the simulation's merge, apart so the client's tests read the shipped content without building the simulation."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde_json.workspace = true

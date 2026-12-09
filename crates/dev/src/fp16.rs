@@ -18,18 +18,18 @@ const FLOAT16: u64 = 10;
 const ATTR_INT: u64 = 2;
 
 /// A protobuf field, its payload still a slice of the message it came from.
-pub(crate) struct Field<'a> {
-    pub(crate) number: u64,
-    pub(crate) wire: u8,
+pub struct Field<'a> {
+    pub number: u64,
+    pub wire: u8,
     /// The value of a varint field.
-    pub(crate) varint: u64,
+    pub varint: u64,
     /// A length-delimited or fixed-width field's payload.
-    pub(crate) payload: &'a [u8],
+    pub payload: &'a [u8],
     /// The whole field: key, length, payload.
-    pub(crate) bytes: &'a [u8],
+    pub bytes: &'a [u8],
 }
 
-pub(crate) fn varint(buf: &[u8], at: &mut usize) -> Result<u64, String> {
+pub fn varint(buf: &[u8], at: &mut usize) -> Result<u64, String> {
     let mut value: u64 = 0;
     for shift in 0..10 {
         let b = *buf.get(*at).ok_or("protobuf: truncated varint")?;
@@ -61,7 +61,7 @@ fn encode_varint(value: u64) -> Vec<u8> {
 }
 
 /// A message's fields in order.
-pub(crate) fn fields(buf: &[u8]) -> Result<Vec<Field<'_>>, String> {
+pub fn fields(buf: &[u8]) -> Result<Vec<Field<'_>>, String> {
     let mut out = Vec::new();
     let mut at = 0;
     while at < buf.len() {

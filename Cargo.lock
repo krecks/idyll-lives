@@ -371,6 +371,7 @@ name = "client-base"
 version = "0.10.2"
 dependencies = [
  "client-base",
+ "content-pack",
  "libm",
  "serde",
  "serde_json",
@@ -562,6 +563,13 @@ dependencies = [
  "ryu",
  "serde",
  "static_assertions",
+]
+
+[[package]]
+name = "content-pack"
+version = "0.10.2"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
@@ -1156,11 +1164,27 @@ dependencies = [
 ]
 
 [[package]]
-name = "ll-tools"
+name = "ll-dev"
 version = "0.10.2"
 dependencies = [
  "artkit",
  "basisu_c_sys",
+ "flate2",
+ "image",
+ "meshopt",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "ureq",
+ "zstd",
+]
+
+[[package]]
+name = "ll-tools"
+version = "0.10.2"
+dependencies = [
+ "artkit",
  "bytemuck",
  "client-base",
  "client-game",
@@ -1171,7 +1195,7 @@ dependencies = [
  "flate2",
  "image",
  "libc",
- "meshopt",
+ "ll-dev",
  "nalgebra",
  "regex",
  "serde",
@@ -1180,8 +1204,6 @@ dependencies = [
  "sim-core",
  "similar",
  "sound",
- "ureq",
- "zstd",
 ]
 
 [[package]]
@@ -2059,6 +2081,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 name = "sim-core"
 version = "0.10.2"
 dependencies = [
+ "content-pack",
  "serde",
  "serde_json",
  "sim-core",

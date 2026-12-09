@@ -9,7 +9,7 @@
 //! Pillow's fixed-point resampling and box blur, libjpeg-turbo's decoder and
 //! encoder), so the outputs are the scripts' to the byte; see `pil` and `jpeg`.
 
-pub(crate) mod jpeg;
+pub(crate) use ll_dev::tex::jpeg;
 pub mod leafcards;
 pub mod materials;
 pub mod pil;

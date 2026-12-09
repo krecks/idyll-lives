@@ -32,7 +32,6 @@ pub mod lod;
 pub mod lot;
 pub mod machines;
 pub mod mesh;
-pub mod pack;
 pub mod partners;
 pub mod path;
 pub mod phone;
@@ -60,6 +59,7 @@ pub mod world;
 
 pub use command::Command;
 pub use content::Content;
+pub use content_pack as pack;
 pub use error::Error;
 pub use pack::merge_content;
 pub use world::World;

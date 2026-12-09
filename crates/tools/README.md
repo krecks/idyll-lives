@@ -6,7 +6,11 @@ and the client (`crates/client/*`), and these build, fetch, check and release wh
 JavaScript predecessors are gone; `tools/` keeps only what needs Playwright or a
 browser's own runtime (see [What is still not Rust](#what-is-still-not-rust)).
 
-Every tool's `src/<name>.rs` opens with what it does and its arguments; this page is the map.
+Two crates: `ll-tools` (here), whose tools run the simulation's or the client's own code, and `ll-dev`
+([`crates/dev`](../dev)), the light ones that build on neither (`cargo serve`, `site`, `client-loader`, `assets`,
+`pins`, `release-version`, `licenses`, `fetch-voice`, `fetch-llm`), so an edit to the simulation or the client
+builds none of them again. Every tool's `src/<name>.rs` (here or in `crates/dev`) opens with what it does and its
+arguments; this page is the map of both.
 
 | Alias | Does |
 |---|---|
@@ -36,7 +40,7 @@ Every tool's `src/<name>.rs` opens with what it does and its arguments; this pag
 
 The release tools and the fetchers are unoptimised aliases (no `--profile tools`): they wait on
 the network, so an optimised build would only cost minutes of compiling. The rest, and
-the tests (`cargo test -p ll-tools --profile tools`), are built in the `tools` profile (the workspace
+the tests (`cargo test -p ll-tools -p ll-dev --profile tools`), are built in the `tools` profile (the workspace
 `Cargo.toml`), as the character build is slow otherwise: release's optimisations without its fat LTO,
 so a change here builds again in seconds, with the same outputs to the byte.
 
@@ -57,7 +61,7 @@ What each release tool does, in more words than the table above:
   stale lock would fail the build anyway). `cargo release-version 0.3.0` sets all of them.
 - **`cargo licenses`** — the site's `THIRD-PARTY-LICENSES.txt` (`cargo site`): the Rust crates in the
   client's six wasm modules (the carried `patches/wgpu` included; `cargo metadata --locked --offline`),
-  the Inter font (shipped as a file, its licence beside it), the texts kept in [`texts/`](texts/)
+  the Inter font (shipped as a file, its licence beside it), the texts kept in [`crates/dev/texts/`](../dev/texts/)
   (TalkingHead's, whose expressions are adapted in code) and the licences of the voice model, the dictionary and the language model,
   each text once. The build fails if a licence text is missing; its test checks the kept texts.
 

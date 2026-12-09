@@ -49,7 +49,7 @@ step() {
     # (The long runs only with SLOW_TESTS: `#[cfg_attr(not(feature = "slow-tests"), ignore)]`.) Then
     # tickbench, which `cargo test` only compiles, run once (the tests' build, so its timings are rough).
     sim)
-      cargo test -p sim-core --locked ${SLOW_TESTS:+--features slow-tests}
+      cargo test -p sim-core -p content-pack --locked ${SLOW_TESTS:+--features slow-tests}
       cargo run -p sim-core --example tickbench --locked ${SLOW_TESTS:+--features slow-tests}
       ;;
     # The Rust client's crates (crates/client/*, the sim worker): their unit and golden tests (the goldens the
@@ -105,7 +105,7 @@ step() {
     clips) cargo check-clips --body all --stage all ;;
     # The character build, the object gate, the models' kernel, runner and families, and the content and
     # texture tools, in the build the aliases above and below run (Cargo.toml's `tools` profile).
-    tools) cargo test -p ll-tools -p sound -p artkit -p ll-art -p art-nature -p art-wet -p art-rooms -p art-packs -p art-outside -p art-things --profile tools --locked ;;
+    tools) cargo test -p ll-tools -p ll-dev -p sound -p artkit -p ll-art -p art-nature -p art-wet -p art-rooms -p art-packs -p art-outside -p art-things --profile tools --locked ;;
     # Every shipped model against the reference's kinds (what is outside held by tools/art/gate-baseline.json);
     # every use the renderer can play; every model at the gate, with the Khronos glTF validator (web/'s package,
     # about 10 s).
