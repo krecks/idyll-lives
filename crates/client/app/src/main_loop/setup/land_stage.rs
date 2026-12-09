@@ -12,6 +12,7 @@
 //! the land as drawn (`LandView::survey`), and the land is drawn from the editor's field from then on.
 
 use super::land_view::LandView;
+use super::stage::{CLICK_PX, PAN_RATE, TILT_PX, TILT_RATE, TURN_PX, TURN_RATE, ZOOM_PX, key_move};
 use client_base::render_types::ShotFrame;
 use client_game::menu::{MenuScene, Shot, TownLook};
 use client_logic::land_tools::{BrushState, brush_of, cursor_of, start_brush};
@@ -22,33 +23,6 @@ use client_worldgen::land::{LAND_CELL, LandRect};
 use client_worldgen::land_brush::{LandTool, aim_of};
 use client_worldgen::land_edit::{Generated, LandEditor, built_of};
 use client_worldgen::town_types::NeighbourhoodDraft;
-
-/// How far (radians) a CSS px of a drag turns the camera across, and tilts it.
-const TURN_PX: f64 = 0.006;
-const TILT_PX: f64 = 0.005;
-/// Held keys: the pan (a share of the camera's distance a second), the turn and the tilt (radians a second).
-const PAN_RATE: f64 = 0.9;
-const TURN_RATE: f64 = 1.4;
-const TILT_RATE: f64 = 0.9;
-/// The wheel's zoom: `exp(-deltaY · ZOOM_PX)`.
-const ZOOM_PX: f64 = 0.0015;
-/// A press that moves further than this (CSS px, across plus down) is a drag.
-const CLICK_PX: f64 = 5.0;
-
-/// The camera's keys (by `KeyboardEvent.code`): pan right and forward, turn, tilt.
-fn key_move(code: &str) -> Option<[f64; 4]> {
-    Some(match code {
-        "KeyW" | "ArrowUp" => [0.0, 1.0, 0.0, 0.0],
-        "KeyS" | "ArrowDown" => [0.0, -1.0, 0.0, 0.0],
-        "KeyA" | "ArrowLeft" => [-1.0, 0.0, 0.0, 0.0],
-        "KeyD" | "ArrowRight" => [1.0, 0.0, 0.0, 0.0],
-        "KeyQ" => [0.0, 0.0, 1.0, 0.0],
-        "KeyE" => [0.0, 0.0, -1.0, 0.0],
-        "KeyR" => [0.0, 0.0, 0.0, -1.0],
-        "KeyF" => [0.0, 0.0, 0.0, 1.0],
-        _ => return None,
-    })
-}
 
 /// A tool by the name the tools spell it with.
 #[cfg(feature = "bench")]
