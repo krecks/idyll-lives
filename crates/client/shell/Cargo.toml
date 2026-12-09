@@ -9,7 +9,7 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-client-audio = { path = "../audio" }
+client-base = { path = "../base" }
 client-web = { path = "../web" }
 js-sys = "0.3"
 wasm-bindgen = "=0.2.130"

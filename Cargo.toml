@@ -8,19 +8,82 @@ version = "0.10.3"
 license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 
 # Tests are the only dev builds (the wasm builds are release); unoptimised, the simulation made
-# the sim-core suite take minutes.
+# the sim-core suite take minutes. Non-hot CLI/art/asset-compression crates stay unoptimised in dev
+# so workspace builds and clippy/test builds stay fast.
 [profile.dev]
 opt-level = 1
 debug = "line-tables-only"
 
+[profile.dev.package.ll-tools]
+opt-level = 0
+[profile.dev.package.ll-dev]
+opt-level = 0
+[profile.dev.package.artkit]
+opt-level = 0
+[profile.dev.package.art-nature]
+opt-level = 0
+[profile.dev.package.art-outside]
+opt-level = 0
+[profile.dev.package.art-packs]
+opt-level = 0
+[profile.dev.package.art-rooms]
+opt-level = 0
+[profile.dev.package.art-things]
+opt-level = 0
+[profile.dev.package.art-wet]
+opt-level = 0
+[profile.dev.package.basisu_c_sys]
+opt-level = 0
+[profile.dev.package.client-ui]
+opt-level = 0
+[profile.dev.package.client-render]
+opt-level = 0
+[profile.dev.package.client-logic]
+opt-level = 0
+[profile.dev.package.client-shell]
+opt-level = 0
+[profile.dev.package.client-sw]
+opt-level = 0
+[profile.dev.package.client-web]
+opt-level = 0
+[profile.dev.package.wgpu]
+opt-level = 0
+[profile.dev.package.wgpu-core]
+opt-level = 0
+[profile.dev.package.wgpu-hal]
+opt-level = 0
+[profile.dev.package.wgpu-types]
+opt-level = 0
+[profile.dev.package.wgpu-naga-bridge]
+opt-level = 0
+[profile.dev.package.naga]
+opt-level = 0
+[profile.dev.package.naga-types]
+opt-level = 0
+[profile.dev.package.cosmic-text]
+opt-level = 0
+[profile.dev.package.taffy]
+opt-level = 0
+[profile.dev.package.harfrust]
+opt-level = 0
+[profile.dev.package.swash]
+opt-level = 0
+[profile.dev.package.skrifa]
+opt-level = 0
+[profile.dev.package.read-fonts]
+opt-level = 0
+[profile.dev.package.similar]
+opt-level = 0
+
 [profile.release]
 opt-level = 3
 lto = "fat"
-codegen-units = 1
+# Parallel per-crate codegen (32-50 s faster cold WASM build) while fat LTO still links across units.
+codegen-units = 16
 panic = "abort"
 
 # The Rust client's day-to-day builds (`cargo client-loader --dev`: tools/wasm-cache.sh with LL_RS_PROFILE=client-dev):
