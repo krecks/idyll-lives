@@ -1,4 +1,4 @@
-//! The producer's end of the mixer (RUST-PLAN.md 1.2, 5; AU-03): the records the directors write, the sounds
+//! The producer's end of the mixer: the records the directors write, the sounds
 //! made and kept (cached per (kind, rate), made by a `Maker`: a job worker in the browser), their samples
 //! staged and uploaded, the buffers freed when the arena runs short, the voices handed out of pools, the mix's
 //! settings. Everything native: the browser gives it a `Port` (the ring and the stage), the tests the engine.
@@ -387,7 +387,7 @@ impl<P: Port, M: Maker> Mixer<P, M> {
         self.set(v, wire::LEVEL, level, fade / 3.0);
     }
 
-    /// Moves a placed voice (`space.ts` `Placed.place`): eased from now, or at once.
+    /// Moves a placed voice: eased from now, or at once.
     pub fn place(&mut self, v: u16, place: &Place, at_once: bool) {
         let tau = if at_once { 0.0 } else { EASE / 3.0 };
         let pan = if place.pan.is_finite() {

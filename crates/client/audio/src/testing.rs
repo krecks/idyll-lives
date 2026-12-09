@@ -104,7 +104,7 @@ pub fn peak(x: &[f32]) -> f32 {
 }
 
 /// The snapshot's layout as sim-core writes it, from its own constants (`snapshot.rs` `layout_json`): the header, the
-/// cars with their trails and the signal heads (`web/tests/snapshotLayout.ts`'s `layout` for the renderer's tests). A
+/// cars with their trails and the signal heads. A
 /// layout that moves fails there rather than reading the wrong floats.
 pub fn sim_layout() -> client_base::snapshot_layout::SnapshotLayout {
     use sim_core::snapshot as s;

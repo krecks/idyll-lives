@@ -1,4 +1,4 @@
-//! What the ground is made of at a point, for the footsteps' sound (`audio/surfaces.ts`): read from the world's
+//! What the ground is made of at a point, for the footsteps' sound: read from the world's
 //! structure the way the house and the street draw it, with nothing asked of the simulation.
 //!
 //! Indoors a tile has the floor covering laid on it in Build mode (its finish: wood, tile, carpet, stone), else

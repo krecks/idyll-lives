@@ -1,8 +1,6 @@
 //! The director over a fake speech engine and a fake output: who speaks, a line's pieces asked one after another
 //! and played with their mouth shapes and subtitles, the limits, the answers' wait, the line made on the way, the
 //! language model's lines, and the step-down and pauses (late lines, slow frames, the simulation behind).
-//!
-//! `voice/index.ts` has no unit tests (tests.md: none to port); the cases follow its rules line by line.
 
 use super::context::Moment;
 use super::director::{Director, Game, Moments, STEP_DOWN_TOAST, chance_of};
@@ -848,8 +846,8 @@ fn the_simulation_falling_behind_while_speech_is_made_pauses_the_voices() {
 }
 
 #[test]
-fn chance_is_the_ts_hash() {
-    // `chance(seed, p)` of voice/index.ts (its body run in bun -e: it is not exported).
+fn chance_is_the_recorded_hash() {
+    // `chance(seed, p)` as recorded.
     let got: Vec<bool> = [7920.0, 7921.0, 15839.0, 15840.0, 1.0, 0.0]
         .iter()
         .map(|s| chance_of(*s, 0.6))

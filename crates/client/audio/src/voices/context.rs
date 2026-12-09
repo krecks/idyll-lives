@@ -1,4 +1,4 @@
-//! Everything the game knows about a resident's moment, in words for the prompt (`web/src/talk/context.ts`): who
+//! Everything the game knows about a resident's moment, in words for the prompt: who
 //! they are (life stage, personality, job), when and where they are, how they feel, what is on their mind, what is
 //! around them and who they talk to, and what just happened. Read from the game's state (`TalkWorld`), the content
 //! and the snapshot; details (needs, feelings, plans) exist only for the player's household and the inspected
@@ -22,7 +22,7 @@ const MAX_NEARBY: usize = 3;
 /// Needs below this are mentioned ("hungry").
 const LOW_NEED: f64 = 0.3;
 
-/// The game's state the moment is read from (`game` of `ui/state.svelte.ts`, and the lot in view).
+/// The game's state the moment is read from (the game's and the lot in view).
 pub trait TalkWorld {
     fn roster(&self) -> &[SimInfo];
     fn everyone(&self) -> &[SimInfo];
@@ -38,11 +38,11 @@ pub trait TalkWorld {
     fn room_at(&self, x: f64, z: f64) -> Option<f64>;
     /// A public place's name for a plot (`plotInfo(game, plot)` when `public`).
     fn public_place(&self, plot: f64) -> Option<String>;
-    /// `ui/story.ts` `goalText`.
+    /// A goal in words.
     fn goal_text(&self, g: &GoalView) -> String;
     /// `goalText(def)` for a thought's goal index.
     fn goal_text_of(&self, goal: f64) -> String;
-    /// `ui/relationship.ts` `friendLabel`.
+    /// A friendship's label.
     fn friend_label(&self, friendship: f64, back: f64) -> &'static str;
 }
 

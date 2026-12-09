@@ -1,4 +1,4 @@
-//! The sound directors: what plays when, as commands to the mixer in the audio worklet (RUST-PLAN.md 5; AU-03).
+//! The sound directors: what plays when, as commands to the mixer in the audio worklet.
 //!
 //! `commands` is the producer's end of the mixer (voices, buffers, uploads, the mix); `made` makes and carries the
 //! sounds; the directors read the game through `feed` and play through the mixer: `world` (things in use,
@@ -28,7 +28,7 @@ mod testing;
 #[cfg(test)]
 mod tests;
 
-/// A small seeded generator for the directors' own chances (the TS used `Math.random`; a seed makes a run repeat).
+/// A small seeded generator for the directors' own chances (a seed makes a run repeat).
 #[derive(Clone, Debug)]
 pub struct Rand(u32);
 

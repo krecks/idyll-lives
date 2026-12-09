@@ -1,4 +1,4 @@
-//! What the directors read of the game (RUST-PLAN.md 5): the picture's answers, the newest snapshot, the game's
+//! What the directors read of the game: the picture's answers, the newest snapshot, the game's
 //! state and the world's structure. The lot view gives `View` from its camera, its residents and its birds; the
 //! tests give their own.
 

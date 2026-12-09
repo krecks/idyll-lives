@@ -471,7 +471,7 @@ fn blips_keep_their_gaps_and_play_only_when_sound_runs_and_is_on() {
 }
 
 #[test]
-fn the_hooks_answer_as_the_ts_does() {
+fn the_hooks_answer_as_recorded() {
     use crate::hooks;
     let c = content();
     let shower = hooks::sound_of_use(&c, "shower", Some("shower"), None, None);

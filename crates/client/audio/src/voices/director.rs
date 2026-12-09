@@ -1,4 +1,4 @@
-//! Resident voices in a game (`web/src/voice/index.ts`): watches the snapshot and decides who says what, then plays
+//! Resident voices in a game: watches the snapshot and decides who says what, then plays
 //! the line once its speech is made, and hands its mouth shapes to the residents while it plays.
 //!
 //! Only two kinds of resident speak: the one whose panel is open (`inspected`) and whoever they talk to, and both
@@ -10,7 +10,7 @@
 //! steps down to the processor with a message; if that is not the case or not possible, voices pause for the session.
 //! The simulation falling behind while speech is made pauses them too.
 //!
-//! The TS's promise chains are a small state machine per line (`Saying`): its pieces asked one after another, the
+//! A line is a small state machine (`Saying`): its pieces asked one after another, the
 //! first awaited (and timed), an answer waiting for the other side, each piece played to its end. Everything moves
 //! in `update`, once a frame; new lines are decided every `TICK_MS`. Presentation only: nothing goes back to the
 //! simulation.
@@ -71,7 +71,7 @@ pub const PLAYER_TALK_MS: f64 = 60_000.0;
 /// Not every new action or mood is worth a line.
 const ACTION_CHANCE: f64 = 0.6;
 const EMOTION_CHANCE: f64 = 0.5;
-/// The clips' sample rate (`voice/protocol.ts`).
+/// The clips' sample rate.
 const SAMPLE_RATE: f64 = 24_000.0;
 const HEARD: usize = 50;
 
