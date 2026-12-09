@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/art", "crates/art/nature", "crates/art/outside", "crates/art/packs", "crates/art/rooms", "crates/art/things", "crates/art/wet", "crates/artkit", "crates/client/app", "crates/client/audio", "crates/client/audio-engine", "crates/client/base", "crates/client/game", "crates/client/logic", "crates/client/media", "crates/client/ml", "crates/client/render", "crates/client/scene", "crates/client/shell", "crates/client/sw", "crates/client/ui", "crates/client/web", "crates/client/worldgen", "crates/content-pack", "crates/dev", "crates/sim-core", "crates/sim-worker", "crates/sound", "crates/tools", "crates/voice"]
+members = ["crates/art", "crates/art/nature", "crates/art/outside", "crates/art/packs", "crates/art/rooms", "crates/art/things", "crates/art/wet", "crates/artkit", "crates/bench", "crates/client/app", "crates/client/audio", "crates/client/audio-engine", "crates/client/base", "crates/client/game", "crates/client/logic", "crates/client/media", "crates/client/ml", "crates/client/render", "crates/client/scene", "crates/client/shell", "crates/client/sw", "crates/client/ui", "crates/client/web", "crates/client/worldgen", "crates/content-pack", "crates/dev", "crates/sim-core", "crates/sim-worker", "crates/sound", "crates/tools", "crates/voice"]
 # (The carried wgpu copy is a patch, not a member: no fmt, clippy or tests of ours run on it.)
 exclude = ["patches"]
 

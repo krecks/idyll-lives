@@ -86,11 +86,6 @@ pub struct Life {
     shadows: Vec<f32>,
     /// Residents drawn at the last frame.
     pub drawn: usize,
-    /// `?stress=<n>` (a bench build): this many more, walking and talking round the lot's middle
-    /// (`Characters::stress`), to measure what residents cost; where, and whether they are there yet.
-    stress: usize,
-    stress_at: [f64; 2],
-    stressed: bool,
     /// The thread's time posing them and bringing them to the lot a frame, smoothed (ms).
     ms: f64,
     /// The full-detail area (x0, z0, x1, z1), and whether the residents have it.
@@ -113,7 +108,6 @@ impl Life {
         content: Rc<Content>,
         world: Rc<World>,
         casts: bool,
-        (stress, at): (usize, [f64; 2]),
         wake: Rc<dyn Fn()>,
     ) -> Life {
         let made = registry_and_view(assets);
@@ -160,9 +154,6 @@ impl Life {
             world,
             shadows: vec![0.0; MAX_CHARACTERS * 16],
             drawn: 0,
-            stress,
-            stress_at: at,
-            stressed: false,
             ms: 0.0,
             detail: None,
             detail_set: false,
@@ -277,16 +268,7 @@ impl Life {
                 .staff_count
                 .and_then(|s| f.curr.get(s as usize))
                 .map_or(0, |n| *n as usize);
-        if self.stress > 0 && !std::mem::replace(&mut self.stressed, true) {
-            // (After the snapshot's rows: the first frame draws without them.)
-            chars.stress_after(
-                count.min(MAX_CHARACTERS),
-                self.stress,
-                self.stress_at[0],
-                self.stress_at[1],
-            );
-        }
-        let count = (count + if self.stressed { self.stress } else { 0 }).min(MAX_CHARACTERS);
+        let count = count.min(MAX_CHARACTERS);
         // Contact shadows only near the camera: none far off the viewed lot.
         for i in 0..count {
             let s = &mut self.shadows[i * 16..i * 16 + 16];
@@ -459,7 +441,7 @@ impl Life {
     }
 
     /// The rows whose mouths follow a line now, and the mouth shape each is at (its segment of the line; it moves
-    /// only while the face is drawn big enough for its morphs): `__voices.stats`.
+    /// only while the face is drawn big enough for its morphs): `__gameStats().session.voices`.
     #[cfg(feature = "bench")]
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // (The voices' call, which a native build has not.)
     pub fn speaking(&self) -> Vec<(usize, i32)> {

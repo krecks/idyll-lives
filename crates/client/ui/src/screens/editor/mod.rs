@@ -3,9 +3,7 @@
 //! way on first; a press goes to where one is).
 //!
 //! The panel is a function of `Editor`, already in words; what the player asked goes to `Editor::asks` for the app
-//! (`client_game::editor::cards`) to do. The mirror's classes, roles and names are what `create.mjs`'s
-//! selectors (`[data-tool]`, `.card button`, `.lot-card [role="radio"]`, `.street-card [role="switch"]`,
-//! `input.rename`...) look for. `land`: the land brushes' palette.
+//! (`client_game::editor::cards`) to do. `land`: the land brushes' palette.
 
 pub mod land;
 #[cfg(test)]

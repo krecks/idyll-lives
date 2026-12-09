@@ -175,7 +175,7 @@ pub struct Voices {
     pub hidden: bool,
     /// The last frame's time (the frames' clock, ms).
     now: f64,
-    /// The subtitles: who, what, until when (ms) (`__voices.stats`; the speech bubbles show them).
+    /// The subtitles: who, what, until when (ms) (`__gameStats().session.voices`; the speech bubbles show them).
     pub said: VecDeque<(f64, String, f64)>,
     /// The subtitles not yet handed to the bubbles: who, what, for how long (ms).
     fresh: Vec<(f64, String, f64)>,
@@ -183,11 +183,6 @@ pub struct Voices {
     wake: Rc<dyn Fn()>,
     /// The director's share of a frame (ms): a running mean, and the most.
     pub ms: [f64; 2],
-    /// A bench's stall each frame (ms of busy work: `__voices.stall`), and lines asked by hand.
-    #[cfg(feature = "bench")]
-    pub stall: f64,
-    #[cfg(feature = "bench")]
-    pub asked: Vec<(f64, String)>,
 }
 
 impl Voices {
@@ -209,10 +204,6 @@ impl Voices {
             page: page.to_string(),
             wake,
             ms: [0.0; 2],
-            #[cfg(feature = "bench")]
-            stall: 0.0,
-            #[cfg(feature = "bench")]
-            asked: Vec::new(),
         }
     }
 
@@ -406,10 +397,6 @@ impl Voices {
             self.director
                 .answer(with, from, &words, &before, f, &game, &mut link, &told);
         }
-        #[cfg(feature = "bench")]
-        for (id, text) in std::mem::take(&mut self.asked) {
-            self.director.say_now(id, &text, f, &game, &mut link);
-        }
         let toasts = std::mem::take(&mut show.toasts);
         let stats = self.director.stats(&game);
         drop(hub);
@@ -420,12 +407,6 @@ impl Voices {
             session.toast(&t);
         }
         self.said.retain(|s| s.2 > now);
-        #[cfg(feature = "bench")]
-        if self.stall > 0.0 && stats.in_flight + stats.writing > 0 {
-            // (A bench's slow frames while speech is made: the step-down's check.)
-            let until = worker::now() + self.stall;
-            while worker::now() < until {}
-        }
         let took = worker::now() - began;
         self.ms = [
             self.ms[0] + (took - self.ms[0]) * 0.05,
@@ -440,7 +421,7 @@ impl Voices {
             .then(|| tests().borrow().llm_device(device_of(s.llm_device)))
     }
 
-    /// `__voices.stats()`: the director's counts, the services' states, the lines heard, the subtitles, the rows
+    /// `__gameStats().session.voices`: the director's counts, the services' states, the lines heard, the subtitles, the rows
     /// whose mouths move.
     #[cfg(feature = "bench")]
     pub fn json(&self, session: &Session, life: Option<&Life>) -> serde_json::Value {

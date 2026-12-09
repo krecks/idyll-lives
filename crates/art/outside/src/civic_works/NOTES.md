@@ -104,7 +104,7 @@ cargo art civic_works --preview    # previews/civic_works/<id>.png, <id>@<clip>.
 ```
 
 The Workbench previews draw glass opaque and metal dark: the server rack's servers show only in the game
-(`bun tools/bench/check.mjs gallery --keys model.serverRack`).
+(`/?gallery=1&keys=model.serverRack`).
 
 ## Edges at the play camera (2026-11-25)
 

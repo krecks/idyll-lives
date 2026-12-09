@@ -286,7 +286,7 @@ pub struct Director {
     last_tick: f64,
     counter: f64,
     player_talk: Option<PlayerTalk>,
-    /// The last lines chosen, `id key: text` (`__voices.heard`).
+    /// The last lines chosen, `id key: text` (`__gameStats().session.voices.heard`).
     pub heard: VecDeque<String>,
     /// Times Auto stepped the voices down, and why voices paused (if they did).
     pub stepped_down: u32,
@@ -425,30 +425,6 @@ impl Director {
             }
             None => self.answers.push(None),
         }
-    }
-
-    /// A line said now by resident `id`, as an answer is (a bench's check: `__voices.say`).
-    pub fn say_now(&mut self, id: f64, text: &str, f: &Frame, g: &Game, speech: &mut dyn Speech) {
-        let Some(row) = (0..count(f)).find(|&i| at(f, i, f.layout.sim.id) == id) else {
-            return;
-        };
-        let line = Line {
-            text: text.into(),
-            tone: None,
-            key: "bench".into(),
-        };
-        self.say(
-            id,
-            row,
-            &line,
-            -1.0,
-            false,
-            f.now,
-            f.now,
-            MAX_WAIT_MS,
-            g,
-            speech,
-        );
     }
 
     /// The model's replies being written for lines (a session that ends aborts them).

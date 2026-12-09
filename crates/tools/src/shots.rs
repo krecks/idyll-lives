@@ -1,6 +1,6 @@
 //! `cargo shots`: numbers from pictures, so that "the lawn is less even" or "the shade is deeper" is
 //! measured and not only said. For the PNGs of
-//! shot folders (`tools/bench/render.mjs --shots`, `play.mjs`):
+//! shot folders (`cargo webbench render --shots`):
 //!
 //! ```text
 //! cargo shots stats <dir> [--json]            a table of the folder's pictures
@@ -30,7 +30,7 @@
 //! off) comes out different every time, which in play is shimmer as the camera moves, and which one still
 //! does not show. Compare the figure before a change and after it.
 //!
-//! **sheet.** Before and after a change, two looks, a few variants of one setting (`looks.mjs`, `play.mjs`): each
+//! **sheet.** Before and after a change, two looks, a few variants of one setting (`cargo webbench render --looks`): each
 //! picture under its folder's name (or `--name`, one per folder, in order), two side by side, three or four two
 //! by two, more three to a row. The names are set in dot-matrix letters of the tool's own.
 //!

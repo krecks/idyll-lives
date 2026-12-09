@@ -603,10 +603,8 @@ pub struct LotView {
     watch: Watch,
     shadow: ShadowFollow,
     stream: bool,
-    /// `?focus=any`: the roaming camera opens any lot it settles on (the session's rule: only the home, a lot
-    /// one of the household is on, or one looked inside). The lot it asked for and when (ms), then when its lot was
-    /// on screen; the switches so far: ms until the lot was drawn, and until its residents were in too.
-    focus_any: bool,
+    /// The lot the roaming camera asked for and when (ms), then when its lot was on screen; the switches so far: ms
+    /// until the lot was drawn, and until its residents were in too.
     focus_asked: Option<(f64, f64, Option<f64>)>,
     focus_switches: Vec<[f64; 2]>,
     /// The viewed lot's pad (`world::datum`), the light's steps and the game's speed (the snapshot's).
@@ -674,9 +672,8 @@ pub struct LotView {
     lamps_off: Option<HashSet<u32>>,
     /// The lot's things and items, the content and the plot view they were built with.
     contents: Option<Contents>,
-    /// The residents, from the lot's first world on; `?stress=<n>` (a bench build): n more of them.
+    /// The residents, from the lot's first world on.
     life: Option<residents::Life>,
-    stress: usize,
     /// The simulation's newest items.
     items: Option<Rc<Vec<ItemPlacement>>>,
     content: Option<Rc<Content>>,
@@ -780,10 +777,6 @@ pub struct LotView {
     lit: (u32, u32),
     #[cfg(feature = "bench")]
     said: String,
-    /// `?sunmovers=<n>` (a bench build): the first n things count as moving on their own and are posed every frame,
-    /// to measure the sun map's redraws for what moves before anything does.
-    #[cfg(feature = "bench")]
-    movers: usize,
     #[cfg(feature = "bench")]
     sun_draws: u32,
     /// The grass's vertex work as last counted, for the report.
@@ -3255,7 +3248,6 @@ impl LotView {
             watch: Watch::default(),
             shadow: ShadowFollow::default(),
             stream: false,
-            focus_any: param(url, "focus") == Some("any"),
             focus_asked: None,
             focus_switches: Vec::new(),
             datum: Datum::default(),
@@ -3296,13 +3288,6 @@ impl LotView {
             lamps_off: None,
             contents: None,
             life: None,
-            stress: if cfg!(feature = "bench") {
-                param(url, "stress")
-                    .and_then(|n| n.parse().ok())
-                    .unwrap_or(0)
-            } else {
-                0
-            },
             items: None,
             #[cfg(feature = "bench")]
             previews: previews::Previews::asked(url, shading),
@@ -3385,10 +3370,6 @@ impl LotView {
             lit: (0, 0),
             #[cfg(feature = "bench")]
             said: String::new(),
-            #[cfg(feature = "bench")]
-            movers: param(url, "sunmovers")
-                .and_then(|n| n.parse().ok())
-                .unwrap_or(0),
             #[cfg(feature = "bench")]
             sun_draws: 0,
             #[cfg(feature = "bench")]
@@ -3617,10 +3598,6 @@ impl LotView {
         if !lot.same(&camera, &light, (w, h)) {
             renderer.gate.scene_changed();
         }
-        #[cfg(feature = "bench")]
-        if self.movers > 0 {
-            lot.sun.posed();
-        }
         lot.plan(&mut renderer.budget, &light);
         self.now = Some((camera, light, (w, h)));
         if !self.reported {
@@ -3628,8 +3605,8 @@ impl LotView {
             crate::debug::span("session: start → shown", self.begun, || None);
             link.to_shell(&client_web::worker::ToShell::Shown);
         }
-        // (A bench build says what the lot drew in the page's title, for `tools/bench/rs-lot.mjs`; not while a
-        // `?bench=` page measures.)
+        // (A bench build says what the lot drew in the page's title, which the dev pages' shots wait on; not while
+        // a `?bench=` page measures.)
         #[cfg(feature = "bench")]
         self.bench_title(renderer, &camera, &light, link);
         moving || playing || pictures
@@ -3750,8 +3727,7 @@ impl LotView {
             alpha: o.alpha,
             fov_h: 2.0 * ((self.play.camera.lens().fov / 2.0).tan() * aspect).atan(),
         };
-        let (finder, viewing, any, home) =
-            (&mut self.finder, self.viewing, self.focus_any, home(world));
+        let (finder, viewing, home) = (&mut self.finder, self.viewing, home(world));
         let session = &mut self.game;
         let mut asked = None;
         let changed = self.roam.update(
@@ -3761,12 +3737,12 @@ impl LotView {
             &mut |p| {
                 let rect = [p.x, p.z, p.w, p.d];
                 // Which lots open is the session's rule: the home, a lot one of the household is on, one looked
-                // inside (`Session::focus_lot`); without a session the home; `?focus=any`: any.
+                // inside (`Session::focus_lot`); without a session the home.
                 let open = match session.as_mut() {
                     Some(g) => g.session.focus_lot(p.id),
                     None => Some(rect) == home,
                 };
-                if !any && !open {
+                if !open {
                     return false;
                 }
                 if Some(rect) != viewing {

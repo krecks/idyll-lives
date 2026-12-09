@@ -4,7 +4,7 @@
 //! it is most open, the far version, the perches as red balls, and a sheet of four sides, the baked shading
 //! alone and each clip along its length; the views, framing and sizes are those renders'. Each finish is its
 //! flat colour times its baked shading under a sun and a sky, a cut-out one (leaf cards) on its texture; the
-//! lit, textured view is the game's own (`bun tools/bench/check.mjs gallery`, the inspector).
+//! lit, textured view is the game's own (`/?gallery=1`, the inspector).
 
 use crate::glb::{self, Model, Pose};
 use crate::raster::{

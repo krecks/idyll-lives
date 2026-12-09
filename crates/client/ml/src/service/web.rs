@@ -4,15 +4,13 @@
 //!   fetch, gunzip, the incremental SHA-256) straight into its GPU buffers, `generate` and `speak` run one after
 //!   another, `abort` is a flag the generation loop asks after each token. A lost graphics device is told to the
 //!   service (`restart`), which starts a new worker.
-//! - **On the page or in the client** (`WebWorker`, `Hub`): the services over real workers, one worker a model (each
-//!   its own wasm instance and GPU device), and `ml_service_page` (`window.__mlService`),
-//!   which runs the device test through them for `tools/bench`.
+//! - **In the client** (`WebWorker`, `Hub`): the services over real workers, one worker a model (each its own wasm
+//!   instance and GPU device).
 //!
 //! Messages are plain JS objects with a `type`, samples and
 //! visemes as transferred `Float32Array`s.
 
 use super::*;
-use crate::devices::{self, DeviceTest, Env, Store};
 use crate::files::{self, Step, web::Web};
 use crate::llm::generate::{Engine, Stop};
 use crate::llm::gpu::GpuLlm;
@@ -23,9 +21,7 @@ use crate::tts::gpu::GpuBackend;
 use crate::tts::web::Loader as TtsLoader;
 use crate::tts::{Backend, CpuBackend, Model, Voice, synthesize};
 use client_media::llm_chat::{ChatRole, MODEL, format_chat};
-use client_media::talk_prompt::TalkText;
-use js_sys::{Array, Float32Array, Object, Promise, Reflect, Uint32Array};
-use sha2::{Digest, Sha256};
+use js_sys::{Array, Float32Array, Object, Promise, Uint32Array};
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::future::Future;
@@ -442,9 +438,6 @@ async fn load_llm(device: Device) -> Result<f64, String> {
         tensor: 0,
         stage: Vec::with_capacity(LLM_STAGE),
         staged_from: 0,
-        sha: Sha256::new(),
-        hash: false,
-        total: 0,
     }));
     let dq = Rc::new(RefCell::new(Some((dev, queue))));
     let table = Rc::new(RefCell::new(Vec::new()));
@@ -968,69 +961,6 @@ fn ticker(hub: &HubRef) -> Ticker {
     Ticker(id, c)
 }
 
-async fn sleep_ms(ms: f64) {
-    let p = Promise::new(&mut |resolve, _| {
-        let _ = web_sys::window()
-            .unwrap()
-            .set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms as i32);
-    });
-    let _ = JsFuture::from(p).await;
-}
-
-struct LocalStore;
-
-impl Store for LocalStore {
-    fn get(&self, key: &str) -> Option<String> {
-        web_sys::window()?
-            .local_storage()
-            .ok()??
-            .get_item(key)
-            .ok()?
-    }
-    fn set(&mut self, key: &str, value: String) {
-        if let Some(Ok(Some(s))) = web_sys::window().map(|w| w.local_storage()) {
-            let _ = s.set_item(key, &value);
-        }
-    }
-    fn remove(&mut self, key: &str) {
-        if let Some(Ok(Some(s))) = web_sys::window().map(|w| w.local_storage()) {
-            let _ = s.remove_item(key);
-        }
-    }
-}
-
-/// The device test's world on the page: the hub, a frame watch, the clocks.
-struct PageEnv {
-    hub: HubRef,
-    frames: Rc<RefCell<(bool, Vec<f64>)>>,
-}
-
-fn frame_loop(frames: Rc<RefCell<(bool, Vec<f64>)>>) {
-    let last = Rc::new(Cell::new(None::<f64>));
-    type Frame = Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>>;
-    let f: Frame = Rc::new(RefCell::new(None));
-    let f2 = f.clone();
-    *f.borrow_mut() = Some(Closure::new(move |t: f64| {
-        if !frames.borrow().0 {
-            return;
-        }
-        if let Some(p) = last.get() {
-            frames.borrow_mut().1.push(t - p);
-        }
-        last.set(Some(t));
-        if let Some(c) = f2.borrow().as_ref() {
-            let _ = web_sys::window()
-                .unwrap()
-                .request_animation_frame(c.as_ref().unchecked_ref());
-        }
-    }));
-    if let Some(c) = f.borrow().as_ref() {
-        let _ = web_sys::window()
-            .unwrap()
-            .request_animation_frame(c.as_ref().unchecked_ref());
-    }
-}
-
 /// The graphics card as the device reports are kept by (`vendor architecture device`; "none" without WebGPU).
 pub async fn gpu_name() -> String {
     let gpu = get(&get(&js_sys::global(), "navigator"), "gpu");
@@ -1059,81 +989,6 @@ pub async fn gpu_name() -> String {
     }
 }
 
-impl Env for PageEnv {
-    async fn gpu_name(&mut self) -> String {
-        gpu_name().await
-    }
-    async fn has_webgpu(&mut self) -> bool {
-        let gpu = get(&get(&js_sys::global(), "navigator"), "gpu");
-        !gpu.is_undefined()
-    }
-    async fn when_models_may_start(&mut self) {
-        let t = self.hub.borrow_mut().sched.request(Want::ModelStart);
-        until(&self.hub, move |h| {
-            h.sched.granted(t).then(|| h.sched.free(t))
-        })
-        .await;
-    }
-    fn now(&self) -> f64 {
-        now()
-    }
-    fn wall(&self) -> f64 {
-        wall()
-    }
-    fn iso_date(&self) -> String {
-        js_sys::Date::new_0().to_iso_string().into()
-    }
-    async fn sleep(&mut self, ms: f64) {
-        sleep_ms(ms).await;
-    }
-    fn frames_begin(&mut self) {
-        *self.frames.borrow_mut() = (true, vec![]);
-        frame_loop(self.frames.clone());
-    }
-    fn frames_end(&mut self) -> Vec<f64> {
-        let mut f = self.frames.borrow_mut();
-        f.0 = false;
-        std::mem::take(&mut f.1)
-    }
-    fn unload_llm(&mut self) {
-        let mut h = self.hub.borrow_mut();
-        let Hub { sched, llm, .. } = &mut *h;
-        llm.unload(sched);
-    }
-    async fn ensure_llm(&mut self, device: Device) -> Result<(), String> {
-        {
-            let mut h = self.hub.borrow_mut();
-            let Hub { sched, llm, .. } = &mut *h;
-            llm.ensure(sched, wall(), Some(device));
-        }
-        until(&self.hub, |h| match h.llm.status.state {
-            State::Ready => Some(Ok(())),
-            State::Error => Some(Err(h.llm.status.error.clone())),
-            _ => None,
-        })
-        .await
-    }
-    async fn generate(&mut self, ask: Ask) -> Result<Option<GenResult>, String> {
-        let id = {
-            let mut h = self.hub.borrow_mut();
-            let Hub { sched, llm, .. } = &mut *h;
-            llm.generate(sched, wall(), ask)
-        };
-        until(&self.hub, move |h| {
-            let i = h.llm_out.iter().position(|o| o.0 == id)?;
-            Some(match h.llm_out.remove(i).1 {
-                Outcome::Done(r) => Ok(Some(r)),
-                Outcome::Skipped => Ok(None),
-                Outcome::Failed(e) => Err(e),
-            })
-        })
-        .await
-    }
-    async fn synthesize(&mut self, text: &str, v: &VoiceParams) -> Result<Clip, String> {
-        synthesize_on(&self.hub, text, v).await
-    }
-}
-
 /// One line made fresh on `hub` (the device test, Settings' sample and speed test), the hub pumped every 25 ms
 /// meanwhile: its clip, or why not.
 pub async fn synthesize_on(hub: &HubRef, text: &str, v: &VoiceParams) -> Result<Clip, String> {
@@ -1152,192 +1007,4 @@ pub async fn synthesize_on(hub: &HubRef, text: &str, v: &VoiceParams) -> Result<
         })
     })
     .await
-}
-
-fn js_json<T: serde::Serialize>(v: &T) -> JsValue {
-    js_sys::JSON::parse(&serde_json::to_string(v).unwrap_or_default()).unwrap_or(JsValue::NULL)
-}
-
-async fn fetch_text(url: &str) -> Result<String, String> {
-    let r = JsFuture::from(web_sys::window().ok_or("no window")?.fetch_with_str(url))
-        .await
-        .map_err(|e| format!("{url}: {e:?}"))?;
-    let r: web_sys::Response = r.unchecked_into();
-    if !r.ok() {
-        return Err(format!("{url}: HTTP {}", r.status()));
-    }
-    let t = JsFuture::from(r.text().map_err(|e| format!("{e:?}"))?)
-        .await
-        .map_err(|e| format!("{e:?}"))?;
-    Ok(t.as_string().unwrap_or_default())
-}
-
-/// `window.__mlService(options)`: the two services over real workers on this page, the way the client uses them:
-/// both models loaded (from the network or the cache), the device test run through them (`runDeviceTest`), and with
-/// `reload` both unloaded and loaded again from the Cache API. `device`: "gpu" (default) or "cpu" for the voices'
-/// engine and the test's model; `test: false` skips the test.
-pub fn install(window: &web_sys::Window, worker_url: String) -> Result<(), JsValue> {
-    let f = Closure::<dyn FnMut(JsValue) -> Promise>::new(move |options: JsValue| {
-        let url = worker_url.clone();
-        wasm_bindgen_futures::future_to_promise(async move {
-            page_run(&url, &options)
-                .await
-                .map_err(|e| JsValue::from_str(&e))
-        })
-    });
-    Reflect::set(window, &"__mlService".into(), f.as_ref())?;
-    f.forget();
-    Ok(())
-}
-
-pub(crate) async fn page_run(url: &str, options: &JsValue) -> Result<JsValue, String> {
-    let device = device_of(&get(options, "device").as_string().unwrap_or_default());
-    let hub = Hub::new(
-        url,
-        VoiceSettings {
-            voices: true,
-            device: if device == Device::Cpu {
-                DeviceMode::Cpu
-            } else {
-                DeviceMode::Gpu
-            },
-            language: "en".into(),
-        },
-    );
-    let _tick = ticker(&hub);
-    hub.borrow_mut().sched.start_models();
-    let out = Object::new();
-    let mut env = PageEnv {
-        hub: hub.clone(),
-        frames: Rc::new(RefCell::new((false, vec![]))),
-    };
-    let loads = Array::new();
-    for pass in 0..(if get(options, "reload").is_truthy() {
-        2
-    } else {
-        1
-    }) {
-        if pass == 1 {
-            let mut h = hub.borrow_mut();
-            let Hub {
-                sched, llm, voice, ..
-            } = &mut *h;
-            llm.unload(sched);
-            voice.unload(sched);
-        }
-        let t0 = now();
-        {
-            let mut h = hub.borrow_mut();
-            let Hub { sched, voice, .. } = &mut *h;
-            voice.apply_settings(sched);
-        }
-        let voice_ms = async {
-            let r = until(&hub, |h| match h.voice.status.state {
-                State::Ready => Some(Ok(())),
-                State::Error => Some(Err(h.voice.status.error.clone())),
-                _ => None,
-            })
-            .await;
-            r.map(|_| now() - t0)
-        };
-        let llm_ms = async {
-            let t = now();
-            if device == Device::Gpu {
-                env_llm(&hub, device).await.map(|_| now() - t)
-            } else {
-                Ok(0.0)
-            }
-        };
-        let (v, l) = futures_join(voice_ms, llm_ms).await;
-        loads.push(&obj(&[
-            ("pass", (pass as u32).into()),
-            ("voiceMs", v.clone().unwrap_or(-1.0).into()),
-            ("llmMs", l.clone().unwrap_or(-1.0).into()),
-            ("voiceError", v.err().unwrap_or_default().into()),
-            ("llmError", l.err().unwrap_or_default().into()),
-        ]));
-    }
-    set(&out, "loads", loads);
-    set(&out, "client", "rs");
-    let cache_names: Array = {
-        let c = get(&js_sys::global(), "caches");
-        let r = JsFuture::from(Promise::resolve(
-            &Reflect::apply(
-                &get(&c, "keys").unchecked_into::<js_sys::Function>(),
-                &c,
-                &Array::new(),
-            )
-            .map_err(|e| format!("{e:?}"))?,
-        ))
-        .await
-        .map_err(|e| format!("{e:?}"))?;
-        Array::from(&r)
-    };
-    set(&out, "caches", cache_names);
-    if get(options, "test").as_bool() != Some(false) {
-        let text: TalkText = serde_json::from_str(
-            &fetch_text(&format!(
-                "{}content/talk/en.json",
-                crate::spike::web::site_root(&location_href())
-            ))
-            .await?,
-        )
-        .map_err(|e| e.to_string())?;
-        let t = RefCell::new(DeviceTest::default());
-        let mut store = LocalStore;
-        t.borrow_mut().reports = devices::read_reports(&mut store);
-        let report = devices::run_device_test(&mut env, &t, &mut store, &text, device).await?;
-        set(&out, "report", js_json(&report));
-    }
-    let h = hub.borrow();
-    set(
-        &out,
-        "llmStats",
-        js_json(&format!("{:?}", h.llm.stats(now()))),
-    );
-    set(
-        &out,
-        "voiceStats",
-        js_json(&format!("{:?}", h.voice.stats(now()))),
-    );
-    Ok(out.into())
-}
-
-async fn env_llm(hub: &HubRef, device: Device) -> Result<(), String> {
-    {
-        let mut h = hub.borrow_mut();
-        let Hub { sched, llm, .. } = &mut *h;
-        llm.ensure(sched, wall(), Some(device));
-    }
-    until(hub, |h| match h.llm.status.state {
-        State::Ready => Some(Ok(())),
-        State::Error => Some(Err(h.llm.status.error.clone())),
-        _ => None,
-    })
-    .await
-}
-
-/// Two futures to the end, side by side (no `futures` crate).
-async fn futures_join<A: Future, B: Future>(a: A, b: B) -> (A::Output, B::Output) {
-    let (mut a, mut b) = (Box::pin(a), Box::pin(b));
-    let (mut ra, mut rb) = (None, None);
-    std::future::poll_fn(|cx| {
-        if ra.is_none()
-            && let Poll::Ready(v) = a.as_mut().poll(cx)
-        {
-            ra = Some(v);
-        }
-        if rb.is_none()
-            && let Poll::Ready(v) = b.as_mut().poll(cx)
-        {
-            rb = Some(v);
-        }
-        if ra.is_some() && rb.is_some() {
-            Poll::Ready(())
-        } else {
-            Poll::Pending
-        }
-    })
-    .await;
-    (ra.unwrap(), rb.unwrap())
 }
