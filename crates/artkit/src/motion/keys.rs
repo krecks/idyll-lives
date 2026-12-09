@@ -47,11 +47,6 @@ impl Channel {
         eval(&self.beziers(), frame as f32) as f64
     }
 
-    /// Each key's (left handle, key, right handle), (frame, value) each, as Blender's F-curve holds them.
-    pub fn handles(&self) -> Vec<[[f32; 2]; 3]> {
-        self.beziers().iter().map(|b| [b.h1, b.co, b.h2]).collect()
-    }
-
     /// The keys as Blender holds them: each with the handles its F-curve works out for it (auto-clamped, smoothed
     /// for continuous acceleration, Blender's defaults) and its interpolation to the next.
     fn beziers(&self) -> Vec<Bez> {

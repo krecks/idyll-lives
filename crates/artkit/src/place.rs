@@ -80,13 +80,6 @@ pub enum N {
     F(f64),
 }
 
-impl N {
-    /// Whether the script wrote a whole number.
-    pub fn is_whole(self) -> bool {
-        matches!(self, N::I(_))
-    }
-}
-
 impl Coord for N {
     fn f(self) -> f64 {
         match self {
