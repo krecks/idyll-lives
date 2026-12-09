@@ -13,7 +13,7 @@ use artkit::scene::{self, Obj};
 use artkit::{fbox, fcyl, fsweep, rod, soft, torus};
 
 /// The game direction of an old part's long axis (its local y) under its `rotate`: Euler degrees (yaw y, pitch x,
-/// roll z), read as the game reads them (`quatFromEuler` in render/shared/math.ts).
+/// roll z), read as the game reads them (`math::quat_from_euler`).
 pub fn axis(rx: f64, ry: f64, rz: f64) -> P {
     let (rx, ry, rz) = (radians(rx), radians(ry), radians(rz));
     let (cy, sy, cp, sp, cr, sr) = (

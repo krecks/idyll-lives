@@ -45,7 +45,7 @@ fn weather(obj: Obj, seed: f64, lichen: Mat, soil: Mat, cover: f64) {
 /// the ground, two pebbles at the foot, all plain matte: one draw call. Its far version, what the woods draw (some
 /// hundreds of them), is two icosahedra lumped the same way, without the split faces (each cut adds triangles) or
 /// the pebbles, lichen or soil line (a patch would take a whole face): 56 triangles, few enough for the woods to
-/// keep drawing them as one mesh (nature.ts `SPLIT_TRIANGLES`), as the old part's.
+/// keep drawing them as one mesh (`plants::SPLIT_TRIANGLES`), as the old part's.
 pub fn rock() -> Vec<Obj> {
     let fractures = [
         ((0.35, -0.2, 1.0), 0.07),

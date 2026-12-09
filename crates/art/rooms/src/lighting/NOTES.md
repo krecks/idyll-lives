@@ -7,7 +7,7 @@ Ceiling Lights, Wall Lights, Floor Lamps and Table Lamps until signed off.
 - **LT1, ceiling:** `ceilingPendant`, `ceilingLight`, `chandelier`, `pendantIndustrial`, `ceilingFan`,
   `trackLights`, `paperLantern`. They hang from 2.8 m at their real height (settled with `floor = false`,
   `.on_wall()` on the `Model`), centred. The pendant lamp and the paper lantern, which residents walk under, hang
-  clear of heads: their lowest point 2.11 and 2.12 m up (a 0.69 m drop; 2026-10-21, review M-lighting-05 and Q-12,
+  clear of heads: their lowest point 2.11 and 2.12 m up (a 0.69 m drop; 2026-10-21, review M-lighting-05,
   was 1.85 and 1.80); the chandelier and the industrial pendant hang lower, over furniture only (content
   `headHeight`).
 - **LT2, wall:** `wallSconce`, `wallLampArm`, `wallLightOutdoor`. Their back is on the wall face (−0.43), at

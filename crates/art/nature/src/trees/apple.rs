@@ -23,8 +23,8 @@ const RADII: (f64, f64, f64) = (1.5, 1.5, 1.08);
 // 1.1 m up, so its crown's middle stands at 2.53 m (its leaves from 1.6 m up) and laden boughs hang out of it in
 // front, under the crown's edge, apples on spurs along them. Each apple is (to the right of a picker facing the
 // tree, out in front of the trunk, its bottom), in metres. `PICKED` is the one a resident picks to eat (its own
-// part: it shrinks away), low enough for every size of picker, a child on tiptoe too (`FRUIT.apple` and
-// `pickApple*` in characters/clips/uses.ts). The harvest's reaches (`pickHigh*` in the same file, from the tile in
+// part: it shrinks away), low enough for every size of picker, a child on tiptoe too (`pickApple*` in
+// `clips::uses`). The harvest's reaches (`pickHigh*` there, from the tile in
 // front, 1 m out) close on `HARVEST`'s: a grown-up's, a teen's and a child's. Placed, the tree isn't turned or sized
 // at random (no `vary` in the base manifest), so the boughs face the tile in front at these heights.
 const PICKED: (f64, f64, f64) = (-0.06, 0.62, 1.13);

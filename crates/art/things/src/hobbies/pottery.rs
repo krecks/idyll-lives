@@ -1,6 +1,6 @@
 //! H3: the pottery wheel: a low, narrow motor body on four feet under a 0.48 m splash pan, the wheel head and a pot on
 //! it, a foot pedal by the right foot (game +x: the potter faces the front, +z) and a stool behind. The potter sits
-//! with the knees either side of the pan (characters.ts `activityPose`, `tinker`), the shins either side of the body, as at a
+//! with the knees either side of the pan (`activity_pose`, `tinker`), the shins either side of the body, as at a
 //! real wheel (review I-hobbies-10: the knees went into a 0.66 m drum). The pot is its own part and rises from a squat
 //! lump while a resident throws (`clay`); the wheel head turns for as long as they do (`wheel`, a loop).
 

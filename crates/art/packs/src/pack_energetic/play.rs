@@ -1116,8 +1116,8 @@ pub fn streetball_hoop() -> Vec<Obj> {
         );
     });
     join(&still, "body", Some(P3::ZERO));
-    // The ball at rest by the stand: a part of its own, gone while someone plays (in their hands: actions.ts
-    // `PROPS.basketball`).
+    // The ball at rest by the stand: a part of its own, gone while someone plays (in their hands: `characters::actions`'
+    // `PROPS`).
     let ball_parts = new_parts(|| {
         fsphere!(
             f,

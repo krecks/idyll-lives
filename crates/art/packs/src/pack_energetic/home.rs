@@ -859,7 +859,7 @@ pub fn contrast_shower() -> Vec<Obj> {
     let rain = join(&rain, "water", Some(f.at(hx, hy, hz)));
     rain.edit(|o| o.scale.z = 0.001);
     // The glass door across the middle of the front, hinged on its right: `door_open` swings it out to let the
-    // bather in and out (a fourth draw: Q-05). All glass, no handle, to keep it one draw.
+    // bather in and out (a fourth draw). All glass, no handle, to keep it one draw.
     let door = new_parts(|| {
         fbox!(
             f,

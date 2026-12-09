@@ -66,7 +66,7 @@ The rain barrel and the log store are still. The rides have no clips: the render
 - **The compost bin**: corner posts, slats with gaps on the sides and back, three front boards (the top one lifted
   out) in guide battens, the heap with peel and greens on top.
 - **The rain barrel**: a ribbed green barrel with two hoops and a lid with its inlet, a brass tap and lever, in the
-  middle of its tile. No downpipe (Q-06, 2026-10-21): a free-standing barrel's pipe ended in mid-air at 2.1 m, and
+  middle of its tile. No downpipe (2026-10-21): a free-standing barrel's pipe ended in mid-air at 2.1 m, and
   0.7 m under the eaves against a wall.
 - **The washing line**: two grey T-posts with braces and the three lines; a wicker basket of folded washing.
 - **The log store**: the black iron rack (the old part's) under a pent roof of iron sheet (the "Shelter"),

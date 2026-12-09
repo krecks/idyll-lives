@@ -121,7 +121,7 @@ Validate › Showers until checked in play.
   its rain is turned about its origin (a fixed node rotation; the clip keys only the scale) to fall from the
   head onto the resident in the middle.
 - **Draw calls: 3**, the base shower 4. The tray, walls and metal (1), the glass (1, see-through `glass`), the
-  rain (1). The base shower's sliding door is its own part, a fourth (Q-05, owner 2026-10-21): all glass, its
+  rain (1). The base shower's sliding door is its own part, a fourth (owner 2026-10-21): all glass, its
   grip a bar of smoked glass (`grip`, a `glass` material) on the inside by its leading edge, since a chrome
   handle on it would be a fifth. The stall's curtain is plain satin (a polyester curtain), so its moving front
   costs no extra draw: body, curtain, rain.
@@ -152,7 +152,7 @@ Validate › Showers until checked in play.
 | `model.showerWalkIn` | 0.92 × 2.26 × 0.92 m | 3,392 | 3 | Floor, Frame, Head & tap, Wall |
 | `model.showerRain` | 0.94 × 2.18 × 0.93 m | 2,532 | 3 | Tray, Frame, Head & tap, Walls |
 
-`check-glb`: 0 failed; the base shower warns of its 4 draws (allowed, Q-05). Khronos validator: 0 errors, 0 warnings each.
+`check-glb`: 0 failed; the base shower warns of its 4 draws (allowed). Khronos validator: 0 errors, 0 warnings each.
 The clips bench (`/clips.html?keys=model.showerStall`) frames the stall from far off, before the detail pass too.
 
 ## B3 — the baths

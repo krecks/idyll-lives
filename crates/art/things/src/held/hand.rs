@@ -1,5 +1,5 @@
-//! The props in hand (G-70): drawn in a resident's hands while they use a thing. Each is built as it lies or stands
-//! on a table, in the game's axes, its origin where characters.ts holds it from (actions.ts `HAND_PROPS`): the middle
+//! The props in hand: drawn in a resident's hands while they use a thing. Each is built as it lies or stands
+//! on a table, in the game's axes, its origin where the hand holds it from (`characters::actions::PROPS`): the middle
 //! of its base for the cups and the bag, the butt of a cue, the middle of a grip for the rest. What is held along its
 //! length (cutlery, a dart, a cue, a bat) points to the front (+depth).
 
@@ -784,7 +784,7 @@ pub fn _star(r: f64, inner: f64, n: usize) -> Vec<(f64, f64)> {
 /// A bunch of cut flowers for a vase, 36 cm from the stems' cut ends to the tallest bloom, standing: the stems
 /// gathered at the origin where a hand takes them and curving up to six heads (three daisies with an eye, two tulip
 /// buds, a small daisy) and four leaves. The same heads as the vase of flowers has, so a bunch cut in the garden and
-/// one bought arranged look alike (G-10, Q-18).
+/// one bought arranged look alike.
 pub fn cut_flowers() -> Vec<Obj> {
     for (i, &(x, y, z, petal, kind, r, tip, yaw)) in BUNCH.iter().enumerate() {
         fsweep!(
@@ -859,7 +859,7 @@ pub fn cut_flowers() -> Vec<Obj> {
 }
 
 /// A daisy chain, 16 cm across, coiled flat in the hand: a ring of plaited stems with eleven daisies round it,
-/// heads up, and the two stem ends showing where the chain was closed (Q-18, the daisies' one real use left).
+/// heads up, and the two stem ends showing where the chain was closed (the daisies' one real use left).
 pub fn daisy_chain() -> Vec<Obj> {
     let r = 0.062;
     let chain: Vec<(f64, f64, f64)> = (0..25)
@@ -1065,7 +1065,7 @@ pub fn postcard() -> Vec<Obj> {
 
 /// The phone box's receiver, 21 cm, lying on its cups: a black bar along the depth, the earpiece's cup at the front
 /// (+depth) and the mouthpiece's at the back, both turned down; held at the middle of its bar. Drawn on the box's hook
-/// at rest by code (actions.ts `REST_PROPS`), in the caller's hand while they call.
+/// at rest by code (`characters::actions::REST_PROPS`), in the caller's hand while they call.
 pub fn receiver() -> Vec<Obj> {
     fsweep!(
         F,
@@ -1282,7 +1282,7 @@ pub fn basketball() -> Vec<Obj> {
 }
 
 /// A steam iron, 26 cm long, standing on its soleplate, its point to the front (+depth): the steel plate, the white
-/// shell over it, the handle arched over the back half (held by its middle, 13.8 cm up: actions.ts `PROPS.iron`,
+/// shell over it, the handle arched over the back half (held by its middle, 13.8 cm up: `actions::PROPS` `iron`,
 /// grip `level`), a teal water window and dial: `kit::steam_iron`, as the ironing board's (crates/art/wet/src/laundry)
 /// that rests at its end and is hidden while this one is in the hand.
 pub fn steam_iron() -> Vec<Obj> {

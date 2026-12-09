@@ -117,7 +117,7 @@ palette! { M:
     cheese_brown = ("#C98A3E", satin),  // browned spots on a baked pizza
     straw_stripe = ("#D9484A", satin),
     wire = ("#9EA4AA", metal),         // the noodle pail's wire handle
-    // props in hand (G-70): what residents hold while they use a thing
+    // props in hand: what residents hold while they use a thing
     mug = ("#E8E2D6", gloss),
     mug_band = ("#4F7A9A", gloss),
     coffee = ("#4A2E1E", gloss),
@@ -162,7 +162,7 @@ palette! { M:
     apple_blush = ("#D8A23A", gloss),
     stalk = ("#5A3A22", matte),
     bag_white = ("#F2EEE4", matte),
-    // props in hand, the rest of G-70
+    // props in hand, the rest
     can_green = ("#3F8A4A", satin),    // a plastic watering can
     rose = ("#2E6A38", satin),
     pruner = ("#C8322A", satin),       // secateurs' red grips
@@ -193,7 +193,7 @@ palette! { M:
     marker = ("#F2F0EA", satin),       // a whiteboard marker's body
     marker_cap = ("#2A5FB8", satin),
     handset = ("#1E2120", satin),      // the phone box's receiver (street_furniture's `phoneBooth` `dark`)
-    // the cut flowers a vase takes (Q-18): the bunch's heads, eyes and stems
+    // the cut flowers a vase takes: the bunch's heads, eyes and stems
     petal_white = ("#F2F0EA", satin),
     petal_blush = ("#E4B8AE", satin),
     petal_rose = ("#E07B7B", satin),

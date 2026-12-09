@@ -2,7 +2,7 @@
 
 This module builds the fittings of the town's named places (`content/civic.json`) into `web/public/assets/models/civic/`
 and their entries in `packs/civic/manifest.json`. Built 2026-11-17 (in Blender) in place of the
-stand-ins the content pointed at until then; ported to Rust 2026-11-18. None of them has a moving part: no use of
+stand-ins the content pointed at until then; built in Rust since 2026-11-18. None of them has a moving part: no use of
 theirs opens anything.
 
 Each is built where the game places it (`F`, game axes). The desks and counters with `staff` face the customer at the

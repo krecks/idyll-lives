@@ -1,6 +1,6 @@
 //! LT1: the ceiling lights. The two pendants residents walk under hang clear of their heads: their lowest point
 //! 2.1 m up (a room's 2.8 m ceiling, a 0.7 m drop; the reference's least clearance where people walk). The
-//! chandelier and the industrial pendant hang lower, over a table or a sofa only (content `headHeight`, Q-12).
+//! chandelier and the industrial pendant hang lower, over a table or a sofa only (content `headHeight`).
 
 use super::common::{
     CEILING, DOME, F, Lathe, M, bulb, canopy, check_at, hang, lathe, loft_at, pear, ring_at, socket,

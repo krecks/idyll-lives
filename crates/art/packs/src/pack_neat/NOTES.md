@@ -17,7 +17,7 @@ stood, so the model and the wall agree within a centimetre.
 | `rainShowerTower` | streaks of rain from the square head, built full length, origin at the head: `water_on` grows them down (0.6 s); the glass door across the middle of the front, hinged on its right: `door_open` swings it 95° out (0.8 s), `hold` 1.5 s and `out` 1.5 s: it lets the bather in, shuts behind them and opens again to let them out (2026-10-21: it was part of the still body, walked through) | `steamShower` |
 | `organizerDesk` | the middle bin of the hutch's lower row, with cards in it: `drawer_open` slides it 13 cm out towards the sitter (0.6 s). Since 2026-10-21 the desk stands with its back on the wall, the hutch on the desk's back open to the sitter and the room, the chair in front (seat 0.45 at depth 0.25, the hips at 0.21: `furniture.json` `back`): it stood the other way round, the hutch's back and the modesty panel to the room (M-packs-05) | `sort`, `ledger` |
 | `robotVacuumDock` | the robot, origin at its middle: `vacuum_round` (a loop, `motion::path`, 5 s a round at 0.25 m/s) drives it 18 cm out of the dock, once round a 14 cm circle in front of it (to the left, clear of the plant), facing the way it goes, and back in, round after round while it is programmed (2026-10-21: it peeked 60 cm out and back) | `program` (loop) |
-| `entryConsole` | the key tray drawer under the top (front, knob, tray, keys): `tray` slides it 20 cm out (0.6 s). The mirror and the hook board hang on a birch back panel rising from the top (posts and a cap), so they stand on something free of a wall too (2026-10-21, M-packs-01; Q-06) | `tidy` |
+| `entryConsole` | the key tray drawer under the top (front, knob, tray, keys): `tray` slides it 20 cm out (0.6 s). The mirror and the hook board hang on a birch back panel rising from the top (posts and a cap), so they stand on something free of a wall too (2026-10-21) | `tidy` |
 
 The mop is not hidden while in use: the `clean` animation holds no prop, so it stays out of its dock, leaning, and
 goes back when the use ends. The robot's round trip is the clip played open and back: out and turned, held 2 s,
@@ -28,7 +28,7 @@ and home.
   floor are `fabric` (its refill shelf and the mop's own pad plain); the laundry centre's towels and shirts are
   `fabric` (its counter top plain birch); the desk and the console are textured `birch`; the robot's rug is
   `fabric`. Each moving part is plain.
-- The shower: plain plus its glass on the still body, the rain plain, the door glass: 4 (Q-05 allows a fourth draw for a shower door; the door has no pull, to stay one draw). Its bench is plain teak and its towels
+- The shower: plain plus its glass on the still body, the rain plain, the door glass: 4 (a shower door may take a fourth draw; the door has no pull, to stay one draw). Its bench is plain teak and its towels
   satin, so no textured finish.
 - The portholes, the robot dock's bin window and the mop dock's panel are plain gloss (no glass draw); the
   console's mirror is `chrome`, as on the old part (not live mirror glass, which would be a draw of its own).

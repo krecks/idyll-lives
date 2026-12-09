@@ -155,7 +155,7 @@ Built 2026-10-16; they sat in Validate › Stairs until signed off (back to Livi
 house generator place it (`cfg.stairs`), not the buy catalog, which leaves stairs out: the Validate group showed empty.
 
 - **Steps where the old ones are**: 14 steps of 0.2 m up and 4/14 m deep over the 1 × 4 footprint, the first
-  starting at the front edge, the top of the last (2.8 m, house.ts `WALL_HEIGHT`) level with the floor above at the
+  starting at the front edge, the top of the last (2.8 m, `WALL_HEIGHT`) level with the floor above at the
   back edge. Residents are drawn rising evenly from the foot of the first step to the top of the last (sim-core
   `World::sim_height`), as over the old part, so their feet meet the treads as before. The same flight serves
   stairs up and stairs down to the basement, at every facing.
@@ -261,7 +261,7 @@ The leather armchair's cushions (`leather`), the designer chair's (`hide`) and t
 
 Built in Rust since 2026-11-18 (`cargo art living`), proved against the last Blender build (`ref/blender`). The cabriole legs are the
 kit's (`kit::cabriole!`). Its own `fillet` is gone for the kit's (the same bytes: the bed's handle, the sofa bed's leg, the nesting and console
-tables' frames); its `_legs4` was never called and is not ported.
+tables' frames); its `_legs4` was never called and is not built.
 
 ## The bookshelf's hardbacks (2026-11-18)
 
@@ -296,7 +296,7 @@ Every living model clear of the gate's warnings but three the gate itself gets w
 - Left to the gate: the sofa bed's bedding and frame read stretched and dense at rest, where the grown mattress is
   scaled to 0.2 of its length, tucked out of sight in the base (out, they are laid 1:1); the three-seaters' mattress
   probe reads `fwd` −0.42 as a depth, where for a bed lain on `across` the renderer moves the sleeper along the sofa
-  (residents.ts `bedFwd`), so it lands on the deck behind the seat (at the footprint's middle the seat is 0.437 and
+  (`bed_fwd`), so it lands on the deck behind the seat (at the footprint's middle the seat is 0.437 and
   0.446 m).
 
 - 2026-11-27: the drum nightstand's drawer is a curved clay front on the band (no seams, no clip: the content gives it no use); the corner bookcase has two slim posts up its curved end.

@@ -13,7 +13,7 @@ use artkit::place::Facing;
 use artkit::scene::Obj;
 use artkit::{fbox, fcyl, fextrude, fsweep, settle};
 
-// A flight of 14 steps up one storey (house.ts WALL_HEIGHT 2.8) over its 1 × 4 footprint, climbed from the front
+// A flight of 14 steps up one storey (`WALL_HEIGHT` 2.8) over its 1 × 4 footprint, climbed from the front
 // (+depth) to the back, every step where the old part has it: 0.2 m up and 4/14 m deep, the first starting at the
 // footprint's front edge, the last level with the floor above at the back edge. Residents are drawn rising evenly
 // along the flight (sim-core `World::sim_height`), from the foot of the first step to the top of the last, as over

@@ -31,7 +31,7 @@ options! {
 /// TAXI in block letters `h` high, its middle at game (x, height) `centre`, standing `depth` proud of a face at
 /// depth `z` that looks `facing` (+1: to the front, +z; -1: to the back), so it reads from that side: seen from
 /// the front, the game's +x is on the left (README, "Coordinates"), so the word runs from +x there, from -x
-/// behind. The taxi rank's signs and fares board, as the taxi's own roof sign (render/shared/cars.ts `paintTaxi`).
+/// behind. The taxi rank's signs and fares board, as the taxi's own roof sign (the scene's `cars::paint_taxi`).
 #[allow(clippy::too_many_arguments)] // (as the scripts called it)
 pub fn taxi_word(
     frame: &GameFrame,

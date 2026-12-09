@@ -70,7 +70,7 @@ while it heats. The gas range and the range cooker carry a pot and a pan on the 
 free burner beside them (the gas range's frying pan is gone since 2026-11-03, below). `stoveGas`, `rangeCooker`, `stoveElectric` (since its ring glows, 2026-10-21) and
 `microwave` take 4 draw calls (the most allowed); the rest take 3.
 
-**By the step's tag** (2026-10-21, review G-16): a cooker is a station of recipes started elsewhere (a meal from
+**By the step's tag** (2026-10-21): a cooker is a station of recipes started elsewhere (a meal from
 the fridge), where the snapshot gives no interaction, only the step's animation tag. So the hobs play `burner_on`
 for `stir` too, and the ovens `oven_open` for `bake` (the Bake steps, and a meal's Cook step in an oven or a
 microwave: content `animAt`). The microwave opens its door for reheat or `bake`, shuts it (`hold` 1.2 s) and only
@@ -79,7 +79,7 @@ then turns its plate (`turntable`, `delay` 2.2 s, `every` 1.9 s, a hair under it
 ## K3 — small appliances and dishwashers
 
 A dishwasher is a tub under a worktop with a door hinged along its bottom edge (built closed, drops 85°)
-and a lower rack that slides out 30 cm as the door opens, at the left of its 1 m unit (G-32, 2026-10-21: the whole
+and a lower rack that slides out 30 cm as the door opens, at the left of its 1 m unit (2026-10-21: the whole
 front was the door before): the `dishwasher` is a 60 cm machine beside a 40 cm cupboard (a drawer over a door),
 the `dishwasherCompact` a slimline 45 cm one beside a 55 cm stack of three drawers, both with stainless doors under
 one worktop. The cupboard and drawers are in the still body. The coffee machine slides its cup back under the
@@ -137,7 +137,7 @@ the range cooker's and the coffee machine's rails moved under a micrometre).
 
 ## Cooking at them (2026-11-03)
 
-What the cook brings and uses is drawn by the game on the station (`web/src/render/shared/characters/actions.ts`):
+What the cook brings and uses is drawn by the game on the station (`characters::actions`):
 the tool by the step's tag at `STATION_SPOTS` (the stew pot on the burner the clip lights), what they carried in at
 `SET_DOWN_SPOTS` (the prepped bowl on a cold burner or ring, clear of the pan). Each number is the model's, in the
 footprint's frame (x to the right, depth to the front, height):
@@ -156,7 +156,7 @@ The models, to match:
 - **cooktopCounter**: the ring that glows is the front +x one (it was the back one, out of the stirring hand's reach);
   four knobs on the fascia (−0.42, −0.14, 0.14, 0.42), the one that turns the outer one on the side of the ring that
   glows (+0.42; it was the far −x one).
-- The cook steps in to the station's tool for the step, and across to it (`stationReach` in `residents.ts`): the work
+- The cook steps in to the station's tool for the step, and across to it (`station_reach` in `characters::residents`): the work
   clips' hands are 0.5 m ahead of the feet and before the body, made for a counter's front edge straight ahead, and
   stood in the middle of the tile in front they stirred the air 0.45 m short of a pot on a front burner and 0.26 m to
   its side, or short of a board in a counter's middle; up to 0.45 m in (never back) and 0.45 m across.

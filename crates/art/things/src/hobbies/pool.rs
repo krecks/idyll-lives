@@ -46,7 +46,7 @@ const SPREAD: [(f64, f64); 15] = [
     (0.36, -0.18),
 ];
 /// The first shot (s into a game): the rack lifted off and hung up (1.4 s) and the player bent over the cue, their
-/// stroke through (clips/games.ts `STROKE`, 3.45 s into the 8 s round).
+/// stroke through (3.45 s into the 8 s round).
 pub const BREAK: f64 = 4.6;
 
 pub fn pool_table() -> Vec<Obj> {

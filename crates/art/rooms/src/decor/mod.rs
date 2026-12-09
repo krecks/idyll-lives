@@ -34,7 +34,7 @@ fn clock() -> Json {
     motions(&format!("{{{}}}", common::clock_json()))
 }
 
-// A window's opening is its edges less 0.12 m at each end (house.ts WIN_INSET): 0.76 m over one edge, 1.76 m over
+// A window's opening is its edges less 0.12 m at each end (`house`'s `WIN_INSET`): 0.76 m over one edge, 1.76 m over
 // two. A rail runs past it, so the open curtains stack on the wall beside the glass, not over it: each pair's `w` is
 // the opening plus its two gathered panels (rails 1.22 and 2.38 m, 0.1-0.2 m past the footprint each side). The
 // window-height pairs hang from above the head (2.1 m) to just under the sill (0.9 m). Past their footprint, along

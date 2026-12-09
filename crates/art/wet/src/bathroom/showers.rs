@@ -188,7 +188,7 @@ pub fn shower() -> Vec<Obj> {
     join(&still, "body", Some((0, 0, 0).into()));
     // the sliding door, inside the fixed panel on the right: it slides left behind it to let the resident in and
     // out (`door_open`). All glass, its grip a bar of smoked glass on the inside by its leading edge, so the door
-    // is one draw call (Q-05: the shower's fourth).
+    // is one draw call (the shower's fourth).
     let parts = new_parts(|| {
         fbox!(
             f,

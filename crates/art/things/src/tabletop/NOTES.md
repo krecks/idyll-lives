@@ -76,7 +76,7 @@ drink's surface), the plants' leaves and flowers the botany's. Sixteen were over
 
 ## The lids and the roll-top (2026-10-26)
 
-Things on tops have uses since G-63 (review I-tabletop-01); three of them open for theirs (review §9.2, F2), each a
+Things on tops have uses (review I-tabletop-01); three of them open for theirs, each a
 part of its own (two draws):
 
 - `kettle`: the `lid` is hinged on the handle's side (it was at its back edge), as a jug kettle's is, the knob

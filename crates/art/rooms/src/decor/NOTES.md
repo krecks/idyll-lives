@@ -209,7 +209,7 @@ turn and stretch, keyed a frame at a time; the fifteen below (`slats_below`) rid
 mesh unturned and their node turned back 45°: the gate measures a part by its mesh's box, and the column built turned
 measured 0.73 m deep. 2 draw calls, where it was 3 (the rails and cords; the slats, one moving part with all below
 it, as the renderer and the gate both count it); 432 triangles as before. Not seen in the game yet: its moving parts
-are instanced, and PlayCanvas's instanced normal matrix is the plain matrix, not its inverse transpose, so in the
+are instanced, and the old renderer's instanced normal matrix is the plain matrix, not its inverse transpose, so in the
 game the slats keep their open faces' light as they tilt (the shape is right; the previews light them as they face).
 
 `shutters` is the other window covering: two louvred panels, each a frame of two stiles and two rails round a core

@@ -1,5 +1,5 @@
 //! The motorway's direction sign: a blue panel on two galvanised posts, beside the carriageway before an exit and at
-//! the ramps (render/shared/motorway.ts `signSpots`).
+//! the ramps (`roads::motorway::sign_spots`).
 
 use super::common::own;
 use artkit::far::low;

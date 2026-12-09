@@ -90,7 +90,7 @@ cargo art pack_foodie --preview  # previews/pack_foodie/<id>.png, <id>@<clip>.pn
 ## Cooking at them (2026-11-03)
 
 The game draws the cook's board, bowl or pan and what they carried in on the station (`STATION_SPOTS`,
-`SET_DOWN_SPOTS` in `web/src/render/shared/characters/actions.ts`); the models leave room for them.
+`SET_DOWN_SPOTS`); the models leave room for them.
 
 - `chefsIsland`: the copper pan on the hob is gone (the cook's pan was drawn through it and the stock pot); the hob is
   0.58 × 0.30 with its rings at x ±0.145 (printed grey: red, the bare ring looked lit), the stock pot on the right one,

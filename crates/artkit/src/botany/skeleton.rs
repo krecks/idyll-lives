@@ -686,7 +686,7 @@ macro_rules! limb_points {
 
 // ---- fruit ----------------------------------------------------------------------------------------------------
 
-/// A fruit tree's fruit follows its ripeness (content `grows`, G-68): the fruit hung over the crown and the one at
+/// A fruit tree's fruit follows its ripeness (content `grows`): the fruit hung over the crown and the one at
 /// the front a resident picks (`pick`: it shrinks away) are moving parts with one growth clip, `ripen`
 /// (`motions.growth`, motion's stages): in fruit at rest; picked bare, and growing its fruit again, none (they
 /// shrink into the crown's middle). (picked, growing, planted).

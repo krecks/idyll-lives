@@ -1036,7 +1036,7 @@ pub fn rain_shower_tower() -> Vec<Obj> {
     let rain = join(&rain, "water", Some(f.at(0, HEAD_Y, 0)));
     rain.set_scale_axis(2, 0.001);
     // The glass door across the middle of the front, hinged on its right: `door_open` swings it out to let the bather
-    // in and out (a fourth draw: Q-05). All glass, no pull, to keep it one draw.
+    // in and out (a fourth draw). All glass, no pull, to keep it one draw.
     let door = new_parts(|| {
         fbox!(
             f,

@@ -38,8 +38,8 @@ things, seen from far: every model has a far version (`.far_ratio(0.25)`; the ch
   from the left. A game is under way; one white pawn (`pawn`) slides one square on, towards black (`move`, 0.6 s), for
   the whole game (no `hold`: it goes back when they get up). `motions`: `{"uses": {"chess": "move"}}`.
 
-How riding works: `objectMotion.ts` `ride(id)` gives the seat's move from rest (the first part the `ride` clip moves),
-and `characters.ts` moves a sitting or lying resident by it. All three rides use `"pose": "sit"`, so their riders go
+How riding works: `object_motion`'s `ride(id)` gives the seat's move from rest (the first part the `ride` clip moves),
+and the game moves a sitting or lying resident by it. All three rides use `"pose": "sit"`, so their riders go
 with the plank, the horse and the platform. Seen in play: the seesaw's rider goes up and down on the seat, the spring
 rider's rocks on the saddle, the merry-go-round's goes round sitting on the platform's edge.
 
@@ -50,7 +50,7 @@ rider's rocks on the saddle, the merry-go-round's goes round sitting on the plat
   an open way in, an arch over the chute's mouth rising 0.55 m (a child sits up under it), and a yellow chute swept
   down a smoothstep curve (flat at the top and at its run-out) to the front. Until 2026-10-21 the eaves were 1.93 m,
   a bar crossed the deck's back at 1.86 m and a hoop rose 0.27 m over the chute (M-community-07); the slide's round
-  (`clips/rides.ts` `SLIDE_HOOP`) holds the arch.
+  (`clips::rides::SLIDE_HOOP`) holds the arch.
 - **Climbing frame** (2 × 2): a wooden fort, deck at 1.1 m, railings on three sides, a pitched roof with a flag, a rope
   net up the front and a fireman's pole beside it (the content's description).
 - **Ping-pong table** (3 × 2): a green top at the ITTF's 2.74 × 1.525 m, 0.76 m up, with white lines, on two concrete
@@ -80,7 +80,7 @@ build of its own (`park_chess_table_far`): the table, the squares and the stools
 
 Rebuilt with the forms and the kit (one-piece bent tube through `kit::fillet!`, sweeps, lofts, extrudes with holes,
 soft boxes, `kit::moulding!`), keeping every size, centre, part, clip, `motions`, paint slot, draw count and the
-heights and places the game seats and animates residents by (`clips/rides.ts`, `street.ts`): the deck, ladder,
+heights and places the game seats and animates residents by (`clips::rides`): the deck, ladder,
 chute and arch of the slide, the net's ropes and the pole of the climbing frame, the seats and grips of the seesaw,
 the saddle, handles and pegs of the spring rider, the merry-go-round's rail curve and platform, the rim.
 

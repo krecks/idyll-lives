@@ -34,7 +34,7 @@ pub mod pine;
 pub mod spruce;
 pub mod willow;
 
-/// A resident picking fruit (`pickApple*`, `pickLemon*` in web/src/render/shared/characters/clips/uses.ts, fitted
+/// A resident picking fruit (`pickApple*`, `pickLemon*` in `clips::uses`, fitted
 /// to where the picked fruit hangs): it shrinks away as the hand closes on it, this long into the use.
 const PICK_DELAY: f64 = 1.6;
 

@@ -16,7 +16,7 @@ use artkit::{
 };
 
 // --- the rainbow hammock (3x1): a striped sling 2 m long between spreader bars, on a wooden stand (2026-10-21: 2x1,
-// its sling 1.5 m, grown-ups lying in it with the knees up: M-packs-06, Q-07) ---------------------------------------
+// its sling 1.5 m, grown-ups lying in it with the knees up) ---------------------------------------------------------
 const SLING_END: f64 = 0.9; // the sling's ends' height
 const SLING_LOW: f64 = 0.5; // its middle's
 const SLING_W: f64 = 0.62; // its width

@@ -571,7 +571,7 @@ pub fn counter_sink_double() -> Vec<Obj> {
     });
     join(&still, "body", Some((0, 0, 0).into()));
     // Each bowl's tap runs for the one washing at it (`water_on_<slot>`): slot 0 is the bowl at -x, 1 at +x, as
-    // sim-core spreads the two slots along the width (objectMotion.ts `slotOf`).
+    // sim-core spreads the two slots along the width.
     let waters: Vec<Obj> = [-0.42, 0.42]
         .into_iter()
         .map(|x| water(&fk, (x, 1.17, -0.17), 0.79, M.water))

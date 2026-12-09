@@ -1,8 +1,8 @@
 //! The ground cover, the woods' rocks and the selection marker: the lawn's wildflowers (`model.flowers`), drawn by
-//! the thousand as thin instances on the town's tiles and round it (render/shared/nature.ts `lawns`; the grass
-//! itself is built on the GPU, render/pc/grass.ts); the rock scattered in the woods (`model.rock`, nature.ts
-//! `forests`, always its far version there, without a shadow); and the sparkle star over the selected resident
-//! (`model.marker`, render/pc/selectionMarker.ts). Notes: NOTES.md.
+//! the thousand as thin instances on the town's tiles and round it (the grass
+//! itself is built on the GPU); the rock scattered in the woods (`model.rock`,
+//! always its far version there, without a shadow); and the sparkle star over the selected resident
+//! (`model.marker`). Notes: NOTES.md.
 //!
 //! The flowers stay cheap (266 triangles in one draw call where the old part took 192 in two): every part on
 //! `foliage`, which the nature shader sways and tints per instance, the heads with their stems. They have a far

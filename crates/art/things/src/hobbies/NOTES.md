@@ -22,11 +22,11 @@ Each is built where the game places it (`F`, game axes; `settle` without centrin
   its foot at its origin; its lean on the stand is the node's turn (`lean`), not baked into the mesh. While
   it's played, `off_stand` hides it (squashed to 0.001 in 0.2 s; `uses: {music: off_stand}`) and the game
   draws the same part in the player's hands (content `"held": {"part": "guitar", "grip": "guitar"}`,
-  `characters.ts` `writeHeld`): the neck in the left hand, the body against the belly, strummed. Each costs
+  `write_held`): the neck in the left hand, the body against the belly, strummed. Each costs
   one draw call more for it (3). The guitars are their real lengths (2026-10-21, review M-hobbies-03: a quarter too
   long, on stands as tall as a child): a 1.05 m dreadnought (a 0.51 m body, a 0.645 m scale, the neck meeting the
   body at the 14th fret) and a 0.9 m solid body (a 0.648 m scale), their feet in the cradle 0.12 m up and the necks
-  in the yoke at 0.71–0.79 m; the stands 1.16 and 1.0 m high with the guitar. `characters.ts` `GUITAR.long` is 0.9 m,
+  in the yoke at 0.71–0.79 m; the stands 1.16 and 1.0 m high with the guitar. `GUITAR` `long` is 0.9 m,
   so both are held as guitars.
 - **Digital piano** (2 × 1): still. A console of 88 full-size keys (52 white at 2.35 cm, A0 at the player's left, game -x as built),
   their tops at 0.745 m as the upright's, on two side panels with a pedal board, a control strip and a music rest, an
@@ -50,18 +50,17 @@ Each is built where the game places it (`F`, game axes; `settle` without centrin
   slides one square towards white (`move`) for `chess` and `play`. Its chair is coloured on
   its own ("Chair"); the board's rim is the table's wood.
 - **Pool table**: the cloth at 0.75 m, the rails' top at 0.785 (a table is 0.74–0.79 to the rail; 2026-10-21, review
-  M-hobbies-06: the rails were at 0.82; `clips/games.ts` `BED` follows). The triangle is lifted off the fifteen racked balls, carried over the foot rail and hung up by its
+  M-hobbies-06: the rails were at 0.82; `clips::games` `BED` follows). The triangle is lifted off the fifteen racked balls, carried over the foot rail and hung up by its
   apex on the foot end (`rack_off`, a path, 1.4 s; 2026-10-21: it hung 25 cm over the balls) for `pool` and
-  `trickShots`. At the first shot, 4.6 s in (the rack hung up, the player's stroke through: `clips/games.ts`
-  `STROKE`), the racked balls go (`racked_off`, a part squashed away to the rack's middle in 0.15 s) and the fifteen
+  `trickShots`. At the first shot, 4.6 s in (the rack hung up, the player's stroke through), the racked balls go (`racked_off`, a part squashed away to the rack's middle in 0.15 s) and the fifteen
   come up spread over the cloth as the break leaves them (`spread`, a part grown up out of the slate in 0.3 s, flat
   inside it at rest); both play back when the game ends (2026-10-26, review I-hobbies-05: the balls stayed racked).
   The cue is in the players' hands, one each (`crates/art/things/src/held`'s `tool.cue`), not on the cloth (it lay there while they mimed
   it). The cloth is `matte`, not `fabric`: the two parts of balls take the textured finish's draw call (four at most).
 - **Foosball**: the eight rods of a real table, 15 cm apart, from the left goal blue's goalie and defence, red's attack,
   the two teams' five midfielders, blue's attack, red's defence and goalie; blue's handles to the front, where the
-  players stand (one at the goalie and defence, one at the midfield and attack: `clips/games.ts` `FOOS_LANES`, a
-  clip for each, `foosClip`; squared to the table at their lane, `characters.ts` `STEP_IN` `square`), red's short at the back so the table stands against a wall (2026-10-21, review
+  players stand (one at the goalie and defence, one at the midfield and attack: `clips::games` `FOOS_LANES`, a
+  clip for each, `foos_clip`; squared to the table at their lane, `STEP_IN` `square`), red's short at the back so the table stands against a wall (2026-10-21, review
   M-hobbies-07: four rods, every handle on the front). Blue's defence and attack rods kick ±55° in a loop, `rods`.
   Four turning rods would be six draw calls.
 - **Dartboard**: twenty segments and the rings are one flat mesh (`dart_face`). Three darts, one part, grow
@@ -91,13 +90,13 @@ Each is built where the game places it (`F`, game axes; `settle` without centrin
 - **Chemistry bench**: glass flasks and test tubes (one see-through draw call). The middle flask's liquid
   rises from its floor (`bubble`). Its origin is 1 cm inside the bench top, so at rest it flattens out of sight.
 - **Pottery wheel**: a narrow, low motor body on four feet under a 0.48 m splash pan, the pedal by the right foot (game +x);
-  the potter sits with the knees either side of the pan (`characters.ts` `activityPose`, `tinker`), the shins either
+  the potter sits with the knees either side of the pan (`activity_pose`, `tinker`), the shins either
   side of the body (2026-10-21, review I-hobbies-10: the knees went into a 0.66 m drum). The pot rises from a squat lump, 30 % of its height (`clay`), and the wheel head turns in
   a loop (`wheel`) for `throw`. At rest it is lower than the old part's full pot.
 - **Craft table**: the scrapbook's cover swings 176° open over its spine (`book_open`), onto the photos of its
   first page.
 
-**Seated uses wait for the hands** (2026-10-21, review G-17): the piano's fallboard, the cymbals, the pawn, the jigsaw
+**Seated uses wait for the hands** (2026-10-21): the piano's fallboard, the cymbals, the pawn, the jigsaw
 patch, the presser and handwheel, the pot and wheel and the scrapbook start 0.9 s into the use (`SIT`, `delay`),
 once the resident has sat down (`sitDown`, about 1 s), as the weight bench's bar does. What went round while used
 (the cymbals, the handwheel, the wheel) is now a use's clip played `every` 0.9 s from then (a hair under its 1 s

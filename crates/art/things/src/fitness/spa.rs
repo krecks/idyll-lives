@@ -402,7 +402,7 @@ palette! { Z:
 const ZABUTON_T: f64 = 0.045;
 const SINK: f64 = 0.005;
 /// The zafu's top, the seat (furniture.json `seats.meditationCushion`): under 0.2 m, so it is sat on cross-legged
-/// (seats.ts `floorSit`).
+/// (`seats::floor_sit`).
 const SEAT: f64 = 0.18;
 const ZAFU_H: f64 = SEAT - ZABUTON_T + SINK;
 

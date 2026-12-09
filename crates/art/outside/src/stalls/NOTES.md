@@ -20,7 +20,7 @@ floor).
   (game +x) with a rubber grip, and a steel deck round a shallow freezer well with six turned tubs of scooped ice cream
   sunk into the top, a scoop resting on the back; the lids have pressed ribs, the sliding one a bent grip along it. Two lids on rails: the right
   one fixed, the left one (`lid`) slides right over it, `lid_open`, 0.58 m in 1 s, a second into the sale (`delay`
-  1, `hold` 1.4: the game's vendor reaches in then, `characters/clips/serve.ts`). A cone with a scoop stands on the back of the deck as a sign.
+  1, `hold` 1.4: the game's vendor reaches in then, `clips::serve`). A cone with a scoop stands on the back of the deck as a sign.
   - **The parasol** stands in a socket at the back of the top, behind the lid's rails, and leans 11° forward so
     its canopy sits over the middle of the cart and inside the footprint's depth. A centred upright pole would
     pass through the sliding lid. The canopy is 16 gores, pink and white (`parasol`, `parasol_white`, a loft

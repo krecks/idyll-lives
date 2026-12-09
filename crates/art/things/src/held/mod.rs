@@ -1,10 +1,10 @@
 //! The things residents carry and cook with: the models of content `items` (`item.*`: a bag of shopping, a
 //! prep bowl, a pot of stew, plates of food, dirty plates and pans, the food bought in town), the props drawn on a
 //! station's top while a resident cooks there (`tool.*`: the chopping board, food on the grill) and the props
-//! in a resident's hands while they use a thing (`tool.*`: a book, a cup, cutlery, a phone, a cue; actions.ts
-//! `PROPS`). Notes: NOTES.md.
+//! in a resident's hands while they use a thing (`tool.*`: a book, a cup, cutlery, a phone, a cue;
+//! `characters::actions::PROPS`). Notes: NOTES.md.
 //!
-//! Each is drawn as the old part was (characters.ts `writeCarried`, `writeTool`; items.ts): its origin at
+//! Each is drawn as the old part was (`characters::props` `write_carried`, `write_tool`; scene `items`): its origin at
 //! the middle of its base, front +Z in the game, lifted onto the palms, the top it stands on or the station.
 //! So each is built where the game places it, in the game's axes (`F`), and stood on the floor
 //! without moving it sideways (`done`); the few that stand off their middle (the grill food, the bag)
@@ -371,7 +371,7 @@ pub fn family() -> Family {
                 true,
                 T,
             ),
-            // props in hand (G-70: actions.ts `HAND_PROPS`)
+            // props in hand (`characters::actions::PROPS`)
             i(
                 "mug",
                 mug,
@@ -608,7 +608,7 @@ pub fn family() -> Family {
                 true,
                 T,
             ),
-            // bites eaten by hand at the table (actions.ts `BITES`)
+            // bites eaten by hand at the table (`characters::actions::BITES`)
             i(
                 "biteSandwich",
                 bite_sandwich,
@@ -690,7 +690,7 @@ pub fn family() -> Family {
                 true,
                 0.05,
             ),
-            // cooking in hand (actions.ts `ACTIONS.chop`, `stir`, `flip`, `mix`)
+            // cooking in hand (`characters::actions::ACTIONS` `chop`, `stir`, `flip`, `mix`)
             i(
                 "knife",
                 knife,

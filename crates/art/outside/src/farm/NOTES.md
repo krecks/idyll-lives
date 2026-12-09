@@ -6,7 +6,7 @@ little tractor (`model.farm.tractor`), the round hay bale (`model.farm.hayBale`)
 (`model.farm.hayStack`), the scarecrow (`model.farm.scarecrow`), the water trough (`model.farm.trough`) and the
 chicken coop (`model.farm.coop`). Built 2026-10-14; they sat in Validate › Farm until checked in play.
 
-They stand on the farm lots of farm worlds, placed by id in `web/src/game/town.ts` `farmstead` (the farmyard behind
+They stand on the farm lots of farm worlds, placed by id in worldgen's `town::farmstead` (the farmyard behind
 the house, hay on the fallow field, a scarecrow in a crop row), not by category or group. Each is built in the game's
 axes (`F`) and centred on its footprint by `settle_all()`; the sizes are the old parts', within 3 % (but the bale's and the tractor's, below).
 
@@ -59,8 +59,8 @@ draws as they were.
   the rear fenders (2026-10-21; it was 1.98, a utility tractor's track).
 - **Round bale**: a roll lying on its side, a little lumpy, each end rolled in one long spiral to a tuft at its core
   (`hay_dark`), three bands of twine with two tied ends hanging, wisps of straw on its top and ends. 1.2 m across and
-  1.2 m long, up to an adult's chest, on 2 × 2 tiles (2026-10-21; it was 0.99 m on one, waist-high); `town.ts`
-  `farmstead` places it on the fallow field by its footprint.
+  1.2 m long, up to an adult's chest, on 2 × 2 tiles (2026-10-21; it was 0.99 m on one, waist-high); `town::farmstead`
+  places it on the fallow field by its footprint.
 - **Hay stack**: three square bales, two side by side and one half as deep on top across the back, turned 3°, each
   pressed in nine uneven flakes, a little proud of each other, tied twice with round twine, the cut ends darker, straw
   on top. The content's two slots sit on the bottom bales' tops (0.45 m, `STACK_SEAT`) at x = ±0.5, 0.25 m forward,

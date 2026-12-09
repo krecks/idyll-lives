@@ -19,7 +19,7 @@ chair, the window seat's cushion top); the tub keeps `SEATS`/`BEDS` 0.25 (its in
 | `windowSeat` | the seat cushion with its throw and a book, origin on the underside: `sink_in` presses them 2 cm (0.6 s) | `brood`, `doze` |
 | `soakingTub` | the water up to 0.52 with a little foam, origin under the tub's floor, flat there at rest: `fill` raises it (1.5 s) | `soak` |
 
-The music animation poses the player round the model's own cello (characters.ts, `def.includes('cello')`), so the
+The music animation poses the player round the model's own cello, so the
 cello is a part of the model and `off_stand` brings it to where the pose expects it (the old part's spot, end pin
 at depth 0.3). The old part's music stand is gone (it stood where the cello is played); an open book of music
 lies on the floor and the bow hangs on the cello's stand.

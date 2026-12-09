@@ -163,7 +163,7 @@ pub fn coat_hooks() -> Vec<Obj> {
 }
 
 // --- D4: the doorbell: a round brass bell push, its ivory button in a brass collar -------------------------
-// The button's face is 1.34 m up and 0.394 m behind the middle, where the renderer's press reaches (`clips/reach.ts`).
+// The button's face is 1.34 m up and 0.394 m behind the middle, where the renderer's press reaches (`clips::reach`).
 pub fn doorbell() -> Vec<Obj> {
     let f = GameFrame::new(0.0);
     fcyl!(

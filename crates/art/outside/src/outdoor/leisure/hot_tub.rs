@@ -207,7 +207,7 @@ pub fn hot_tub_cedar() -> Vec<Obj> {
         }
     });
     let water = hinged(join(&water, "water", None), F.at(0, 0.68, 0));
-    // The cover in two halves meeting at the seam across its middle (a fourth draw, as the shower's door, Q-05): one
+    // The cover in two halves meeting at the seam across its middle (a fourth draw, as the shower's door): one
     // lofted disc, each half cut from a copy of it, a hair apart at the seam, where a vinyl hinge strip joins them.
     let rings = [
         (TUB_R + 0.0, 0.84),

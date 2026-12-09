@@ -15,7 +15,7 @@ use artkit::scene::Obj;
 use artkit::{fextrude, fsweep, jitter, join, sphere};
 
 /// The chopping board: rounded corners, a juice groove round its face and a slot to hang it by; a carrot half
-/// chopped into coins and chopped parsley. (The knife is in the cook's hand: `knife`, actions.ts `PROPS.knife`.)
+/// chopped into coins and chopped parsley. (The knife is in the cook's hand: `knife`.)
 pub fn board() -> Vec<Obj> {
     let hole: Vec<(f64, f64)> = rounded_rect(0.016, 0.07, 0.008, 2)
         .into_iter()
@@ -134,7 +134,7 @@ pub fn grill_food() -> Vec<Obj> {
 
 /// On the counter while batter is mixed or pastry made (`mix`): a deep glazed bowl, its rim rolled, of batter
 /// stirred into a swirl, a wooden spoon left in it, its bowl in the batter and its handle over the far rim (+depth:
-/// away from the cook, who whisks: actions.ts `PROPS.whisk`).
+/// away from the cook, who whisks).
 pub fn mixing_bowl() -> Vec<Obj> {
     let mut mats = vec![M.mixing; 8];
     mats.extend([M.batter, M.batter]);
@@ -220,7 +220,7 @@ pub fn mixing_bowl() -> Vec<Obj> {
 }
 
 // --- bites (2026-11-03): what is eaten by hand at the table, in the right hand on its way to the mouth ----------------
-// Drawn by the bite's grip (actions.ts `BITES`, `grip: 'bite'`), as the fork is: lying face up, its front (+depth), the
+// Drawn by the bite's grip (`actions::BITES`, grip `bite`), as the fork is: lying face up, its front (+depth), the
 // end bitten, to the mouth, held at the origin by its back end (the crust, the bun's end), the way it is held.
 /// `parts` (made where their item has them) joined, turned `yaw` degrees about the up axis and moved (`dx`, `dz`).
 fn _moved(parts: &[Obj], name: &str, dx: f64, dz: f64, yaw: f64) -> Obj {
@@ -340,7 +340,7 @@ pub fn bite_crisps() -> Vec<Obj> {
     done("biteCrisps")
 }
 
-// --- cooking in hand (2026-11-03): the cook's tool while a step is done at a station (actions.ts `ACTIONS[tag].prop`) --
+// --- cooking in hand (2026-11-03): the cook's tool while a step is done at a station ---------------------------------
 /// A chef's knife, 27 cm, lying flat, the blade to the front (+depth) and its edge to the left (-x), held at the
 /// middle of its handle: a black riveted handle, a steel bolster, a blade curving up to its point.
 pub fn knife() -> Vec<Obj> {

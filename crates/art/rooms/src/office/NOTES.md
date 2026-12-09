@@ -126,7 +126,7 @@ The executive chair's upholstery (`leather`, `leather2`) and the executive desk'
 
 Built in Rust since 2026-11-18 (`cargo art office`), proved against the last Blender build (`ref/blender`). `fillet`, `pull`, `shaker` and
 `moulding` are the kit's (`kit::fillet!` and the rest); the Blender script's `_slab`, `_box`, `_rod` and
-`_pull` were never called and are not ported.
+`_pull` were never called and are not built.
 
 ## Hard edges eased, desks deepened (2026-11-25)
 

@@ -6,7 +6,7 @@ entries in `packs/pack_romantic/manifest.json`, an override pack listed in the b
 
 Each is built where the game places it (`F`, game axes; `settle!(centre = false)` and `.centre(..)` on its `Model`).
 Seats: the diners at 0.45 on a slipper chair at each end of the candlelit table, facing each other across its
-0.8 × 0.72 top (content `places` `[±0.62, 0.1]` facing ±90; G-39, 2026-10-21: they sat side by side behind a
+0.8 × 0.72 top (content `places` `[±0.62, 0.1]` facing ±90; 2026-10-21: they sat side by side behind a
 0.3 m top before, their legs through its front skirt), the writer at 0.45 in front of the bureau at depth 0.2, facing it (`furniture.json` `back`, the hips at 0.25; M-packs-05), the
 bathers at 0.20 (`furniture.json` `romantic.heartTub`), the swing's seat top at 0.45 over z = 0.
 
@@ -84,8 +84,8 @@ Roses are three thick turned cups (outer petals flaring, inner, bud: thick, so t
 ## The roses tended at a post (I-packs-12, 0.5.0)
 
 *Tend the climbing roses* was played at the seat cushion from the tile in front. The tender now steps in to a front
-post (`STEP_IN` lanes at -0.84 and 0.84 m, 0.75 m out, a child 0.58, in `characters/actions.ts`) and reaches to the
-bloom there (`cutRose177`, `147`, `112` in `clips/uses.ts`). `BLOOM` came down from 1.36 to 1.15 m so a child's palm
+post (`STEP_IN` lanes at -0.84 and 0.84 m, 0.75 m out, a child 0.58, in `characters::actions`) and reaches to the
+bloom there (`cutRose177`, `147`, `112` in `clips::uses`). `BLOOM` came down from 1.36 to 1.15 m so a child's palm
 (1.14-1.18 m at full stretch) reaches it, and `cut` waits 0.6 s for the hand and plays only for slot 0 (the left
 post's tender). The swing keeps no `places`: a place serves every use of its slot, and the sitters' would be on the
 footprint, where a tender can't stand. 11,734 triangles, 3 draws, as before.
