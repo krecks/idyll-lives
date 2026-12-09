@@ -316,10 +316,6 @@ mod slow {
             ("/assemble 4242/lot", file(&a).into()),
             ("/assemble 4242/other", file(&other).into()),
         ]);
-        // (Town files held to the goldens as `town.rs`'s tests hold them: their canonical JSON.)
-        if let Ok(to) = std::env::var("G09_FULL") {
-            std::fs::write(format!("{to}.lot.json"), &a).unwrap();
-        }
         // seededPeople's "the furnish job furnishes the houses the households about to move in need, and the town
         // file is the same after it" (its town here the one above): a house each, in the worker that makes the file.
         let ahead: Vec<MovingIn> = town

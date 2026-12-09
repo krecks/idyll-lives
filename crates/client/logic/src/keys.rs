@@ -31,15 +31,6 @@ pub enum KeyRoute {
     None,
 }
 
-/// What the debug keys do off the game (`menu_key`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MenuKeyRoute {
-    Report,
-    Perf,
-    Held,
-    None,
-}
-
 /// What the game does with a key press: `Escape` (step back, or close the pause menu), `Undo` and
 /// `Redo`, `Game` (its shortcuts), or `None` (the key is the browser's or the dialog's).
 ///
@@ -81,24 +72,6 @@ pub fn route_key(e: &KeyPress, c: &KeyContext) -> KeyRoute {
         return KeyRoute::None;
     }
     KeyRoute::Game
-}
-
-/// The debug keys off the game (the main menu, New game's steps): `Report` saves a debug
-/// report (F8), `Perf` opens or closes the performance overlay (F3), `Held` is a held key's repeat
-/// (taken from the browser, done once), `None` isn't ours. In the game the session's own keys
-/// (`route_key`) have them, so they are never handled twice.
-pub fn menu_key(key: &str, repeat: bool, screen: &str) -> MenuKeyRoute {
-    if (key != "F8" && key != "F3") || screen == "game" {
-        return MenuKeyRoute::None;
-    }
-    if repeat {
-        return MenuKeyRoute::Held;
-    }
-    if key == "F8" {
-        MenuKeyRoute::Report
-    } else {
-        MenuKeyRoute::Perf
-    }
 }
 
 #[cfg(test)]
@@ -206,41 +179,5 @@ mod tests {
         };
         assert_eq!(route_key(&key("Tab"), &off), KeyRoute::None);
         assert_eq!(route_key(&key("m"), &off), KeyRoute::Game);
-    }
-
-    const OFF_GAME: [&str; 7] = [
-        "menu",
-        "land",
-        "streets",
-        "town",
-        "household",
-        "create",
-        "home",
-    ];
-
-    #[test]
-    fn f3_and_f8_off_the_game() {
-        for screen in OFF_GAME {
-            assert_eq!(menu_key("F8", false, screen), MenuKeyRoute::Report);
-            assert_eq!(menu_key("F3", false, screen), MenuKeyRoute::Perf);
-        }
-    }
-
-    #[test]
-    fn in_the_game_they_are_the_sessions() {
-        for k in ["F8", "F3"] {
-            assert_eq!(menu_key(k, false, "game"), MenuKeyRoute::None);
-            assert_eq!(menu_key(k, true, "game"), MenuKeyRoute::None);
-            assert_eq!(route_key(&key(k), &SCENE), KeyRoute::Game);
-        }
-    }
-
-    #[test]
-    fn a_held_key_acts_once_other_keys_are_not_ours() {
-        assert_eq!(menu_key("F8", true, "land"), MenuKeyRoute::Held);
-        assert_eq!(menu_key("F3", true, "menu"), MenuKeyRoute::Held);
-        for k in ["F2", "F7", "Escape", "z"] {
-            assert_eq!(menu_key(k, false, "streets"), MenuKeyRoute::None);
-        }
     }
 }

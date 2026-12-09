@@ -145,13 +145,7 @@ impl Town {
     fn with_bed(n: usize, bed: Option<(f64, f64)>) -> Town {
         let content = Rc::new(Content::new(client_base::testing::merged_content()).unwrap());
         let layout = layout(&content);
-        let mut chars = Characters::new(
-            View::default(),
-            assets(),
-            Some(content.clone()),
-            false,
-            true,
-        );
+        let mut chars = Characters::new(View::default(), assets(), Some(content.clone()), true);
         assert!(block_on(chars.init(&mut Public)), "the shipped set");
         let looks = [
             serde_json::json!({}),

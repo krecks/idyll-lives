@@ -370,10 +370,6 @@ impl Director {
         self.writer = talk.map(LlmWriter::new);
     }
 
-    pub fn has_lines(&self) -> bool {
-        self.lines.is_some()
-    }
-
     pub fn paused(&self) -> bool {
         self.paused
     }

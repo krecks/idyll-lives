@@ -674,7 +674,7 @@ skin, `HeadFrame::moved`).
 ## Clips
 
 `clips/dsl.rs` defines clips as key poses (`clip`) or functions of the phase (`cycle`), with
-layers (`layer`), leg IK (`leg_ik`) and mirroring; `clips/mod.rs` lists them and `dsl.rs` `bake` bakes them into
+layers (`layer`) and mirroring; `clips/mod.rs` lists them and `dsl.rs` `bake` bakes them into
 the runtime's `Clip`s at load (30 fps; loops sample `i / frames`, one-shots get one more frame).
 
 - A pose names bones with Euler angles in degrees, `[x, y, z]`, applied about x, then y, then z of

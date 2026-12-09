@@ -53,17 +53,6 @@ pub fn use_of_code(code: f64) -> Option<UseKind> {
     }
 }
 
-/// Each use's colour (sRGB), on the overlay, the brush and the card's chips.
-pub fn use_color(kind: UseKind) -> &'static str {
-    match kind {
-        UseKind::Homes => "#F2C94C",
-        UseKind::Rows => "#F2994A",
-        UseKind::Shops => "#9B6BDF",
-        UseKind::Green => "#5DBB63",
-        UseKind::Public => "#E05C9A",
-    }
-}
-
 /// `USE_COLORS` as a table, in `USE_KINDS` order.
 pub const USE_COLORS: [&str; 5] = ["#F2C94C", "#F2994A", "#9B6BDF", "#5DBB63", "#E05C9A"];
 
@@ -326,21 +315,11 @@ mod tests {
         assert_eq!(USE_KINDS.len(), 5);
         for (n, &k) in KINDS.iter().enumerate() {
             assert_eq!(use_of_code(use_code(k)), Some(k));
-            assert_eq!(use_color(k), USE_COLORS[n]);
             assert_eq!(use_label(k), USE_LABELS[n]);
-            let c = use_color(k).as_bytes();
-            assert!(
-                c.len() == 7
-                    && c[0] == b'#'
-                    && c[1..]
-                        .iter()
-                        .all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(b))
-            );
             assert!(!use_label(k).is_empty());
         }
         assert_eq!(use_of_code(NO_USE), None);
         assert_eq!(use_of_code(6.0), None);
-        assert_eq!(use_color(UseKind::Homes), "#F2C94C");
     }
 
     #[test]

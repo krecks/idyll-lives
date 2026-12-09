@@ -412,9 +412,4 @@ impl Build<'_> {
     pub fn focus(&mut self, id: Option<Id>) {
         self.ui.focus_on(id);
     }
-
-    /// Whether the focus shows (it came by the keyboard).
-    pub fn focus_shows(&self) -> bool {
-        self.ui.keyboard
-    }
 }

@@ -147,7 +147,7 @@ pub fn house_template(
     t.houses.iter().find(|h| h.id == id).cloned().map(Arc::new)
 }
 
-/// The generated houses among `ids` as nobody lives in them yet (for another thread's cache: `prime_houses`).
+/// The generated houses among `ids` as nobody lives in them yet.
 pub fn generated_houses<'a>(
     t: &Templates,
     ids: impl IntoIterator<Item = &'a str>,
@@ -157,16 +157,6 @@ pub fn generated_houses<'a>(
         .filter(|id| id.starts_with("gen:") && seen.insert(*id))
         .map(|id| (id.to_string(), house_template(t, id, None)))
         .collect()
-}
-
-/// Houses another thread generated (`generated_houses`): the same id always gives the same house.
-pub fn prime_houses(t: &Templates, houses: Vec<(String, Option<Arc<HouseTemplate>>)>) {
-    for (id, house) in houses {
-        t.flats.kept_house(
-            format!("{id}#{}", crate::housegen_types::residents_key(None)),
-            || house,
-        );
-    }
 }
 
 /// Plot `s`'s coordinates onto the town (see `turner`).
@@ -3838,18 +3828,14 @@ pub(crate) mod fixtures {
         format!("[{}]", parts.join(","))
     }
 
-    /// A Rust value's canonical hash against the golden's, with its canonical JSON written where `G06_FULL` says.
+    /// A Rust value's canonical hash against the golden's.
     pub(crate) struct Check {
         bad: Vec<String>,
-        full: Vec<String>,
     }
 
     impl Check {
         pub(crate) fn new() -> Check {
-            Check {
-                bad: vec![],
-                full: vec![],
-            }
+            Check { bad: vec![] }
         }
         /// The canonical form's hash.
         pub(crate) fn canon<T: serde::Serialize>(&mut self, label: &str, v: &T, want: &Value) {
@@ -3860,7 +3846,6 @@ pub(crate) mod fixtures {
             if crate::bless::held(fnv(&s).into(), want).is_err() {
                 self.bad.push(label.to_string());
             }
-            self.full.push(format!("{label}\t{s}"));
         }
         /// `got` against the golden's part `want`, to the bit (re-recorded with `BLESS=1`).
         pub(crate) fn same<T: serde::Serialize>(&mut self, label: &str, got: T, want: &Value) {
@@ -3868,11 +3853,8 @@ pub(crate) mod fixtures {
                 self.bad.push(format!("{label}: {got} != {want}"));
             }
         }
-        pub(crate) fn done(self, file: &str) {
+        pub(crate) fn done(self) {
             crate::bless::done();
-            if let Ok(dir) = std::env::var("G06_FULL") {
-                std::fs::write(format!("{dir}.{file}"), self.full.join("\n") + "\n").unwrap();
-            }
             assert!(
                 self.bad.is_empty(),
                 "{} differ from the golden, first: {:?}",
@@ -4084,7 +4066,7 @@ mod tests {
                 &w["emptyFile"],
             );
         }
-        check.done("worlds");
+        check.done();
     }
 
     // ---- the lots a town puts down ----
@@ -4150,7 +4132,7 @@ mod tests {
                 &g["ground"],
             );
         }
-        check.done("lots");
+        check.done();
     }
 
     /// A mask as the goldens hash it: its runs (`rle`) joined by commas.
@@ -4317,7 +4299,7 @@ mod tests {
                 g["seed"]
             );
         }
-        check.done("driveways");
+        check.done();
     }
 
     #[test]
@@ -4370,7 +4352,7 @@ mod tests {
             "no driveway across a trail in forest 320330: find another world that has one"
         );
         assert_eq!(way_out_problems(&file), Vec::<String>::new());
-        check.done("trail");
+        check.done();
     }
 
     #[test]
@@ -4391,7 +4373,7 @@ mod tests {
                 &goldens()["driveLines"][k],
             );
         }
-        check.done("lines");
+        check.done();
     }
 
     // ---- small rules ----

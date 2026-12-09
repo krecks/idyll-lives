@@ -13,9 +13,6 @@ pub fn encode_finish(roughness: f64, metallic: f64) -> f64 {
     if metallic >= 0.5 { 0.5 + r } else { r }
 }
 
-/// Custom vertex attribute: [mask A, kind, mask B, 0]; see `WallCutPlugin`.
-pub const WALL_CUT_KIND: &str = "wallCut";
-
 /// Cutaway behaviour of a vertex when its wall is cut: keep, clamp to stub height, hide.
 #[allow(non_upper_case_globals)]
 pub struct Cut;

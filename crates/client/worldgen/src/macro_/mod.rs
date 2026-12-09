@@ -66,8 +66,8 @@ use crate::town_types::{
     SlotKind, Templates, Unplaced, VillagesLeft, WorldInfo, bounds_of, plot_rect,
 };
 use crate::world::{
-    WaterKind, WildBoxes, WorldSpec, WorldStep, avenue_name, legacy_kind, place_of, spec_of,
-    street_names, world_name, world_tagline,
+    WaterKind, WildBoxes, WorldSpec, WorldStep, avenue_name, place_of, spec_of, street_names,
+    world_name, world_tagline,
 };
 use crate::world_options::PartialWorldOptions;
 
@@ -285,13 +285,9 @@ fn merged(a: &PartialWorldOptions, b: &PartialWorldOptions) -> PartialWorldOptio
     }
 }
 
-/// The spec of `kind` with `options` (a legacy kind's town size unless given).
+/// The spec of `kind` with `options`.
 pub fn spec_for(kind: &str, options: &PartialWorldOptions) -> WorldSpec {
-    let mut chosen = *options;
-    if let Some((_, town)) = legacy_kind(kind) {
-        chosen.town = chosen.town.or(town);
-    }
-    spec_of(place_of(kind), &chosen)
+    spec_of(place_of(kind), options)
 }
 
 /// A place's land, with no town on it (step 1): `kind` with `options` from `seed`.

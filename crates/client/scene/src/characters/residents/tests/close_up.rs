@@ -20,7 +20,7 @@ fn hd(files: &Public) -> Vec<String> {
         .collect()
 }
 fn fresh(files: &mut Public) -> Chars {
-    let mut c = Characters::new(RecView::default(), assets(), Some(content()), false, true);
+    let mut c = Characters::new(RecView::default(), assets(), Some(content()), true);
     assert!(block_on(c.init(files)));
     c
 }

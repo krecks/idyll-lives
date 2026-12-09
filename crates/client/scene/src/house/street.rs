@@ -741,25 +741,6 @@ impl HousePlanner {
         }
     }
 
-    /// The part neighbours' window glass is drawn as, its mesh empty: lit at night, or dark.
-    pub fn neighbour_panes(&self, lit: bool) -> HousePart {
-        HousePart {
-            geo: Geo::new(),
-            name: if lit {
-                "silhouetteWindowsLit"
-            } else {
-                "silhouetteWindowsDark"
-            }
-            .into(),
-            surface: HouseSurface::NeighbourGlass { lit },
-            cut: true,
-            cast: false,
-            roof: false,
-            shadow_only: false,
-            glass: false,
-        }
-    }
-
     /// The porches over a house's doors, and its porch pieces; on the viewed lot's house they go with their wall.
     fn porches(
         &self,

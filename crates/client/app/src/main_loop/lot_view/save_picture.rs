@@ -10,7 +10,7 @@ use client_render::preview::thumbnail::Thumbnails;
 use js_sys::{Function, Promise};
 use wasm_bindgen::JsValue;
 
-/// The picture's size (`THUMBNAIL`, px).
+/// The picture's size (px).
 const SIZE: (u32, u32) = (320, 200);
 
 #[derive(Default)]

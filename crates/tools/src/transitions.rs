@@ -104,10 +104,6 @@ impl ResidentView for NoView {
         Some(NoProp(vec![0.0; MAX_CHARACTERS * 16]))
     }
     fn show_prop(&mut self, _: &mut NoProp, _: usize) {}
-    fn on_model_file(&mut self, _: Box<dyn FnMut(&str)>) -> usize {
-        0
-    }
-    fn stop_model_file(&mut self, _: usize) {}
     async fn file_colour(&mut self, _: Option<&str>, _: &str) -> Option<String> {
         None
     }
@@ -262,7 +258,6 @@ pub fn measure(bodies: &[String], stages: &[String]) -> Result<Vec<FootTravel>, 
         },
         assets,
         Some(content.clone()),
-        false,
         true,
     );
     if !block_on(c.init(&mut Public)) {

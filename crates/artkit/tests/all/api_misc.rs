@@ -2,9 +2,9 @@
 
 use artkit::materials::Mat;
 use artkit::math::Axis;
-use artkit::motion::{self, Path};
+use artkit::motion::Path;
 use artkit::scene::{self, Obj};
-use artkit::{cube, join, rock, settle, squash, stages, wobble};
+use artkit::{cube, join, rock, settle, squash, stages};
 
 const BODY: Mat = Mat::new("body", "#F3F3F1", "gloss");
 
@@ -44,7 +44,6 @@ fn the_calls_by_name_are_the_functions_with_their_options() {
         split = 0.3
     );
     rock!(lid, "rock", 4, seconds = 2.0, axis = Axis::Y);
-    wobble!(lid, "wobble", 6, seconds = 1.0, swings = 2, delay = 0.2);
     stages!(
         base,
         "grow",
@@ -53,7 +52,6 @@ fn the_calls_by_name_are_the_functions_with_their_options() {
         planted = (1, 1, 0.25),
         sink = (0.0, 0.1, 0.2)
     );
-    motion::peak(lid, "rock", motion::last_frame(1.5));
     let clips = |o: Obj| -> Vec<(String, usize)> {
         o.read(|p| {
             p.tracks
@@ -66,12 +64,8 @@ fn the_calls_by_name_are_the_functions_with_their_options() {
         clips(base),
         [("sink".to_string(), 1), ("grow".to_string(), 4)]
     );
-    assert_eq!(
-        clips(lid),
-        [("rock".to_string(), 1), ("wobble".to_string(), 1)]
-    );
+    assert_eq!(clips(lid), [("rock".to_string(), 1)]);
     lid.read(|p| {
-        assert_eq!(p.tracks[0].peak, Some(46));
         assert_eq!(p.tracks[0].channels[0].path, Path::Rotation);
     });
 }

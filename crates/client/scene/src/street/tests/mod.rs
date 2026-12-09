@@ -9,7 +9,6 @@ mod signals;
 mod street_chunks;
 mod street_tests;
 mod town_buildings;
-mod window_pools;
 
 use crate::geometry::Geo;
 use client_base::protocol_world::WorldStructure;

@@ -587,13 +587,6 @@ impl ResidentView for View {
         self.props[prop.id].show(&prop.matrices, count);
     }
 
-    fn on_model_file(&mut self, _listener: Box<dyn FnMut(&str)>) -> usize {
-        // (The owner tells `Characters::model_file_arrived` itself.)
-        0
-    }
-
-    fn stop_model_file(&mut self, _id: usize) {}
-
     async fn file_colour(&mut self, entry: Option<&str>, name: &str) -> Option<String> {
         (self.colours.as_mut()?)(entry?, name).await
     }

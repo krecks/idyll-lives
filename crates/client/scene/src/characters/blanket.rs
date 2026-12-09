@@ -234,8 +234,6 @@ pub fn quilt_geometry(
     }
 }
 
-/// Depth (m, from the top edge) of the turned-down sheet band, which keeps its own colour.
-pub const SHEET: f64 = 0.17;
 /// The cover's grey in the texture (sRGB byte): a quilt's tint is its bed's colour over it (`quilt_tint`).
 pub const COVER: f64 = 230.0;
 

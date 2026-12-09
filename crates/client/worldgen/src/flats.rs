@@ -263,15 +263,6 @@ pub fn floors_id(place: &str, seed: f64, storeys: f64, use_: &str) -> String {
     )
 }
 
-/// The place layout an `over:` or `floors:` id is built on (None: neither).
-pub fn place_of_id(id: &str) -> Option<&str> {
-    if id.starts_with("over:") || id.starts_with("floors:") {
-        id.split(':').nth(1)
-    } else {
-        None
-    }
-}
-
 /// `Number(part) || 1`.
 fn number_or_one(part: Option<&str>) -> f64 {
     let n = part.map_or(f64::NAN, js::to_number);
@@ -1627,15 +1618,6 @@ mod tests {
         assert_eq!(flats_id(42.0, 2.0, false, false), "flats:42:2:0");
         assert_eq!(storeys_of_id("flats:42:3:1"), 3.0);
         assert_eq!(storeys_of_id(&over_id("shopSmall", 7.0, 2.0)), 2.0);
-        assert_eq!(
-            place_of_id(&over_id("cafeSmall", 7.0, 2.0)),
-            Some("cafeSmall")
-        );
-        assert_eq!(
-            place_of_id(&floors_id("bank", 7.0, 3.0, "office")),
-            Some("bank")
-        );
-        assert_eq!(place_of_id("gen:small:1"), None);
         assert_eq!(storeys_of_id("gen:small:1"), 1.0);
         assert_eq!(flat_name("Mill Court", 2), "Flat 3, Mill Court");
     }
@@ -2791,9 +2773,6 @@ mod tests {
             want["houses"].as_u64().unwrap() as usize,
             want["flats"].as_u64().unwrap() as usize,
         );
-        if let Ok(dir) = std::env::var("G05_FULL") {
-            std::fs::write(format!("{dir}.sample"), &got).unwrap();
-        }
         let length = got.encode_utf16().count();
         crate::bless::check("length", length.into(), &want["length"]);
         crate::bless::check(

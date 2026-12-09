@@ -136,7 +136,7 @@ impl Faces {
                         }
                     }
                     let mut chars =
-                        Characters::new(View::default(), registry, Some(content), false, false);
+                        Characters::new(View::default(), registry, Some(content), false);
                     if chars.init(&mut Fetch).await {
                         *into.borrow_mut() = Some(chars);
                     }

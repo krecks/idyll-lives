@@ -2,10 +2,8 @@
 
 use super::*;
 use crate::bevel::EdgeOrder;
-use crate::materials::Mat;
 use crate::math::V3;
 use crate::scene::Obj;
-use crate::shapes::options;
 
 /// Cuts `cutter`'s volume out of `obj` and takes the cutter away: what gamekit's `forms.cut` and the kitchen's
 /// boolean modifiers (Blender's exact difference) made of the families' bodies, without a boolean. One of two
@@ -114,11 +112,4 @@ pub fn cut(obj: Obj, cutter: Obj, o: Cut) -> Obj {
         cutter.remove();
     }
     obj
-}
-
-options! {
-    /// `recessed_box`'s options: the box's `bevel`; `lining`, the recess's own material; `round_mouth`, the bevel
-    /// made after the cut, so it rounds the mouth's rim and the recess's corners too (`forms.cut` on a bevelled
-    /// box) and not the box alone.
-    RecessedBox { bevel: f64 = 0.0, bevel_segments: usize = 2, lining: Option<Mat> = None, round_mouth: bool = false }
 }

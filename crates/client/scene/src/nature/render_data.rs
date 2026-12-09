@@ -69,11 +69,6 @@ impl<'w> Land<'w> {
         self.layout.painter().shade_terrain(positions, &mut colors);
         colors
     }
-
-    /// The land drawn from a height field from now on (None: from the world's own again).
-    pub fn set_field(&mut self, field: Option<HeightField>) {
-        self.layout.set_land(field);
-    }
 }
 
 /// A grass field from its land part (the job's) and the town's mask made here, as `grass_field` makes it whole.

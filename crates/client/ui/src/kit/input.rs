@@ -13,7 +13,7 @@
 //!   the shell holds the key for the game), and comes back as `Heard::Activate`; Tab is the browser's too.
 
 use super::{Id, Press, Ui};
-use crate::a11y::{Heard, Kind};
+use crate::a11y::Heard;
 use crate::layout::taffy::NodeId;
 use crate::layout::{inside, sense};
 use crate::paint;
@@ -477,11 +477,5 @@ impl Ui {
             }
             Heard::Composing(_, on) => self.composing = on,
         }
-    }
-
-    /// Whether the focused element's mirror side is of `kind`'s sort (for the tests and the shell's rules).
-    pub fn focused_kind(&self) -> Option<Kind> {
-        let node = self.kept.get(&self.focus?)?.node;
-        Some(self.tree.element(node).access.as_ref()?.kind.clone())
     }
 }

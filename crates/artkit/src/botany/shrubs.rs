@@ -340,59 +340,6 @@ pub fn on_masses(
 }
 
 options! {
-    /// `dots`' options.
-    Dots { band: (f64, f64) = (-0.3, 0.95), out: f64 = 1.0, flat: f64 = 0.8, segments: usize = 8, rings: usize = 5, far_every: usize = 1 }
-}
-
-/// Flowers spread over a shrub's crown (an ellipsoid at `centre`, `radii`), on its upper part; a far version builds
-/// every `far_every`th (drawing every random number).
-#[allow(clippy::too_many_arguments)]
-pub fn dots(
-    rng: &mut Random,
-    n: usize,
-    centre: (f64, f64, f64),
-    radii: (f64, f64, f64),
-    size: f64,
-    materials: &[Mat],
-    name: &str,
-    o: Dots,
-) {
-    let (band, out) = (o.band, o.out);
-    let (cx, cy, cz) = centre;
-    let ga = PI * (3.0 - sqrt(5.0));
-    for i in 0..n {
-        let t = band.0 + (band.1 - band.0) * (i as f64 + 0.5) / n as f64; // height on the ellipsoid, -1 .. 1
-        let a = i as f64 * ga + rng.uniform(-0.3, 0.3);
-        let ring = sqrt(0.0_f64.max(1.0 - t * t));
-        let at = (
-            cx + radii.0 * ring * cos(a) * out,
-            cy + radii.1 * ring * sin(a) * out,
-            cz + radii.2 * t * out - size / 2.0,
-        );
-        if is_low() && i % o.far_every != 0 {
-            continue;
-        }
-        lump(
-            format!("{name}{i}"),
-            size / 2.0,
-            at,
-            materials[i % materials.len()],
-            Lump {
-                scale: P3 {
-                    x: 1.0,
-                    y: 1.0,
-                    z: o.flat,
-                },
-                seed: i as f64 * 0.77,
-                segments: o.segments,
-                rings: o.rings,
-                ..Lump::default()
-            },
-        );
-    }
-}
-
-options! {
     /// `perches`' options.
     Perches { per: usize = 14, up: (f64, f64) = (0.35, 1.25), inset: f64 = 0.02, gap: f64 = 0.2, facing: f64 = 0.2, bare: Vec<V3> = Vec::new() }
 }

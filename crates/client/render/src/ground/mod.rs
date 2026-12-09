@@ -596,7 +596,7 @@ impl<'w> Ground<'w> {
     }
 
     /// A stroke done over the samples in `rect`: the tiles there shaded again, and the pads where the land moved
-    /// them (all of them with `solved`: `take_roads`). Says the box (m) it reached.
+    /// them (all of them with `solved`: the roads laid again). Says the box (m) it reached.
     pub fn stroke_done(
         &mut self,
         lot: &mut Lot,

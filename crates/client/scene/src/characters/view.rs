@@ -104,10 +104,6 @@ pub trait ResidentView {
     async fn build_prop(&mut self, key: &str) -> Option<Self::Prop>;
     /// Per frame, for every built prop: draws it for those of its first `count` rows that hold it (a matrix set), or, 0, none.
     fn show_prop(&mut self, prop: &mut Self::Prop, count: usize);
-    /// Calls `listener` with each model file that comes after failing; returns how to stop (an id for `stop_model_file`).
-    fn on_model_file(&mut self, listener: Box<dyn FnMut(&str)>) -> usize;
-    /// Stops the listener `on_model_file` gave.
-    fn stop_model_file(&mut self, id: usize);
     /// The colour (sRGB hex) material `name` of the model `entry` has in its file (`fileColour`; None: none).
     async fn file_colour(&mut self, entry: Option<&str>, name: &str) -> Option<String>;
 

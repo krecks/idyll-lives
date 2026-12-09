@@ -2388,7 +2388,7 @@ async fn gallery(
                 let (registry, view) = residents::registry_and_view(&assets)
                     .ok_or("no manifest for the characters")?;
                 let chars = client_scene::characters::residents::Characters::new(
-                    view, registry, None, false, true,
+                    view, registry, None, true,
                 );
                 let sheet =
                     crate::dev::characters::Sheet::make(&spec, chars, &mut CharacterFetch).await?;
@@ -2429,9 +2429,8 @@ async fn dev_page(
         crate::dev::Page::Characters(spec) => {
             let (registry, view) =
                 residents::registry_and_view(&assets).ok_or("no manifest for the characters")?;
-            let chars = client_scene::characters::residents::Characters::new(
-                view, registry, None, false, true,
-            );
+            let chars =
+                client_scene::characters::residents::Characters::new(view, registry, None, true);
             let sheet =
                 crate::dev::characters::Sheet::make(&spec, chars, &mut CharacterFetch).await?;
             words.labels.clone_from(&spec.labels);
@@ -2583,7 +2582,6 @@ async fn poses_page(
         view,
         registry,
         Some(content.clone()),
-        false,
         true,
     );
     let bench =

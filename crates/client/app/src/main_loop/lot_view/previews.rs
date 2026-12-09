@@ -284,7 +284,7 @@ impl Previews {
                 let (into, content, wake) = (self.chars.clone(), content.clone(), wake.clone());
                 wasm_bindgen_futures::spawn_local(async move {
                     let mut chars =
-                        Characters::new(View::default(), registry, Some(content), false, false);
+                        Characters::new(View::default(), registry, Some(content), false);
                     if chars.init(&mut Fetch).await {
                         *into.borrow_mut() = Some(chars);
                     }

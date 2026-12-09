@@ -3,10 +3,10 @@
 //! Model entries as the manifests write them, read the same way whichever engine draws them: the
 //! fields beyond the base schema (`ModelExtras`: `fit`, `materials`, `parts`, `motions`), when a
 //! model's clips play (`Motions`), the parts the player paints (`painted`), the box drawn without a
-//! file (`StandIn`), a player's resizing (`Resize`), and a placed plant's natural variation.
+//! file (`StandIn`), and a placed plant's natural variation.
 
 use crate::math::{compose, quat_axis_angle};
-use client_base::assets_types::{ModelEntry, PartBone, PartTint, PrimitivePart, Vec3, paint_slots};
+use client_base::assets_types::{ModelEntry, PartTint, PrimitivePart, Vec3, paint_slots};
 use client_base::content_index::Content;
 use client_base::content_types_a::{Layer, ObjectDef};
 use client_base::js::{self, Record};
@@ -18,8 +18,6 @@ use serde::{Deserialize, Serialize};
 
 /// `NonNullable<PrimitivePart['tint']>`.
 pub type TintSlot = PartTint;
-/// `NonNullable<PrimitivePart['bone']>`.
-pub type BoneName = PartBone;
 
 /// `StandIn.layer`: an object's layer, or `item`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,27 +48,6 @@ pub fn stand_in_of(content: &Content, def: Option<&ObjectDef>) -> StandIn {
         layer: def.and_then(|d| d.layer).map(StandInLayer::Layer),
         radius: content.radius(def),
     }
-}
-
-/// A player's resizing: its own size (metres across and deep, before turning) and how much taller.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Resize {
-    pub size: [f64; 2],
-    /// Centimetres taller (negative: shorter).
-    pub tall: f64,
-    /// Things hanging from the ceiling grow downwards.
-    pub ceiling: Option<bool>,
-}
-
-/// Shapes beyond the base schema.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-pub struct ExtraShapes {
-    /// `lathe`: profile [radius, y] points in unit space (radius 0..0.5, y -0.5..0.5), revolved
-    /// around the vertical axis and scaled by `size`. Walk the outer surface upwards and any inner
-    /// surface downwards (the surface faces the right-hand side of the walk); bends sharper than
-    /// 40 degrees get a hard edge.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<Vec<[f64; 2]>>,
 }
 
 /// `ModelExtras.align`.

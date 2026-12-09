@@ -4,7 +4,7 @@
 //!
 //! The pictures land in `target/tmp/outdoor-*.png` (the linear colour, only encoded for the screen: no image
 //! processing) to judge by eye; the asserts hold what must not drift: the dome's colour per pixel is the CPU's
-//! `sky_map::dome_colour`, the clouds' band changes the sky only where its picture has clouds, the rapids are lighter
+//! `dome_colour` below, the clouds' band changes the sky only where its picture has clouds, the rapids are lighter
 //! (foam) and more broken up than the still water, and under a whole veil the water takes the dome's colour behind it.
 
 use client_render::device::{Gpu, Hooks, wgpu};
@@ -13,7 +13,6 @@ use client_render::units::{CLOUD_VERTICES, FrameBlock, SKY_VERTICES};
 use client_render::water::{RIPPLE_SIZE, ripple_texels};
 use client_scene::environment::{Lighting, lighting_at};
 use client_scene::look::LOOK;
-use client_scene::sky_map::{DomeSky, dome_colour};
 use wgpu::util::DeviceExt;
 
 mod common;
@@ -23,6 +22,31 @@ const W: u32 = 512;
 const H: u32 = 288;
 /// The flow map's samples a side (1 m apart), the still border round them.
 const SIDE: u32 = 120;
+
+/// What the dome's colour is made of: the horizon's and the zenith's (linear), the way to the sun, and its glow's colour.
+struct DomeSky {
+    low: [f64; 3],
+    high: [f64; 3],
+    sun: [f64; 3],
+    glow: [f64; 3],
+}
+
+/// The dome's colour for a unit direction, as `fog.wgsl` works it out: the horizon's colour to the zenith's over the
+/// band 0.02..0.75 of its height, and the glow round the sun, linearised twice (the look's colours as it was tuned).
+fn dome_colour(sky: &DomeSky, dx: f64, dy: f64, dz: f64, out: &mut [f64; 3]) {
+    let t = client_base::noise::smoothstep(0.02, 0.75, dy);
+    let d = (dx * sky.sun[0] + dy * sky.sun[1] + dz * sky.sun[2]).max(0.0);
+    let g = if dy > -0.05 {
+        d.powf(6.0) * 0.55 + d.powf(48.0) * 0.6
+    } else {
+        0.0
+    };
+    for c in 0..3 {
+        out[c] = (sky.low[c] + (sky.high[c] - sky.low[c]) * t + sky.glow[c] * g)
+            .powf(2.2)
+            .powf(2.2);
+    }
+}
 
 fn f16(bits: u16) -> f32 {
     let (sign, exp, frac) = (bits >> 15, (bits >> 10) & 31, f32::from(bits & 1023));

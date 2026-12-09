@@ -2,15 +2,6 @@
 
 use super::*;
 
-/// An object's matrix as a script places it: `location`, `rot` in degrees about X, Y and Z, and `scale`.
-pub fn object_matrix_of(loc: V3, rot: [f64; 3], scale: [f64; 3]) -> M4 {
-    object_matrix(
-        loc,
-        v3(radians(rot[0]), radians(rot[1]), radians(rot[2])),
-        v3(scale[0], scale[1], scale[2]),
-    )
-}
-
 /// An object's matrix from where it is, how it is turned (Euler angles in `order`, radians as stored) and its scale.
 pub fn object_matrix_in(loc: V3, rot: V3, order: EulerOrder, scale: V3) -> M4 {
     if order == EulerOrder::XYZ {

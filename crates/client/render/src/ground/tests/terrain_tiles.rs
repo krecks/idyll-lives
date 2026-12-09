@@ -216,7 +216,7 @@ fn a_road_taken_on_draws_all_the_pads_again_for_its_later_blocks_too_a_stroke_on
             ));
         }
     };
-    // (`take_roads`: the surface solved whole, its blocks drawn one by one, the first drawing the pads.)
+    // (The roads laid again: the surface solved whole, its blocks drawn one by one, the first drawing the pads.)
     layout.built_moved = true;
     done(&mut tiles, &mut layout, rect(10.0, 10.0, 20.0, 20.0), true);
     done(

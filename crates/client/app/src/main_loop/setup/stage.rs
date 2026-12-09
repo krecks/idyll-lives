@@ -15,17 +15,17 @@ use client_base::render_types::ShotFrame;
 use client_game::menu::{MenuScene, Shot, TownLook, plot_at};
 use client_web::events::{ALT, CTRL, Input, META, PointerKind, SHIFT};
 
-/// How far (radians) a CSS px of a drag turns the camera across, and tilts it up and down.
-const TURN_PX: f64 = 0.006;
-const TILT_PX: f64 = 0.005;
+/// How far (radians) a CSS px of a drag turns the camera across, and tilts it up and down (the land stage's too).
+pub(super) const TURN_PX: f64 = 0.006;
+pub(super) const TILT_PX: f64 = 0.005;
 /// Held keys: the pan (a share of the camera's distance a second), the turn and the tilt (radians a second).
-const PAN_RATE: f64 = 0.9;
-const TURN_RATE: f64 = 1.4;
-const TILT_RATE: f64 = 0.9;
+pub(super) const PAN_RATE: f64 = 0.9;
+pub(super) const TURN_RATE: f64 = 1.4;
+pub(super) const TILT_RATE: f64 = 0.9;
 /// The wheel's zoom: `exp(-deltaY · ZOOM_PX)`.
-const ZOOM_PX: f64 = 0.0015;
+pub(super) const ZOOM_PX: f64 = 0.0015;
 /// A press that moves further than this (CSS px, across plus down) is a drag, not a click.
-const CLICK_PX: f64 = 5.0;
+pub(super) const CLICK_PX: f64 = 5.0;
 /// How long the town's hover outlives the pointer leaving the canvas, for a tag to say it took the pointer (its mirror
 /// element lies on the canvas), ms.
 const LEAVE_MS: f64 = 150.0;
@@ -37,7 +37,7 @@ const HOVER_OFF_MS: f64 = 160.0;
 const SETTLE_MAX_MS: f64 = 20_000.0;
 
 /// The camera's keys (by `KeyboardEvent.code`): pan right and forward, turn, tilt.
-fn key_move(code: &str) -> Option<[f64; 4]> {
+pub(super) fn key_move(code: &str) -> Option<[f64; 4]> {
     Some(match code {
         "KeyW" | "ArrowUp" => [0.0, 1.0, 0.0, 0.0],
         "KeyS" | "ArrowDown" => [0.0, -1.0, 0.0, 0.0],

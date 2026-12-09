@@ -1,8 +1,6 @@
 //! Renderer data types.
 
-use crate::js::Record;
 use crate::protocol_build::PartColors;
-use crate::resolution::Resolution;
 
 /// How much higher each storey stands (the house's wall height).
 pub const STOREY_HEIGHT: f64 = 2.8;
@@ -123,47 +121,6 @@ pub struct RenderStats {
     pub vram: Option<RenderVram>,
 }
 
-/// One kind of buffer in `MemoryCensus.storage`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct StorageCensus {
-    pub count: f64,
-    pub bytes: f64,
-    pub released: f64,
-    pub gpu_bytes: f64,
-}
-
-/// The model files read and kept in `MemoryCensus.modelFiles`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ModelFilesCensus {
-    pub files: f64,
-    pub piece_bytes: f64,
-    pub clip_bytes: f64,
-}
-
-/// One owner in `MemoryCensus.owners`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct OwnerCensus {
-    pub meshes: f64,
-    pub gpu_bytes: f64,
-    pub cpu_bytes: f64,
-}
-
-/// Where the renderer's bytes are (`Renderer.memoryCensus`, the gameplay benchmark's): what the renderer
-/// keeps on the CPU of what is on the GPU, the model files' decoded pieces, and the scene's geometry by
-/// owner. Bytes throughout.
-#[derive(Clone, Debug, PartialEq)]
-pub struct MemoryCensus {
-    /// Every buffer the device holds, by kind: its CPU copy (`storage`), its GPU size, how many let their copy go.
-    pub storage: Record<StorageCensus>,
-    /// Textures' levels kept on the CPU as typed arrays, and how many textures keep any.
-    pub texture_levels: f64,
-    pub textures_with_levels: f64,
-    /// The model files read and kept (`ModelFiles`): their pieces' vertices, and how many files.
-    pub model_files: ModelFilesCensus,
-    /// The scene's vertex and index buffers by who draws them (entity names three levels under the root), and those nothing draws.
-    pub owners: Record<OwnerCensus>,
-}
-
 /// GPU memory the renderer holds, bytes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RenderVram {
@@ -173,50 +130,6 @@ pub struct RenderVram {
     pub geom: f64,
     /// Everything the device holds: textures, geometry, uniform and storage buffers.
     pub total: f64,
-}
-
-/// The sun's map drawn so far (`FrameCounts.sunShadows`), counters in place.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SunShadowCounts {
-    pub whole: f64,
-    pub moving: f64,
-    pub why: Record<f64>,
-}
-
-/// What one frame drew. Reused; read it in `FrameProbe.after`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct FrameCounts {
-    /// In all passes.
-    pub draw_calls: f64,
-    pub triangles: f64,
-    /// In the sun's shadow map.
-    pub shadow_draw_calls: f64,
-    pub shadow_triangles: f64,
-    /// In the mirrors' reflections.
-    pub mirror_draw_calls: f64,
-    pub mirror_triangles: f64,
-    /// Lighting updates so far (`applyLighting`).
-    pub lighting_updates: f64,
-    /// Whole frames the GPU timer has measured so far, and the newest (ms; 0 if the browser can't time whole frames).
-    pub gpu_frames: f64,
-    pub gpu_ms: f64,
-    /// Posing the residents (`RenderStats.residentsMs`).
-    pub residents_ms: f64,
-    /// The sun's map drawn so far (`SunShadows.draws`, read in place): with the still casters' picture drawn again
-    /// (`whole`), over it with only what moves (`moving`), and why the picture was drawn again, by the check that failed.
-    pub sun_shadows: SunShadowCounts,
-}
-
-/// A render pass of a frame (benchmark reports: pixels x samples x bytes is the memory traffic it causes).
-#[derive(Clone, Debug, PartialEq)]
-pub struct RenderPassInfo {
-    pub name: String,
-    pub width: f64,
-    pub height: f64,
-    pub samples: f64,
-    /// Bytes per sample of its colour target and of its depth (0: none).
-    pub color_bytes: f64,
-    pub depth_bytes: f64,
 }
 
 /// A point on the ground plane, world metres.
@@ -243,21 +156,6 @@ pub enum Shading {
     Soft,
     #[default]
     Classic,
-}
-
-/// Settings that can change while a game is running.
-#[derive(Clone, Debug, PartialEq)]
-pub struct LiveRenderOptions {
-    /// Lines of pixels drawn: 720, 1080, 1440 or 2160, at most the screen's own.
-    pub resolution: Resolution,
-    pub camera_sensitivity: f64,
-    /// Frames per second at most; 0: as many as the display shows.
-    pub fps_cap: f64,
-    /// Reduce motion (the setting or the system's): decorative movement in the scene stands still.
-    pub reduced_motion: Option<bool>,
-    /// How lit surfaces are drawn: `soft`, the game's painterly shading, or
-    /// `classic`, the PBR shading it replaced. None: leave the scene's shading as it is.
-    pub shading: Option<Shading>,
 }
 
 /// Build mode's Garage tool preview: a garage's walls' centre lines (ground rows) and the way its door
@@ -433,15 +331,6 @@ pub struct PaintPreviewFace {
     pub half: bool,
 }
 
-/// A part of the menus' town built (`showTown`): the ground, the woods and lawns, the town's own (its street and lots), the grass.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TownBuildStep {
-    Hills,
-    Woods,
-    Town,
-    Grass,
-}
-
 /// The screen area a town shot frames its focus into (canvas CSS pixels).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShotFrame {
@@ -588,13 +477,6 @@ pub struct RoomOverlayTile {
     pub rgb: [f64; 3],
 }
 
-/// Why drawing broke: frame after frame failed, or the GPU was reset (its device or context lost).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RenderFailure {
-    Frames,
-    Device,
-}
-
 /// How a clip plays (`ObjectClipInfo.kind`): opened by a use, round while used, every so often, always, by growth
 /// stage, by the clock, along a use, or round while a fire burns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -627,27 +509,6 @@ pub struct ClockClips {
     pub minute: Option<String>,
 }
 
-/// A model's clips that play without a use, by name (`RendererDebugHooks.objectMotions`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct ObjectBackgroundClips {
-    pub idle: Option<String>,
-    pub growth: Option<String>,
-    pub night: Option<String>,
-    pub clock: Option<ClockClips>,
-    /// Held open while the object is open.
-    pub open: Option<String>,
-    /// Round and round while the object runs on its own (content `runs`).
-    pub running: Option<String>,
-}
-
-/// The game camera's lens and limits (`RendererDebugHooks.cameraInfo`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct CameraInfo {
-    pub fov: f64,
-    pub radius: [f64; 2],
-    pub beta: [f64; 2],
-}
-
 /// The land brush's cursor (`Renderer.setLandBrush`): two rings draped over the land round town point
 /// (`x`, `z`), `radius` m and (where the brush is at full strength) `inner` m, tinted by what it does.
 #[derive(Clone, Debug, PartialEq)]
@@ -670,12 +531,6 @@ pub enum LandCursorTone {
     Bad,
     Use(UseKind),
     Erase,
-}
-
-/// What `Renderer.buildingAt` found: a lot's building (every building is a lot's).
-#[derive(Clone, Debug, PartialEq)]
-pub enum BuildingHit {
-    Lot { plot: f64 },
 }
 
 #[cfg(test)]

@@ -3,7 +3,6 @@
 //! the `TownEditor` they are given.
 
 pub mod cards;
-pub mod chosen;
 pub mod ghosts;
 mod glob;
 pub mod idea_toasts;

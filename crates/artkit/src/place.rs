@@ -80,13 +80,6 @@ pub enum N {
     F(f64),
 }
 
-impl N {
-    /// Whether the script wrote a whole number.
-    pub fn is_whole(self) -> bool {
-        matches!(self, N::I(_))
-    }
-}
-
 impl Coord for N {
     fn f(self) -> f64 {
         match self {
@@ -99,12 +92,6 @@ impl Coord for N {
             N::I(i) => i.negated(),
             N::F(x) => -x,
         }
-    }
-}
-
-impl crate::math::Num for N {
-    fn f(self) -> f64 {
-        Coord::f(self)
     }
 }
 
@@ -140,35 +127,6 @@ impl std::fmt::Display for N {
     }
 }
 
-/// Python's `==`: by value, so a whole 2 is a float 2.0 (`is_whole` tells them apart).
-impl PartialEq for N {
-    fn eq(&self, o: &N) -> bool {
-        match (*self, *o) {
-            (N::I(a), N::I(b)) => a == b,
-            (a, b) => Coord::f(a) == Coord::f(b),
-        }
-    }
-}
-impl PartialOrd for N {
-    fn partial_cmp(&self, o: &N) -> Option<std::cmp::Ordering> {
-        match (*self, *o) {
-            (N::I(a), N::I(b)) => a.partial_cmp(&b),
-            (a, b) => Coord::f(a).partial_cmp(&Coord::f(b)),
-        }
-    }
-}
-
-/// `-n`: a whole zero stays a plain zero, a float zero turns negative.
-impl std::ops::Neg for N {
-    type Output = N;
-    fn neg(self) -> N {
-        match self {
-            N::I(i) => N::I(-i),
-            N::F(x) => N::F(-x),
-        }
-    }
-}
-
 // (Python's `+`, `-` and `*`: whole with whole stays whole, anything else is a float; with a bare `i32` or `f64`
 // on the right as with an `N`)
 macro_rules! n_op {
@@ -187,14 +145,6 @@ macro_rules! n_op {
 n_op!(Add, add);
 n_op!(Sub, sub);
 n_op!(Mul, mul);
-
-/// Python's `/`: a float, whatever it divides.
-impl<R: Into<N>> std::ops::Div<R> for N {
-    type Output = N;
-    fn div(self, o: R) -> N {
-        N::F(Coord::f(self) / Coord::f(o.into()))
-    }
-}
 
 /// A list of points as a script wrote them, each number whole or not as it stands: `points![(0, 0.2, 0.0), (0.3,
 /// 0.9, 0)]` is `[(N, N, N); 2]`, a whole number an `N::I` and a float an `N::F` (two numbers a point, or three:
