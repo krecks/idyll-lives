@@ -10,6 +10,7 @@ mod api_misc;
 mod bevel;
 mod botany;
 mod botany_plants;
+mod carve;
 mod clips;
 mod decimate;
 mod eased;
