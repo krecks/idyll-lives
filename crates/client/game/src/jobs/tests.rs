@@ -50,9 +50,8 @@ fn in_worker(job: &TownJob) -> (TownResult, Vec<WorldStep>) {
 }
 
 #[cfg(feature = "slow-tests")]
-fn goldens() -> &'static Value {
-    static G: OnceLock<Value> = OnceLock::new();
-    G.get_or_init(|| serde_json::from_str(include_str!("../../goldens/jobs.json")).unwrap())
+fn golden<P: AsRef<str>>(parts: impl IntoIterator<Item = (P, Value)>) {
+    testing::check_golden("crates/client/game/goldens/jobs.json", parts);
 }
 
 /// Keys sorted, `None` left out, FNV-1a 64 of it.
@@ -169,21 +168,32 @@ mod slow {
             assert_eq!(house, &house_template(&t, id, None), "{label}: {id}");
         }
         // And as recorded.
-        let g = &goldens()[&label];
-        assert_eq!(draft_hash(&made.draft), g["draft"], "{label}: draft");
-        assert_eq!(serde_json::to_value(&got).unwrap(), g["houses"]);
-        for (id, house) in &made.houses {
-            assert_eq!(
-                hash(&serde_json::to_value(house).unwrap()),
-                g["built"][id],
-                "{label}: house {id}"
-            );
-        }
-        assert_eq!(
-            made.plan.as_ref().map(draft_hash),
-            g["plan"].as_str().map(String::from)
-        );
-        assert_eq!(serde_json::to_value(&made.marks).unwrap(), g["marks"]);
+        let built: serde_json::Map<String, Value> = made
+            .houses
+            .iter()
+            .map(|(id, house)| {
+                (
+                    id.clone(),
+                    hash(&serde_json::to_value(house).unwrap()).into(),
+                )
+            })
+            .collect();
+        golden([
+            (format!("/{label}/draft"), draft_hash(&made.draft).into()),
+            (
+                format!("/{label}/houses"),
+                serde_json::to_value(&got).unwrap(),
+            ),
+            (format!("/{label}/built"), built.into()),
+            (
+                format!("/{label}/plan"),
+                made.plan.as_ref().map(draft_hash).into(),
+            ),
+            (
+                format!("/{label}/marks"),
+                serde_json::to_value(&made.marks).unwrap(),
+            ),
+        ]);
     }
 
     #[test]
@@ -247,9 +257,10 @@ mod slow {
         )
         .draft;
         assert!(made.draft == draft);
-        let g = &goldens()["country 909"];
-        assert_eq!(serde_json::to_value(steps).unwrap(), g["steps"]);
-        assert_eq!(draft_hash(&draft), g["draft"]);
+        golden([
+            ("/country 909/steps", serde_json::to_value(steps).unwrap()),
+            ("/country 909/draft", draft_hash(&draft).into()),
+        ]);
     }
 
     #[test]
@@ -315,17 +326,21 @@ mod slow {
         // (Another seed: other bonds between the neighbours, the same town.)
         let plots = |s: &str| serde_json::from_str::<Value>(s).unwrap()["plots"].clone();
         assert_eq!(plots(&other), plots(&a));
-        let g = &goldens()["assemble 4242"];
-        assert_eq!(draft_hash(&town), g["town"]);
-        assert_eq!(hash(&serde_json::to_value(&player).unwrap()), g["player"]);
-        assert_eq!(slot, g["slot"].as_u64().unwrap() as usize);
-        // (Town files held to the goldens as `town.rs`'s tests hold them: their canonical JSON.)
         let file = |s: &str| hash(&serde_json::from_str(s).unwrap());
+        golden([
+            ("/assemble 4242/town", draft_hash(&town).into()),
+            (
+                "/assemble 4242/player",
+                hash(&serde_json::to_value(&player).unwrap()).into(),
+            ),
+            ("/assemble 4242/slot", slot.into()),
+            ("/assemble 4242/lot", file(&a).into()),
+            ("/assemble 4242/other", file(&other).into()),
+        ]);
+        // (Town files held to the goldens as `town.rs`'s tests hold them: their canonical JSON.)
         if let Ok(to) = std::env::var("G09_FULL") {
             std::fs::write(format!("{to}.lot.json"), &a).unwrap();
         }
-        assert_eq!(file(&a), g["lot"]);
-        assert_eq!(file(&other), g["other"]);
         // seededPeople's "the furnish job furnishes the houses the households about to move in need, and the town
         // file is the same after it" (its town here the one above): a house each, in the worker that makes the file.
         let ahead: Vec<MovingIn> = town

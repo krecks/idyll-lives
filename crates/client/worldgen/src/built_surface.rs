@@ -2914,9 +2914,10 @@ pub(crate) mod tests {
     //! The surface's and `profile_of`'s cases; then every number on the same worlds, held to `goldens/surface.json`
     //! to the bit.
     use super::*;
+    use crate::bless;
     use crate::land::blank_land;
     use crate::roads_basics::RoadEnd;
-    use serde_json::Value;
+    use serde_json::{Value, json};
 
     pub(crate) fn line(
         a: [f64; 2],
@@ -3832,6 +3833,12 @@ pub(crate) mod tests {
     pub(crate) fn same(a: f64, b: f64) -> bool {
         a == b || (a.is_nan() && b.is_nan())
     }
+    /// [`same_all`] against a golden's list, which `BLESS=1` re-records instead (`crate::bless`).
+    pub(crate) fn same_nums(what: &str, got: &[f64], want: &Value) {
+        if !crate::bless::note(want, &serde_json::json!(got)) {
+            same_all(what, got, &nums(want));
+        }
+    }
     pub(crate) fn same_all(what: &str, got: &[f64], want: &[f64]) {
         assert_eq!(got.len(), want.len(), "{what}: length");
         for (k, (g, w)) in got.iter().zip(want).enumerate() {
@@ -3851,8 +3858,8 @@ pub(crate) mod tests {
     fn from<T: serde::de::DeserializeOwned>(v: &Value) -> T {
         serde_json::from_value(v.clone()).unwrap()
     }
-    pub(crate) fn golden() -> Value {
-        serde_json::from_str(include_str!("../goldens/surface.json")).unwrap()
+    pub(crate) fn golden() -> &'static Value {
+        crate::bless::file("surface.json", include_str!("../goldens/surface.json"))
     }
     fn plots_of(v: &Value) -> Vec<SurfacePlot> {
         v.as_array()
@@ -3872,88 +3879,87 @@ pub(crate) mod tests {
             .collect()
     }
     fn check_plots(what: &str, got: &[SurfacePlot], want: &Value) {
-        assert_eq!(got, plots_of(want).as_slice(), "{what}");
+        let got: Vec<Value> = got
+            .iter()
+            .map(|p| {
+                let entry = p
+                    .entry
+                    .as_ref()
+                    .map(|e| json!({ "road": e.road, "s": e.s }));
+                json!({ "x": p.x, "z": p.z, "w": p.w, "d": p.d, "entry": entry, "front": p.front })
+            })
+            .collect();
+        bless::check(what, json!(got), want);
     }
 
     /// Everything the golden's `dump` holds, against the surface.
     fn check(what: &str, s: &BuiltSurface, want: &Value) {
         let f = |v: &[f32]| v.iter().map(|&x| x as f64).collect::<Vec<f64>>();
-        same_all(
+        same_nums(
             &format!("{what}.conformed"),
             &f(&s.conformed),
-            &nums(&want["conformed"]),
+            &want["conformed"],
         );
-        same_all(
+        same_nums(
             &format!("{what}.graded"),
             &s.graded().iter().map(|&h| h as f64).collect::<Vec<_>>(),
-            &nums(&want["graded"]),
+            &want["graded"],
         );
         for (i, p) in want["profiles"].as_array().unwrap().iter().enumerate() {
             let (gs, gy) = s.profile(i);
-            same_all(&format!("{what}.profiles[{i}].s"), &f(gs), &nums(&p["s"]));
-            same_all(&format!("{what}.profiles[{i}].y"), &f(gy), &nums(&p["y"]));
+            same_nums(&format!("{what}.profiles[{i}].s"), &f(gs), &p["s"]);
+            same_nums(&format!("{what}.profiles[{i}].y"), &f(gy), &p["y"]);
         }
-        same_all(
+        same_nums(
             &format!("{what}.pads"),
             &(0..s.plots.len()).map(|i| s.pad_y(i)).collect::<Vec<_>>(),
-            &nums(&want["pads"]),
+            &want["pads"],
         );
-        same_all(
+        same_nums(
             &format!("{what}.entries"),
             &(0..s.plots.len()).map(|i| s.entry_y(i)).collect::<Vec<_>>(),
-            &nums(&want["entries"]),
+            &want["entries"],
         );
-        let js_: Vec<SurfaceJunction> = want["junctions"]
-            .as_array()
-            .unwrap()
+        let junctions: Vec<Value> = s
+            .junction_heights()
             .iter()
-            .map(|j| SurfaceJunction {
-                x: num(&j["x"]),
-                z: num(&j["z"]),
-                y: num(&j["y"]),
-                arms: j["arms"]
-                    .as_array()
-                    .unwrap()
+            .map(|j| {
+                let arms: Vec<Value> = j
+                    .arms
                     .iter()
-                    .map(|a| SurfaceArm {
-                        road: num(&a["road"]) as usize,
-                        from: num(&a["from"]),
-                        to: num(&a["to"]),
-                    })
-                    .collect(),
+                    .map(|a| json!({ "road": a.road, "from": a.from, "to": a.to }))
+                    .collect();
+                json!({ "x": j.x, "z": j.z, "y": j.y, "arms": arms })
             })
             .collect();
-        assert_eq!(s.junction_heights(), js_, "{what}.junctions");
-        let ov: Vec<SurfaceCrossing> = want["overpasses"]
-            .as_array()
-            .unwrap()
+        bless::check(
+            &format!("{what}.junctions"),
+            json!(junctions),
+            &want["junctions"],
+        );
+        let overpasses: Vec<Value> = s
+            .overpasses()
             .iter()
-            .map(|o| SurfaceCrossing {
-                over: num(&o["over"]) as usize,
-                s: num(&o["s"]),
-                under: num(&o["under"]) as usize,
-                s_under: num(&o["sUnder"]),
-                x: num(&o["x"]),
-                z: num(&o["z"]),
-                y_over: num(&o["yOver"]),
-                y_under: num(&o["yUnder"]),
+            .map(|o| {
+                json!({ "over": o.over, "s": o.s, "under": o.under, "sUnder": o.s_under, "x": o.x, "z": o.z,
+                    "yOver": o.y_over, "yUnder": o.y_under })
             })
             .collect();
-        assert_eq!(s.overpasses(), ov, "{what}.overpasses");
-        assert_eq!(
-            s.roads_sig() as f64,
-            num(&want["roadsSig"]),
-            "{what}.roadsSig"
+        bless::check(
+            &format!("{what}.overpasses"),
+            json!(overpasses),
+            &want["overpasses"],
+        );
+        bless::check(
+            &format!("{what}.roadsSig"),
+            json!(s.roads_sig()),
+            &want["roadsSig"],
         );
         let sigs: Vec<f64> = [0.0, 64.0, 128.0]
             .iter()
             .flat_map(|&x| [0.0, 64.0].map(|z| s.chunk_sig(chunk_at(x, z)) as f64))
             .collect();
-        same_all(
-            &format!("{what}.chunkSigs"),
-            &sigs,
-            &nums(&want["chunkSigs"]),
-        );
+        same_nums(&format!("{what}.chunkSigs"), &sigs, &want["chunkSigs"]);
     }
 
     fn check_probes(what: &str, s: &BuiltSurface, want: &Value, w: f64, d: f64) {
@@ -3962,27 +3968,17 @@ pub(crate) mod tests {
                 ((k as f64 * 37.3) % w) + 0.25,
                 ((k as f64 * 23.9) % d) + 0.5,
             );
-            assert!(same(s.at(x, z), num(&p[0])), "{what}.probes[{k}].at");
-            assert!(
-                same(s.land_at(x, z), num(&p[1])),
-                "{what}.probes[{k}].landAt"
-            );
-            assert!(
-                same(s.ground_under(x, z), num(&p[2])),
-                "{what}.probes[{k}].groundUnder"
-            );
-            assert!(
-                same(s.pad_at(x, z).unwrap_or(f64::NAN), num(&p[3])),
-                "{what}.probes[{k}].padAt"
-            );
-            let road = s.road_at(x, z);
-            match road {
-                Some((r, sr)) => assert!(
-                    num(&p[4]["road"]) as usize == r && same(sr, num(&p[4]["s"])),
-                    "{what}.probes[{k}].roadAt"
-                ),
-                None => assert!(p[4].is_null(), "{what}.probes[{k}].roadAt"),
-            }
+            let road = s
+                .road_at(x, z)
+                .map(|(road, s)| json!({ "road": road, "s": s }));
+            let got = json!([
+                s.at(x, z),
+                s.land_at(x, z),
+                s.ground_under(x, z),
+                s.pad_at(x, z),
+                road
+            ]);
+            bless::check(&format!("{what}.probes[{k}]"), got, p);
         }
     }
 
@@ -4035,30 +4031,9 @@ pub(crate) mod tests {
         }
         let change = s.update(&rect);
         let u = &g["update"];
-        assert_eq!(
-            change.roads,
-            nums(&u["change"]["roads"])
-                .iter()
-                .map(|&r| r as usize)
-                .collect::<Vec<_>>()
-        );
-        assert_eq!(
-            change.plots,
-            nums(&u["change"]["plots"])
-                .iter()
-                .map(|&r| r as usize)
-                .collect::<Vec<_>>()
-        );
-        let r = &u["change"]["rect"];
-        assert_eq!(
-            change.rect,
-            Some(LandRect {
-                i0: num(&r["i0"]),
-                j0: num(&r["j0"]),
-                i1: num(&r["i1"]),
-                j1: num(&r["j1"])
-            })
-        );
+        let rect = |r: &LandRect| json!({ "i0": r.i0, "j0": r.j0, "i1": r.i1, "j1": r.j1 });
+        let changed = |c: &SurfaceChange| json!({ "roads": c.roads, "plots": c.plots, "rect": c.rect.as_ref().map(rect) });
+        bless::check("update.change", changed(&change), &u["change"]);
         let versions: Vec<f64> = [
             chunk_at(30.0, 80.0),
             chunk_at(0.0, 0.0),
@@ -4067,8 +4042,8 @@ pub(crate) mod tests {
         .iter()
         .map(|&c| s.version(c) as f64)
         .collect();
-        same_all("update.versions", &versions, &nums(&u["versions"]));
-        assert_eq!(s.moves() as f64, num(&u["moves"]));
+        same_nums("update.versions", &versions, &u["versions"]);
+        bless::check("update.moves", json!(s.moves()), &u["moves"]);
         check("update", &s, u);
         check_probes("update", &s, u, W, D);
         let mut hilly = built_surface_of(&w, land_of(&t["land"]));
@@ -4088,34 +4063,20 @@ pub(crate) mod tests {
             None,
         );
         let st = &g["settle"];
-        let m = &st["settled"]["rect"];
-        assert_eq!(
-            more,
-            Some(LandRect {
-                i0: num(&m["i0"]),
-                j0: num(&m["j0"]),
-                i1: num(&m["i1"]),
-                j1: num(&m["j1"])
-            })
+        bless::check(
+            "settle.settled.rect",
+            json!(more.as_ref().map(rect)),
+            &st["settled"]["rect"],
         );
-        assert_eq!(
-            change.roads,
-            nums(&st["settled"]["change"]["roads"])
-                .iter()
-                .map(|&r| r as usize)
-                .collect::<Vec<_>>()
+        bless::check(
+            "settle.settled.change",
+            changed(&change),
+            &st["settled"]["change"],
         );
-        assert_eq!(
-            change.plots,
-            nums(&st["settled"]["change"]["plots"])
-                .iter()
-                .map(|&r| r as usize)
-                .collect::<Vec<_>>()
-        );
-        same_all(
+        same_nums(
             "settle.h",
             &hilly.land.h.iter().map(|&h| h as f64).collect::<Vec<_>>(),
-            &nums(&st["h"]),
+            &st["h"],
         );
         check("settle", &hilly, st);
 
@@ -4174,6 +4135,7 @@ pub(crate) mod tests {
         check_probes("big", &s, b, 400.0, 320.0);
         w.facing = None;
         check_plots("bigFronts", &surface_plots(&w), &g["bigFronts"]);
+        bless::done();
     }
 
     #[test]
@@ -4194,9 +4156,10 @@ pub(crate) mod tests {
                     "y" => &got.y,
                     _ => &got.cut,
                 };
-                same_all(&format!("profiles[{n}].{key}"), v, &nums(&c["out"][key]));
+                same_nums(&format!("profiles[{n}].{key}"), v, &c["out"][key]);
             }
         }
+        bless::done();
     }
 
     /// How long the golden's big world takes to solve (`cargo test --release -p client-worldgen surface_timing -- --ignored --nocapture`).

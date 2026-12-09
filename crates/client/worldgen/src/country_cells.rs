@@ -142,29 +142,19 @@ impl Cells {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use client_base::testing::check_golden;
+    use serde_json::json;
 
     /// `Cells` against `goldens/country_cells.json`.
     #[test]
     fn goldens() {
         #[derive(serde::Deserialize)]
-        #[serde(rename_all = "camelCase")]
         struct G {
-            gw: usize,
-            gd: usize,
             height: Vec<f32>,
             water: Vec<u8>,
-            cell: Vec<usize>,
-            centre: Vec<Pt>,
-            at: Vec<f64>,
-            height_at: Vec<f64>,
-            slope: Vec<f64>,
-            mark: [Vec<u8>; 2],
-            wet: Vec<bool>,
-            wet_near: [bool; 3],
         }
         let g: G = serde_json::from_str(include_str!("../goldens/country_cells.json")).unwrap();
         let mut c = Cells::new(83.0, 61.0);
-        assert_eq!((c.gw, c.gd), (g.gw, g.gd));
         c.height = g.height;
         c.water = g.water;
         let pts = [
@@ -175,24 +165,10 @@ mod tests {
             [82.9, 60.9],
             [100.0, 12.0],
         ];
-        assert_eq!(pts.map(|[x, z]| c.cell(x, z)).to_vec(), g.cell);
-        assert_eq!(
-            [0, 7, c.gw * c.gd - 1].map(|i| c.centre(i)).to_vec(),
-            g.centre
-        );
-        assert_eq!(pts.map(|[x, z]| c.at(x, z)).to_vec(), g.at);
-        assert_eq!(pts.map(|[x, z]| c.height_at(x, z)).to_vec(), g.height_at);
-        assert_eq!(
-            (0..c.gw * c.gd).map(|i| c.slope(i)).collect::<Vec<_>>(),
-            g.slope
-        );
-        let mut m = vec![0u8; c.gw * c.gd];
-        c.mark(&mut m, [30.2, 25.7], 17.0, None);
-        assert_eq!(m, g.mark[0]);
-        let mut m = vec![0u8; c.gw * c.gd];
-        c.mark(&mut m, [3.0, 58.0], 20.0, Some(&|p: Pt| p[0] > 8.0));
-        assert_eq!(m, g.mark[1]);
-        assert_eq!(pts.map(|[x, z]| c.wet(x, z, 9.0)).to_vec(), g.wet);
+        let mut m0 = vec![0u8; c.gw * c.gd];
+        c.mark(&mut m0, [30.2, 25.7], 17.0, None);
+        let mut m1 = vec![0u8; c.gw * c.gd];
+        c.mark(&mut m1, [3.0, 58.0], 20.0, Some(&|p: Pt| p[0] > 8.0));
         let rect = |x, z, w, d| Rect {
             x,
             z,
@@ -200,13 +176,33 @@ mod tests {
             d,
             look: None,
         };
-        assert_eq!(
+        check_golden(
+            "crates/client/worldgen/goldens/country_cells.json",
             [
-                c.wet_near(&rect(10.0, 10.0, 12.0, 9.0), 0.0),
-                c.wet_near(&rect(10.0, 10.0, 12.0, 9.0), 8.0),
-                c.wet_near(&rect(50.0, 30.0, 6.0, 6.0), 3.0),
+                ("/gw", json!(c.gw)),
+                ("/gd", json!(c.gd)),
+                ("/cell", json!(pts.map(|[x, z]| c.cell(x, z)))),
+                (
+                    "/centre",
+                    json!([0, 7, c.gw * c.gd - 1].map(|i| c.centre(i))),
+                ),
+                ("/at", json!(pts.map(|[x, z]| c.at(x, z)))),
+                ("/heightAt", json!(pts.map(|[x, z]| c.height_at(x, z)))),
+                (
+                    "/slope",
+                    json!((0..c.gw * c.gd).map(|i| c.slope(i)).collect::<Vec<_>>()),
+                ),
+                ("/mark", json!([m0, m1])),
+                ("/wet", json!(pts.map(|[x, z]| c.wet(x, z, 9.0)))),
+                (
+                    "/wetNear",
+                    json!([
+                        c.wet_near(&rect(10.0, 10.0, 12.0, 9.0), 0.0),
+                        c.wet_near(&rect(10.0, 10.0, 12.0, 9.0), 8.0),
+                        c.wet_near(&rect(50.0, 30.0, 6.0, 6.0), 3.0),
+                    ]),
+                ),
             ],
-            g.wet_near
         );
     }
 }

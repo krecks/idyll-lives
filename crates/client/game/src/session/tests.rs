@@ -1,6 +1,6 @@
 //! The session played natively: the village save in the simulation itself (`sim_worker::game`), its messages through
 //! the bridge's core, the session's effects performed on both. Held to a recorded golden
-//! trace on the same save (`tests/golden/session-village.json`, never written from here), and to the rules below it.
+//! trace on the same save (`tests/golden/session-village.json`; `BLESS=1` re-records it), and to the rules below it.
 
 use super::keys::Key;
 use super::*;
@@ -431,21 +431,6 @@ impl Rig {
     }
 }
 
-/// Numbers as f64 and nulls dropped from objects (`sim-worker/tests/wire.rs` `plain`).
-fn plain(v: Value) -> Value {
-    match v {
-        Value::Number(n) => json!(n.as_f64().unwrap()),
-        Value::Array(a) => Value::Array(a.into_iter().map(plain).collect()),
-        Value::Object(o) => Value::Object(
-            o.into_iter()
-                .filter(|(_, v)| !v.is_null())
-                .map(|(k, v)| (k, plain(v)))
-                .collect(),
-        ),
-        v => v,
-    }
-}
-
 fn golden() -> Value {
     let file = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -460,13 +445,10 @@ fn golden() -> Value {
 fn the_session_plays_the_golden_trace() {
     let trace = golden();
     let mut rig = Rig::village(Rig::quiet());
-    assert_eq!(
-        plain(rig.session.trace()),
-        plain(trace["start"].clone()),
-        "the game as it opens"
-    );
-    assert_eq!(rig.session.home_lot(), trace["home"].as_f64());
-    let mut wrong = Vec::new();
+    let mut parts = vec![
+        ("/start".to_string(), rig.session.trace()),
+        ("/home".to_string(), json!(rig.session.home_lot())),
+    ];
     for (i, step) in trace["steps"].as_array().unwrap().iter().enumerate() {
         let what = &step["do"];
         // (A step that found the game running met it where the recorded simulation had got to by then.)
@@ -498,30 +480,16 @@ fn the_session_plays_the_golden_trace() {
         }
         // (The recorded page was read 400 ms after each step, frames drawn in between.)
         rig.frame(rig.now + 400.0);
-        let sent = plain(Value::Array(std::mem::take(&mut rig.posted)));
-        let state = plain(rig.session.trace());
-        if sent != plain(step["sent"].clone()) {
-            wrong.push(format!(
-                "step {i} {what}: sent {sent}, want {}",
-                step["sent"]
-            ));
-        }
-        let want = plain(step["state"].clone());
-        if state != want {
-            let differ: Vec<String> = want
-                .as_object()
-                .unwrap()
-                .keys()
-                .chain(state.as_object().unwrap().keys())
-                .filter(|k| state.get(k.as_str()) != want.get(k.as_str()))
-                .map(|k| format!("{k}: {} (want {})", state[k.as_str()], want[k.as_str()]))
-                .collect();
-            wrong.push(format!("step {i} {what}: {}", differ.join("; ")));
-            // (One wrong state is told once: the rest follows from it.)
-            break;
-        }
+        parts.push((
+            format!("/steps/{i}/sent"),
+            Value::Array(std::mem::take(&mut rig.posted)),
+        ));
+        parts.push((format!("/steps/{i}/state"), rig.session.trace()));
     }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    client_base::testing::check_golden(
+        "crates/client/game/tests/golden/session-village.json",
+        parts,
+    );
     assert!(trace["steps"].as_array().unwrap().len() > 100);
 }
 

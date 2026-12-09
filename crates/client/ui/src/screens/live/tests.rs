@@ -84,26 +84,24 @@ fn the_story_reads_as_recorded() {
     let g: Value = serde_json::from_str(include_str!("story_golden.json")).unwrap();
     let content = content();
     let game = story_game();
-    for case in g["story"].as_array().unwrap() {
+    let mut parts = vec![];
+    for (i, case) in g["story"].as_array().unwrap().iter().enumerate() {
         let e: SocialEvent = serde_json::from_value(case["event"].clone()).unwrap();
-        let k = &e.kind;
-        assert_eq!(
-            story_text(&game, &content, &e),
-            case["text"].as_str().unwrap(),
-            "{k}"
-        );
-        assert_eq!(
-            story_icon(&content, &e),
-            case["icon"].as_str().unwrap(),
-            "{k}"
-        );
-        assert_eq!(feed::story_tone(k), case["tone"].as_str().unwrap(), "{k}");
-        assert_eq!(
-            feed::about_us(&game, &e),
-            case["aboutUs"].as_bool().unwrap(),
-            "{k}"
-        );
+        parts.push((
+            format!("/story/{i}/text"),
+            story_text(&game, &content, &e).into(),
+        ));
+        parts.push((format!("/story/{i}/icon"), story_icon(&content, &e).into()));
+        parts.push((format!("/story/{i}/tone"), feed::story_tone(&e.kind).into()));
+        parts.push((
+            format!("/story/{i}/aboutUs"),
+            feed::about_us(&game, &e).into(),
+        ));
     }
+    client_base::testing::check_golden(
+        "crates/client/ui/src/screens/live/story_golden.json",
+        parts,
+    );
 }
 
 /// `adjust_days` (the job board's mirror of the career rules): days after the last, the latest dropped, one kept.

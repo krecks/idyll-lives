@@ -5051,7 +5051,7 @@ pub(crate) mod tests {
     use crate::town_types::Templates;
     use client_base::content_index::Content;
     use client_base::testing;
-    use serde_json::Value;
+    use serde_json::{Value, json};
     use std::sync::OnceLock;
 
     /// The shipped content.
@@ -5088,8 +5088,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn goldens() -> &'static Value {
-        static G: OnceLock<Value> = OnceLock::new();
-        G.get_or_init(|| serde_json::from_str(include_str!("../goldens/houses.json")).unwrap())
+        crate::bless::file("houses.json", include_str!("../goldens/houses.json"))
     }
 
     /// Each item's hash against the golden's; with `G05_FULL` set, every item's canonical JSON written there too (to
@@ -5108,12 +5107,13 @@ pub(crate) mod tests {
         }
         pub(crate) fn hash<T: serde::Serialize>(&mut self, label: String, v: &T, want: &Value) {
             let s = canon(v);
-            if fnv(&s) != want.as_str().unwrap() {
+            if crate::bless::held(fnv(&s).into(), want).is_err() {
                 self.bad.push(label.clone());
             }
             self.full.push(format!("{label}\t{s}"));
         }
         pub(crate) fn done(self, file: &str) {
+            crate::bless::done();
             if let Ok(dir) = std::env::var("G05_FULL") {
                 std::fs::write(format!("{dir}.{file}"), self.full.join("\n") + "\n").unwrap();
             }
@@ -5238,35 +5238,32 @@ pub(crate) mod tests {
             for w in want {
                 let s = flats_for(&t, zone, rand).unwrap();
                 let w = &w["slot"];
-                assert_eq!(
-                    (s.template.as_str(), s.name.as_str(), s.w, s.d),
-                    (
-                        w["template"].as_str().unwrap(),
-                        w["name"].as_str().unwrap(),
-                        w["w"].as_f64().unwrap(),
-                        w["d"].as_f64().unwrap()
-                    )
-                );
-                assert_eq!(canon(&s.dress), canon(&w["dress"]));
+                let check = |what: &str, got: Value| crate::bless::check(what, got, &w[what]);
+                check("template", json!(s.template));
+                check("name", json!(s.name));
+                check("w", json!(s.w));
+                check("d", json!(s.d));
+                check("dress", json!(s.dress));
             }
         }
         let f = &goldens()["floorsFor"];
-        assert_eq!(
-            floors_for(&t, "officeSuite", "office", 3.0, &mut {
+        crate::bless::check(
+            "floorsFor",
+            json!(floors_for(&t, "officeSuite", "office", 3.0, &mut {
                 let mut m = mulberry32(3.0);
                 move || m.next()
-            })
-            .as_deref(),
-            f["id"].as_str()
+            })),
+            &f["id"],
         );
-        assert_eq!(
-            flats_over_for(&t, "cafeSmall", 3.0, &mut {
+        crate::bless::check(
+            "flatsOver",
+            json!(flats_over_for(&t, "cafeSmall", 3.0, &mut {
                 let mut m = mulberry32(9.0);
                 move || m.next()
-            })
-            .as_deref(),
-            f["over"].as_str()
+            })),
+            &f["over"],
         );
+        crate::bless::done();
     }
 
     // `turner`, as flats and the sample turn plots.
@@ -5298,7 +5295,8 @@ pub(crate) mod tests {
                 "edges": [turn.edge(&Door { x: 2.0, z: 3.0, axis: Axis::X }, 0.0), turn.edge(&Door { x: 4.0, z: 1.0, axis: Axis::Z }, 22.0)],
                 "place": turn.place(&o, &|_| [2.0, 1.0], 22.0),
             });
-            assert_eq!(canon(&got), canon(want), "facing {facing}");
+            crate::bless::check(&format!("facing {facing}"), got, want);
         }
+        crate::bless::done();
     }
 }

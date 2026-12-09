@@ -2,8 +2,6 @@
 //! again and hashed the same way. `G07_FULL=/tmp/r07` writes each world's canonical JSON (`/tmp/r07.<label>.json`)
 //! to diff by hand.
 
-use std::sync::OnceLock;
-
 use serde_json::Value;
 
 use super::*;
@@ -11,8 +9,7 @@ use crate::town::fixtures::{canon, content, fnv, templates};
 use crate::world::{ClassicKind, classic};
 
 fn goldens() -> &'static Value {
-    static G: OnceLock<Value> = OnceLock::new();
-    G.get_or_init(|| serde_json::from_str(include_str!("../../goldens/macro.json")).unwrap())
+    crate::bless::file("macro.json", include_str!("../../goldens/macro.json"))
 }
 
 pub(crate) use super::value::draft_value;
@@ -39,17 +36,25 @@ impl Check {
                 .collect();
             std::fs::write(format!("{dir}.{file}.json"), &text).unwrap();
         }
+        let obj = v.as_object().unwrap();
+        let part = |k: &str| match k.strip_prefix("open.") {
+            Some(o) => obj.get("open").and_then(|x| x.get(o)),
+            None => obj.get(k),
+        };
+        if crate::bless::note(&want["hash"], &fnv(&text).into()) {
+            for (k, h) in want["parts"].as_object().unwrap() {
+                if let Some(g) = part(k) {
+                    crate::bless::note(h, &fnv(&canon(g)).into());
+                }
+            }
+            return;
+        }
         if fnv(&text) == want["hash"].as_str().unwrap() {
             return;
         }
-        let obj = v.as_object().unwrap();
         let mut parts: Vec<String> = Vec::new();
         for (k, h) in want["parts"].as_object().unwrap() {
-            let got = match k.strip_prefix("open.") {
-                Some(o) => obj.get("open").and_then(|x| x.get(o)),
-                None => obj.get(k.as_str()),
-            };
-            if got.is_none_or(|g| fnv(&canon(g)) != h.as_str().unwrap()) {
+            if part(k).is_none_or(|g| fnv(&canon(g)) != h.as_str().unwrap()) {
                 parts.push(k.clone());
             }
         }
@@ -57,6 +62,7 @@ impl Check {
     }
 
     pub(crate) fn done(self) {
+        crate::bless::done();
         assert!(
             self.bad.is_empty(),
             "{} worlds differ from the golden: {:?}",

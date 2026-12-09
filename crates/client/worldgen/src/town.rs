@@ -3593,13 +3593,14 @@ pub(crate) mod fixtures {
     }
 
     pub(crate) fn goldens() -> &'static Value {
-        static G: OnceLock<Value> = OnceLock::new();
-        G.get_or_init(|| serde_json::from_str(include_str!("../goldens/town.json")).unwrap())
+        crate::bless::file("town.json", include_str!("../goldens/town.json"))
     }
 
     fn drafts() -> &'static Value {
-        static G: OnceLock<Value> = OnceLock::new();
-        G.get_or_init(|| serde_json::from_str(include_str!("../goldens/town_drafts.json")).unwrap())
+        crate::bless::file(
+            "town_drafts.json",
+            include_str!("../goldens/town_drafts.json"),
+        )
     }
 
     fn of<T: serde::de::DeserializeOwned>(v: &Value) -> T {
@@ -3695,22 +3696,19 @@ pub(crate) mod fixtures {
         }
         /// A text's hash (the text as `JSON.stringify` writes it).
         pub(crate) fn text(&mut self, label: &str, s: String, want: &Value) {
-            if fnv(&s) != want.as_str().unwrap() {
+            if crate::bless::held(fnv(&s).into(), want).is_err() {
                 self.bad.push(label.to_string());
             }
             self.full.push(format!("{label}\t{s}"));
         }
-        pub(crate) fn same<T: PartialEq + std::fmt::Debug>(
-            &mut self,
-            label: &str,
-            got: T,
-            want: T,
-        ) {
-            if got != want {
-                self.bad.push(format!("{label}: {got:?} != {want:?}"));
+        /// `got` against the golden's part `want`, to the bit (re-recorded with `BLESS=1`).
+        pub(crate) fn same<T: serde::Serialize>(&mut self, label: &str, got: T, want: &Value) {
+            if let Err(got) = crate::bless::held(serde_json::to_value(got).unwrap(), want) {
+                self.bad.push(format!("{label}: {got} != {want}"));
             }
         }
         pub(crate) fn done(self, file: &str) {
+            crate::bless::done();
             if let Ok(dir) = std::env::var("G06_FULL") {
                 std::fs::write(format!("{dir}.{file}"), self.full.join("\n") + "\n").unwrap();
             }
@@ -3785,10 +3783,10 @@ mod tests {
             check.same(
                 &format!("{label} offer"),
                 offered(&first, &mut || o.next(), None),
-                of_vec(&w["offer"]),
+                &w["offer"],
             );
             let home = vacant_slots(&first)[0].index as usize;
-            check.same(&format!("{label} home"), home as f64, n(&w["home"]));
+            check.same(&format!("{label} home"), home, &w["home"]);
             let filled = fill_town(c, p, t, &first, home, &streams, &Default::default());
             check.text(
                 &format!("{label} filled"),
@@ -3928,10 +3926,6 @@ mod tests {
         check.done("worlds");
     }
 
-    fn of_vec(v: &Value) -> Vec<f64> {
-        v.as_array().unwrap().iter().map(n).collect()
-    }
-
     // ---- the lots a town puts down ----
 
     #[test]
@@ -3972,8 +3966,8 @@ mod tests {
             );
             check.same(
                 &format!("{label} frontage count"),
-                front.len() as f64,
-                n(&g["frontageCount"]),
+                front.len(),
+                &g["frontageCount"],
             );
             let left = placer.place(&wanted, &front, &town.greens, centre, Some(0.0), true, rand);
             let units = crate::dense::terrace_units(t, 3, 0, rand);
@@ -3987,11 +3981,7 @@ mod tests {
                 placer.placed.iter().map(|(i, f)| (*i as f64, f)).collect();
             check.canon(&format!("{label} placed"), &placed, &g["placed"]);
             check.canon(&format!("{label} left"), &left, &g["left"]);
-            check.same(
-                &format!("{label} row"),
-                row.iter().map(|&i| i as f64).collect::<Vec<_>>(),
-                of_vec(&g["row"]),
-            );
+            check.same(&format!("{label} row"), &row, &g["row"]);
             check.canon(&format!("{label} dropped"), &placer.dropped, &g["dropped"]);
             check.text(
                 &format!("{label} ground"),
@@ -4136,7 +4126,7 @@ mod tests {
             &g["households"],
         );
         let home = vacant_slots(&town)[0].index as usize;
-        c.same(&format!("{label} home"), home as f64, n(&g["home"]));
+        c.same(&format!("{label} home"), home, &g["home"]);
         let player = random_household(cn, p, Some(2), &[], false, rand);
         let file = assemble_town(
             cn,

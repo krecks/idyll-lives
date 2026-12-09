@@ -2974,9 +2974,9 @@ mod tests {
 
     #[test]
     fn the_editor_matches_the_golden() {
-        use crate::built_surface::tests::{nums, same_all};
+        use crate::built_surface::tests::{nums, same_nums};
         use serde_json::Value;
-        let g: Value = serde_json::from_str(include_str!("../goldens/edit.json")).unwrap();
+        let g = crate::bless::file("edit.json", include_str!("../goldens/edit.json"));
         let from = |v: &Value| -> Vec<f64> { nums(v) };
         let b = &g["built"];
         let roads: Vec<RoadPlan> = serde_json::from_value(b["roads"].clone()).unwrap();
@@ -3000,20 +3000,20 @@ mod tests {
             roads,
         };
         let guard = Protection::new(128, 128, Some(&built));
-        same_all(
+        same_nums(
             "dist",
             &guard.dist.iter().map(|&d| d as f64).collect::<Vec<_>>(),
-            &from(&g["dist"]),
+            &g["dist"],
         );
-        same_all(
+        same_nums(
             "dry",
             &guard.dry.iter().map(|&d| d as f64).collect::<Vec<_>>(),
-            &from(&g["dry"]),
+            &g["dry"],
         );
-        same_all(
+        same_nums(
             "dryLots",
             &guard.dry_lots.iter().map(|&d| d as f64).collect::<Vec<_>>(),
-            &from(&g["dryLots"]),
+            &g["dryLots"],
         );
         let mut land = blank_land(256.0, 256.0, "drawn");
         land.h = from(&g["start"]["h"]).iter().map(|&h| h as i16).collect();
@@ -3082,24 +3082,24 @@ mod tests {
         e.reset();
         let undone = e.undo().unwrap();
         costs.push(e.cost(undone, &PRICES));
-        same_all("costs", &costs, &from(&g["costs"]));
+        same_nums("costs", &costs, &g["costs"]);
         let a = &g["after"];
-        same_all(
+        same_nums(
             "h",
             &e.land.h.iter().map(|&v| v as f64).collect::<Vec<_>>(),
-            &from(&a["h"]),
+            &a["h"],
         );
-        same_all(
+        same_nums(
             "wl",
             &e.land.wl.iter().map(|&v| v as f64).collect::<Vec<_>>(),
-            &from(&a["wl"]),
+            &a["wl"],
         );
-        same_all(
+        same_nums(
             "cover",
             &e.land.cover.iter().map(|&v| v as f64).collect::<Vec<_>>(),
-            &from(&a["cover"]),
+            &a["cover"],
         );
-        same_all(
+        same_nums(
             "flow",
             &e.land
                 .flow
@@ -3108,33 +3108,33 @@ mod tests {
                 .iter()
                 .map(|&v| v as f64)
                 .collect::<Vec<_>>(),
-            &from(&a["flow"]),
+            &a["flow"],
         );
-        same_all("water", &e.water(None), &from(&g["water"]));
-        let zones: Vec<WorldZone> = serde_json::from_value(g["zones"].clone()).unwrap();
-        assert_eq!(e.zones_of(None), zones);
-        let all: Vec<WorldZone> = serde_json::from_value(g["allZones"].clone()).unwrap();
-        assert_eq!(land_zones(&e.land, true, true), all);
+        same_nums("water", &e.water(None), &g["water"]);
+        let json = |v| serde_json::to_value(v).unwrap();
+        crate::bless::check("zones", json(e.zones_of(None)), &g["zones"]);
+        crate::bless::check(
+            "allZones",
+            json(land_zones(&e.land, true, true)),
+            &g["allZones"],
+        );
         let tiles = e.water_tiles(&LandRect {
             i0: 15.0,
             j0: 90.0,
             i1: 45.0,
             j1: 110.0,
         });
-        same_all(
+        same_nums(
             "tiles",
             &tiles.iter().map(|&v| v as f64).collect::<Vec<_>>(),
-            &from(&g["tiles"]),
+            &g["tiles"],
         );
         let st = e.stats();
-        assert_eq!(
-            (st.undo as f64, st.redo as f64, st.bytes as f64, st.edited),
-            (
-                g["stats"]["undo"].as_f64().unwrap(),
-                g["stats"]["redo"].as_f64().unwrap(),
-                g["stats"]["bytes"].as_f64().unwrap(),
-                g["stats"]["edited"].as_bool().unwrap()
-            )
+        crate::bless::check(
+            "stats",
+            serde_json::json!({ "undo": st.undo, "redo": st.redo, "bytes": st.bytes, "edited": st.edited }),
+            &g["stats"],
         );
+        crate::bless::done();
     }
 }

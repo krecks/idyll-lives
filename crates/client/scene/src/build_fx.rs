@@ -588,6 +588,7 @@ pub const PARTICLE: ParticleLayout = ParticleLayout {
 mod tests {
     use super::*;
     use client_base::js::{number_to_string, to_fixed};
+    use client_base::testing::check_golden_text;
 
     const SNAPSHOT: &str = include_str!("../tests/golden/buildFx.snap");
 
@@ -685,27 +686,21 @@ mod tests {
         assert!(t > RING_TIME.max(POP_TIME) * 1000.0);
         // At rest where it was placed.
         assert_eq!(fx.host.last, rest.to_vec());
-        let expected: Vec<String> = SNAPSHOT
-            .lines()
-            .filter_map(|l| l.strip_prefix("  \"").and_then(|l| l.strip_suffix("\",")))
-            .map(String::from)
+        // The snapshot's head and tail kept, its lines the ones drawn.
+        let (head, tail) = (
+            &SNAPSHOT[..SNAPSHOT.find("\n[\n").unwrap() + 3],
+            &SNAPSHOT[SNAPSHOT.rfind("\n]\n").unwrap() + 1..],
+        );
+        let lines: String = fx
+            .host
+            .drawn
+            .iter()
+            .map(|l| format!("  \"{l}\",\n"))
             .collect();
-        // (The snapshot's last line has no comma.)
-        let mut expected = expected;
-        if let Some(l) = SNAPSHOT
-            .lines()
-            .rev()
-            .find(|l| l.starts_with("  \"") && !l.ends_with(','))
-        {
-            expected.push(
-                l.strip_prefix("  \"")
-                    .unwrap()
-                    .strip_suffix('"')
-                    .unwrap()
-                    .to_string(),
-            );
-        }
-        assert_eq!(fx.host.drawn, expected);
+        check_golden_text(
+            "crates/client/scene/tests/golden/buildFx.snap",
+            &format!("{head}{lines}{tail}"),
+        );
     }
 
     fn place() -> BuildEffect {

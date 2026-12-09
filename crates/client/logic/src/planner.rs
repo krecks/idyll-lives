@@ -374,69 +374,55 @@ mod tests {
         use serde_json::{Value, json};
         let g: Value = serde_json::from_str(include_str!("planner_golden.json")).unwrap();
         let content = Content::new(client_base::testing::merged_content()).unwrap();
-        // (Numbers compared as f64: the golden has 510 where serde writes 510.0.)
-        fn norm(v: &Value) -> Value {
-            match v {
-                Value::Number(n) => json!(n.as_f64().unwrap()),
-                Value::Array(a) => a.iter().map(norm).collect(),
-                Value::Object(o) => {
-                    Value::Object(o.iter().map(|(k, v)| (k.clone(), norm(v))).collect())
-                }
-                _ => v.clone(),
-            }
-        }
         let f = |v: &Value| v.as_f64().unwrap();
-        for c in g["color"].as_array().unwrap() {
-            assert_eq!(
-                activity_color(&content, c[0].as_str().unwrap()),
-                c[1],
-                "{c}"
-            );
+        let cases = |k: &str| g[k].as_array().unwrap().iter().enumerate();
+        let mut parts: Vec<(String, Value)> = Vec::new();
+        for (i, c) in cases("color") {
+            let got = activity_color(&content, c[0].as_str().unwrap());
+            parts.push((format!("/color/{i}/1"), json!(got)));
         }
-        for c in g["label"].as_array().unwrap() {
-            assert_eq!(
-                activity_label(&content, c[0].as_str().unwrap(), c[1].as_str()),
-                c[2],
-                "{c}"
-            );
+        for (i, c) in cases("label") {
+            let got = activity_label(&content, c[0].as_str().unwrap(), c[1].as_str());
+            parts.push((format!("/label/{i}/2"), json!(got)));
         }
-        for c in g["hhmm"].as_array().unwrap() {
-            assert_eq!(hhmm(f(&c[0]), c[1].as_bool().unwrap()), c[2], "{c}");
+        for (i, c) in cases("hhmm") {
+            let got = hhmm(f(&c[0]), c[1].as_bool().unwrap());
+            parts.push((format!("/hhmm/{i}/2"), json!(got)));
         }
-        for c in g["duration"].as_array().unwrap() {
-            assert_eq!(duration(f(&c[0])), c[1], "{c}");
+        for (i, c) in cases("duration") {
+            parts.push((format!("/duration/{i}/1"), json!(duration(f(&c[0])))));
         }
         let rs: Vec<RoutineIn> = serde_json::from_value(g["routines"].clone()).unwrap();
-        for (r, want) in rs.iter().zip(g["segments"].as_array().unwrap()) {
+        for (i, r) in rs.iter().enumerate() {
             let got: Vec<Value> = segments(r)
                 .iter()
                 .map(|s| json!({ "day": s.day, "from": s.from, "to": s.to, "head": s.head, "startDay": s.start_day }))
                 .collect();
-            assert_eq!(norm(&Value::from(got)), norm(want));
+            parts.push((format!("/segments/{i}"), json!(got)));
         }
-        for c in g["overlaps"].as_array().unwrap() {
+        for (n, c) in cases("overlaps") {
             let (i, j) = (
                 c[0].as_u64().unwrap() as usize,
                 c[1].as_u64().unwrap() as usize,
             );
-            assert_eq!(overlaps(&rs[i], &rs[j]), c[2].as_bool().unwrap(), "{c}");
+            parts.push((format!("/overlaps/{n}/2"), json!(overlaps(&rs[i], &rs[j]))));
         }
-        for c in g["conflicts"].as_array().unwrap() {
+        for (n, c) in cases("conflicts") {
             let list: Vec<RoutineIn> = c[0]
                 .as_array()
                 .unwrap()
                 .iter()
                 .map(|i| rs[i.as_u64().unwrap() as usize].clone())
                 .collect();
-            let want: Vec<usize> = serde_json::from_value(c[1].clone()).unwrap();
-            assert_eq!(conflicts(&list), want, "{c}");
+            parts.push((format!("/conflicts/{n}/1"), json!(conflicts(&list))));
         }
-        for c in g["weekday"].as_array().unwrap() {
-            assert_eq!(weekday(f(&c[0])), f(&c[1]), "{c}");
+        for (i, c) in cases("weekday") {
+            parts.push((format!("/weekday/{i}/1"), json!(weekday(f(&c[0])))));
         }
-        for c in g["reason"].as_array().unwrap() {
+        for (i, c) in cases("reason") {
             let r: Option<ReasonView> = serde_json::from_value(c[0].clone()).unwrap();
-            assert_eq!(reason_text(&content, r.as_ref(), "Ada"), c[1], "{c}");
+            let got = reason_text(&content, r.as_ref(), "Ada");
+            parts.push((format!("/reason/{i}/1"), json!(got)));
         }
         let mut sim: SimView = serde_json::from_value(json!({
             "id": 1, "detail": true, "name": "Ada", "household": 1, "traits": [], "perks": [], "plot": null,
@@ -464,15 +450,16 @@ mod tests {
                 })
                 .collect()
         };
-        assert_eq!(
-            norm(&blocks_json(day_blocks(&content, &sim, &household, 9.0))),
-            norm(&g["dayBlocksNone"])
-        );
+        parts.push((
+            "/dayBlocksNone".into(),
+            blocks_json(day_blocks(&content, &sim, &household, 9.0)),
+        ));
         sim.plan = Some(serde_json::from_value(g["sim"]["plan"].clone()).unwrap());
         sim.job = Some(serde_json::from_value(g["sim"]["job"].clone()).unwrap());
-        for c in g["dayBlocks"].as_array().unwrap() {
+        for (i, c) in cases("dayBlocks") {
             let got = blocks_json(day_blocks(&content, &sim, &household, f(&c[0])));
-            assert_eq!(norm(&got), norm(&c[1]), "day {}", c[0]);
+            parts.push((format!("/dayBlocks/{i}/1"), got));
         }
+        client_base::testing::check_golden("crates/client/logic/src/planner_golden.json", parts);
     }
 }

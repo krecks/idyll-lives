@@ -1,5 +1,7 @@
 //! World and town generation and the editors' rules. Deterministic to the last bit. No browser code.
 
+#[cfg(test)]
+mod bless;
 pub mod bridges;
 pub mod build;
 pub mod built_surface;

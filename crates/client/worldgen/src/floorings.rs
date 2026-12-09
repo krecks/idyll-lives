@@ -191,7 +191,8 @@ pub fn laid_floors(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use client_base::testing;
+    use client_base::testing::{self, check_golden};
+    use serde_json::{Value, json};
 
     const FLOOR_FINISHES: [&str; 17] = [
         "wood",
@@ -366,25 +367,12 @@ mod tests {
     #[test]
     fn goldens() {
         #[derive(serde::Deserialize)]
-        struct Laid {
-            x: f64,
-            z: f64,
-            w: f64,
-            d: f64,
-            covering: String,
-        }
-        #[derive(serde::Deserialize)]
-        struct Looks {
-            path: String,
-            drive: String,
-        }
-        #[derive(serde::Deserialize)]
         struct G {
             kinds: Vec<String>,
             rooms: Vec<PlannedRoom>,
-            picker: Record<Vec<Option<String>>>,
-            laid: Record<[Vec<Laid>; 3]>,
-            looks: Record<Vec<Option<Looks>>>,
+            picker: Record<Value>,
+            laid: Record<Value>,
+            looks: Record<Vec<Value>>,
         }
         let g: G = serde_json::from_str(include_str!("../goldens/floorings.json")).unwrap();
         let (cfg, ids) = (housegen(), ids());
@@ -396,7 +384,8 @@ mod tests {
                 Some(c.to_string())
             }
         };
-        for (key, want) in g.picker.entries() {
+        let mut parts = vec![];
+        for (key, _) in g.picker.entries() {
             let (seed, cls) = key.split_once(':').unwrap();
             let cls = cls_of(cls);
             let mut r = client_base::noise::mulberry32(seed.parse().unwrap());
@@ -407,31 +396,24 @@ mod tests {
                 pick("games", true),
                 pick("living", true),
             ]);
-            assert_eq!(&got, want, "{key}");
+            parts.push((format!("/picker/{key}"), json!(got)));
         }
-        for (key, want) in g.laid.entries() {
+        let laid = |l: Vec<LaidFloor>| {
+            l.into_iter()
+                .map(|f| json!({ "x": f.x, "z": f.z, "w": f.w, "d": f.d, "covering": f.covering }))
+                .collect::<Vec<_>>()
+        };
+        for (key, _) in g.laid.entries() {
             let (seed, cls) = key.split_once(':').unwrap();
             let cls = cls_of(cls);
             let mut r = client_base::noise::mulberry32(seed.parse().unwrap());
             let mut pick = floor_picker(spec, cls.as_deref(), &ids, move || r.next());
             let got = [
-                laid_floors(Some(&g.rooms), &mut pick, false),
-                laid_floors(Some(&g.rooms), &mut pick, true),
-                laid_floors(None, &mut pick, false),
+                laid(laid_floors(Some(&g.rooms), &mut pick, false)),
+                laid(laid_floors(Some(&g.rooms), &mut pick, true)),
+                laid(laid_floors(None, &mut pick, false)),
             ];
-            for (got, want) in got.iter().zip(want) {
-                let want: Vec<LaidFloor> = want
-                    .iter()
-                    .map(|f| LaidFloor {
-                        x: f.x,
-                        z: f.z,
-                        w: f.w,
-                        d: f.d,
-                        covering: f.covering.clone(),
-                    })
-                    .collect();
-                assert_eq!(got, &want, "{key}");
-            }
+            parts.push((format!("/laid/{key}"), json!(got)));
         }
         let name = |l: PathLook| PATH_LOOKS[l as usize].to_string();
         for (key, want) in g.looks.entries() {
@@ -439,16 +421,19 @@ mod tests {
             let cls = cls_of(cls);
             let mut r = client_base::noise::mulberry32(seed.parse().unwrap());
             let mut rand = || r.next();
-            for w in want {
-                let got = path_looks(cfg.paving.as_ref(), cls.as_deref(), &mut rand)
-                    .map(|l| (name(l.path), name(l.drive)));
-                assert_eq!(
-                    got,
-                    w.as_ref().map(|l| (l.path.clone(), l.drive.clone())),
-                    "{key}"
-                );
-            }
+            let got: Vec<Value> = want
+                .iter()
+                .map(|_| {
+                    let l = path_looks(cfg.paving.as_ref(), cls.as_deref(), &mut rand);
+                    l.map_or(
+                        Value::Null,
+                        |l| json!({ "path": name(l.path), "drive": name(l.drive) }),
+                    )
+                })
+                .collect();
+            parts.push((format!("/looks/{key}"), json!(got)));
         }
+        check_golden("crates/client/worldgen/goldens/floorings.json", parts);
     }
 
     // not ported: floorings "the town lays its homes floors..." and "the homes about the town use the new floors" need generateWorld/layoutTown

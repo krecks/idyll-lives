@@ -5,7 +5,7 @@ use super::way::{Way, WayPose, pose_on_way, way_of};
 use super::*;
 use crate::geometry::{Geo, Indices, MeshOptions};
 use client_base::snapshot_layout::SnapshotLayout;
-use client_base::testing::public_file;
+use client_base::testing::{check_golden, public_file};
 use serde_json::Value;
 
 fn golden() -> &'static Value {
@@ -1017,28 +1017,27 @@ fn fnv_u32(a: impl Iterator<Item = u32>) -> u32 {
 
 #[test]
 fn every_part_of_every_car_matches_the_golden_mesh() {
-    let g = golden()["meshes"].as_object().unwrap();
+    let mut parts: Vec<(String, Value)> = Vec::new();
     let mut seen = 0;
-    let check = |key: String, m: crate::geometry::MeshData| {
-        let want = &g[&key];
+    let mut check = |key: String, m: crate::geometry::MeshData| {
         let idx: Vec<u32> = match &m.indices {
             Indices::U16(v) => v.iter().map(|&i| u32::from(i)).collect(),
             Indices::U32(v) => v.clone(),
         };
-        let got = [
-            m.positions.len() as u64 / 3,
-            idx.len() as u64,
-            u64::from(fnv_f32(&m.positions)),
-            u64::from(fnv_f32(&m.normals)),
-            u64::from(fnv_f32(&m.uvs)),
-            u64::from(fnv_u32(idx.iter().copied())),
-            u64::from(fnv_u32(
-                m.colors.as_ref().unwrap().iter().map(|&b| u32::from(b)),
-            )),
-        ];
-        let want = ["v", "i", "pos", "nor", "uv", "idx", "col"].map(|k| want[k].as_u64().unwrap());
-        assert_eq!(got, want, "{key}");
-        assert_eq!(m.vertex_alpha, g[&key]["alpha"].as_bool().unwrap(), "{key}");
+        let colors = m.colors.as_ref().unwrap().iter().map(|&b| u32::from(b));
+        parts.push((
+            format!("/meshes/{key}"),
+            serde_json::json!({
+                "v": m.positions.len() / 3,
+                "i": idx.len(),
+                "pos": fnv_f32(&m.positions),
+                "nor": fnv_f32(&m.normals),
+                "uv": fnv_f32(&m.uvs),
+                "idx": fnv_u32(idx.iter().copied()),
+                "col": fnv_u32(colors),
+                "alpha": m.vertex_alpha,
+            }),
+        ));
     };
     for (k, body) in CARS.iter().enumerate() {
         for age in 0..3u8 {
@@ -1079,7 +1078,11 @@ fn every_part_of_every_car_matches_the_golden_mesh() {
         check(format!("taxiDoor.{d}"), mesh(|p| paint_taxi_door(p, d)));
     }
     assert_eq!(seen, 8 * 3 * 7);
-    assert_eq!(g.len(), seen + 8 + 1 + 3 + 4);
+    assert_eq!(
+        golden()["meshes"].as_object().unwrap().len(),
+        seen + 8 + 1 + 3 + 4
+    );
+    check_golden("crates/client/scene/tests/golden/cars.json", parts);
 }
 
 #[test]

@@ -34,6 +34,7 @@ cargo client-loader --dev          # the client's wasm into web/.rs, fast (no fa
 cargo serve                        # dev server at http://localhost:5173/ with the isolation headers
 cargo site [--bench]               # the site as Pages serves it, in web/.site
 cargo nextest run -p <crate>       # tests of the crates you touched (cargo test --doc for doctests)
+BLESS=1 cargo nextest run -p <crate>   # re-record its goldens from the code after an intended change; review the diff
 cargo clippy --workspace --all-targets -- -D warnings   # CI gates on it; cargo fmt --all too
 cargo pins                         # check the pinned files (tools/pins/pins.json) are unchanged
 cargo nextest run --cargo-profile tools -p ll-tools -p ll-dev   # the tools' tests, in the profile the aliases use

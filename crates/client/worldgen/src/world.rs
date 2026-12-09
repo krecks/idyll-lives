@@ -2286,9 +2286,12 @@ pub(crate) mod tests {
     }
 
     /// `got` (serialised) against the golden's `want`: the same keys and values, numbers within 1e-9 (relative); panics at the first difference, naming its path.
+    /// With `BLESS=1` a golden's `want` is noted for re-recording instead (`crate::bless`).
     pub(crate) fn same<T: Serialize>(path: &str, got: &T, want: &Value) {
         let got = serde_json::to_value(got).unwrap();
-        diff(path, &got, want);
+        if !crate::bless::note(want, &got) {
+            diff(path, &got, want);
+        }
     }
     fn diff(path: &str, got: &Value, want: &Value) {
         match (got, want) {
@@ -2382,8 +2385,22 @@ pub(crate) mod tests {
         Content::new(client_base::testing::merged_content()).unwrap()
     }
 
-    fn goldens() -> Value {
-        serde_json::from_str(include_str!("../goldens/world.json")).unwrap()
+    fn goldens() -> &'static Value {
+        crate::bless::file("world.json", include_str!("../goldens/world.json"))
+    }
+
+    /// [`same`] on each of `got`'s keys: the golden's `want` has one more, `landscape`, made apart.
+    fn same_but_landscape<T: Serialize>(path: &str, got: &T, want: &Value) {
+        let got = serde_json::to_value(got).unwrap();
+        let got = got.as_object().unwrap();
+        assert_eq!(
+            got.len() + 1,
+            want.as_object().unwrap().len(),
+            "{path}: keys"
+        );
+        for (k, v) in got {
+            same(&format!("{path}.{k}"), v, &want[k]);
+        }
     }
 
     fn from<T: serde::de::DeserializeOwned>(v: &Value) -> T {
@@ -2436,6 +2453,7 @@ pub(crate) mod tests {
             let filled = fill(&mut rand, &extended, box_, 5.0, 1.45, &greens);
             same(&format!("filled {seed}"), &filled, &s["filled"]);
         }
+        crate::bless::done();
     }
 
     /// Every place with five sets of options (`spec_of`, its looks, `expectations`, `options_for`) and the classic worlds.
@@ -2456,9 +2474,7 @@ pub(crate) mod tests {
             let kind = place_of(s["kind"].as_str().unwrap());
             let o = partial(&s["options"]);
             let spec = spec_of(kind, &o);
-            let mut want = s["spec"].clone();
-            want.as_object_mut().unwrap().remove("landscape");
-            same(&format!("{kind:?} {}", s["options"]), &spec, &want);
+            same_but_landscape(&format!("{kind:?} {}", s["options"]), &spec, &s["spec"]);
             looks(&spec, &s["looks"], 100.0);
             same("expected", &expectations(kind, &o), &s["expected"]);
             same("optionsFor", &options_for(kind, &o), &s["optionsFor"]);
@@ -2469,9 +2485,7 @@ pub(crate) mod tests {
                 .find(|k| k.as_str() == s["kind"].as_str().unwrap())
                 .unwrap();
             let spec = classic(kind);
-            let mut want = s["spec"].clone();
-            want.as_object_mut().unwrap().remove("landscape");
-            same(kind.as_str(), &spec, &want);
+            same_but_landscape(kind.as_str(), &spec, &s["spec"]);
             for (i, w) in s["looks"].as_array().unwrap().iter().enumerate() {
                 let side = [None, Some(WaterSide::Zmin)][i];
                 same(
@@ -2481,6 +2495,7 @@ pub(crate) mod tests {
                 );
             }
         }
+        crate::bless::done();
     }
 
     /// Names, street names, avenues' names and taglines from the shipped content.
@@ -2490,10 +2505,10 @@ pub(crate) mod tests {
         let c = content();
         for (i, n) in g["named"].as_array().unwrap().iter().enumerate() {
             let names = n["names"].as_str().unwrap();
-            assert_eq!(
-                world_name(&c, names, &mut rng(i as f64 + 1.0)),
-                n["world"],
-                "{names}"
+            same(
+                names,
+                &world_name(&c, names, &mut rng(i as f64 + 1.0)),
+                &n["world"],
             );
             same(
                 names,
@@ -2515,11 +2530,11 @@ pub(crate) mod tests {
         }
         for a in g["avenues"].as_array().unwrap() {
             let name = a["name"].as_str().unwrap();
-            assert_eq!(avenue_name(name, &|_| false), a["free"], "{name}");
-            assert_eq!(
-                avenue_name(name, &|m| m.ends_with("Avenue") || m.contains("Boulevard")),
-                a["taken"],
-                "{name}"
+            same(name, &avenue_name(name, &|_| false), &a["free"]);
+            same(
+                name,
+                &avenue_name(name, &|m| m.ends_with("Avenue") || m.contains("Boulevard")),
+                &a["taken"],
             );
         }
         for (i, t) in g["taglines"].as_array().unwrap().iter().enumerate() {
@@ -2527,10 +2542,10 @@ pub(crate) mod tests {
                 place_of(t["kind"].as_str().unwrap()),
                 &partial(&t["options"]),
             );
-            assert_eq!(
-                world_tagline(&c, &spec, &mut rng(i as f64 + 3.0)),
-                t["line"],
-                "{i}"
+            same(
+                &i.to_string(),
+                &world_tagline(&c, &spec, &mut rng(i as f64 + 3.0)),
+                &t["line"],
             );
         }
         for h in g["homes"].as_array().unwrap() {
@@ -2539,6 +2554,7 @@ pub(crate) mod tests {
         for p in g["placeOf"].as_array().unwrap() {
             same("placeOf", &place_of(p[0].as_str().unwrap()), &p[1]);
         }
+        crate::bless::done();
     }
 
     #[test]
