@@ -1,4 +1,4 @@
-//! The look: light keys by hour and grade: a port of web/src/render/look.ts (W0-057).
+//! The look: light keys by hour and grade.
 
 use std::sync::LazyLock;
 
@@ -47,7 +47,7 @@ pub struct Look {
     pub highlights_density: f64,
     pub shadows_hue: f64,
     pub shadows_density: f64,
-    /// Moonlight grade strength at night (0..1, faded in with the lamps; see pc/nightGrade.ts).
+    /// Moonlight grade strength at night (0..1, faded in with the lamps).
     /// Grass reflects almost no blue, so a blue moon alone renders nights dark green; the grade turns
     /// dark tones blue-grey while lamps and lit windows stay warm.
     pub night_grade: f64,
@@ -94,12 +94,12 @@ fn tuned_key(k: Value) -> Value {
     tuned(&group, &k).into_owned()
 }
 
-/// Night's key without its hour (the TS `NIGHT`, itself tuned as `night`).
+/// Night's key without its hour (`NIGHT`, itself tuned as `night`).
 fn night(hour: f64) -> Value {
     let base = key(
         hour, 0.8, "#7088F2", 0.65, "#3A52C4", "#1A2050", 0.05, "#1E2C58", "#081232", 1.7, 1.0,
     );
-    // The TS tunes NIGHT without its hour; the hour is not a field `night.` may name, so the whole key is tuned
+    // NIGHT is tuned without its hour; the hour is not a field `night.` may name, so the whole key is tuned
     // as the group `night` and the hour put back.
     let mut out = tuned("night", &base).into_owned();
     out["hour"] = json!(hour);

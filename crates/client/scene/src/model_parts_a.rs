@@ -1,4 +1,4 @@
-//! Primitive part builders: a port of web/src/render/shared/modelParts.ts:1-625 (W0-072).
+//! Primitive part builders.
 
 use client_base::js;
 use client_base::noise::clamp;

@@ -1,4 +1,4 @@
-//! Fences and gates (`render/shared/fences.ts`): one baked mesh of every fence edge in its style (picket, ranch rails,
+//! Fences and gates: one baked mesh of every fence edge in its style (picket, ranch rails,
 //! slats, wrought iron, a low stone wall), posts on the grid corners they share, a gate a framed leaf between two stout
 //! posts. A hedge is the street's hedge model, one instance per edge. The street writes other lots' fences into its own
 //! meshes with `write_fences`; `plan_fences` writes a lot's with its gates' leaves (`GateLeaf`), which swing
@@ -71,7 +71,7 @@ pub struct FencePlan {
     pub hedges: Vec<Inst>,
 }
 
-/// What `write_fences` writes besides the geometry, and what it asks (see the TS's `writeFences`).
+/// What `write_fences` writes besides the geometry, and what it asks.
 #[derive(Default)]
 pub struct FenceOut<'a> {
     /// The gates' leaves (None: drawn shut, not kept).

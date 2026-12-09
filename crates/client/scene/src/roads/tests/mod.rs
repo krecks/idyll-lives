@@ -1,4 +1,4 @@
-//! The road port held to the TS: the golden (`golden.ts`, run in bun on web/src) and the ported test files.
+//! The roads' tests: the golden (`golden.json`) and the cases by module.
 
 mod country_roads;
 mod golden;
@@ -15,7 +15,7 @@ use client_base::protocol_town::{CarPark, ParkingBay, PlotInfo, WorldMeta};
 use client_base::protocol_world::WorldStructure;
 use serde_json::{Value, json};
 
-/// A world with the lots, meta, bays and car parks and the size `golden.ts` gives `streetGround`.
+/// A world with the lots, meta, bays and car parks and the size the golden's street ground was recorded with.
 pub fn world_of(
     plots: &[PlotInfo],
     meta: &WorldMeta,

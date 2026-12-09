@@ -1,7 +1,7 @@
 //! Orbit camera motion: drags, the wheel and held keys turn, pan and zoom it, with inertia the same at any frame rate.
 
-// The TS `attach(element)` (DOM listeners) is not ported: its handlers are the plain methods
-// `pointer_down`, `pointer_move`, `pointer_up`, `wheel_event`, `key_event` and `blur`; the caller wires events to them.
+// No DOM listeners here: the handlers are the plain methods `pointer_down`, `pointer_move`, `pointer_up`,
+// `wheel_event`, `key_event` and `blur`; the caller wires events to them.
 
 /// Leftover motion smaller than this stops.
 const EPSILON: f64 = 0.001;
@@ -209,7 +209,7 @@ pub struct Target {
     pub z: f64,
 }
 
-/// How the orbit changes with its distance (the town view, `townCamera.ts`), each for a camera
+/// How the orbit changes with its distance (the town view, `town_camera`), each for a camera
 /// `radius` m out. An orbit without one is the same at any distance.
 pub trait OrbitShape {
     /// The tilt's limits there, into `out`; `limits`: the orbit's own.

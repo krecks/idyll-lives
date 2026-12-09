@@ -1,5 +1,4 @@
-//! The lots of a land the town follows as the ground draws them (engine-neutral): a port of
-//! web/src/render/shared/pads.ts (S-05).
+//! The lots of a land the town follows as the ground draws them (engine-neutral).
 //!
 //! Each lot is a level pad (`built_surface`), and a 2 m terrain can't hold the step at its edge, so inside a lot the terrain
 //! isn't drawn (`pad_mask`) and the pad is a slab of its own at its level, coloured as the terrain round it; where the land

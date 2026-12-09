@@ -1,4 +1,4 @@
-//! roofShapes.test.ts: a roof over a plan with inner corners (`add_roof_area`) is held to the pitch times the way in
+//! A roof over a plan with inner corners (`add_roof_area`) is held to the pitch times the way in
 //! from the nearest eave, square to the walls; caps along ridges and hips, flashings down valleys.
 
 use super::*;

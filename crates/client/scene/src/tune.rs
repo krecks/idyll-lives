@@ -1,4 +1,4 @@
-//! Dev overrides of constants: a port of web/src/render/tune.ts (W0-056).
+//! Dev overrides of constants.
 
 use std::borrow::Cow;
 use std::sync::OnceLock;

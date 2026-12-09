@@ -1,7 +1,7 @@
-//! Clips for what is done with a prop in the hand (G-70; the prop is drawn by `residents.ts` `writeHand`): a port of
-//! characters/clips/props.ts (S-03). A cup held before the chest between sips (`holdCup`), a plate held in front
-//! between bites eating standing (`holdPlate`), a coin tossed into the fountain (`toss`), seed scattered from a bag
-//! on the lap for the birds (`scatter`, the seated upper layer) and a cocktail shaken in both hands (`shake`).
+//! Clips for what is done with a prop in the hand (the prop is drawn by `residents` `write_hand`). A cup held before
+//! the chest between sips (`holdCup`), a plate held in front between bites eating standing (`holdPlate`), a coin tossed
+//! into the fountain (`toss`), seed scattered from a bag on the lap for the birds (`scatter`, the seated upper layer)
+//! and a cocktail shaken in both hands (`shake`).
 
 use super::dsl::{ClipDef, ClipOptions, PoseSpec, Vec3, clip, cycle, key};
 use super::idle::{StandOptions, TAU, bump, hang_arms_default, stand};

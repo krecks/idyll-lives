@@ -1,7 +1,7 @@
 //! Sitting: the seated loop, talking and desk work seated, sitting down and standing up, eating (also the seated
-//! upper-body layer), a sip from a cup, and sitting cross-legged on the floor: a port of characters/clips/seated.ts
-//! (S-03). The seated pelvis sits where a 0.45 m seat puts it on the reference body (`seatDrop` above the seat),
-//! back from the standing place so a resident stands in front of the seat and sits back onto it.
+//! upper-body layer), a sip from a cup, and sitting cross-legged on the floor. The seated pelvis sits where a 0.45 m
+//! seat puts it on the reference body (`seatDrop` above the seat), back from the standing place so a resident stands in
+//! front of the seat and sits back onto it.
 
 use super::dsl::{
     ClipDef, ClipOptions, PoseSpec, Vec3, clip, cycle, key, key_pose, mix, reference,
@@ -516,7 +516,7 @@ fn floor_clips(f: FloorSit) -> Vec<ClipDef> {
 }
 
 /// Hand to mouth (eating, a sip from a cup; the seated upper-body layer too): the left hand holds the food low in
-/// front. Also the cup held between sips (`holdCup`, clips/props.ts, at `CUP_HELD`).
+/// front. Also the cup held between sips (`holdCup`, `clips::props`, at `CUP_HELD`).
 pub fn eat_pose(t: f64, at: Vec3, head: Vec3, lean: f64) -> PoseSpec {
     let body = stand(StandOptions {
         shift: 0.25,

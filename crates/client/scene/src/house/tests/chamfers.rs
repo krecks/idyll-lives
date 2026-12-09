@@ -1,4 +1,4 @@
-//! chamfers.test.ts: the trim's, the plinth's and a door leaf's arrises eased 4 mm at 45°, inside their boards.
+//! The trim's, the plinth's and a door leaf's arrises eased 4 mm at 45°, inside their boards.
 
 use super::*;
 use std::f64::consts::SQRT_2;

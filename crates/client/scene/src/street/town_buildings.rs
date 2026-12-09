@@ -1,4 +1,4 @@
-//! The town view's buildings, engine-neutral (`render/shared/townBuildings.ts`): the town's palette, how a lot's building
+//! The town view's buildings, engine-neutral: the town's palette, how a lot's building
 //! closed (a named place's, a flats building's: `WorldMeta.lotLooks`) or a far lot's house is fitted to the unit meshes (a
 //! rectangle along its longer side, its walls from under its ground to its storeys, its roof's rise), and the unit meshes.
 
@@ -47,7 +47,7 @@ impl From<RoofShape> for RoofKind {
 
 /// A storey (m), as the contract has it.
 pub const STOREY: f64 = 3.0;
-/// A pitched roof's pitch (`Math.tan(34°)`, as the TS has it), a mansard's rise at most (m), a flat roof's parapet (m).
+/// A pitched roof's pitch (`Math.tan(34°)`), a mansard's rise at most (m), a flat roof's parapet (m).
 pub const PITCH: f64 = 0.6745085168424267;
 const MANSARD_RISE: f64 = 3.2;
 pub const PARAPET: f64 = 0.7;
@@ -132,7 +132,7 @@ pub enum LitPart {
     Flats,
 }
 
-/// The share of `b`'s windows lit at `minute` of the day on `weekday` (0 = Monday) (see the TS's `litAt`).
+/// The share of `b`'s windows lit at `minute` of the day on `weekday` (0 = Monday).
 pub fn lit_at(b: &TownBuilding, minute: f64, weekday: f64, part: Option<LitPart>) -> f64 {
     if part == Some(LitPart::Flats) {
         return style(BuildingUse::Flats).1 * home_lights(minute);
@@ -373,7 +373,7 @@ pub fn tower_of(t: &TownBuilding) -> TownBuilding {
 /// The most storeys a building has: the world's (`build.storeys` in the content).
 pub const MOST_STOREYS: f64 = 3.0;
 
-/// A lot's building closed (see the TS's `lotLookBuilding`).
+/// A lot's building closed.
 pub fn lot_look_building(
     r#box: [f64; 4],
     look: &LotLook,
@@ -554,7 +554,7 @@ pub fn far_building(geo: &mut Geo, t: &TownBuilding) {
 /// The share of a lot's house's windows lit at night while someone is up in it.
 const LOT_LIT: f64 = 0.5;
 
-/// A far lot's house as drawn (see the TS's `lotBuilding`). `up`: someone is up in it.
+/// A far lot's house as drawn. `up`: someone is up in it.
 pub fn lot_building(
     house: &TownLotHouse,
     ground: &dyn Fn(f64, f64) -> f64,

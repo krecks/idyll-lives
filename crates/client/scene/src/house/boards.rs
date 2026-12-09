@@ -1,5 +1,4 @@
-//! Trim boards, eased tops, glazing bars (house.ts `board`, `cutBoard`, `easedTop`, `easedOutlineTop`, `easedBoard`,
-//! `glazingBar`, `muntins`, `span`, `layOn`).
+//! Trim boards, eased tops, glazing bars.
 
 use client_base::content_types_b::Panes;
 use client_base::pmath;

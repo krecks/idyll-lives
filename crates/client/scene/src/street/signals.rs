@@ -1,4 +1,4 @@
-//! The traffic lights' signal heads as the snapshot has them (`render/shared/signals.ts`): where each pole stands, which way
+//! The traffic lights' signal heads as the snapshot has them: where each pole stands, which way
 //! its head faces, which lamp it shows and whether its pedestrians' head shows walk, read every frame into arrays made once
 //! (`SignalRows::read`), with what changed; which rows get a pedestrians' head (`crosswalk_rows`), and that head's geometry.
 
@@ -181,7 +181,7 @@ pub struct PedestrianHead {
 }
 
 const PED_FRONT: f64 = 0.26;
-/// The lenses' middles (m up): don't walk, walk (the TS object's order).
+/// The lenses' middles (m up): don't walk, walk.
 const PED_LENSES: [f64; 2] = [1.79, 1.55];
 const PED_LENS: f64 = 0.1;
 const PED_RED: &str = "#FF4A2E";

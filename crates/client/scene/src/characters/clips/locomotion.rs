@@ -1,4 +1,4 @@
-//! Walking and jogging, made procedurally from a gait: a port of characters/clips/locomotion.ts (S-03). Each foot
+//! Walking and jogging, made procedurally from a gait. Each foot
 //! strikes with the heel, rolls flat, stays planted (moving back at the ground speed in the clip's frame), peels
 //! off over the ball and swings forward on a smooth arc; the pelvis bobs, sways over the standing leg, rolls and
 //! turns with the stride, the chest counter-turns, the arms swing against the legs and the head stays steady.

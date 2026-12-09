@@ -1,5 +1,4 @@
-//! Rooms without windows, kept out of daylight on the storey in view as a basement is: a port of
-//! web/src/render/shared/windowless.ts. Which rooms have no window (as sim-core `lights::windowless`), and their
+//! Rooms without windows, kept out of daylight on the storey in view as a basement is. Which rooms have no window (as sim-core `lights::windowless`), and their
 //! tiles in the view.
 
 use std::collections::{HashMap, HashSet};
@@ -29,8 +28,7 @@ pub struct DarkTiles {
 }
 
 /// The rooms of a lot `width` by `depth` (`rooms` row by row) without windows: a window lets daylight into the rooms on
-/// both its sides (sim-core `rooms.rs`). shortcut: worked out again each time (the TS keeps it while the walls are the
-/// same); a pass over the rooms, on a lot made or a storey shown.
+/// both its sides (sim-core `rooms.rs`). shortcut: worked out again each time; a pass over the rooms, on a lot made or a storey shown.
 pub fn windowless_rooms(
     width: f64,
     depth: f64,

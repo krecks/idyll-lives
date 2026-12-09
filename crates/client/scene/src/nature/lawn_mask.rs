@@ -1,4 +1,4 @@
-//! Where the lawn grows and where it is hidden: a port of the lawn half of web/src/render/shared/nature.ts (S-07).
+//! Where the lawn grows and where it is hidden.
 //!
 //! `lawn_mask` hides it indoors and under furniture, `unlawned` keeps it off streets, paths, fields and paving,
 //! `BareTiles` puts the two together for the grass and the birds, `hide_lawn` hides the flowers on them, and
@@ -48,7 +48,7 @@ pub fn split_half(axis: DiagonalAxis, fx: f64, fz: f64) -> u8 {
     }
 }
 
-/// `bareTiles`' last answer (the TS's module variable): the world it was for, its tiles and its paving.
+/// `BareTiles`' last answer: the world it was for, its tiles and its paving.
 struct LastBare {
     world: WorldStructure,
     bare: Rc<Vec<u8>>,
@@ -59,7 +59,7 @@ struct LastBare {
 /// asked: `lawn_mask`'s hidden tiles (2 or 3 on a split tile: only that half), and 1 on its streets, paths and fields
 /// (`unlawned`) and its patios (floor coverings outdoors). The grass's mask and the birds' lawn read it.
 ///
-/// shortcut: the last world is kept as a copy (the TS kept a reference) and told apart by value; upgrade to shared
+/// shortcut: the last world is kept as a copy and told apart by value; upgrade to shared
 /// world parts when the game's bridge keeps them (P3).
 #[derive(Default)]
 pub struct BareTiles {
@@ -444,8 +444,7 @@ const MOST_RECTS: usize = 64;
 /// of every storey, `[x0, z0, x1, z1]`, last ones included) whose lawn could differ, `lawn_reach` round each change;
 /// empty when none. None: all of it (another size, or its plots, streets, paths, fields or paving changed).
 ///
-/// The TS compares by object identity (what didn't change is the same object, `bridge.ts` `mergeWorld`); here parts
-/// are compared by value, so a part made again the same is unchanged.
+/// Parts are compared by value, so a part made again the same is unchanged.
 pub fn lawn_changes(was: &WorldStructure, world: &WorldStructure) -> Option<Vec<TexelRect>> {
     let (w, depth) = (world.width, world.depth);
     if was.width != w
@@ -507,7 +506,7 @@ pub fn lawn_changes(was: &WorldStructure, world: &WorldStructure) -> Option<Vec<
     Some(vec![rect_bounds(&rects)])
 }
 
-/// `lawn_changes` for another town on the same land taken on in place (New game's stage's edited town, U-07J), as the
+/// `lawn_changes` for another town on the same land taken on in place (New game's stage's edited town), as the
 /// grass reads it (the ground's rows): what that gives up on is compared too: the streets, paths, fields and paving
 /// tile by tile (`unlawned`), the lots one by one, and things by where they stand (a new game numbers them afresh).
 /// None: another size.

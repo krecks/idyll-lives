@@ -1,4 +1,4 @@
-//! Ported from web/tests/roadHierarchy.test.ts: the road hierarchy fixture (`road_hierarchy_fixture`): every kind of road
+//! The road hierarchy fixture (`road_hierarchy_fixture`): every kind of road
 //! in its place, the motorway's carriageways, crossings and decks, and the half-diamond's ramps.
 
 use client_base::protocol_town::{RoadEnd, RoadPlan};

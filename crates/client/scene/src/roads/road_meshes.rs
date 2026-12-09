@@ -1,14 +1,14 @@
-//! A town's roads as they are drawn (engine-neutral): a port of web/src/render/shared/roads.ts (S-05).
+//! A town's roads as they are drawn (engine-neutral).
 //!
 //! The road surface, and along both sides of a street or lane a sidewalk with its kerb and a gutter's shade, following the
 //! road round its bends (a country road has none). Where roads meet (`junctions`) a pad of asphalt joins them with a kerb
 //! return round each corner, the sidewalks turning the corners on it, white stop lines and crosswalks on its arms;
 //! elsewhere a sidewalk stops at the edge of a road across it. A dead end gets a turning circle with the sidewalk round it.
-//! `Kerb` walks a road's side by distance along it, for what stands on the sidewalk (`street.ts`).
+//! `Kerb` walks a road's side by distance along it, for what stands on the sidewalk (`street`).
 //!
 //! Older towns have straight streets along x (`WorldMeta.streets`): drawn as roads the same way (`town_roads`).
 //!
-//! The TS caches by object identity (`WeakMap`s: a town's roads, its tiles, its stops); here each call works its answer
+//! Nothing is cached (a town's roads, its tiles, its stops): each call works its answer
 //! out again and the caller keeps what it wants kept.
 
 use super::land_surface::{Levels, levels_of};
@@ -180,7 +180,7 @@ pub fn town_road_mesh(world: &WorldStructure) -> RoadMeshData {
     if let Some(m) = marks.as_mut() {
         low_decks(m, &roads, lv, !built, &bridge_spans);
     }
-    // (The sidewalks too: the TS's menus draw the town's street whole, `overview.ts` `street.build`, its pavements a
+    // (The sidewalks too: the menus draw the town's street whole, its pavements a
     // light band each side of the asphalt from up there.)
     let RoadMeshes { walk, .. } = road_meshes(
         &roads,

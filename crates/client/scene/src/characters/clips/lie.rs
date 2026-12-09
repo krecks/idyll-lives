@@ -1,5 +1,5 @@
 //! Lying down: `lie`, on the back in the standing convention (the runtime turns the resident flat with its -90
-//! degree pitch): a port of characters/clips/lie.ts (S-03). Legs long and loose, hands resting on the belly, the
+//! degree pitch). Legs long and loose, hands resting on the belly, the
 //! head propped on the pillow and turned a little aside, slow breathing.
 
 use super::dsl::{ClipDef, ClipOptions, PoseSpec, cycle};

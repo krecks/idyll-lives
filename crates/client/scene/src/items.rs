@@ -1,5 +1,4 @@
-//! Food and dishes on tables, counters and floors, as logic (S-02): the engine-free half of
-//! web/src/render/pc/items.ts (sim-core `items.rs`, `ItemPlacement`).
+//! Food and dishes on tables, counters and floors, as logic, engine-free (sim-core `items.rs`, `ItemPlacement`).
 //!
 //! They change far more often than furniture (every serving taken, every plate put down), so they are drawn apart
 //! from the world's objects: one instanced draw per mesh of each item model's template (content `items[].model`,
@@ -184,7 +183,7 @@ mod tests {
         .unwrap()
     }
 
-    // Goldens from the TS (`ItemLayer.rebuild`'s arithmetic on the same items, `bun -e`, S-02's notes).
+    // Goldens: a rebuild's arithmetic on the same items, recorded.
     #[test]
     fn items_drawn_where_they_stand_picked_by_a_box_and_spoiled_food_filmed() {
         let content = Content::new(client_base::testing::merged_content()).unwrap();

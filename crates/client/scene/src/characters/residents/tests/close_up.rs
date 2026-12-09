@@ -1,5 +1,5 @@
-//! web/tests/closeUp.test.ts: the close-up body, fetched only by a view that asks for it, once; drawn for the residents
-//! flagged for it; its morphs after the set's own (S-03 held the loader's half; the `Characters` half is here).
+//! The close-up body: fetched only by a view that asks for it, once; drawn for the residents
+//! flagged for it; its morphs after the set's own (the loader's half is in `data`'s tests).
 
 use super::*;
 use crate::characters::data::CLOSE_UP;

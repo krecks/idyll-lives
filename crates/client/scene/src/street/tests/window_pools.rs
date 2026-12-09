@@ -1,4 +1,4 @@
-//! web/tests/windowPools.test.ts, the same cases and values: where a lit room's windows throw its light on the garden.
+//! Window pools: where a lit room's windows throw its light on the garden.
 
 use crate::street::garden_pools::*;
 use client_base::protocol_build::{Axis, DoorOrWindow, Opening, WallEdge};

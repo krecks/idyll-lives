@@ -1,5 +1,5 @@
 //! A small language for the residents' animation clips, baked at load into the runtime's `Clip`s (30 fps
-//! quaternions per clip bone, plus the pelvis position): a port of characters/clips/dsl.ts (S-03).
+//! quaternions per clip bone, plus the pelvis position).
 //!
 //! Conventions: a pose gives bones local rotations as Euler angles in degrees, `[x, y, z]`, applied about x, then
 //! y, then z of the parent's frame. A side-less key (`thigh`) sets the left bone and the mirrored right one
@@ -47,7 +47,7 @@ impl PoseSpec {
         self.bones.insert(key.into(), v);
         self
     }
-    /// `{ ...self, key: v }` when `v` is given (an undefined value in the TS).
+    /// `{ ...self, key: v }` when `v` is given (None leaves it out).
     pub fn with_opt(self, key: impl Into<String>, v: Option<Rot>) -> PoseSpec {
         match v {
             Some(v) => self.with(key, v),

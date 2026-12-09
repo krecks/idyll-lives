@@ -1,4 +1,4 @@
-//! Frame cap in whole refreshes: a port of web/src/render/shared/pacing.ts (W0-068).
+//! Frame cap in whole refreshes.
 
 use client_base::js::round;
 

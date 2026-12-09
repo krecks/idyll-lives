@@ -1,4 +1,4 @@
-//! The town's paved ground, one source for near and far: a port of web/src/render/shared/townPaving.ts (S-05).
+//! The town's paved ground, one source for near and far.
 //!
 //! The centre's outlines and squares, the courts and yards the town lays (`WorldMeta.paving`), the car parks' aprons and
 //! their bays' lines (`WorldStructure.carParks`, `parking`), and the P signs. The rule: a centre's outline is paved, but
@@ -6,8 +6,7 @@
 //! Paving is laid by tiles, a tile whole where it is wholly in a piece (less its holes and cuts) and in part along a
 //! piece's edge, cut straight along it (`parts`), so a slanted outline is not stepped.
 //!
-//! The TS keeps the paving of a meta in a `WeakMap` and the answers per ground size in `Map`s; here the caller keeps the
-//! `TownPaving` it made, and the answers are memoised in it.
+//! The caller keeps the `TownPaving` it made, and the answers are memoised in it.
 
 use client_base::pmath;
 use client_base::protocol_town::{

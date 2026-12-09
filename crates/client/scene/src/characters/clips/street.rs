@@ -1,5 +1,5 @@
 //! Things out in the town used up against them: bent over a drinking fountain's spout, and round a climbing frame:
-//! up its rope net and down its fireman's pole: a port of characters/clips/street.ts (S-03). Each comes in several
+//! up its rope net and down its fireman's pole. Each comes in several
 //! sizes, named by the height (cm) it is fitted to: the object's heights and depths are fixed, so each is fitted to
 //! a body of its share `s` of the reference skeleton's size (1.77 m), standing `to` m from the object's middle.
 

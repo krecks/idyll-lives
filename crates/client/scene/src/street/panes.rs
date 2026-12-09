@@ -1,6 +1,5 @@
-//! The neighbours' window glass as the street draws it again when a light goes on or off (`render/pc/street.ts`
-//! `paneData`, `concatMeshData`): each set of panes' arrays made once, put together into the very mesh one geometry of
-//! them all gives. (The TS keeps a set's arrays per `Geo` in a `WeakMap`; the caller keeps them here.)
+//! The neighbours' window glass as the street draws it again when a light goes on or off: each set of panes' arrays
+//! made once (the caller keeps them), put together into the very mesh one geometry of them all gives.
 
 use crate::geometry::{Geo, Indices, MeshData, MeshOptions};
 

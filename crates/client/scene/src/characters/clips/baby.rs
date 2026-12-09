@@ -1,5 +1,5 @@
 //! A baby lying on its back in the crib, in the standing convention like `lie` (the runtime turns the baby flat and
-//! plays these at their own speed): `babyLieAsleep` and `babyLieAwake`: a port of characters/clips/baby.ts (S-03).
+//! plays these at their own speed): `babyLieAsleep` and `babyLieAwake`.
 //!
 //! The base pose is a newborn's: hips and knees bent with the legs drawn up and fallen apart, the soles turned in;
 //! the arms bent with the hands up by the head; the head turned a little. Asleep the baby is still, breathing

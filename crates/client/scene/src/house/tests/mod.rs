@@ -1,5 +1,4 @@
-//! The house tests (render-plan/tests.md: `chamfers`, `gutters`, `roofArea`, `roofShapes`, `porch`, `farNear`, and the
-//! geometry half of `wallCut`), ported with the TS's cases and values.
+//! The house tests: chamfers, gutters, roof areas and shapes, porches, far versions and the cutaway's geometry.
 
 mod chamfers;
 mod far_near;
@@ -17,7 +16,7 @@ use serde_json::{Value, json};
 use super::*;
 use crate::geometry::Geo;
 
-/// A world from the fields a test gives (`as unknown as WorldStructure` in the TS): the rest empty.
+/// A world from the fields a test gives : the rest empty.
 pub(super) fn world(fields: Value) -> WorldStructure {
     let mut base = json!({
         "version": 0, "lotVersion": 0, "mode": "living", "width": 0, "depth": 0, "objects": [], "sims": [],
@@ -70,7 +69,7 @@ pub(super) fn points(g: &Geo) -> Vec<[f64; 3]> {
     g.pos().chunks(3).map(|c| [c[0], c[1], c[2]]).collect()
 }
 
-/// The height of triangle (p, q, r) over (x, z), in plan; None outside its footprint or on edge (`support/geometry.ts`).
+/// The height of triangle (p, q, r) over (x, z), in plan; None outside its footprint or on edge.
 pub(super) fn height_over(p: [f64; 3], q: [f64; 3], r: [f64; 3], x: f64, z: f64) -> Option<f64> {
     let d = (q[0] - p[0]) * (r[2] - p[2]) - (r[0] - p[0]) * (q[2] - p[2]);
     if d.abs() < 1e-9 {
@@ -101,9 +100,9 @@ pub(super) fn close(a: f64, b: f64, digits: i32) -> bool {
 }
 
 #[test]
-fn the_pitches_are_the_ts_ones() {
+fn the_pitches_match_the_golden() {
     // Goldens: `Math.tan((d * Math.PI) / 180)` for 34, 46, 20 and 30 degrees, as `libm` (the wasm's) has
-    // them: 46° and 30° one ulp over macOS's (bun there).
+    // them: 46° and 30° one ulp over macOS's.
     assert_eq!(tan_deg(34.0), 0.6745085168424267);
     assert_eq!(tan_deg(46.0), 1.0355303137905694);
     assert_eq!(tan_deg(20.0), 0.36397023426620234);

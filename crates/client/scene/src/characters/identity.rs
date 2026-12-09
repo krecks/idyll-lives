@@ -1,6 +1,5 @@
 //! A resident's own face: the identity channels (`id.<name>` morphs after the expressions') at the weights of its
-//! look (`Appearance.face`; a look without one gets a face from the resident's id, so nobody shares one): a port of
-//! characters/identity.ts (S-03).
+//! look (`Appearance.face`; a look without one gets a face from the resident's id, so nobody shares one).
 //!
 //! The weights are static: `write_identity` puts them once, when the resident is built, into the row's identity
 //! texels, which the vertex shader's morph loop reads after the expression's. The eyeballs turn on bones, so what the
@@ -90,9 +89,9 @@ mod tests {
     use super::*;
     use crate::characters::data::golden::{misc, set_with_child};
 
-    /// `faceOf` (a face from an id) and `writeIdentity` against the TS's (tests/golden/make_misc.ts).
+    /// `faceOf` (a face from an id) and `writeIdentity` against the golden (`misc.json`).
     #[test]
-    fn identity_equals_the_ts() {
+    fn identity_matches_the_golden() {
         let set = set_with_child();
         let morphs = set.morphs.as_ref().unwrap();
         for g in misc()["identity"].as_array().unwrap() {

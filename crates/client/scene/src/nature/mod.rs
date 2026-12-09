@@ -1,15 +1,13 @@
-//! Nature (S-07): a port of web/src/render/shared/nature.ts, grass.ts, renderData.ts and render/landFixture.ts.
+//! Nature.
 //!
 //! The engine-neutral half of the landscape round the town: the land's shape, the terrain's colours, where the woods
 //! and the lawn's flowers grow (`layout`), the lawn hidden indoors (`lawn_mask`), the garden dressing and the wind
 //! (`decor`), the lawn's grass as the GPU reads it (`grass`), the landscape's data as the job worker builds it
 //! (`render_data`), and the land's debug fixture (`fixture`). Nothing here draws.
 //!
-//! The TS's async `pace` callbacks are gone (the job worker runs these to the end); its module caches (`bareTiles`'s
-//! last answer, `townGrass`'s world per field, `patchwork`'s per land version) are kept by their callers (`BareTiles`,
+//! The job worker runs these to the end; their caches (the bare tiles' last answer, the town grass's world per field,
+//! the patchwork per land version) are kept by their callers (`BareTiles`,
 //! `GrassField::made_for`, `Painter`).
-
-// The port keeps the TS's shapes: its nested ifs, its long argument lists and its tuples of state.
 #![allow(
     clippy::collapsible_if,
     clippy::type_complexity,

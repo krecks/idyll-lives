@@ -1,4 +1,4 @@
-//! The pose row layout: a port of web/src/render/shared/characters/layout.ts (W0-083).
+//! The pose row layout.
 
 /// Texels a bone: its skinning matrix's rows 0, 1 and 2 (an affine matrix: the fourth is 0 0 0 1), so the
 /// shader reads three a bone, not four.
@@ -9,7 +9,7 @@ pub const BONE_FLOATS: usize = BONE_TEXELS * 4;
 /// Appearance texels per resident, after its bone matrices: the outfit's nine, then the lag texels.
 pub const APPEARANCE_TEXELS: usize = 11;
 
-/// The lag texels, written every frame a resident is posed (the `SWAY_TEXEL` object of the TS).
+/// The lag texels, written every frame a resident is posed.
 pub struct SwayTexel {
     pub hair: usize,
     pub hem: usize,
@@ -59,7 +59,4 @@ mod tests {
             (1, 2, 3, 4)
         );
     }
-
-    // not ported: faces.test.ts cases need the face mixer / identity modules (they only import
-    // IDENTITY_PAIRS and MORPH_PAIRS from this one).
 }

@@ -1,5 +1,4 @@
-//! When the world is built again with model files that came after failing: a port of
-//! web/src/render/shared/modelRefresh.ts. Sans-IO: there is no timer here. `file_arrived` says how long to wait
+//! When the world is built again with model files that came after failing. Sans-IO: there is no timer here. `file_arrived` says how long to wait
 //! (re-arming the owner's one timer), and `fire` (the timer going off) and `hold(false)` return the urls to flush.
 
 /// The wait (ms) after the last file came, and the longest from the first.
@@ -8,7 +7,7 @@ pub const FILES_WAIT_MS: f64 = 5000.0;
 
 #[derive(Default)]
 pub struct ModelRefresh {
-    /// In arrival order, each url once (the TS Set's).
+    /// In arrival order, each url once.
     arrived: Vec<String>,
     since: f64,
     held: bool,

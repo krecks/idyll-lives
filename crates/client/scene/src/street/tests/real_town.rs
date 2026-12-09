@@ -1,4 +1,4 @@
-//! web/tests/realTown.test.ts: the real town's contracts (`core/protocol.ts`): a household's plot may be a flat, past the
+//! The real town's contracts: a household's plot may be a flat, past the
 //! ground lots; `flat_of` and `lot_of` take it to its flat and its building's lot, and a ground lot to itself.
 
 use super::fixtures::real_town_json;

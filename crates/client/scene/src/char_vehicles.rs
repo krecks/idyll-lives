@@ -1,4 +1,4 @@
-//! Bikes and scooters under riders: a port of web/src/render/shared/characters/vehicles.ts (W0-085).
+//! Bikes and scooters under riders.
 
 /// What a thing to ride is, as drawn ridden.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -7,7 +7,7 @@ pub enum MountKind {
     Scooter,
 }
 
-/// The rider's clips (`clips/rides.ts`): sat on a grown-up's bike or a child's, or stood on an e-scooter.
+/// The rider's clips (`characters::clips::rides`): sat on a grown-up's bike or a child's, or stood on an e-scooter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MountClip {
     RideBike,
@@ -16,7 +16,7 @@ pub enum MountClip {
 }
 
 impl MountClip {
-    /// The clip's name as the TypeScript spells it.
+    /// The clip's name in the character set.
     pub fn name(self) -> &'static str {
         match self {
             MountClip::RideBike => "rideBike",
@@ -95,7 +95,7 @@ const fn cranks(x: f64, h: f64, len: f64, out: f64, gear: f64) -> Option<Cranks>
     })
 }
 
-/// The mounts by object id, in the TypeScript's key order.
+/// The mounts by object id.
 pub const MOUNTS: [(&str, Mount); 7] = [
     (
         "bicycle",
@@ -204,7 +204,6 @@ pub const MOUNT_SECONDS: f64 = 0.45;
 /// Pedalling no faster than this (turns a second): sped-up games would only blur the legs.
 pub const MOST_CADENCE: f64 = 1.6;
 
-// not ported: no test case in web/tests touches this module (bikeRide, riderReveal do not name it).
 #[cfg(test)]
 mod tests {
     use super::*;

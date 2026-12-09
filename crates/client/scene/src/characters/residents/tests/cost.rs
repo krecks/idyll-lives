@@ -1,5 +1,4 @@
-//! web/tests/residentsCost.test.ts: what the residents cost the GPU and the shadow map, and residentsGround.test.ts:
-//! residents on the land.
+//! What the residents cost the GPU and the shadow map, and residents on the land.
 
 use super::*;
 use client_base::lens::{DEFAULT_ORBIT, LENS, RADIUS_LIMITS};
@@ -484,7 +483,7 @@ fn the_pose_textures_rows_are_the_skinning_matrices() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// residentsGround.test.ts
+// Residents on the land.
 
 /// Walking speed (m/s) along +x from x = 0, and how long (s).
 const SPEED: f64 = 1.3;

@@ -1,4 +1,4 @@
-//! Zone fields: a port of web/src/render/shared/zones.ts (W0-076).
+//! Zone fields.
 
 use std::collections::{HashMap, HashSet};
 
@@ -44,7 +44,7 @@ pub struct ZoneField {
 }
 
 impl ZoneField {
-    /// `masks`: kinds drawn from a grid of cells instead of `zones`' outlines (the land's cover, `game/land.ts`:
+    /// `masks`: kinds drawn from a grid of cells instead of `zones`' outlines (the land's cover:
     /// `gw` x `gd` cells of `ZONE_CELL` m, 1 inside), each `set_mask`'s way; the outlines of those kinds are left out.
     pub fn new(zones: &[WorldZone], w: f64, d: f64, masks: Option<&[(ZoneKind, &[u8])]>) -> Self {
         let gw = (w / ZONE_CELL).ceil().max(1.0) as usize;

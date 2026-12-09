@@ -1,5 +1,5 @@
 //! The rows drawn: the seated share and the sway texels of a row, quilts, part meshes and their instance rows
-//! (residents.ts `writeSit`, `writeSway`, `writeBlanket`, `addQuilt`, `partMesh`, `setInstances`, `faceDetail`).
+//! (`write_sit`, `write_sway`, `write_blanket`, `add_quilt`, `part_mesh`, `set_instances`, `face_detail`).
 
 use super::frame::LIE;
 use super::*;

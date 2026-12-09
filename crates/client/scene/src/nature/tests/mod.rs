@@ -1,5 +1,5 @@
-//! The nature tests: ports of web/tests landRelief, landBake (the cases that need the landscape), farmland (the ground's
-//! own colour), grass and renderData.slow, with goldens from the TS (`golden.ts`).
+//! The nature tests: relief, the land survey (the cases that need the landscape), farmland (the ground's own colour),
+//! grass and the job's render data, with a golden (`golden.json`).
 
 mod bake;
 mod farmland;

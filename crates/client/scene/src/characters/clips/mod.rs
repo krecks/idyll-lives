@@ -1,6 +1,6 @@
-//! The residents' animation clips, made in code (`dsl`) and baked when the character set loads: a port of
-//! characters/clips/index.ts (S-03). Every name the runtime plays must be here. Arm and leg placement uses the IK
-//! helpers in `ik` (on the reference skeleton, while the clips bake).
+//! The residents' animation clips, made in code (`dsl`) and baked when the character set loads. Every name the runtime
+//! plays must be here. Arm and leg placement uses the IK helpers in `ik` (on the reference skeleton, while the clips
+//! bake).
 
 pub mod action;
 pub mod baby;
@@ -65,17 +65,17 @@ mod tests {
     use crate::characters::clips::locomotion::{turn_clip, turn_def};
     use crate::characters::data::testing::set;
 
-    /// The TS client's baked clips (`tests/golden/make_clips.ts`): per clip its frames, speed, duration and a sample
+    /// The recorded baked clips (`clips.json`): per clip its frames, speed, duration and a sample
     /// of `q` and `pelvis`.
     fn golden() -> serde_json::Value {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/clips.json");
         serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
     }
 
-    /// Every clip this port has equals the TS's: frames, loop, speed, duration; `q` within 3 of 32767 (a rounding
+    /// Every clip baked equals the recorded one: frames, loop, speed, duration; `q` within 3 of 32767 (a rounding
     /// edge hit by a last-bit difference in a sine), the pelvis within a micrometre.
     #[test]
-    fn the_baked_clips_equal_the_ts_clips() {
+    fn the_baked_clips_match_the_golden() {
         let set = set();
         let gold = golden();
         let mut clips: Vec<(String, Clip)> = build_clips(&set);
@@ -93,7 +93,7 @@ mod tests {
         }
         for (name, c) in &clips {
             let g = &gold[name];
-            assert!(g.is_object(), "{name}: not in the TS");
+            assert!(g.is_object(), "{name}: not in the golden");
             assert_eq!(
                 c.frames as u64,
                 g["frames"].as_u64().unwrap(),
@@ -130,7 +130,7 @@ mod tests {
         }
         assert!(
             missing.is_empty(),
-            "clips of the TS this port lacks: {missing:?}"
+            "clips of the golden not baked: {missing:?}"
         );
         let _ = turn_clip;
     }

@@ -1,4 +1,4 @@
-//! The lines painted along the roads (engine-neutral): a port of web/src/render/shared/markings.ts (S-05).
+//! The lines painted along the roads (engine-neutral).
 //!
 //! Into the road markings' mesh (vertex colours in the road paint) with the junctions' stop lines and zebras
 //! (`road_meshes`): an avenue's and a motorway's lanes going the same way parted by dashed lines; a motorway's and a

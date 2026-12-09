@@ -1,16 +1,16 @@
 //! Sims as skinned, animated characters, engine-neutral: what they do and how they are posed, frame by frame, and
 //! the numbers the renderer draws them from (the pose texture's rows, each part's rows, the props', quilts' and the
-//! selection ring's matrices). A port of web/src/render/shared/characters/residents.ts (S-04); the renderer draws
-//! them through a `ResidentView` (`view`, R-06).
+//! selection ring's matrices). The renderer draws
+//! them through a `ResidentView` (`view`).
 //!
-//! The TS's performance model holds: one mesh per (body, part) drawn instanced, skinning on the GPU from the pose
+//! The performance model: one mesh per (body, part) drawn instanced, skinning on the GPU from the pose
 //! texture, the CPU posing every visible resident once a frame (those far off every few frames, `FAR_EVERY`) and
 //! uploading only the bands of rows that changed; no allocations per frame once warm (the props' keys are interned,
 //! the action tables' answers kept per input).
 //!
-//! What differs from the TS, by design (Rust and sans-IO):
-//! - Files come through `CharacterFiles` (the TS fetched them itself): `init`, `build` and `close_up` are async on it.
-//! - Props are built by the owner between frames (`build_props`: the TS fired the view's promise and forgot it); a
+//! Sans-IO:
+//! - Files come through `CharacterFiles`: `init`, `build` and `close_up` are async on it.
+//! - Props are built by the owner between frames (`build_props`); a
 //!   model file that came after failing is passed in (`model_file_arrived`) instead of a listener on the view.
 //! - `performance.now()` (the voice lines' clock and `updateMs`) is `set_clock_ms`'s value, the owner's.
 //! - The `?debug` window hooks are not here (the dev overlay reads the public fields).
@@ -91,7 +91,7 @@ const REST_CELL: f64 = 4.0;
 fn rest_cell(v: f64) -> f64 {
     (v / REST_CELL).floor()
 }
-/// A square's key (`cx * 0x10000 + cz`, as the TS has it).
+/// A square's key (`cx * 0x10000 + cz`).
 fn rest_key(cx: f64, cz: f64) -> i64 {
     (cx * 65536.0 + cz) as i64
 }
@@ -110,14 +110,14 @@ fn max_alpha(step_ms: f64) -> f64 {
     1.0 + MAX_EXTRAPOLATION_MS / step_ms
 }
 
-/// Where the files of the character set come from (the TS's `fetch`, through the build's gzipped copies): the bytes
+/// Where the files of the character set come from (through the build's gzipped copies): the bytes
 /// of `url`, None when it doesn't come.
 #[allow(async_fn_in_trait)]
 pub trait CharacterFiles {
     async fn fetch(&mut self, url: &str) -> Option<Vec<u8>>;
 }
 
-/// `name` resolved against the set's `url` (the TS's `new URL(name, base)` for the set's plain file names).
+/// `name` resolved against the set's `url` (for the set's plain file names).
 fn file_of(url: &str, name: &str) -> String {
     match url.rfind('/') {
         Some(at) => format!("{}{name}", &url[..=at]),
@@ -127,7 +127,7 @@ fn file_of(url: &str, name: &str) -> String {
 
 thread_local! {
     /// The sets loaded, by URL: the residents, the faces and the previews each start one, and making its clips takes
-    /// ~0.5 s of this thread (a long task at the game's start in WebKit, U-15), so it is made once.
+    /// ~0.5 s of this thread (a long task at the game's start in WebKit), so it is made once.
     static SETS: RefCell<HashMap<String, CharacterSet>> = RefCell::default();
 }
 
@@ -173,7 +173,7 @@ async fn fetch_set(files: &mut impl CharacterFiles, url: &str) -> Result<Charact
     CharacterSet::parse(url, &rig, &bufs, anim.as_deref())
 }
 
-/// What `build` builds the residents from (the TS's `world` and the extra fields a preview gives its Sims).
+/// What `build` builds the residents from (the world and the extra fields a preview gives its Sims).
 #[derive(Default, Clone, Copy)]
 pub struct World<'a> {
     pub sims: &'a [SimInfo],
@@ -206,7 +206,7 @@ pub struct ParkedAt {
     pub yaw: f64,
 }
 
-/// What a frame poses the residents by (the TS's `FrameState` with its layout).
+/// What a frame poses the residents by.
 pub struct ResidentFrame<'a> {
     pub prev: &'a [f32],
     pub curr: &'a [f32],
@@ -324,7 +324,7 @@ impl Bones {
     }
 }
 
-/// A part mesh (`parts.ts` `PartMesh`): its mesh, whether drawn, the rows drawn now (`settings`, `count`), every
+/// A part mesh: its mesh, whether drawn, the rows drawn now (`settings`, `count`), every
 /// row wearing it (`all`), the face size it needs (`detail`), the range it's drawn at and its shell bit.
 pub struct PartMesh<M> {
     pub mesh: M,
@@ -358,9 +358,9 @@ struct Ghost {
     clip: &'static str,
 }
 
-/// No prop in a slot (the TS's `null`): slots hold interned prop keys (`prop_keys`).
+/// No prop in a slot: slots hold interned prop keys (`prop_keys`).
 pub(crate) const NONE: u32 = u32::MAX;
-/// A prop slot (the TS's `(string | null)[]` per row).
+/// A prop slot (one per row).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Slot {
     Held,
@@ -461,7 +461,7 @@ pub struct Characters<V: ResidentView> {
     storey_depth: f64,
     pub(crate) object_by_id: HashMap<i64, Rc<PlacedObject>>,
     tables: HashMap<i64, TableRoom>,
-    /// Seat ids by the placed object (the TS's `Map<PlacedObject, number>`, by address).
+    /// Seat ids by the placed object (by address).
     seat_ids: HashMap<*const PlacedObject, i64>,
     footstools: Vec<Rc<PlacedObject>>,
     ride_of: Option<RideOf>,
@@ -618,7 +618,7 @@ pub struct Characters<V: ResidentView> {
     beds: HashMap<String, bool>,
     land_y: Vec<f64>,
     ghosts: Vec<Ghost>,
-    /// The owner's clock (ms; the TS's `performance.now()`): voice lines play by it.
+    /// The owner's clock (ms): voice lines play by it.
     clock_ms: f64,
     pub(crate) actions: ActionCache,
     gestures: HashMap<u32, HashMap<String, Gesture>>,
@@ -868,7 +868,7 @@ impl<V: ResidentView> Characters<V> {
     pub fn width(&self) -> usize {
         self.width
     }
-    /// The owner's clock now (ms: the TS's `performance.now()`), for the voice lines.
+    /// The owner's clock now (ms), for the voice lines.
     pub fn set_clock_ms(&mut self, ms: f64) {
         self.clock_ms = ms;
     }
@@ -1196,7 +1196,7 @@ impl<V: ResidentView> Characters<V> {
         }
         self.view.ring_moved();
     }
-    /// The quilts as last written (the renderer keeps no reference to their arrays, R-06): each one's mesh, its
+    /// The quilts as last written (the renderer keeps no reference to their arrays): each one's mesh, its
     /// copies' matrices (16 floats each), `ext` (2 each) and `tint` (3 each), and how many it draws.
     pub fn quilts(&self) -> impl Iterator<Item = (&V::Quilt, &[f32], &[f32], &[f32], usize)> {
         self.blankets
@@ -1855,7 +1855,7 @@ impl<V: ResidentView> Characters<V> {
                 Some(&self.finger_mask),
             );
             reset_additive(&mut self.add);
-            // (The TS's ghost is `{ ...base }`: it shares the first resident's bearing array, eased by each in turn.)
+            // (A ghost shares the first resident's bearing, eased by each in turn.)
             let base = self
                 .sims
                 .iter()

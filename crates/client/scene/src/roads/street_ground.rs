@@ -1,4 +1,4 @@
-//! The town's paved ground near, as the street's chunks draw it: a port of web/src/render/shared/streetGround.ts (S-05).
+//! The town's paved ground near, as the street's chunks draw it.
 //!
 //! For each stream chunk, the tiles `town_paving` paves, in cells of 2 m or less draped over the ground (a tile along a
 //! piece's edge only as far as the edge, `TownPaving::parts`), the stone's courses as joints between them; the car parks'
@@ -8,9 +8,9 @@
 //! Each surface is the street's own (the pavement's slabs, the garden paths' paving, the road's asphalt), toned by vertex so
 //! that it shows the colour the far map paints it (`PAVING_LOOK`).
 //!
-//! Differences from the TS: the caches (`WeakMap`s by paving and by surface) live in `StreetGround` and `Terrain`, which
-//! the caller keeps; `streetGround`, which wrote into the street's `ChunkPlan` (S-06's), returns what it adds
-//! (`PlanAdds`); `GroundLayer` (street.ts) is defined here for S-06 to use; `lots_filled` (nature.ts) is here for S-07.
+//! The caches (by paving and by surface) live in `StreetGround` and `Terrain`, which the caller keeps; the chunk's
+//! share is returned (`PlanAdds`) for the street's `ChunkPlan`; `GroundLayer` and `lots_filled` are here for the street
+//! and the landscape to use.
 
 use super::paving::PathGround;
 use super::town_paving::{
@@ -29,7 +29,7 @@ use client_worldgen::roads_basics::centroid;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-/// A layer of the ground a street chunk draws (`street.ts` `GroundLayer`).
+/// A layer of the ground a street chunk draws .
 pub struct GroundLayer {
     pub name: String,
     pub material: String,
@@ -200,7 +200,7 @@ impl Terrain {
 /// The surface's graded land (`BuiltSurface.conformed`) with the samples inside the first `count` of its plots (the world's
 /// lots) carried in from the land round them: ring by ring from their edges, each the mean of its neighbours reached
 /// already. A sample of a lot beside another lot (a step or less apart) keeps its pad, so does one beside land within
-/// `SKIRT_MOST` of its pad (nature.ts `lotsFilled`).
+/// `SKIRT_MOST` of its pad.
 pub fn lots_filled(surface: &BuiltSurface, count: usize) -> Vec<f32> {
     let (cols, rows) = (surface.cols, surface.rows);
     let conformed = &surface.conformed;
@@ -587,7 +587,7 @@ pub struct PlanAdds {
     pub ground: Vec<GroundLayer>,
 }
 
-/// A paving's chunks, shares and keys, worked out once for it (the TS keeps them in `WeakMap`s by paving).
+/// A paving's chunks, shares and keys, worked out once for it.
 pub struct StreetGround<'a> {
     pub paving: &'a TownPaving,
     shares: HashMap<i64, Share>,

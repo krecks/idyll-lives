@@ -1,6 +1,5 @@
-//! The cars' tests: `carBodies`, `carDoors`, `carPaint`, `carRows`, `carWay`, `houseCar`, the car part of `builtDump` and
-//! the pose of `carRide` (`web/tests`), and the meshes, parked cars, doors, garages and ways held to the TS's own values
-//! (`tests/golden/make_cars.ts` writes `cars.json` from `render/shared/cars.ts`).
+//! The cars' tests: bodies, doors, paint, rows, ways, a house's car, the car part of the built dump and the pose of a
+//! ride, and the meshes, parked cars, doors, garages and ways held to their golden (`cars.json`, recorded once).
 
 use super::way::{Way, WayPose, pose_on_way, way_of};
 use super::*;
@@ -31,7 +30,7 @@ fn num(v: &Value) -> f64 {
     v.as_f64().unwrap()
 }
 
-/// serde_json reads a float to within an ulp of the TS's own (no `float_roundtrip`): held to 1e-12 relative.
+/// serde_json reads a float to within an ulp of the golden's (no `float_roundtrip`): held to 1e-12 relative.
 fn near(a: f64, b: f64) -> bool {
     (a - b).abs() <= 1e-12 * b.abs().max(1.0)
 }
@@ -618,7 +617,7 @@ fn the_taxi_has_its_band_on_its_doors_when_they_are_apart_and_the_body_without_t
 
 #[test]
 fn a_car_dumped_winds_as_its_normals_say() {
-    // (The gate's sample of each car, `tools/built/samples.ts`: the body painted shut, with its wheels; a triangle's
+    // (The gate's sample of each car: the body painted shut, with its wheels; a triangle's
     // winding follows its vertices' normal once the game's z is mirrored, so a sliver has none to speak of.)
     for body in &CARS {
         let m = mesh(|p| paint_car(p, body, "#808080", false, true, 1));
@@ -1004,7 +1003,7 @@ fn someone_sat_in_a_car_goes_with_it_rigidly_turned_and_all() {
     assert!(carried_along(body, &from, &to, from.x + 10.0, from.z, 0.0).is_none());
 }
 
-// ---- held to the TS ----
+// ---- held to the golden ----
 
 fn fnv_f32(a: &[f32]) -> u32 {
     a.iter().fold(2166136261u32, |h, v| {
@@ -1017,7 +1016,7 @@ fn fnv_u32(a: impl Iterator<Item = u32>) -> u32 {
 }
 
 #[test]
-fn every_part_of_every_car_is_the_mesh_the_ts_paints() {
+fn every_part_of_every_car_matches_the_golden_mesh() {
     let g = golden()["meshes"].as_object().unwrap();
     let mut seen = 0;
     let check = |key: String, m: crate::geometry::MeshData| {
@@ -1084,7 +1083,7 @@ fn every_part_of_every_car_is_the_mesh_the_ts_paints() {
 }
 
 #[test]
-fn doors_wheels_and_paints_are_the_ts() {
+fn doors_wheels_and_paints_match_the_golden() {
     let g = golden();
     for (k, body) in CARS.iter().enumerate() {
         for d in 0..4 {
@@ -1143,7 +1142,7 @@ fn doors_wheels_and_paints_are_the_ts() {
 }
 
 #[test]
-fn doors_swing_as_the_ts_has_them() {
+fn doors_swing_as_the_golden_has_them() {
     for s in golden()["swings"].as_array().unwrap() {
         let at = |v: &Value| CarAt {
             x: num(&v["x"]),
@@ -1175,7 +1174,7 @@ fn same_car(a: Option<ParkedCar>, b: Option<ParkedCar>) -> bool {
 }
 
 #[test]
-fn parked_cars_stand_as_the_ts_parks_them() {
+fn parked_cars_stand_as_the_golden_has_them() {
     let car_of = |v: &Value| -> Option<ParkedCar> {
         (!v.is_null()).then(|| ParkedCar {
             x: num(&v["x"]),
@@ -1230,7 +1229,7 @@ fn parked_cars_stand_as_the_ts_parks_them() {
 }
 
 #[test]
-fn garages_are_the_ts() {
+fn garages_match_the_golden() {
     let garage_of = |v: &Value| -> Option<Garage> {
         (!v.is_null()).then(|| Garage {
             x0: num(&v["x0"]),
@@ -1271,7 +1270,7 @@ fn garages_are_the_ts() {
 }
 
 #[test]
-fn a_way_is_walked_as_the_ts_walks_it() {
+fn a_way_is_walked_as_the_golden_has_it() {
     for c in golden()["poses"].as_array().unwrap() {
         let snap: Vec<f32> = c["pts"]
             .as_array()
@@ -1304,7 +1303,7 @@ fn a_way_is_walked_as_the_ts_walks_it() {
 }
 
 #[test]
-fn those_riding_are_carried_as_the_ts_carries_them() {
+fn those_riding_are_carried_as_the_golden_has_them() {
     let (mut hits, mut misses) = (0, 0);
     for c in golden()["carried"].as_array().unwrap() {
         let pose = |v: &Value| CarPose {
@@ -1336,7 +1335,7 @@ fn those_riding_are_carried_as_the_ts_carries_them() {
 }
 
 /// `cargo test --release -p client-scene --lib car_mesh_time -- --ignored --nocapture`: every body at every age painted
-/// whole with its wheels, 20 rounds (the TS in bun: 0.6 ms a car).
+/// whole with its wheels, 20 rounds.
 #[test]
 #[ignore]
 fn car_mesh_time() {
@@ -1357,7 +1356,7 @@ fn car_mesh_time() {
 }
 
 /// The town's generator parks a household's car and puts up its garage as the street draws them (client-worldgen
-/// `town.rs` keeps the family cars' sizes and the garage rules beside the generator, G-06): the same.
+/// `town.rs` keeps the family cars' sizes and the garage rules beside the generator): the same.
 #[test]
 fn the_towns_cars_and_garages_are_the_streets() {
     use client_worldgen::town::{self as town, Facing};

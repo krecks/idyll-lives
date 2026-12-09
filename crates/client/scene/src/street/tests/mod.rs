@@ -1,4 +1,4 @@
-//! The street port held to the TS: the golden (`golden.ts`, run in bun on web/src) and the ported test files.
+//! The street's tests: the golden and the cases by area.
 
 mod building_dress;
 mod fences;
@@ -27,7 +27,7 @@ pub fn de<T: serde::de::DeserializeOwned>(v: &Value) -> T {
     serde_json::from_value(v.clone()).expect("a golden value")
 }
 
-/// `stat` of golden.ts: counts, and each array's sum weighted by `(i % 7) + 1`.
+/// A geometry's stat: counts, and each array's sum weighted by `(i % 7) + 1`.
 pub fn stat(g: &Geo) -> Value {
     fn sum<T: Copy + Into<f64>>(a: &[T]) -> f64 {
         a.iter()
@@ -46,7 +46,7 @@ pub fn wsum(a: &[f64]) -> f64 {
         .sum()
 }
 
-/// Whether `a` (ours) is `b` (the TS's): numbers within a millionth (relative), all else equal.
+/// Whether `a` (ours) is `b` (the golden's): numbers within a millionth (relative), all else equal.
 pub fn same(a: &Value, b: &Value, at: &str, wrong: &mut Vec<String>) {
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => {
@@ -89,7 +89,7 @@ pub fn check(ours: Value, theirs: &Value) {
     );
 }
 
-/// A world from a TS fixture's JSON: the fields the TS tests leave out filled in.
+/// A world from a fixture's JSON: the fields it leaves out filled in.
 pub fn world(v: &Value) -> WorldStructure {
     let m = json!({ "positions": [], "normals": [], "uvs": [], "indices": [] });
     let mut w = json!({ "version": 0, "lotVersion": 0, "mode": "living", "exits": [], "sims": [], "households": [], "walls": [], "openings": [], "objects": [], "meshes": { "walls": m, "wallsLow": m, "floors": m } });

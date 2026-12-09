@@ -1,5 +1,5 @@
 //! Helpers for the clips: rotation matrices and the DSL's Euler angles, forward kinematics of a pose on the
-//! reference skeleton, and two-bone IK for the arms and legs: a port of characters/clips/ik.ts (S-03). Everything
+//! reference skeleton, and two-bone IK for the arms and legs. Everything
 //! works in model space of the reference skeleton (metres, +z forward, the resident's left at -x) and only while
 //! the clips bake.
 

@@ -1,11 +1,11 @@
-//! The landscape's data as a job worker builds it: a port of web/src/render/shared/renderData.ts (S-07).
+//! The landscape's data as a job worker builds it.
 //!
 //! The grass field's land part (`land_grass`, a texel a metre over the land: seconds of work round a big world), the
 //! terrain's heights and colours (`Painter::shade_terrain`) and the land surveyed as a height field (`bake_land`). The
 //! job lays the land out again from the same world (`land_world`: deterministic, the same numbers as the client's) and
 //! sends back arrays; the client only builds buffers and textures from them, and makes the town's mask itself
-//! (`with_town_grass`). The TS's worker plumbing (`LazyWorker`, `OffThreadLand`, the message types) is the job
-//! worker's (A-04); the town's road mesh it also made is `roads::road_meshes::town_road_mesh`.
+//! (`with_town_grass`). The worker plumbing is the job worker's; the town's road mesh is
+//! `roads::road_meshes::town_road_mesh`.
 
 use super::grass::{GrassField, land_grass, town_grass};
 use super::{Growth, LandscapeLayout, ground_depth};
@@ -83,7 +83,7 @@ pub fn with_town_grass(mut land: GrassField, world: &WorldStructure) -> GrassFie
     land
 }
 
-/// The `land-grass` job (`job_main`'s `run`, U-07T): `input` is `land_world`'s JSON; the answer is the grass field's
+/// The `land-grass` job (`job_main`'s `run`): `input` is `land_world`'s JSON; the answer is the grass field's
 /// land part (`land_grass` with the layout's own margin, `ring`) as `grass_bytes` writes it.
 pub fn grass_job(input: &[u8]) -> Result<Vec<u8>, String> {
     let world: WorldStructure = serde_json::from_slice(input).map_err(|e| e.to_string())?;

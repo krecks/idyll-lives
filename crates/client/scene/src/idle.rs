@@ -1,4 +1,4 @@
-//! Work done in idle moments: a port of web/src/render/shared/idle.ts. A worker has no `requestIdleCallback`, so an
+//! Work done in idle moments. A worker has no `requestIdleCallback`, so an
 //! idle moment is the frame's slack: the owner, after a frame, calls `slack_moment` with the time its frame budget
 //! has left. Sans-IO: the caller reads the clock and runs the timer.
 

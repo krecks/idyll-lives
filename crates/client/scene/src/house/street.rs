@@ -1,6 +1,4 @@
-//! A house's far versions and the street's neighbours (house.ts `topOver`, `farRoof`, `stacks`, `roofTop`,
-//! `storeyBoxes`, `exteriorCover`, `exterior`, `farHouse`, `farLook`, `silhouettes`, `neighbourPanes`, `porch`,
-//! `porchPiece`).
+//! A house's far versions and the street's neighbours, and porches.
 
 use std::collections::{HashMap, HashSet};
 
@@ -194,7 +192,7 @@ impl HousePlanner {
         house: WallBox,
         storeys: f64,
     ) -> f64 {
-        // shortcut: the TS keeps the faced walls per wall list (a WeakMap); here they are found on every call (a town's
+        // shortcut: the faced walls are found on every call (a town's
         // walls once a house). Upgrade to a cache the caller keeps if the street's plan shows it in a profile.
         let mut faced = HashMap::new();
         for e in walls {

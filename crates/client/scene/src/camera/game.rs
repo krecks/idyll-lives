@@ -1,10 +1,10 @@
-//! The game camera: a port of web/src/render/pc/camera.ts (`GameCamera`) without the engine. An orbit pose in game
+//! The game camera (`GameCamera`) without the engine. An orbit pose in game
 //! space (`orbit.rs`'s conventions: the eye at `target + radius * (cos α sin β, cos β, sin α sin β)`, y up), its
 //! planes, the rays through the canvas and points projected back onto it.
 //!
-//! Game space is used as it is (left-handed, y up; RUST-PLAN.md 2): no mirror, no z turned round. The view is the
+//! Game space is used as it is (left-handed, y up): no mirror, no z turned round. The view is the
 //! left-handed look-at with up y (`client_render::lot::look_at`), the depth reversed-Z 0..1 (1 at the near plane).
-//! Heights are the engine's (game heights less the datum, `space.ts`): what is drawn adds the datum back (`drawn`).
+//! Heights are the engine's (game heights less the datum): what is drawn adds the datum back (`drawn`).
 
 use crate::overview_camera::view_shift;
 use client_base::lens::Lens;
@@ -249,8 +249,7 @@ mod tests {
     use client_base::lens::LENS;
     use serde_json::Value;
 
-    // Goldens: the TS `GameCamera` (PlayCanvas, a null device, LENS, 1600 × 900), `bun` on
-    // render-plan/notes/S-10.md's script; PlayCanvas works in f32, hence the tolerances.
+    // Goldens: recorded poses, rays and projections (LENS, 1600 × 900), computed in f32, hence the tolerances.
     const GOLD: &str = include_str!("game_gold.json");
 
     fn close(a: f64, b: &Value, tol: f64, what: &str) {
@@ -259,7 +258,7 @@ mod tests {
     }
 
     #[test]
-    fn poses_rays_and_projections_are_the_ts_cameras() {
+    fn poses_rays_and_projections_match_the_golden() {
         let gold: Vec<Value> = serde_json::from_str(GOLD).unwrap();
         let (w, h) = (1600.0, 900.0);
         let pts = [
@@ -291,7 +290,7 @@ mod tests {
                     Some(s) => (0..2).for_each(|i| close(s[i], &g["proj"][k][i], 1e-4, "project")),
                     None => assert!(
                         g["proj"][k].is_null(),
-                        "project {k}: none, TS {}",
+                        "project {k}: none, golden {}",
                         g["proj"][k]
                     ),
                 }
@@ -301,7 +300,7 @@ mod tests {
                     }
                     None => assert!(
                         g["pw"][k].is_null(),
-                        "project_with {k}: none, TS {}",
+                        "project_with {k}: none, golden {}",
                         g["pw"][k]
                     ),
                 }

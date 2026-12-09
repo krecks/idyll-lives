@@ -1,10 +1,9 @@
 //! Games and sport at things (`ACTIONS.play`, `ACTIONS.exercise` and `STEP_IN` pick them by object): darts thrown at
 //! the board, a pool shot bent over the rail, a foosball table's rods turned, a table-tennis rally, plates smashed
-//! into the bin, a bouldering problem climbed on the wall and a yoga flow on the mat: a port of
-//! characters/clips/games.ts (S-03). Things at fixed heights have their clips in sizes, as the climbing frame's
-//! (`street`): each is fitted to a body of its share `s` of the reference skeleton's size, standing `to` m from the
-//! object's middle. The darts, the rally and the yoga are body-relative: one size. The cue, the bat and the darts
-//! are drawn in the hands, the hands close on them.
+//! into the bin, a bouldering problem climbed on the wall and a yoga flow on the mat. Things at fixed heights have
+//! their clips in sizes, as the climbing frame's (`street`): each is fitted to a body of its share `s` of the reference
+//! skeleton's size, standing `to` m from the object's middle. The darts, the rally and the yoga are body-relative: one
+//! size. The cue, the bat and the darts are drawn in the hands, the hands close on them.
 
 use super::dsl::{ClipDef, ClipOptions, PoseSpec, Rot, Vec3, cycle};
 use super::idle::{ArmAt, TAU, breathe, hang_arms_default};

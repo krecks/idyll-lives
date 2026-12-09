@@ -1,4 +1,4 @@
-//! A room's lamp bounce and sky share: a port of web/src/render/shared/roomLight.ts (W0-059).
+//! A room's lamp bounce and sky share.
 
 use std::sync::LazyLock;
 

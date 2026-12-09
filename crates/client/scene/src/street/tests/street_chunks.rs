@@ -1,4 +1,4 @@
-//! web/tests/streetChunks.test.ts, the same cases and values: the street planned chunk by chunk (`TownStreet`), a focus
+//! The street planned chunk by chunk (`TownStreet`), a focus
 //! moving plans only the chunks round it again, a thing moved only its lot's chunk, a street that planned many focus lots
 //! gives what a fresh one gives; the taxi ranks; land the town follows; a lot removed; a road added; a street handed on.
 
@@ -215,7 +215,7 @@ fn far_off_a_chunk_kept_between_builds_follows_a_house_re_roofed_or_grown_a_wall
 
 #[test]
 fn a_chunk_planned_again_never_hands_back_the_lists_of_its_instances_it_gave_before() {
-    // (Each plan owns its lists here; the TS case guards against handing the same array out twice.)
+    // (Each plan owns its lists.)
     let w = town(&objects());
     let (planner, base, o) = (HousePlanner::new(), StreetBase::new(&w), opts(true));
     let mut street = street!(planner, &w, base, o, Mode::Game);
@@ -758,10 +758,9 @@ fn a_street_handed_on_from_the_town_before_a_lot_was_removed_plans_as_a_fresh_on
             let mut fresh = TownStreet::new(&planner, &after_w, &b1, &o, Mode::Town, None);
             let mut handed = TownStreet::new(&planner, &after_w, &b2, &o, Mode::Town, Some(before));
             assert!(handed.handed_on.0);
-            // (The TS shares one surface per land file, `surfaceOf`: the town after the edit stood on the surface solved
-            // for the one before, and every chunk's heights were the same. Here each town solves its own: the removed
+            // (Each town solves its own surface: the removed
             // lot's pad is gone from the chunks it touched, and both sides of the one road cross them, so on land their
-            // kerbs are planned again. On flat land the side the lot was not on is handed on, as in the TS.)
+            // kerbs are planned again. On flat land the side the lot was not on is handed on.)
             if !land {
                 assert!(handed.handed_on.1 > 0);
             }

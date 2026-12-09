@@ -1,11 +1,11 @@
-//! The house: a port of web/src/render/shared/house.ts, slanted.ts and windowless.ts (S-01).
+//! The house.
 //!
 //! Dresses the viewed lot's structure like a family home (siding or brick outside, wallpaper inside, posts, plinth,
 //! trims, windows, doors, per-room floors, contact shadows, gable or hip roofs), the street's neighbours as dressed
 //! boxes (`silhouettes`) and every house's far versions (`far_house`, `far_look`). Engine-neutral: `HousePlanner`
 //! writes each mesh's geometry (`Geo`) with what it is drawn with (`HousePart`), and the renderer uploads it.
 //!
-//! Split by what the TS file holds: this file the types, the looks and the small rules; `boards` the trim boards and
+//! Split by part: this file the types, the looks and the small rules; `boards` the trim boards and
 //! eased tops; `roof` the roofs and gutters; `planner` `build` (the viewed lot's house, its doors and windows);
 //! `street` the far versions and the neighbours' silhouettes.
 
@@ -117,8 +117,7 @@ const WIN_INSET: f64 = 0.12;
 pub const HALF_WALL_HEIGHT: f64 = 1.05;
 const OVERHANG: f64 = 0.4;
 const ROOF_THICKNESS: f64 = 0.14;
-/// `Math.tan(deg * Math.PI / 180)`, as the TS writes a pitch; by `libm`, so the same on every platform and in the wasm.
-/// `Math.tan(deg * Math.PI / 180)`, as the TS writes a pitch.
+/// tan of a pitch in degrees, by `libm`: the same on every platform and in the wasm.
 fn tan_deg(deg: f64) -> f64 {
     libm::tan(deg * std::f64::consts::PI / 180.0)
 }
@@ -148,7 +147,7 @@ pub mod materials {
 }
 use materials as m;
 
-/// The wall-covering finishes in `FINISH_MATERIALS`' order (the TS object's keys).
+/// The wall-covering finishes in `FINISH_MATERIALS`' order.
 const FINISHES: [WallFinish; 7] = [
     WallFinish::Plaster,
     WallFinish::Wallpaper,

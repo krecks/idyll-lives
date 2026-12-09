@@ -1,4 +1,4 @@
-//! The lawn map: a port of web/src/render/shared/lawn.ts (W0-078).
+//! The lawn map.
 
 use std::sync::LazyLock;
 
@@ -14,7 +14,7 @@ use crate::tune::tuned;
 
 // The lawn's map: what the grass is like tile by tile over the town's ground, so that a lawn is not one
 // green from fence to fence. One RGBA texel a tile (a metre), which the blades and the ground under them
-// both read, smoothly between tiles (`pc/shaders/grass.ts`, `game_grassLawn`):
+// both read, smoothly between tiles (`game_grassLawn`):
 //
 // - red, the tone: 128 as the land's colour has it, lighter above, darker below. Patches a few metres
 //   across (`patch`), a mown lot's stripes (`stripes`), and the damp, darker grass at the foot of walls,
@@ -30,8 +30,7 @@ use crate::tune::tuned;
 //   grows long and in clumps; part of the way along a fence's foot, where no mower reaches.
 //
 // Drawn only: made from the world as it stands (plots, walls, doors, fences, paths, things), the same
-// town always the same lawn. (The TS keeps the patches and stripes between calls (`bases`); here every call
-// makes the whole map.)
+// town always the same lawn. Every call makes the whole map.
 
 /// What goes into the map, each as a share of its channel's whole range (tone and dryness: of the way from
 /// neither to full either way).
@@ -152,7 +151,7 @@ enum Wear {
     Trunk,
 }
 
-/// Things that wear or cover the lawn, by their kind's id (the TS's four patterns, matched by hand): bare earth under them (a share of `LAWN_MAP`'s), and whether a tree.
+/// Things that wear or cover the lawn, by their kind's id: bare earth under them (a share of `LAWN_MAP`'s), and whether a tree.
 fn thing_kind(def: &str) -> Option<Wear> {
     let garden = def.strip_prefix("garden.");
     if matches!(
@@ -231,7 +230,7 @@ const DRY: usize = 1;
 const EARTH: usize = 2;
 const ROUGH: usize = 3;
 
-/// The patches, the stripes and where the plots are: the map with nothing standing on it. (The TS's partial update from an earlier town, `was`, is left out.)
+/// The patches, the stripes and where the plots are: the map with nothing standing on it.
 fn base_map(world: &WorldStructure, tw: usize, td: usize) -> Vec<u8> {
     let m = &*LAWN_MAP;
     let seed = world.meta.as_ref().and_then(|m| m.seed).unwrap_or(1.0);
@@ -384,8 +383,7 @@ fn depth_of(world: &WorldStructure) -> f64 {
 }
 
 /// The lawn's map of `world` now (`tw` × `td` tiles of 4 bytes, rows along x), into `into` when it is that
-/// size. `bare`: the tiles no lawn grows on (`bareTiles`). The TS's `rects` (a partial update from a kept
-/// map) is left out: every call makes the whole map.
+/// size. `bare`: the tiles no lawn grows on (`bareTiles`). Every call makes the whole map.
 pub fn lawn_map(world: &WorldStructure, bare: &[u8], into: Option<Vec<u8>>) -> Vec<u8> {
     let m = &*LAWN_MAP;
     let (twf, tdf) = (world.width, depth_of(world));
@@ -762,6 +760,4 @@ mod tests {
             map
         );
     }
-
-    // not ported: lawn.test.ts "the same town ... again toBe(b)" (the identity of `into`, `bases` cache) and the partial `rects` update: the cache is left out.
 }

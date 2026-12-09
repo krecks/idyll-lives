@@ -1,4 +1,4 @@
-//! The street's smaller TS test files, the same cases and values: `lightPoles`, `pullOverStreets`, `streetFacing`,
+//! The street's smaller cases: `lightPoles`, `pullOverStreets`, `streetFacing`,
 //! `neighbourGlass`, `overpass` (its overpass geometry cases), `porch` (the street's case) and `farNear` (the town's
 //! paving near).
 
@@ -29,7 +29,7 @@ fn options() -> StreetSource<'static> {
     }
 }
 
-// ---- lightPoles.test.ts ----
+// ---- light poles ----
 
 const MID: f64 = 23.0;
 const WIDTH: f64 = 7.0;
@@ -89,7 +89,7 @@ fn kerbside_furniture_stands_clear_of_the_poles_along_the_kerb() {
     }
 }
 
-// ---- pullOverStreets.test.ts ----
+// ---- pull-over streets ----
 
 fn reach(plan: &StreetPlan, width: f64) -> f64 {
     let (north, south) = (MID - width / 2.0, MID + width / 2.0);
@@ -138,7 +138,7 @@ fn a_6_m_lane_out_of_the_strip_the_cars_pull_into_to_pass() {
     assert!(reach(&pulled, 6.0) <= keep + 1e-3);
 }
 
-// ---- streetFacing.test.ts ----
+// ---- street facing ----
 
 fn facing_town(turn: bool) -> WorldStructure {
     let pt = |x: f64, z: f64| if turn { [-z, x] } else { [x, z] };
@@ -291,7 +291,7 @@ fn a_street_turned_a_quarter_is_dressed_the_same_turned() {
     assert!(!a.props.pos().is_empty());
 }
 
-// ---- neighbourGlass.test.ts ----
+// ---- neighbours' glass ----
 
 #[test]
 fn the_neighbours_glass_from_each_sets_arrays_is_one_geometrys_mesh_of_them() {
@@ -332,7 +332,7 @@ fn the_neighbours_glass_from_each_sets_arrays_is_one_geometrys_mesh_of_them() {
     assert_eq!(pane_data(&sets[1]), pane_data(&sets[1]));
 }
 
-// ---- overpass.test.ts: an overpass ----
+// ---- an overpass ----
 
 fn line(x0: f64, z0: f64, x1: f64, z1: f64, n: usize) -> Vec<[f64; 2]> {
     (0..=n)
@@ -518,7 +518,7 @@ fn a_solid_ramp_walls_down_its_sides_no_piers_no_slab_under_it() {
     }
 }
 
-// ---- porch.test.ts: the street's case ----
+// ---- porch: the street's case ----
 
 fn porch_town(taken: bool) -> serde_json::Value {
     let lots = [
@@ -623,7 +623,7 @@ fn the_street_gives_the_viewed_lot_its_houses_porch_and_the_players_house_in_the
     assert!(!al.porches[0].pools.empty());
 }
 
-// ---- farNear.test.ts: the town's paving far and near (the near half) ----
+// ---- the town's paving far and near (the near half) ----
 
 #[test]
 fn the_town_paving_near_covers_the_tiles_the_lawn_reads_as_paved() {
@@ -686,8 +686,7 @@ fn the_town_paving_near_covers_the_tiles_the_lawn_reads_as_paved() {
         }
     }
     assert!(near.iter().any(|v| *v != 0));
-    // (The far map, `groundTiles.ts` `paintPaving`, is not ported yet: the near is held to the mask the lawn reads, which
-    // the TS test holds the far to.)
+    // (The near is held to the mask the lawn reads.)
     assert_eq!(&near[..], &paving.mask(wd, sd, false)[..]);
     let signs: Vec<Vec<f64>> = adds.signs.clone();
     assert_eq!(signs, vec![vec![25.5, 30.5, 1.0, 1.0, 0.0]]);

@@ -1,5 +1,5 @@
 //! Faces as morph weights: ARKit face units and the voice engine's visemes, authored as shapes of the residents'
-//! generated faces (lids, brows, lips, teeth, tongue): a port of characters/face.ts (S-03).
+//! generated faces (lids, brows, lips, teeth, tongue).
 //!
 //! An expression is a mood (`MOODS`: whole-face recipes, one per emotion) plus a small `Face` of adjustments (a
 //! resting smile, lids, gaze). Both mix into a target the face settles towards channel by channel, so moods blend
@@ -749,9 +749,9 @@ mod tests {
         assert_eq!(VISEMES, client_media::visemes::VISEMES);
     }
 
-    /// A mixer run through a sequence of calls writes what the TS's does (tests/golden/make_misc.ts `face`).
+    /// A mixer run through a sequence of calls writes the golden (`misc.json` `face`).
     #[test]
-    fn a_face_equals_the_ts() {
+    fn a_face_matches_the_golden() {
         let set = set_with_child();
         let morphs = set.morphs.as_ref().unwrap();
         let g = &misc()["face"];

@@ -1,4 +1,4 @@
-//! The renderer's clock for what is drawn at a rate of its own: a port of web/src/render/shared/frameClock.ts.
+//! The renderer's clock for what is drawn at a rate of its own.
 //! The wall clock, or in fixed-step playback the time of the frame being drawn, so the same frames draw the same
 //! whatever each cost. The wall clock (`performance.now()`, ms) is passed in: the module reads no time of its own.
 
@@ -67,7 +67,7 @@ mod tests {
         assert_eq!(a.0, 6000.0);
         assert_eq!(b.0, 7000.0);
         assert_eq!((a.1, a.2), (b.1, b.2));
-        // Goldens: the TS's mulberry32(1).
+        // Goldens: mulberry32(1).
         assert_eq!((a.1, a.2), (0.6270739405881613, 0.002735721180215478));
         c.fix(None);
         c.restart_dice(false);

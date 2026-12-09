@@ -1,4 +1,4 @@
-//! The TS street tests' worlds (`streetChunks.test.ts`, `support/streetWorld.ts`, `porch.test.ts`), built the same way.
+//! The street tests' worlds.
 
 use super::world;
 use client_base::protocol_world::WorldStructure;
@@ -191,7 +191,7 @@ pub fn with_country(country: bool) -> Value {
     base
 }
 
-/// Two houses each side of a street along x, its middle at z = `mid`, `width` m wide (`support/streetWorld.ts`).
+/// Two houses each side of a street along x, its middle at z = `mid`, `width` m wide.
 pub fn street_town(mid: f64, width: f64, extra: Value) -> WorldStructure {
     let (north, south) = (mid - width / 2.0, mid + width / 2.0);
     let lots = [
@@ -221,7 +221,7 @@ pub fn street_town(mid: f64, width: f64, extra: Value) -> WorldStructure {
     world(&v)
 }
 
-/// The street tests' real town (`fixtures/realTown.ts`), as the TS built it (golden.ts).
+/// The street tests' real town, as recorded in the golden.
 pub fn real_town_json() -> Value {
     super::golden()["street"]["worlds"]["real"].clone()
 }
