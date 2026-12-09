@@ -2908,6 +2908,15 @@ impl ShellUi {
         }
     }
 
+    /// A `__land` call while New game's steps are up, answered by step 1's land (bench builds). Whether it was.
+    #[cfg(feature = "bench")]
+    pub fn land_hook(&mut self, id: u32, name: &str, args: &[serde_json::Value]) -> bool {
+        let link = self.link.clone();
+        self.setup
+            .as_mut()
+            .is_some_and(|ng| ng.land_stage.hook(id, name, args, &link))
+    }
+
     /// The HUD's cost rules, counted (`__gameStats().session.hud`).
     #[cfg(feature = "bench")]
     pub fn hud_stats(&self) -> serde_json::Value {

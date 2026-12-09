@@ -1,7 +1,7 @@
 //! The dev play log: what happens while the game is played, so it
 //! can be read afterwards. A `dev` build's page load is one log, `<repo>/dev-logs/<id>.jsonl` (one JSON object a line;
 //! `dev-logs/latest.txt` names the newest), written by the dev server (`cargo serve`, POST `/__debug/devlog`). Off
-//! with `?bench` (a measure) and `?devlog=0`. Lines go every `FLUSH_MS`, and once more as the page is left.
+//! with `?bench` (a measure), `?devlog=0` and on a built site (`cargo site --dev`/`--bench`: no dev server there). Lines go every `FLUSH_MS`, and once more as the page is left.
 //!
 //! Lines (each `{at, t, kind, ...}`; `t` ms on the client thread's clock):
 //! - `start`: the page, the browser, cores, isolation, WebGPU, the thread the client runs on; `renderer` once the

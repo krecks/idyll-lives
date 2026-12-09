@@ -121,6 +121,9 @@ pub struct Tab {
     settled: Settled,
     /// The town the land is drawn under now, for the settler (`Town`).
     town: Town,
+    /// A stroke `__land.stroke` scripted (bench builds), sent as the player's.
+    #[cfg(feature = "bench")]
+    script: Option<crate::main_loop::land_hook::Script>,
 }
 
 /// What the host was asked for, done once the land mode's call returns (it holds the editor meanwhile).
@@ -373,11 +376,16 @@ impl LotView {
             && g.session.game.build.build_tab == BuildTab::Land;
         let events = std::mem::take(&mut g.land.queue.borrow_mut().events);
         let got = std::mem::take(&mut *g.land.inbox.borrow_mut());
+        #[cfg(feature = "bench")]
+        let scripted = g.land.script.is_some();
+        #[cfg(not(feature = "bench"))]
+        let scripted = false;
         if events.is_empty()
             && got.is_empty()
             && g.land.pending.is_empty()
             && !g.land.queue.borrow().stroking
             && !up
+            && !scripted
         {
             return false;
         }
@@ -460,11 +468,32 @@ impl LotView {
                     Ev::Release => tab.mode.release(now, &mut host),
                 }
             }
+            // (A scripted stroke ended and sent: answered once the game has answered its command, the funds moved.)
+            #[cfg(feature = "bench")]
+            if let Some(s) = &mut tab.script {
+                let mode = &mut tab.mode;
+                let mut changed = Vec::new();
+                let ended = mode
+                    .current()
+                    .and_then(|e| s.frame(e, now, &mut |r, done| changed.push((r, done))));
+                for (r, done) in &changed {
+                    host.land_changed(r, *done);
+                }
+                if let Some(Some(id)) = ended {
+                    mode.commit(id, &mut host);
+                }
+                if s.ended.is_some() && !host.game.build.land.busy {
+                    let s = tab.script.take().expect("there");
+                    if let Some(e) = tab.mode.current() {
+                        s.done(e);
+                    }
+                }
+            }
             let held = tab.mode.frame(now, &mut host);
             tab.queue.borrow_mut().stroking = held;
             asked.append(&mut host.asked);
         }
-        let more = g.land.queue.borrow().stroking;
+        let more = g.land.queue.borrow().stroking || scripted;
         for a in asked {
             self.land_asked(g, a, renderer, lower);
         }
@@ -685,5 +714,63 @@ pub(super) fn street_on_land(
     let mut s = street.borrow_mut();
     if !s.stands_on(surface) {
         s.land_moved(surface.clone());
+    }
+}
+
+/// `__land` in the game (bench builds, while the Land tab has surveyed the land: `main_loop::land_hook`).
+#[cfg(feature = "bench")]
+impl LotView {
+    pub fn land_hook(&mut self, id: u32, name: &str, args: &[serde_json::Value]) -> bool {
+        use crate::main_loop::land_hook::{Script, answer, read};
+        let Some(g) = self.game.as_mut().filter(|_| !self.hidden) else {
+            return false;
+        };
+        let link = g.link.clone();
+        // (Whether the 1 m tile at (x, z) is water to the simulation: its walkers' mask, runs of `[length, wet]`.)
+        if name == "__land.simWet" {
+            let num = |i: usize| {
+                args.get(i)
+                    .and_then(serde_json::Value::as_f64)
+                    .unwrap_or(0.0)
+            };
+            let (x, z) = (num(0), num(1));
+            let Some(mask) = self
+                .loading
+                .borrow()
+                .bridge
+                .as_ref()
+                .map(|b| b.water_mask())
+            else {
+                return false;
+            };
+            wasm_bindgen_futures::spawn_local(async move {
+                let wet = mask.await.map(|m| {
+                    let k = (z.floor() * m.width + x.floor()) as i64;
+                    let mut at = 0;
+                    for run in m.water.chunks(2) {
+                        if k < at + run[0] as i64 {
+                            return serde_json::json!(run.get(1).is_some_and(|w| *w != 0.0));
+                        }
+                        at += run[0] as i64;
+                    }
+                    serde_json::json!(false)
+                });
+                answer(&link, id, wet);
+            });
+            return true;
+        }
+        let Some(e) = g.land.mode.current() else {
+            return false;
+        };
+        if name == "__land.stroke" {
+            match Script::new(id, &link, args) {
+                Ok(s) => g.land.script = Some(s),
+                Err(why) => answer(&link, id, Err(why)),
+            }
+        } else {
+            answer(&link, id, read(e, name, args));
+        }
+        (self.wake)();
+        true
     }
 }

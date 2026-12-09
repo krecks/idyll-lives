@@ -67,6 +67,9 @@ pub struct LandStage {
     pub tick: u64,
     /// The land's key on screen when last looked at.
     shown_was: Option<String>,
+    /// A stroke `__land.stroke` scripted (bench builds).
+    #[cfg(feature = "bench")]
+    script: Option<crate::main_loop::land_hook::Script>,
 }
 
 impl LandStage {
@@ -95,6 +98,8 @@ impl LandStage {
             ghost: String::new(),
             tick: 0,
             shown_was: None,
+            #[cfg(feature = "bench")]
+            script: None,
         }
     }
 
@@ -536,6 +541,10 @@ impl LandStage {
             self.step(client_web::worker::now());
             self.show_ghost();
         }
+        #[cfg(feature = "bench")]
+        let scripted = self.script_frame(now);
+        #[cfg(not(feature = "bench"))]
+        let scripted = false;
         // The land's changes drawn: taken whole (surveyed; the editor's land on screen again, back from step 2), else
         // each stamp's and stroke's. (Only on the editor's land: another one shown has its own.)
         let shown = self.view.shown().map(String::from);
@@ -610,7 +619,10 @@ impl LandStage {
                 f64::signum(tilt) * f64::from(tilt != 0.0) * TILT_RATE * dt,
             );
         }
-        more |= !self.keys.is_empty() || !self.scene.settled(now) || self.stroke_at.is_some();
+        more |= !self.keys.is_empty()
+            || !self.scene.settled(now)
+            || self.stroke_at.is_some()
+            || scripted;
         more
     }
 
@@ -621,5 +633,58 @@ impl LandStage {
         top: Option<&mut dyn client_render::post::Top>,
     ) -> bool {
         self.view.draw_top(frame, top)
+    }
+}
+
+/// `__land` in step 1 (bench builds, `main_loop::land_hook`).
+#[cfg(feature = "bench")]
+impl LandStage {
+    /// A `__land` call: answered now, or a stroke once it ends. False: no land to shape here (not one of step 1's).
+    pub fn hook(
+        &mut self,
+        id: u32,
+        name: &str,
+        args: &[serde_json::Value],
+        link: &client_web::worker::Link,
+    ) -> bool {
+        use crate::main_loop::land_hook::{Script, answer, read};
+        let Some(e) = &self.editor else {
+            return false;
+        };
+        if name == "__land.stroke" {
+            match Script::new(id, link, args) {
+                Ok(s) => self.script = Some(s),
+                Err(why) => answer(link, id, Err(why)),
+            }
+        } else if name == "__land.look" {
+            // (The camera's target moved over (x, z), and in or out to `radius` m: called again as it eases there.)
+            let num = |i: usize| args.get(i).and_then(serde_json::Value::as_f64);
+            if let (Some(rig), Some(x), Some(z)) = (&mut self.view.rig, num(0), num(1)) {
+                let p = rig.pose();
+                rig.pan(x - p.tx, z - p.tz);
+                if let Some(r) = num(2) {
+                    rig.nudge(0.0, p.radius / r, 0.0);
+                }
+            }
+            answer(link, id, Ok(serde_json::Value::Null));
+        } else {
+            answer(link, id, read(e, name, args));
+        }
+        true
+    }
+
+    /// The scripted stroke's frame; answered once ended. Whether one is under way.
+    fn script_frame(&mut self, now: f64) -> bool {
+        let (Some(s), Some(e)) = (&mut self.script, &mut self.editor) else {
+            return false;
+        };
+        let changes = &mut self.changes;
+        if s.frame(e, now, &mut |rect, done| changes.push((rect, done)))
+            .is_some()
+        {
+            self.tick += 1;
+            self.script.take().expect("there").done(e);
+        }
+        true
     }
 }

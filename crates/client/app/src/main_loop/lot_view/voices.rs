@@ -183,6 +183,9 @@ pub struct Voices {
     wake: Rc<dyn Fn()>,
     /// The director's share of a frame (ms): a running mean, and the most.
     pub ms: [f64; 2],
+    /// Lines asked by a bench (`__voices.say`): who, what.
+    #[cfg(feature = "bench")]
+    pub asked: Vec<(f64, String)>,
 }
 
 impl Voices {
@@ -204,6 +207,8 @@ impl Voices {
             page: page.to_string(),
             wake,
             ms: [0.0; 2],
+            #[cfg(feature = "bench")]
+            asked: Vec::new(),
         }
     }
 
@@ -396,6 +401,10 @@ impl Voices {
             }
             self.director
                 .answer(with, from, &words, &before, f, &game, &mut link, &told);
+        }
+        #[cfg(feature = "bench")]
+        for (id, text) in std::mem::take(&mut self.asked) {
+            self.director.say_now(id, &text, f, &game, &mut link);
         }
         let toasts = std::mem::take(&mut show.toasts);
         let stats = self.director.stats(&game);

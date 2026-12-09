@@ -304,7 +304,9 @@ impl Bench {
             f.scene = String::new();
             f
         });
-        link.to_shell(&ToShell::Hooks(HOOKS.map(String::from).to_vec()));
+        // (With `__land`, which New game's step 1 and the game's Land tab answer: `main_loop::land_hook`.)
+        let names = HOOKS.iter().chain(&crate::main_loop::LAND_HOOKS);
+        link.to_shell(&ToShell::Hooks(names.map(|n| n.to_string()).collect()));
         let origin = url
             .split_once("://")
             .map(|(scheme, rest)| format!("{scheme}://{}", rest.split('/').next().unwrap_or("")))
