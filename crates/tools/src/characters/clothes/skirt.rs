@@ -301,7 +301,7 @@ pub(super) fn skirt_shell(
 }
 
 /// The thighs' turn forward from the hips (degrees) the seated corrective is made for: the `sit`
-/// clip's (clips/seated.ts), which the runtime weighs it by (characters.ts `SIT_FLEX`).
+/// clip's, which the runtime weighs it by (`client_scene`'s `SIT_FLEX`).
 pub(super) const SIT_FLEX: f64 = 76.0;
 /// Seated, how far (m) a shell keeps off the skin at least: the skirt, and a jacket (over it).
 pub(super) const SKIRT_CLEAR: f64 = 0.005;
@@ -364,7 +364,7 @@ pub(super) fn skinned(pose: &[(M3, V3)], q: V3, d: &Dense) -> (V3, M3) {
 /// A shell's seated corrective (its `tone` xyz, m in its rest space; w 0): what moves each vertex from
 /// where the seated pose skins it to where `hug` (its shape as it lies seated, the same vertices) is
 /// skinned, pushed out to `clear` off the seated skin where it would sink in. The runtime adds it as
-/// far as the thighs are turned forward (`sitW`, characters.ts), so seated the skirt lies on the lap
+/// far as the thighs are turned forward, so seated the skirt lies on the lap
 /// and the jacket's hem on it, rather than standing out round the seat as they hang standing.
 pub(super) fn seated_tone(
     family: &str,

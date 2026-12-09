@@ -23,7 +23,7 @@
 //! them go wisps: thin quads growing from the edge's own vertices (`Strip`), in a part of their
 //! own that is drawn only close up, on which the shader draws strands and cuts the gaps between them
 //! away (fields: x = metres along the edge, y = 0 at the root .. 1 at the tip, z = how loose the
-//! strands are, w = how far along they stay one; `character.ts` `RESIDENT_WISP_OPACITY`).
+//! strands are, w = how far along they stay one).
 //!
 //! Skinning: Head, blending below the jaw to neck_01 and spine_03 by height (tails and braids
 //! along their length), so hair that falls past the jaw follows the shoulders when the head turns.

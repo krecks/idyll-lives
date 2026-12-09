@@ -1,5 +1,5 @@
 //! A face per resident: the identity channels, morph channels after the expressions' that the runtime
-//! sets once per resident (docs/characters-format.md; household.ts `Appearance.face`).
+//! sets once per resident (docs/characters-format.md).
 //!
 //! A channel is one number of `Identity` (-1..1; all 0: the family's shared face). Its shape is a
 //! difference: the base stage's head, face and lids built with that one number at 1 (head.rs and face/

@@ -25,7 +25,7 @@
 //! Every piece is made by one function of the face's parameters (`pieces`), with a fixed vertex
 //! layout; a channel is the pieces made with its parameters minus the pieces at rest, so units and
 //! visemes are authored as shapes (`unit_params`, `VISEME_PARAMS`), not as sums of deltas. Units
-//! are at ARKit strength (face.ts uses them unscaled). Morphs are built at the base stage only and
+//! are at ARKit strength (the runtime uses them unscaled). Morphs are built at the base stage only and
 //! shared by the other stages (the runtime adds them to every stage).
 
 use std::collections::BTreeMap;
@@ -235,7 +235,7 @@ pub struct Params {
 }
 
 impl Params {
-    /// Sets parameter `name` (face.py's names); `side` None sets both sides of a pair.
+    /// Sets parameter `name`; `side` None sets both sides of a pair.
     fn set(&mut self, name: &str, v: f64, side: Option<usize>) {
         let pair = |p: &mut [f64; 2]| match side {
             Some(s) => p[s] = v,
@@ -759,8 +759,8 @@ pub fn follow_mouth(beard: &Mesh, follow: &Follow, head: &HeadFrame) -> Deltas {
                 continue;
             }
             // The lips are mirror-symmetric, so a vertex on the midline has its neighbours in
-            // equidistant pairs; a pair straddling the 6th place shares it (the Python took
-            // whichever rounding noise put first, so the moustache's middle could slide sideways).
+            // equidistant pairs; a pair straddling the 6th place shares it (taking
+            // whichever rounding noise put first would let the moustache's middle slide sideways).
             let nb = tree.query_shared(p, 6, 1e-9);
             let wt: Vec<f64> = nb
                 .iter()

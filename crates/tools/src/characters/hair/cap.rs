@@ -16,7 +16,7 @@ pub struct Comp {
     pub(super) sway: f64,
 }
 
-/// Hair that hangs moves after the head (the runtime's lag vector times tone.x, `sway.ts`): a
+/// Hair that hangs moves after the head (the runtime's lag vector times tone.x): a
 /// component's looseness is its `sway` times how far down it a vertex is. Along a tail or a braid
 /// (its `f`, 0 at the head) as the power `TAIL`; on a curtain by the height below `FROM` head
 /// heights over the chin (about the ears: above, it lies on the head), all of it `OVER` head

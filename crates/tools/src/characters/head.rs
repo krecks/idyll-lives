@@ -774,7 +774,7 @@ pub struct HeadFrame {
     pub tris: Vec<[V3; 3]>,
     /// Its triangles as they would be without the eye sockets (the face the lids lie on, face/).
     pub bare: Vec<[V3; 3]>,
-    /// The samples' KD-tree, their typical spacing and lowest height (head.py's module caches).
+    /// The samples' KD-tree, their typical spacing and lowest height.
     tree: KdTree,
     spacing: f64,
     floor_y: f64,
@@ -866,7 +866,7 @@ impl HeadFrame {
     /// The ramp is a tenth of the head's height wide (2.6 cm on an adult), so the shade fades out over
     /// the skin instead of stepping: the side hairline sits at jaw height, where the neck's 8-vertex
     /// ring has one vertex above it and one below, and a ramp of 0.06 of it (1.6 cm) drew a hard brown
-    /// band across the neck that read as dirt (`shaders/character.ts` darkens the scalp to 0.7 of the hair's colour).
+    /// band across the neck that read as dirt (`resident.wgsl` darkens the scalp to 0.7 of the hair's colour).
     pub fn scalp(&self, p: V3) -> f64 {
         clip(
             (p.y - hairline_y(self, p)) / (0.10 * self.hh) + 0.5,

@@ -1,6 +1,5 @@
 //! Mesh helpers for the character build: normals, open edges, scalar-field clipping, weights, nearest
-//! points (`OnMesh`). (meshops.py's welding, adjacency, Laplacian relaxation, geodesics and dense weights
-//! had no callers and are not ported.)
+//! points (`OnMesh`).
 
 use super::kdtree::KdTree;
 use super::np::unique_rows;
