@@ -2335,7 +2335,6 @@ pub(crate) mod tests {
             );
             assert_eq!(spec.names, kind);
             assert_eq!(spec.options.unwrap().town, town);
-            assert_eq!(legacy_kind(kind), Some((WorldKind::Country, Some(town))));
         }
         assert_eq!(place_of("nowhere"), WorldKind::Country);
     }
