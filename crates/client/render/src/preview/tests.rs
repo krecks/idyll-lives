@@ -308,7 +308,7 @@ fn portraits_draw_into_the_atlas() {
     assert_eq!(b.work.atlas.get(&keys[1]), cells[1].1);
 }
 
-/// RUST-PLAN.md 8.3 R-20: 118 portraits in 2.6 s at most (today's, after the portraits' work of commit dc4883c41),
+/// 118 portraits in 2.6 s at most (the time after the portraits' work of commit dc4883c41),
 /// frames paced at 60 Hz, each waited for on the GPU. `cargo test --release -p client-render --lib
 /// preview::tests::measure -- --ignored --nocapture`.
 #[test]

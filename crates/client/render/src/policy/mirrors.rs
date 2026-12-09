@@ -1,4 +1,4 @@
-//! The mirrors' held reflections (`render/pc/mirrors.ts`): which glasses get a reflection (`pick`), how often one is
+//! The mirrors' held reflections: which glasses get a reflection (`pick`), how often one is
 //! drawn again by its glass's size on screen (`mirror_period`), and whether a frame must look again at all (`due`):
 //! a reflection is drawn again when it was marked (`dirty`: the light, the lamps, things placed or moving), the
 //! camera moved since it was drawn, or a resident in its view moved; at the preset's `rate` at most, a small glass at
@@ -260,7 +260,6 @@ pub fn same(a: &[f32; 16], b: &[f32; 16], still: f64) -> bool {
 
 #[cfg(test)]
 mod tests {
-    // `mirrorsDue.test.ts`, and the pick's slots.
     use super::*;
 
     #[test]

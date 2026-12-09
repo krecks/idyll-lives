@@ -1,4 +1,4 @@
-//! The cars' CPU rules (`render/pc/cars.ts`, `vehicles.ts`) that decide what is written and what the sun's map
+//! The cars' CPU rules that decide what is written and what the sun's map
 //! hears: a car that moves, comes or goes draws the map again when it casts into it where it is now or where it was
 //! the frame before (at the fastest speed a car goes tens of metres a frame: one driving off out of the map left its
 //! shadow behind); a car driving looks the ground up under its axles once a frame (its body and its contact shadow)
@@ -6,7 +6,7 @@
 //! turn and steer by the way it went, its body tilts as it speeds up and slows down.
 //!
 //! The car's look, its doors, its own draw or its look's parked draw, and the snapshot's pose along its way are
-//! S-08's and R-18's; this keeps the per-car state those read and write.
+//! elsewhere; this keeps the per-car state those read and write.
 
 use std::f64::consts::PI;
 
@@ -375,8 +375,8 @@ fn tilt(car: &mut Car, speed: f64, real: f64, drive: f64) -> bool {
 
 #[cfg(test)]
 mod tests {
-    // `carShadowMap.test.ts`: `CARS[0]` (wheel radius 0.32, wheelbase 2.65, `wheelAt`'s wheels) and the layout's
-    // drive scale 4, from the TS; speed 5 is past `PLAYBACK_RATE` (rate 1, as the TS's `?? 1`).
+    // The first car (wheel radius 0.32, wheelbase 2.65, `wheel_at`'s wheels) and the layout's drive scale 4; speed 5
+    // is past `PLAYBACK_RATE` (rate 1).
     use super::*;
     use std::cell::Cell;
     use std::rc::Rc;

@@ -1,6 +1,6 @@
-//! The renderer's policies as CPU rules (S-11, RUST-PLAN.md 8.3): when a held thing is drawn again and what it
-//! holds, with no GPU and no engine, so each is tested by driving it. The passes that draw (R-07 lamps, R-08 sun,
-//! R-09 lamp shadows, R-12 mirrors, R-18 cars, R-21 gates) ask these and act on the answer.
+//! The renderer's policies as CPU rules: when a held thing is drawn again and what it
+//! holds, with no GPU and no engine, so each is tested by driving it. The passes that draw (lamps, sun,
+//! lamp shadows, mirrors, cars, gates) ask these and act on the answer.
 //!
 //! Clocks are passed in (`now`, ms, the renderer's frame clock), never read: a fixed-step run draws the same frames.
 

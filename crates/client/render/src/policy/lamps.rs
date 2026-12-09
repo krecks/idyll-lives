@@ -1,12 +1,12 @@
-//! The lamps' fades and what they tell (`render/pc/lamps.ts`), and the lot's glows (`lotContents.ts` `applyGlow`,
-//! `animateFires`, `update`). A lamp switched off or on fades in a quarter of a second; a room's fill goes out over a
+//! The lamps' fades and what they tell, and the lot's glows and fires. A lamp switched off or on fades in a quarter
+//! of a second; a room's fill goes out over a
 //! second or so as everyone in it falls asleep (or a windowless room empties), and its windows' glow with it, or with
 //! its lamps all switched off. The fades are the whole town's (its rooms going dark, nearly every frame of the night),
 //! so a change is told (`Told`: the mirrors' held reflections draw again) only when something drawn changed: the
 //! viewed house's windows, the lot's shades and fires, the garden's pools, the interior lights.
 //!
 //! Which lamps light (the four the biggest rooms get first without clustered lamps), their light units and their
-//! records are R-07's (`lamps.rs`); this keeps the levels.
+//! records are `crate::lamps`'; this keeps the levels.
 
 use std::collections::{HashMap, HashSet};
 
@@ -15,7 +15,7 @@ pub const LIGHTS_OUT_FADE: f64 = 1.2;
 /// Seconds a lamp takes to go off or on at its switch.
 pub const LAMP_SWITCH_FADE: f64 = 0.25;
 
-/// What an interior light lights (`RoomLight` of `shared/house.ts`, the parts the fades read): its room (0: none), its
+/// What an interior light lights (the parts of a house's room light the fades read): its room (0: none), its
 /// lamp's object id (None: a room's fill), whether it follows a use (a hood over a hob: on whatever the hour).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LampUse {
@@ -26,7 +26,7 @@ pub struct LampUse {
 
 /// What the lamps change besides their own light (`LampHooks`): each says whether something drawn changed.
 pub trait LampHooks {
-    /// The viewed house's windows at their rooms' glow (`HouseBuilder.setWindowGlow`; rooms absent: full).
+    /// The viewed house's windows at their rooms' glow (rooms absent: full).
     fn set_window_glow(&mut self, glow: &HashMap<u32, f64>) -> bool;
     /// The lot's shades and fires at `light` (`Glows::apply`).
     fn apply_glow(&mut self, light: &GlowLight) -> bool;
@@ -58,7 +58,7 @@ impl GlowLight<'_> {
     }
 }
 
-/// Who is in which room this frame (`PlayCanvasRenderer.findDarkRooms`): `dark` the rooms where everyone is asleep,
+/// Who is in which room this frame: `dark` the rooms where everyone is asleep,
 /// `awake` those with someone awake (a baby doesn't count). `people`: each resident at home, (x, z in lot rows,
 /// asleep, a baby); `rooms` the lot's (`width` by `depth`, row by row).
 pub fn rooms_seen(
@@ -89,9 +89,9 @@ pub fn rooms_seen(
     dark.retain(|r| !awake.contains(r));
 }
 
-/// Which neighbours' houses (`boxes`, bucketed in `grid`) have someone up in them (`findDarkRooms`' `neighboursUp`): `people`
-/// as `rooms_seen`'s; one asleep or a baby doesn't count. `ground_z`: a lot row back to the ground storey's (upstairs is a
-/// storey's own rows).
+/// Which neighbours' houses (`boxes`, bucketed in `grid`) have someone up in them: `people` as `rooms_seen`'s; one
+/// asleep or a baby doesn't count. `ground_z`: a lot row back to the ground storey's (upstairs is a storey's own
+/// rows).
 pub fn houses_up(
     people: &[(f64, f64, bool, bool)],
     boxes: &[client_scene::box_grid::Box],
@@ -174,7 +174,7 @@ impl Lamps {
         self.dimmed = rooms;
     }
 
-    /// The lights' uses, in the order the interior lights take them (`place`'s sort is R-07's).
+    /// The lights' uses, in the order the interior lights take them (as `crate::lamps` sorts them).
     pub fn place(&mut self, uses: Vec<Option<LampUse>>) {
         self.lot_lamps = uses
             .iter()
@@ -540,7 +540,6 @@ impl Glows {
 
 #[cfg(test)]
 mod tests {
-    // `lampChanges.test.ts`.
     use super::*;
 
     /// The lamps' hooks: the house's windows drawn or not, the lot's glows.

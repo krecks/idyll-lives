@@ -1,8 +1,8 @@
-//! A build's share of the thread (`PlayCanvasRenderer.ts` `pace`; interface.md 10): it runs for a slice of thread
-//! time, then gives the frames a turn and goes on after the next one is drawn. In the client worker a build no
-//! longer holds the page's thread, but it still holds the frames: the slices are today's.
+//! A build's share of the thread: it runs for a slice of thread
+//! time, then gives the frames a turn and goes on after the next one is drawn. In the client worker a build does not
+//! hold the page's thread, but it still holds the frames.
 //!
-//! A build is a future (it waits for files); `Turns::pace` is its `await this.pace()`. The frame loop calls
+//! A build is a future (it waits for files); `Turns::pace` is where it yields. The frame loop calls
 //! `Frames::drawn` once a frame, which lets every build waiting for its turn go on.
 
 use std::cell::{Cell, RefCell};
@@ -54,7 +54,7 @@ impl Running {
     }
 }
 
-/// The loading screen's steps of a world build (`onLoadStep`): the label and how far the bar is (0..1; the warm-up
+/// The loading screen's steps of a world build: the label and how far the bar is (0..1; the warm-up
 /// takes 0.65 to 1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoadStep {
@@ -222,7 +222,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_slices_are_todays() {
+    fn each_build_gets_its_slice() {
         let r = Running::default();
         assert_eq!(r.slice(), None);
         let world = Running { world: true, ..r };

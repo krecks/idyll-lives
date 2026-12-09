@@ -1,4 +1,4 @@
-//! The town editor's edits over the town before it is built again with them (`townGhosts.ts`, U-07D): streets as
+//! The town editor's edits over the town before it is built again with them: streets as
 //! ribbons (a soft fill between two bright edges; red where they may not go; a bridge stretch pale, with planks across
 //! it), lots as outlines over a faint fill (new; red where one may not go; one to be removed grey, its building under a
 //! dark veil), villages' boxes as dashed bands. Draped over the land `LIFT` m up, unlit and clear of the haze, into the
@@ -10,8 +10,8 @@
 use super::mesh::{Mesh, rgba, shape};
 use client_base::render_types::{GhostBoxTone, GhostLotTone, GhostRoadTone, TownGhosts};
 
-/// How high over the ground the ghosts hang (m), and a road's: above the road surfaces laid on it (the TS's 0.18 with a
-/// depth bias, which the overlays' veil has not).
+/// How high over the ground the ghosts hang (m), and a road's: above the road surfaces laid on it (the overlays' veil
+/// has no depth bias).
 const LIFT: f64 = 0.3;
 const ROAD_LIFT: f64 = 0.8;
 const STEP: f64 = 2.0;
@@ -161,8 +161,8 @@ impl Writer<'_, '_> {
         self.out.indices.extend_from_slice(&[a, b, c, a, c, d]);
     }
 
-    #[allow(clippy::too_many_arguments)] // (the TS's `band`)
-    /// A box's edge alone, `OUTLINE_PX` thick on screen (the TS's `.ghost path`: white at 85 %, 1.4 px).
+    #[allow(clippy::too_many_arguments)]
+    /// A box's edge alone, `OUTLINE_PX` thick on screen (white at 85 %, 1.4 px).
     fn outline(&mut self, [x, z, w, d]: [f64; 4]) {
         let path = resample(
             &[[x, z], [x + w, z], [x + w, z + d], [x, z + d]],

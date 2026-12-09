@@ -1,8 +1,8 @@
-//! Previews and thumbnails on the game's one device (RUST-PLAN.md 6.9 rows 9 to 11, R-20): the portraits' atlas,
+//! Previews and thumbnails on the game's one device: the portraits' atlas,
 //! the creator's stage, item pictures and turntables, the colour stage, the save picture.
 //!
-//! Today each studio is a PlayCanvas app with a device of its own. Here a studio is a `Lot` of its own on the
-//! session's device and pipelines, drawn inside the game's frame as a budgeted job (pass 0b: at most one heavy extra
+//! A studio is a `Lot` of its own on the
+//! session's device and pipelines, drawn inside the game's frame as a budgeted job (at most one heavy extra
 //! a frame), each picture through the studio's own post chain into a texture: the interface samples the atlases and
 //! the stage textures, nothing is read back but the save picture.
 //!
@@ -24,7 +24,7 @@ use portraits::{PORTRAIT_PX, Portraits};
 use studio::Studio;
 
 /// The portraits' atlas: 12 × 12 cells of 160 px (14.7 MB).
-/// shortcut: today's in-page cache keeps 400 encoded portraits; the atlas keeps 144 and draws an evicted face again
+/// shortcut: the atlas keeps 144 portraits and draws an evicted face again
 /// when asked; a second atlas page if a screen ever shows more at once.
 pub const PORTRAIT_COLS: u32 = 12;
 /// The thread's time a frame's pictures may take at most (ms): the next picture waits for the next frame.

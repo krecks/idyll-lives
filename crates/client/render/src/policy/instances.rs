@@ -1,6 +1,6 @@
-//! An instanced draw's world box (`render/pc/instancing.ts` `Instances`): round every copy, following its parent
-//! when it moves and the copies when they change, and not worked out again in a frame where neither did (PlayCanvas
-//! did it every frame for a custom box: 0.19 ms a frame on Low with its woods in squares). The region spheres and
+//! An instanced draw's world box: round every copy, following its parent
+//! when it moves and the copies when they change, and not worked out again in a frame where neither did (every frame
+//! cost 0.19 ms on Low with its woods in squares). The region spheres and
 //! the CPU's bundle test (`gpu::cull::View::touches`) take it.
 
 use super::{Aabb, transform};
@@ -19,7 +19,7 @@ pub struct InstanceBox {
     local: Aabb,
     world: Aabb,
     world_ver: Option<u64>,
-    /// World boxes worked out (what the TS test spies on).
+    /// World boxes worked out (what the tests count).
     pub computed: u32,
 }
 
@@ -114,7 +114,7 @@ impl InstanceBox {
 
 #[cfg(test)]
 mod tests {
-    // `instancesBox.test.ts`: a unit box (−0.5..0.5).
+    // A unit box (−0.5..0.5).
     use super::*;
 
     const UNIT: Aabb = Aabb {

@@ -1,5 +1,4 @@
-//! The residents on the GPU (RUST-PLAN.md 2.1 pass 2, 2.2 "Residents"; R-06; today's `pc/characters.ts`,
-//! `characterMaterial.ts`, `poseTexture.ts`, `residentProps.ts`).
+//! The residents on the GPU.
 //!
 //! Two halves:
 //! - `View`, the renderer's side of `client_scene`'s residents (`ResidentView`): it lives inside their `Characters`
@@ -25,7 +24,7 @@
 //! copy of a lot's template for each holder).
 //!
 //! The skin pass was measured against skinning in the vertex stage of every pass at 60 and 300 residents
-//! (`tests::measure`, render-plan/notes/R-06.md) and kept.
+//! (`tests::measure`) and kept.
 
 use crate::device::Gpu;
 use crate::gpu::Core;
@@ -85,7 +84,7 @@ pub mod job {
     pub const CASTER: u32 = 64;
 }
 
-/// The row of `ROWS` and the job flags of `part` (`characterMaterial`'s defines).
+/// The row of `ROWS` and the job flags of `part`.
 fn kind_of(part: &str, shadow: bool, morph: bool) -> (u32, u32) {
     use CharacterSurface::*;
     let (row, mut f) = match surface_of(part) {
@@ -201,7 +200,7 @@ pub struct PropDraw {
 }
 
 impl PropDraw {
-    /// `ResidentProps.show`: draws the prop for those of the first `count` rows of `matrices` that hold it (a matrix
+    /// Draws the prop for those of the first `count` rows of `matrices` that hold it (a matrix
     /// set), packed into its first copies; nobody: not drawn, nothing written.
     pub fn show(&mut self, matrices: &[f32], count: usize) {
         let mut n = 0;
@@ -264,8 +263,8 @@ pub type PropBuilder = Box<dyn FnMut(&str) -> Pin<Box<dyn Future<Output = Option
 /// Fetches model `key`'s file and gives the colour of its material `name` (`ResidentView::file_colour`).
 pub type ColourFinder = Box<dyn FnMut(&str, &str) -> Pin<Box<dyn Future<Output = Option<String>>>>>;
 
-/// A `.glb` file's material `name`'s base colour as sRGB `#RRGGBB` (PlayCanvas's `diffuse`: the glTF factor gamma'd,
-/// `models.ts` `fileColour`); None without the material.
+/// A `.glb` file's material `name`'s base colour as sRGB `#RRGGBB` (the glTF factor gamma'd); None without the
+/// material.
 pub fn file_colour(bytes: &[u8], name: &str) -> Option<String> {
     let glb = crate::assets::glb::read(bytes).ok()?;
     let m = glb
@@ -826,7 +825,7 @@ impl Residents {
         plain: u16,
     ) -> Residents {
         let region = core.draws.add_region([0.0, 0.0, 0.0, f32::INFINITY]);
-        // The contact shadow (`contactBlob`'s radial gradient over a 1 m square) and the selection ring (its
+        // The contact shadow (a radial gradient over a 1 m square) and the selection ring (its
         // gradient from 0.3 to 0.5 of the square, `#7BE38A`).
         let mut mesh = |(v, i): (Vec<Vertex>, Vec<u32>)| {
             core.meshes

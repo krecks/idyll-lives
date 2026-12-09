@@ -1,5 +1,5 @@
-//! The datum (`render/pc/space.ts` `setDatum`, `PlayCanvasRenderer.ts` `applyDatum`; interface.md 9): on a land
-//! the town follows, the viewed lot's pad height. Heights the renderer hands out (`heightAt`, `simHead`, the
+//! The datum: on a land
+//! the town follows, the viewed lot's pad height. Heights the renderer hands out (the ground's, a resident's head, the
 //! camera's target) and picking's planes are relative to it, so the viewed lot's floor is at 0 for them.
 //!
 //! There is no mirrored root and no lowered world here: everything is drawn at its game height. The camera works

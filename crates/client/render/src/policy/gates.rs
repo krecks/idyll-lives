@@ -1,11 +1,10 @@
-//! Gates swinging (`render/pc/fences.ts` `swingGate`, `regroundGates`). Today a leaf's vertices are written into
-//! the town's one fence mesh; here each leaf and each gate post is an instance (RUST-PLAN.md 6.5 row 14: the gate's
+//! Gates swinging. Each leaf and each gate post is an instance (the gate's
 //! angle per instance), so a swing writes the leaf's one row and nothing else. The fences' bounds are made once round
 //! every leaf standing open either way; a land stroke under the gates lifts each leaf and post by the ground's
 //! change, in place (a post two gates share once), an open leaf still as far open, the bounds grown to hold them.
 //!
-//! The leaf's mesh is its vertices shut, in game space as built (`shared/fences.ts` `GateLeaf.rest`, S-06's port);
-//! its row turns them about the hinge and lifts them: the same positions `swungGate` writes.
+//! The leaf's mesh is its vertices shut, in game space as built (`GateLeaf::rest`);
+//! its row turns them about the hinge and lifts them.
 
 use super::Aabb;
 
@@ -198,8 +197,7 @@ impl Gates {
 
 #[cfg(test)]
 mod tests {
-    // `gateSwing.test.ts`: picket gates along x, their leaves, posts and boxes as `shared/fences.ts` plans them (the
-    // TS's numbers, `bun -e` on `planFences`).
+    // Picket gates along x, their leaves, posts and boxes as `plan_fences` plans them.
     use super::*;
     use crate::policy::transform;
 
@@ -263,7 +261,7 @@ mod tests {
         // One row, the leaf's: nothing else moved.
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].0, f.leaves[1].row);
-        // Where `swungGate` puts its vertices: half open round them, open either way exactly as they stand (TS).
+        // Where the swung leaf's vertices go: half open round them, open either way exactly as they stand.
         let leaf = &f.leaves[1];
         let half = moved(&sent[0].1, &leaf.rest);
         for p in [

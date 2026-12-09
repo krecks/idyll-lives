@@ -1,10 +1,10 @@
-//! The live stages: the household creator's (`render/preview/stage.ts`: the studio's row 0) and the colour studio's
-//! (`itemStage.ts`: one item), each drawn into a texture of its host's size that the interface shows, and only
+//! The live stages: the household creator's (the studio's row 0) and the colour studio's
+//! (one item), each drawn into a texture of its host's size that the interface shows, and only
 //! while something moves ("restless": 2 frames after any change; at rest the GPU is the game's). The interface
-//! hands its input over as plain numbers (pointer, wheel, keys); the controllers keep today's feel.
+//! hands its input over as plain numbers (pointer, wheel, keys).
 //!
 //! A turntable (the catalog's detail pane) is the item stage at its starting tilt, its turn stepped by the drag in
-//! 24 steps as today's 24 frames were: drawn when it turns, not 24 pictures ahead.
+//! 24 steps: drawn when it turns, not 24 pictures ahead.
 
 use super::coverage::Shade;
 use super::items::{self, ItemStudio};
@@ -123,9 +123,9 @@ const BOTTOM_UI: f64 = 0.23;
 /// Starting turn: a touch of three-quarter view.
 const START_YAW: f64 = -0.32;
 
-/// The creator stage's controller (`StageController`): the resident (the studio's row 0) turns before a fixed
+/// The creator stage's controller: the resident (the studio's row 0) turns before a fixed
 /// camera and studio lights; the camera frames anything from the full body (0) to the face (1).
-/// Not here yet: the reactions (`reactions.ts`) and lip sync (`speak`), which drive the row's stage direction.
+/// Not here yet: the reactions and lip sync, which drive the row's stage direction.
 pub struct CreatorStage {
     turn: Turn,
     zoom: f64,
@@ -257,7 +257,7 @@ impl CreatorStage {
         (self.turn.now, draws)
     }
 
-    /// Framing (`StageController.frame`): the full body above the name card, or the face; in between, the target
+    /// Framing: the full body above the name card, or the face; in between, the target
     /// and the distance blend (the distance in log space, so zooming feels even).
     fn frame(&mut self) {
         let top = self.head_top + 0.06;
@@ -296,7 +296,7 @@ impl CreatorStage {
         }
     }
 
-    /// The floor under the stage's resident (`Studio.makeShadows`), each composited under what is there: its blob
+    /// The floor under the stage's resident, each composited under what is there: its blob
     /// (`blob`: where it stands), its shade falling away from the key light, the frosted disc 1.5 m across with its
     /// rim.
     pub fn shades(&self, size: (u32, u32), blob: Option<[f32; 2]>) -> Vec<Shade> {
@@ -364,12 +364,12 @@ const MIN_PITCH: f64 = 0.02;
 const MAX_PITCH: f64 = 1.25;
 const MIN_ZOOM: f64 = 0.4;
 const MAX_ZOOM: f64 = 1.5;
-/// A turntable's steps a turn (today's frames).
+/// A turntable's steps a turn.
 pub const TURNTABLE_STEPS: u32 = 24;
 
-/// The colour studio's stage controller (`ItemStageController`), or a turntable (`turntable`: the turn in steps,
+/// The colour studio's stage controller, or a turntable (`turntable`: the turn in steps,
 /// no tilt or zoom).
-/// Not here yet: the model's clips (`poseParts`: `idle` always, `use` while open), which need its moving parts as
+/// Not here yet: the model's clips (`idle` always, `use` while open), which need its moving parts as
 /// templates of their own (`contents.rs` builds them for the lot).
 pub struct ItemStage {
     turn: Turn,
@@ -410,7 +410,7 @@ impl ItemStage {
         }
     }
 
-    /// The model's box (its corners at rest): where to look and how far back to stand (`frameModel`, without the
+    /// The model's box (its corners at rest): where to look and how far back to stand (without the
     /// open parts' posed vertices).
     pub fn frame_model(&mut self, corners: &[[f64; 3]]) {
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);

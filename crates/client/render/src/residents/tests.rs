@@ -1,4 +1,4 @@
-//! The residents on the GPU: `residentProps.test.ts`'s counterpart, the skin pass against the same sums on the CPU,
+//! The residents on the GPU: the props drawn, the skin pass against the same sums on the CPU,
 //! residents drawn through a lot, and the measure of the skin pass against skinning in the vertex stage.
 
 use super::*;
@@ -377,8 +377,7 @@ fn run_skin(gpu: &Gpu, r: &mut Residents) {
 
 // ---------------------------------------------------------------------------------------------------------------
 
-/// residentProps.test.ts "a prop draws one copy per holder, none for the rows that hold nothing": the same rows and
-/// counts through `PropDraw::show` (the view's `show_prop`).
+/// Through `PropDraw::show` (the view's `show_prop`).
 #[test]
 fn a_prop_draws_one_copy_per_holder_none_for_the_rows_that_hold_nothing() {
     let rows = 8;
@@ -665,7 +664,7 @@ fn residents_draw_in_a_lot() {
     assert_eq!(pipelines::made_in_play(), 0);
 }
 
-/// The residents' surfaces up close (H-02), for the eye: `RESIDENTS_SHOT=<dir> cargo test -p client-render --lib
+/// The residents' surfaces up close, for the eye: `RESIDENTS_SHOT=<dir> cargo test -p client-render --lib
 /// residents::tests::portraits -- --ignored` writes the four residents whole, two heads and a pair of shoes (960 × 540,
 /// Soft and Classic) on a lawn at 10 hours. Checks only that each picture has the residents in it and no pipeline was
 /// made in play.
@@ -1335,7 +1334,7 @@ fn measure() {
     }
 }
 
-/// A bed's quilt takes its bedding's colour off the file, as the TS's `fileColour` gives it (`bedSingle`'s sage, not
+/// A bed's quilt takes its bedding's colour off the file (`file_colour`: `bedSingle`'s sage, not
 /// the cream every quilt had while the view answered None).
 #[test]
 fn a_beds_file_gives_its_bedding_colour() {

@@ -1,6 +1,6 @@
-//! How often the hour's light is worked out again (`PlayCanvasRenderer.ts` `update`, interface.md 13): once the
-//! clock moved half a game minute (at 10× and super speed the preset's `lightingStep`, Low's ten minutes) and 100 ms
-//! passed. Measured there: at speed 5, twenty updates a second took the thread's p95 from 0.4 to 5 ms. Whether the
+//! How often the hour's light is worked out again: once the
+//! clock moved half a game minute (at 10× and super speed the preset's `lighting_step`, Low's ten minutes) and 100 ms
+//! passed. Measured: at speed 5, twenty updates a second took the thread's p95 from 0.4 to 5 ms. Whether the
 //! sun's map is drawn again is the map's own rule (`sun_shadow`: `sun_turned`).
 
 /// Game minutes the clock moves before the light is worked out again.
@@ -14,7 +14,7 @@ pub struct LightSteps {
     /// The minute it is lit for (negative: not yet, or to be lit afresh).
     minute: f64,
     at: f64,
-    /// Times the light was worked out (`FrameCounts.lightingUpdates`).
+    /// Times the light was worked out (`FrameCounts::lighting_updates`).
     pub updates: u32,
 }
 
@@ -35,14 +35,14 @@ impl LightSteps {
     }
 
     /// The minute to light the frame at `now` (ms) for: `minute` (the game's clock) once it is due, else the one lit
-    /// last. `speed`: the snapshot's (3 and up: the fast speeds); `step`: the preset's `lightingStep`.
+    /// last. `speed`: the snapshot's (3 and up: the fast speeds); `step`: the preset's `lighting_step`.
     pub fn minute(&mut self, minute: f64, now: f64, speed: f64, step: f64) -> f64 {
         let step = if speed >= 3.0 {
             LIGHT_STEP.max(step)
         } else {
             LIGHT_STEP
         };
-        // (Not lit yet: at once. The TS compared with its -1 there too, having lit once when it was made.)
+        // (Not lit yet: at once.)
         let due = now - self.at >= LIGHT_MIN_MS && (minute - self.minute).abs() >= step;
         if self.minute < 0.0 || due {
             self.light(minute, now);

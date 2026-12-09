@@ -1,9 +1,8 @@
-//! The house's state the shaders read (RUST-PLAN.md 3, H-03; `wgsl/{cutaway,under,rooms}.wgsl`): the frame block's
+//! The house's state the shaders read (`wgsl/{cutaway,under,rooms}.wgsl`): the frame block's
 //! `Rooms` part (`RoomsBlock`: the wall mode's cut, Build mode's wall hole, the dig, the underground and windowless
 //! shares, the room mask's place, the rooms' shares of the sky's light by day), the room mask (`RoomMask`, one
 //! `rg16uint` texture: the rooms' rows, then the windowless rooms'), and the per-room light rows (`RoomRow`, the
-//! scene layout's `rooms` storage). Today's `materials.ts` `WallCutState`, `DigState`, `RoomLightState`, the cutaway's
-//! look bits (`PlayCanvasRenderer.updateCutaway`) and the room mask's ids (`lamps.ts` `markRooms`).
+//! scene layout's `rooms` storage).
 
 use crate::device::{Gpu, wgpu};
 use bytemuck::{Pod, Zeroable};
@@ -16,7 +15,7 @@ use client_scene::math::{linear_hex, to_linear};
 use client_scene::room_light::{ROOM, room_day};
 use std::collections::HashMap;
 
-/// The cut walls' stub height (m; `shared/house.ts` `WALL_STUB`).
+/// The cut walls' stub height (m).
 pub const WALL_STUB: f32 = 0.35;
 /// The instance flags of the dig (bits 8 and up are the shading packages'; `cutaway.wgsl`).
 pub mod flags {
@@ -25,15 +24,15 @@ pub mod flags {
     /// Dug away at any height (the water's sheet).
     pub const DIG_WHOLE: u32 = 1 << 9;
 }
-/// A split tile's half 1 in `RoomMask::halves`, and split by a 'dn' wall (`materials.ts` `ROOM_SPLIT`).
+/// A split tile's half 1 in `RoomMask::halves`, and split by a 'dn' wall.
 pub const ROOM_SPLIT: u16 = 0x8000;
 pub const ROOM_SPLIT_DN: u16 = 0x4000;
 /// The mask's side in tiles (a storey of a lot is at most 256 tiles each way) and its rooms' rows (four storeys).
 pub const MASK_SIZE: u32 = 256;
 pub const DARK_ROW: u32 = MASK_SIZE * 4;
-/// Rooms with a light row of their own (`roomLights.ts` `ROOM_LIGHT_ROOMS`).
+/// Rooms with a light row of their own.
 pub const ROOM_LIGHTS: usize = 256;
-/// A windowless tile's bits (`materials.ts` `WINDOWLESS_BITS`).
+/// A windowless tile's bits.
 pub mod dark {
     pub const TILE: u8 = 1;
     pub const HALF0: u8 = 2;
@@ -61,7 +60,7 @@ pub struct RoomsBlock {
 }
 
 impl Default for RoomsBlock {
-    /// Walls up, no hole, nothing dug or dark, no mask, the garden's light in every room (`materials.ts`'s defaults).
+    /// Walls up, no hole, nothing dug or dark, no mask, the garden's light in every room.
     fn default() -> Self {
         RoomsBlock {
             cut: [0.0, WALL_STUB, 0.0, 0.0],
@@ -75,8 +74,7 @@ impl Default for RoomsBlock {
     }
 }
 
-/// The look bits of a camera looking along `(dx, dz)` (unit, game space): 1 +x, 2 -x, 4 +z, 8 -z past 0.3 of it
-/// (`PlayCanvasRenderer.updateCutaway`).
+/// The look bits of a camera looking along `(dx, dz)` (unit, game space): 1 +x, 2 -x, 4 +z, 8 -z past 0.3 of it.
 pub fn look_bits(dx: f32, dz: f32) -> u32 {
     let mut bits = 0;
     if dx > 0.3 {
@@ -140,7 +138,7 @@ impl RoomsBlock {
         self.under = [sun, fill, env, self.under[3]];
     }
 
-    /// A room's shares of the sky's light by day at the time of day's lamp level (`lamps.ts` `applyLighting`).
+    /// A room's shares of the sky's light by day at the time of day's lamp level.
     pub fn set_room_day(&mut self, lamps: f64) {
         let day = room_day(lamps, &ROOM);
         let tint = linear_hex(&ROOM.day_tint);
@@ -151,25 +149,25 @@ impl RoomsBlock {
         self.room_day_fill = [day.fill * r, day.fill * g, day.fill * b, 0.0].map(|v| v as f32);
     }
 
-    /// The lamps' light off a room's walls and floor at a room's full level (linear, the lamps' units: R-07's).
+    /// The lamps' light off a room's walls and floor at a room's full level (linear, the lamps' units).
     pub fn set_room_bounce(&mut self, rgb: [f32; 3]) {
         self.room_bounce = [rgb[0], rgb[1], rgb[2], 0.0];
     }
 }
 
-/// The ground over a basement in view is dug away above this height (m; `DigState.below`).
+/// The ground over a basement in view is dug away above this height (m).
 pub const DIG_BELOW: f32 = -0.5;
 /// Daylight doesn't reach under the ground or into a room without windows: no sun, only this much of the sky fill and
 /// the environment as seen (intensity times exposure: the same by day and by night). The basement in view gets more, a
 /// soft fill to see it by; by night as bright as by day, the night sky's colour lifted to noon's brightness
-/// (`sky_luma`) up to `BASEMENT_NIGHT_GAIN` times (`PlayCanvasRenderer.ts`' constants).
+/// (`sky_luma`) up to `BASEMENT_NIGHT_GAIN` times.
 const WINDOWLESS_SKY: f64 = 0.12;
 const WINDOWLESS_ENV: f64 = 0.12;
 const BASEMENT_SKY: f64 = 0.35;
 const BASEMENT_ENV: f64 = 0.35;
 const BASEMENT_NIGHT_GAIN: f64 = 12.0;
 
-/// How bright the sky fill's colours are (`skyLuma`).
+/// How bright the sky fill's colours are.
 fn sky_luma(l: &Lighting) -> f64 {
     let luma =
         |c: &RGB| 0.2126 * to_linear(c.r) + 0.7152 * to_linear(c.g) + 0.0722 * to_linear(c.b);
@@ -177,7 +175,7 @@ fn sky_luma(l: &Lighting) -> f64 {
 }
 
 /// The shares of the sun, the sky's fill and the environment that reach under the ground (`under`: the basement in
-/// view) or into a windowless room, in `l` (`applyUnderLight`): `RoomsBlock::set_under_light`'s.
+/// view) or into a windowless room, in `l`: `RoomsBlock::set_under_light`'s.
 pub fn under_light(l: &Lighting, under: bool) -> [f32; 3] {
     let (sky, env, most) = if under {
         let noon = sky_luma(lighting_at(13.0 * 60.0, &LOOK, &mut Lighting::default()));
@@ -199,7 +197,7 @@ pub fn under_light(l: &Lighting, under: bool) -> [f32; 3] {
 }
 
 /// A room's light row (`Room` in `lib/bind.wgsl`): `bounce.x` its lamps' bounce (0..1), `bounce.w` the sky's share;
-/// `lamps` R-07's.
+/// `lamps` the lamps' list (`crate::lamps`).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 pub struct RoomRow {
@@ -208,7 +206,7 @@ pub struct RoomRow {
 }
 
 /// The rows of `ROOM_LIGHTS` rooms: each one `levels` names (room id → bounce, sky share, both clamped to 0..1),
-/// the others the open sky's with no bounce (`RoomLightState.setLight`).
+/// the others the open sky's with no bounce.
 pub fn room_rows(levels: &HashMap<u16, (f32, f32)>) -> Vec<RoomRow> {
     (0..ROOM_LIGHTS)
         .map(|id| {
@@ -221,7 +219,7 @@ pub fn room_rows(levels: &HashMap<u16, (f32, f32)>) -> Vec<RoomRow> {
         .collect()
 }
 
-/// The rooms of the lot in view, a value a tile (`materials.ts` `RoomMask`): 0 unknown, 1 outdoors, 2 and up a room
+/// The rooms of the lot in view, a value a tile: 0 unknown, 1 outdoors, 2 and up a room
 /// (below `ROOM_SPLIT_DN`); a split tile has its half 0's in `tiles` and its half 1's in `halves` with `ROOM_SPLIT`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RoomMask {
@@ -238,7 +236,7 @@ pub struct RoomMask {
 }
 
 /// The room mask of the view `[x, z, w, d]` (tiles) of a world `width` × `depth` with `rooms` a tile and its
-/// `diagonals`, on the storeys from `storey` whose first world rows are `rows` (`lamps.ts` `markRooms`); and the
+/// `diagonals`, on the storeys from `storey` whose first world rows are `rows`; and the
 /// mask's id of each world room (0 outdoors → 1, the others from 2 in the order met).
 pub fn mark_rooms(
     (width, depth): (u32, u32),
@@ -304,7 +302,7 @@ pub fn mark_rooms(
     (mask, ids)
 }
 
-/// Tiles kept out of daylight (`materials.ts` `DarkTiles`): `w` by `d` from (x0, z0), heights y0 to y1, a byte a
+/// Tiles kept out of daylight: `w` by `d` from (x0, z0), heights y0 to y1, a byte a
 /// tile (`dark`), row by row.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DarkTiles {
@@ -332,7 +330,7 @@ impl From<client_scene::house::windowless::DarkTiles> for DarkTiles {
 }
 
 /// The room mask texture's texels (two u16 a texel: the tile's room, a split tile's half 1) for `rooms` and `dark`,
-/// and what the block says of them (`RoomLightState.show`, `DigState.darken`).
+/// and what the block says of them.
 pub fn mask_texels(
     rooms: Option<&RoomMask>,
     dark: Option<&DarkTiles>,
@@ -463,7 +461,7 @@ mod tests {
 
     #[test]
     fn the_look_bits_follow_the_camera_past_a_third() {
-        // (`updateCutaway`'s alpha: the camera looks along -(cos a, sin a).)
+        // (At angle a the camera looks along -(cos a, sin a).)
         let at = |a: f32| look_bits(-a.cos(), -a.sin());
         assert_eq!(at(std::f32::consts::PI), 1);
         assert_eq!(at(0.0), 2);
@@ -482,8 +480,7 @@ mod tests {
 
     #[test]
     fn the_room_day_is_the_tinted_share_by_day_and_the_gardens_at_night() {
-        // Goldens: `bun` on `shared/roomLight.ts` `roomDay` with `ROOM.dayTint` through `math.ts` `linearHex`, toned
-        // as `lamps.ts` `applyLighting` does (render-plan/notes/H-03.md).
+        // Goldens: `room_day` with `ROOM.day_tint` through `linear_hex`, toned as `set_room_day` does.
         let close =
             |a: [f32; 4], e: [f64; 3]| (0..3).all(|k| (f64::from(a[k]) - e[k]).abs() < 1e-5);
         let mut b = RoomsBlock::default();
@@ -537,7 +534,7 @@ mod tests {
         assert_eq!(b.room_area, [1.0, 1.0, 2.0, 2.0]);
         assert_eq!(b.room_band, [0.0, 1.0, WALL_HEIGHT as f32, 1.0]);
         assert_eq!(texels[256], [2, 3 | ROOM_SPLIT | ROOM_SPLIT_DN]);
-        // Outdoors is 1 (met first, it takes a number: rooms from 3 then, as `markRooms` counts), and the rows past
+        // Outdoors is 1 (met first, it takes a number: rooms from 3 then), and the rows past
         // the world are unknown.
         let (m, _) = mark_rooms((4, 3), &rooms, &[], [0, 0, 4, 2], 0, &[0, 2]);
         assert_eq!(

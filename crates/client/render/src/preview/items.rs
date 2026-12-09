@@ -1,4 +1,4 @@
-//! Catalog pictures and the colour stage's model (`render/preview/items.ts`, `itemScene.ts`).
+//! Catalog pictures and the colour stage's model.
 //!
 //! A model is built with the game's own pipeline (the app builds its `Scene` template from the model's file and
 //! finishes, `Scene::template`, and reads its maps) into a lot of its own on the game's device, lit like a product
@@ -40,7 +40,7 @@ const MIN_HALF: f64 = 0.3;
 /// The orthographic view as a far, narrow one: the eye this many half-heights out.
 const FAR: f64 = 200.0;
 
-/// Product-shot lighting's other lights (`itemScene.ts` `lights`): a cool fill from the left and a rim from behind;
+/// Product-shot lighting's other lights: a cool fill from the left and a rim from behind;
 /// and its contrast after the tone mapping (`CONTRAST`).
 pub fn item_lights() -> StudioLights {
     let light = |way, strength, colour| StudioLight {
@@ -58,7 +58,7 @@ pub fn item_lights() -> StudioLights {
     }
 }
 
-/// Product-shot lighting (`itemScene.ts` `lights`): the warm key from the upper front, the sky's fill white from
+/// Product-shot lighting: the warm key from the upper front, the sky's fill white from
 /// above and a warm grey from below, the sky's reflections at 0.75, exposure 1.2 (the other lights: `item_lights`).
 pub fn item_lighting() -> Lighting {
     let d: [f64; 3] = [0.45, -0.75, -0.5];
@@ -119,7 +119,7 @@ pub struct Framing {
     pub half: f64,
 }
 
-/// `ItemStudio.frame`: the model fills the picture at every angle drawn, with a 14 % margin. No corners: a metre's
+/// The model fills the picture at every angle drawn, with a 14 % margin. No corners: a metre's
 /// box.
 pub fn framing(corners: &[[f64; 3]], angles: &[f64]) -> Framing {
     if corners.is_empty() {
@@ -207,7 +207,7 @@ struct Job {
     waiters: Vec<(Ticket, Option<Signal>)>,
 }
 
-/// The pictures' queue (`ItemThumbnails`' `request`, `next`, `holdAhead`).
+/// The pictures' queue.
 #[derive(Default)]
 pub struct ItemQueue {
     jobs: Vec<Job>,
@@ -220,7 +220,7 @@ pub struct ItemQueue {
     failed: HashSet<String>,
 }
 
-/// A model's picture key: its model and the shading (`thumbKey`).
+/// A model's picture key: its model and the shading.
 pub fn thumb_key(model: &str, shading: Shading) -> String {
     format!("{shading:?}|{model}")
 }
@@ -272,7 +272,7 @@ impl ItemQueue {
         ticket
     }
 
-    /// Pictures drawn ahead of time wait (`holdAhead`: in Live).
+    /// Pictures drawn ahead of time wait (in Live).
     pub fn hold_ahead(&mut self, hold: bool) {
         self.held = hold;
     }
@@ -371,7 +371,7 @@ pub struct ItemStudio {
     sky: Option<Rc<SkyFile>>,
 }
 
-/// A soft round shade under the model (`contactShadow`): 0.42 at the middle, 0.2 at 55 %, none at the edge.
+/// A soft round shade under the model: 0.42 at the middle, 0.2 at 55 %, none at the edge.
 const SHADE: [f32; 4] = [0.42, 0.2, 0.0, 0.55];
 
 impl ItemStudio {
@@ -386,7 +386,7 @@ impl ItemStudio {
         }
     }
 
-    /// The sky's reflections and ambient light (`environment.sky`, as today's `loadEnvironment`): the model's lot
+    /// The sky's reflections and ambient light (`environment.sky`): the model's lot
     /// takes it, and every lot after it. (Until it comes: the lit core's harmonics and no reflections.)
     pub fn set_sky(&mut self, gpu: &Gpu, sky: &Rc<SkyFile>) {
         if self.sky.as_ref().is_some_and(|s| Rc::ptr_eq(s, sky)) {
@@ -435,7 +435,7 @@ impl ItemStudio {
         lot.studio = Some(item_lights());
         lot.clear = Some([0.0; 3]);
         lot.keep_depth = true;
-        // (Still: foliage cards face the camera without swaying, as today's `windStill`.)
+        // (Still: foliage cards face the camera without swaying.)
         lot.wind = 0.0;
         self.model = Some(Model {
             lot,
@@ -528,8 +528,8 @@ pub fn clip_of(camera: &Camera, size: (u32, u32), place: &[f32; 16]) -> [f32; 16
 }
 
 /// A plain box on `footprint` (a model whose file failed, `PICTURE_STAND_IN`).
-/// shortcut: today's stand-in is shaped by the thing's layer (`StandIn`); here a 0.6 m box over 90 % of the
-/// footprint. Upgrade with the stand-in builder (S-12).
+/// shortcut: a 0.6 m box over 90 % of the footprint, not shaped by the thing's layer; upgrade with a stand-in
+/// builder.
 fn stand_in(scene: &mut Scene, footprint: [f64; 2]) -> usize {
     let slot = scene.surface(Surface::plain(0.7, 0.0));
     let half = [footprint[0] as f32 * 0.45, 0.3, footprint[1] as f32 * 0.45];

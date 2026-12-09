@@ -1,6 +1,6 @@
-//! What follows the roaming camera (`PlayCanvasRenderer.ts` `roamFrame`; interface.md 11) beside the chunks
-//! themselves (`client_scene::focus::Roam`): the plot under its target (`plotNear`, `PlotFinder`), the rectangle
-//! the simulation keeps in full detail (`reportWatch`), and the sun map's square (`followShadows`).
+//! What follows the roaming camera beside the chunks
+//! themselves (`client_scene::focus::Roam`): the plot under its target (`PlotFinder`), the rectangle
+//! the simulation keeps in full detail, and the sun map's square.
 
 use crate::sun_shadow::Square;
 use client_base::chunks::{CHUNK, HasRect, Rect, RectGrid, chunk_coords, distance_to_rect};
@@ -126,7 +126,7 @@ impl PlotFinder {
 /// The simulation's full-detail area: the chunks streamed in, as a tile rectangle on the ground.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Watch {
-    /// Kept to the chunks round the camera's (super speed: `setDetailTight`; report again when it changes).
+    /// Kept to the chunks round the camera's (super speed; report again when it changes).
     pub tight: bool,
     chunk: Option<(f64, f64)>,
     /// The rectangle last reported (x0, z0, x1, z1).
@@ -292,9 +292,9 @@ impl ShadowFollow {
         ))
     }
 
-    /// The menus' town (`sunShadows.ts` `setOverview`: PlayCanvas fits the map round the view itself, one cascade,
-    /// `ShadowRendererDirectional.cull`): the square round the sphere that holds the camera's view from its `near`
-    /// plane to `SHADOW_DISTANCE` (or its `far` plane), about the middle of that stretch. The camera at `eye`
+    /// The menus' town (the map fitted round the view itself, one cascade): the square round the sphere that holds
+    /// the camera's view from its `near` plane to `SHADOW_DISTANCE` (or its `far` plane), about the middle of that
+    /// stretch. The camera at `eye`
     /// looks at `target` (as drawn), `fov` rad up and down, `aspect` wide. In `OVERVIEW_STEP`s, so a drifting
     /// camera draws the map again a step at a time; the new square when it changed. `follow` sets its own again
     /// afterwards.
@@ -327,7 +327,7 @@ impl ShadowFollow {
     }
 }
 
-/// How far the menus' town's sun map reaches from the camera (m; `PlayCanvasRenderer.ts`: `shadowDistance`).
+/// How far the menus' town's sun map reaches from the camera (m).
 pub const SHADOW_DISTANCE: f64 = 400.0;
 /// The menus' town's sun map moves and grows in steps of this (m).
 const OVERVIEW_STEP: f64 = 8.0;

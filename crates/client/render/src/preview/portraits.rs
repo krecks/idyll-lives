@@ -1,4 +1,4 @@
-//! Head-and-shoulders portraits from the studio (`render/preview/portraits.ts`), drawn into the portraits' atlas.
+//! Head-and-shoulders portraits from the studio, drawn into the portraits' atlas.
 //!
 //! Requests are collected and drawn in batches: up to `BATCH` residents stand in a row far off to the side of the
 //! stage (rows 1..), held still with a friendly face and eye contact, all put there at once (one build of the
@@ -21,7 +21,7 @@ use std::rc::Rc;
 pub const PORTRAIT_PX: u32 = 160;
 /// Residents a batch stands in a row: about as many faces as step 2's list shows at once, so they come together.
 pub const BATCH: usize = 32;
-/// Portraits a frame at most (today's rate; the frame's room may say fewer).
+/// Portraits a frame at most (the frame's room may say fewer).
 pub const PER_FRAME: usize = 8;
 const FIRST_ROW: usize = 1;
 pub const ROW_X: f64 = 40.0;
@@ -39,7 +39,7 @@ const FRAME_HALF: f64 = 0.22;
 const FRAME_DROP: f64 = 0.176;
 const REF_TOP: f64 = 1.78;
 
-/// A look the studio draws (`render/types.ts` `SimLook`).
+/// A look the studio draws.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look {
     pub gender: String,
@@ -48,7 +48,7 @@ pub struct Look {
     pub id: Option<f64>,
 }
 
-/// A resident in the studio (`studio.ts` `Row`). `yaw` 0 faces the camera (+z).
+/// A resident in the studio. `yaw` 0 faces the camera (+z).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
     pub look: Look,
@@ -79,7 +79,7 @@ impl Row {
 /// Cache key: everything that changes the picture (the look's own face is in its appearance) and the shading; not
 /// the height (framing follows the head) and not the voice. Without garments or a face of its own the look takes
 /// them from the id (older saves), so the id is in the key then.
-/// (Its text is not today's `JSON.stringify`: it is only compared in this page, nothing is kept between visits.)
+/// (Its text is only compared in this page, nothing is kept between visits.)
 pub fn look_key(look: &Look, shading: Shading) -> String {
     let mut a = serde_json::to_value(&look.appearance).unwrap_or_default();
     if let Some(m) = a.as_object_mut() {
@@ -99,7 +99,7 @@ pub enum Priority {
     Idle,
 }
 
-/// An asker that may go away (today's `AbortSignal`): aborted, its request is answered with nothing.
+/// An asker that may go away: aborted, its request is answered with nothing.
 #[derive(Clone, Debug, Default)]
 pub struct Signal(Rc<Flag<bool>>);
 
@@ -369,10 +369,9 @@ impl Portraits {
     }
 }
 
-/// A friendly portrait face (`PORTRAIT_FACE`).
+/// A friendly portrait face.
 fn portrait_face() -> PartialFace {
     PartialFace {
-        // (Today's `wide: 0.3` is no channel of the face: nothing reads it.)
         smile: Some(0.6),
         lid_l: Some(0.35),
         brow_up: Some(0.15),
@@ -416,7 +415,7 @@ fn pose(stand: &mut impl Stand, b: &mut Batch) {
 
 #[cfg(test)]
 mod tests {
-    //! portraitQueue.test.ts: the same cases on a stand-in studio (no GPU).
+    //! The queue on a stand-in studio (no GPU).
     use super::*;
 
     #[derive(Default)]
@@ -517,7 +516,7 @@ mod tests {
         assert!(p.queue.is_empty());
     }
 
-    /// Past the TS cases: a batch's portraits come a frame's room at a time after it settles, each asker is
+    /// A batch's portraits come a frame's room at a time after it settles, each asker is
     /// answered with its cell, and the rows are emptied after the last.
     #[test]
     fn a_batch_draws_in_the_frames_room_and_ends() {

@@ -1,13 +1,13 @@
 //! A preview's alpha and its shades on the floor, after the studio's post chain drew its picture.
 //!
 //! The scene's colour target has no alpha (`Rg11b10Ufloat`), so a studio clears to black (the colour comes out
-//! premultiplied by the resolve, as today's over a transparent clear) and its depth tells the coverage: the share of
+//! premultiplied by the resolve, as over a transparent clear) and its depth tells the coverage: the share of
 //! the main pass' depth samples something was drawn at, written into the picture's alpha alone (anti-aliased at the
 //! scene's samples as the colour is).
 //!
-//! Today's decals under a model (an item's soft round shade, a resident's blob, the creator stage's frosted disc and
-//! its key-light shade: Canvas2D radial gradients) are drawn here as `Shade` quads on the floor, each composited under
-//! what is there (`dst + src × (1 − dst.a)`): the model in front of them covers them, as the floor's depth did.
+//! The decals under a model (an item's soft round shade, a resident's blob, the creator stage's frosted disc and
+//! its key-light shade: radial gradients) are drawn here as `Shade` quads on the floor, each composited under
+//! what is there (`dst + src × (1 − dst.a)`): the model in front of them covers them, as the floor's depth would.
 
 use crate::device::Gpu;
 use bytemuck::{Pod, Zeroable};

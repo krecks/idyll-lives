@@ -1,4 +1,4 @@
-//! Build mode's previews and overlays (`pc/buildPreviews.ts`, `pc/wallHole.ts`; inventory tools.md 7): in lot rows
+//! Build mode's previews and overlays: in lot rows
 //! of the storey in view (`shift`: its first row, which the world draws over the ground's).
 //!
 //! - The wall tools' edges: where they can go, the walls, doors and windows as the house would build them
@@ -10,7 +10,7 @@
 //!   the house's surfaces (`laid_parts`).
 //! - The Garage and Porch tools' films, the room-score overlay, the tile grid.
 //!
-//! Films are unlit, their sRGB colour decoded (`hexInto`), blended at a fixed alpha, in the haze, writing no depth.
+//! Films are unlit, their sRGB colour decoded (`hex`), blended at a fixed alpha, in the haze, writing no depth.
 
 use super::mesh::{Mesh, hex, rgba, shape};
 use client_base::lens::{WALL_HALF, WALL_HEIGHT};
@@ -34,7 +34,7 @@ const DOOR: (&str, f64) = ("#B07A4A", 0.6);
 const WINDOW: (&str, f64) = ("#7FE0F2", 0.55);
 const OPEN: (&str, f64) = ("#E5484D", 0.5);
 pub const INVALID: &str = "#E5484D";
-/// The Garage tool's film where it fits, and its door's; a single garage's door (`house.ts`).
+/// The Garage tool's film where it fits, and its door's; a single garage's door.
 const GARAGE_VALID: &str = "#8CE69A";
 const GARAGE_DOOR: &str = "#F2F0EA";
 const GARAGE_DOOR_WIDTH: f64 = 2.4;
@@ -145,7 +145,7 @@ fn shift_z(z: f64, shift: f64) -> f64 {
 }
 
 /// The stretch of wall `edges` cover on `storey` (whose rows start at lot row `shift`), in one line; None for none
-/// or for a bent run (`wallHoleFor`).
+/// or for a bent run.
 pub fn wall_hole_for(edges: &[EdgePreview], storey: f64, shift: f64) -> Option<WallHole> {
     let ends: Vec<[f64; 4]> = edges
         .iter()
@@ -205,7 +205,7 @@ pub fn wall_hole_for(edges: &[EdgePreview], storey: f64, shift: f64) -> Option<W
 /// The lot with just the walls, doors and windows of `edges` (the rooms as they are, the walls they go into keeping
 /// their looks), for `HousePlanner::build` with `preview` and `standing` the world's own; with walls cut down, a door
 /// or window put into a wall raises the whole straight run either side. The edges already standing are the hole's
-/// (`wall_hole_for`). None when there is nothing to build (fences are the street's builder's: S-06).
+/// (`wall_hole_for`). None when there is nothing to build (fences are the street's builder's).
 pub fn edge_world(
     world: &WorldStructure,
     edges: &[EdgePreview],
@@ -543,9 +543,8 @@ mod tests {
         }
     }
 
-    /// `wallHoleFor` in bun (goldens from `golden_previews.ts` beside this file).
     #[test]
-    fn the_wall_hole_is_the_ts_ones() {
+    fn the_wall_hole_matches_the_golden() {
         let run = [
             edge(EdgeAxis::H, 3.0, 24.0, K::Door),
             edge(EdgeAxis::H, 4.0, 24.0, K::Wall),
