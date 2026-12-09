@@ -1,4 +1,4 @@
-//! Ported from web/tests/roads.test.ts: roads as drawn (`road_meshes.rs`): a lane off a road and a dead end, an older town's
+//! Roads as drawn (`road_meshes.rs`): a lane off a road and a dead end, an older town's
 //! straight streets, an avenue's median, the overview's decks and barrier.
 
 use crate::geometry::Geo;

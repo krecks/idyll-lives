@@ -1,4 +1,4 @@
-//! Hand-made big worlds for the landscape's tests: a port of web/tests/support/landFixtures.ts. A town in a valley with
+//! Hand-made big worlds for the landscape's tests. A town in a valley with
 //! hamlets, roads, woods, meadows, fields, an orchard and a pond; the same with a relief grid; a river with a bridge over
 //! it; an island whose sea touches all four edges.
 

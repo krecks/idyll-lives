@@ -1,6 +1,6 @@
-//! Ported from web/tests/overpass.test.ts: the motorway as drawn (`motorway.rs`): its carriageways found as a pair and the
+//! The motorway as drawn (`motorway.rs`): its carriageways found as a pair and the
 //! barrier between them; the decks' heights on a world with no built surface; the direction signs; `road_heights_of`.
-//! (The overpass's slab, parapets and piers are `street.ts`'s, S-06: not ported here.)
+//! (The overpass's slab, parapets and piers are the street's: `street::decks`.)
 
 use crate::geometry::Geo;
 use crate::roads::motorway::*;

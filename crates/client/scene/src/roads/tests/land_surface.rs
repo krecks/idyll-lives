@@ -1,12 +1,9 @@
-//! Ported from web/tests/landSurface.test.ts (the cases that need only the road files): the renderer on a land the town
+//! The renderer on a land the town
 //! follows, on a small made-up world: a street climbing a slope with a lane in a T off it and lots on both. The roads drawn
 //! on their heights (the sidewalks' outer edges a lip below), the junction's pad at its one height; a part merged onto its
 //! pad; each lot masked out of the terrain and drawn as a slab at its pad (a lip hanging under its edges) with a retaining
 //! edge where the land beside it is higher or lower; and the land drawn round a lot whose edge is on the land's grain.
 //!
-//! Not ported (they need the landscape, `nature.ts`, S-07, or the engine's `space.ts`): "a world its town doesn't follow has
-//! no pads, and its land as ever", "the land's heights", "the game's world on the landscape its preview built", "the datum
-//! keeps the viewed lot at the engine's 0". "Made once" (`surfaceOf(w) toBe surface`) is not kept: the caller keeps a surface.
 //! The pads' `land` is the terrain as the ground tiles draw it (`Terrain`), what `LandscapeLayout.terrainAt` gives.
 
 use crate::geometry::Geo;

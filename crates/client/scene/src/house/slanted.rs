@@ -1,4 +1,4 @@
-//! Walls that aren't axis-aligned (diagonal walls): a port of web/src/render/shared/slanted.ts.
+//! Walls that aren't axis-aligned (diagonal walls).
 //!
 //! A local wall frame, oriented boards, post outlines where walls of any direction meet, and a hip roof over any
 //! convex outline. Coordinates are world metres; 2D points are `[x, z]`; counter-clockwise is ascending `atan2(z, x)`.

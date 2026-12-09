@@ -1,4 +1,4 @@
-//! Ported from web/tests/grass.test.ts: where the grass grows on a small lot (none indoors, on the indoor half of a split
+//! Where the grass grows on a small lot (none indoors, on the indoor half of a split
 //! tile, under furniture, on patios and paths, nor right by a wall), made again only round what changed into the same
 //! bytes as grown afresh, the field built the same twice from the same town, the gusts carried along the wind as the
 //! shader reads them, and the draws' blade counts covering the share asked for at every distance.
@@ -551,7 +551,7 @@ fn a_thing_bought_moved_and_sold_a_wall_a_room_another_lot_and_a_first_build_eac
         ),
         Some(Vec::new())
     );
-    // Its plots or its paths changed: all of it. (The TS's meta copied as a new object is the same meta here: by value.)
+    // Its plots or its paths changed: all of it. (A meta copied is the same meta: compared by value.)
     let mut plots = w.plots.clone();
     plots[1].w = 15.0;
     assert_eq!(

@@ -1,4 +1,4 @@
-//! The port against what the TS landscape makes (`golden.ts` writes `golden.json` from the TS only): a big world as
+//! The landscape against its golden (`golden.json`, recorded once): a big world as
 //! drawn, drawn from its land surveyed (woods and flowers in squares), a land its town follows (the surface, pads and the
 //! grass on them), a relief world among mountains and an island: the terrain's heights and colours, `height_at`, the
 //! woods, the lawns, the grass field and the farmland's key; the garden dressing, the wind and the gusts' noise.
@@ -62,7 +62,7 @@ fn grass(field: &GrassField) -> Value {
     })
 }
 
-/// Everything `golden.ts`'s `all` takes of a world's landscape, checked against `GOLDEN[name]`.
+/// Everything the golden keeps of a world's landscape, checked against `GOLDEN[name]`.
 fn check(
     name: &str,
     world: &WorldStructure,
@@ -115,7 +115,7 @@ fn check(
 }
 
 #[test]
-fn a_big_world_as_drawn_is_the_tss() {
+fn a_big_world_as_drawn_matches_the_golden() {
     let world = plain();
     check(
         "plain",
@@ -128,7 +128,7 @@ fn a_big_world_as_drawn_is_the_tss() {
 }
 
 #[test]
-fn a_big_world_drawn_from_its_land_surveyed_is_the_tss() {
+fn a_big_world_drawn_from_its_land_surveyed_matches_the_golden() {
     let world = plain();
     let mut land = LandscapeLayout::new(&world, Growth::default());
     land.set_land(Some(bake_land(
@@ -140,7 +140,7 @@ fn a_big_world_drawn_from_its_land_surveyed_is_the_tss() {
 }
 
 #[test]
-fn a_land_its_town_follows_is_the_tss() {
+fn a_land_its_town_follows_matches_the_golden() {
     let world = plain();
     let mut baked = bake_land(&LandscapeLayout::new(&world, Growth::default()), SIDE, SIDE);
     let cols = baked.cols as usize;
@@ -165,7 +165,7 @@ fn a_land_its_town_follows_is_the_tss() {
 }
 
 #[test]
-fn a_relief_world_and_an_island_are_the_tss() {
+fn a_relief_world_and_an_island_match_the_golden() {
     let world = relief_world(
         140.0,
         json!({ "slope": 0.75, "mountains": 140 }),
@@ -191,7 +191,7 @@ fn a_relief_world_and_an_island_are_the_tss() {
 }
 
 #[test]
-fn the_dressing_the_wind_and_the_gusts_are_the_tss() {
+fn the_dressing_the_wind_and_the_gusts_match_the_golden() {
     let want = &GOLDEN;
     let trees: Vec<[f64; 4]> = (0..40)
         .map(|k| {

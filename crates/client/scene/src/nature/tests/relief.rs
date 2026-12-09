@@ -1,4 +1,4 @@
-//! Ported from web/tests/landRelief.test.ts: a world without a relief grid draws exactly as it did (the TS's goldens);
+//! A world without a relief grid draws exactly as it did (the goldens);
 //! one with it stands in its valley, flat by what is built and no steeper from it than its `slope`, its mountains
 //! carried on past the world's edge; its trees, bushes and beaches follow `scatter`, `scrub` and `beach`; and the
 //! landscape's key tells such worlds apart.

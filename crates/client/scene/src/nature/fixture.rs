@@ -1,5 +1,4 @@
-//! The land's debug fixture (`?landFixture=valley,river,island` on the dev server): a port of
-//! web/src/render/landFixture.ts (S-07). Until worldgen writes them, a big world gets a relief grid, a river with
+//! The land's debug fixture (`?landFixture=valley,river,island` on the dev server). Until worldgen writes them, a big world gets a relief grid, a river with
 //! bridges or an island's sea here, hand-made round its main town, so the renderer's side of them can be seen:
 //!
 //! - `valley`: a relief grid (16 m cells, decimetres) of a valley along the main town, its sides climbing from 70 m off
@@ -10,7 +9,7 @@
 //! - `island`: the sea all round (the world's square with a superellipse of land cut out of it), a `bridge` (a
 //!   causeway) on each way out over it.
 //!
-//! Only the drawing sees it. Debug only: the caller applies it once to a world (the TS kept a set of metas done).
+//! Only the drawing sees it. Debug only: the caller applies it once to a world.
 
 use super::ground_depth;
 use client_base::protocol_town::{

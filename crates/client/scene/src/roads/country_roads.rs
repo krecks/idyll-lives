@@ -1,5 +1,4 @@
-//! The roads that connect a town with the world outside, as laid out (engine-neutral): a port of
-//! web/src/render/shared/countryRoads.ts (S-05).
+//! The roads that connect a town with the world outside, as laid out (engine-neutral).
 //!
 //! From wherever a town's road leads out of it (`town_exits`; an older town: both ends of its street, the middle one of
 //! several) a country road winds on across the land to the horizon, levelled into the hills and kept off the water. A

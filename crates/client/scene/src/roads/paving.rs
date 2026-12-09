@@ -1,4 +1,4 @@
-//! How the street's and the garden's hard ground is toned, by vertex: a port of web/src/render/shared/paving.ts (S-05).
+//! How the street's and the garden's hard ground is toned, by vertex.
 //!
 //! No texture, no read: the same on every preset. Garden paths and drives darker and mossy along their sides, a little
 //! lighter and darker along their length; the road's asphalt worn pale where wheels run and dark between them and along
@@ -237,7 +237,7 @@ pub static STREET_LOOK: LazyLock<StreetLook> = LazyLock::new(|| {
 });
 // pin:STREET_LOOK end
 
-/// Paths at least this wide are drives (`game/town.ts` `DRIVEWAY_MIN_WIDTH`), and half the width of a wheel's track on one (m).
+/// Paths at least this wide are drives (the generator's `DRIVEWAY_MIN_WIDTH`), and half the width of a wheel's track on one (m).
 const DRIVE: f64 = 1.8;
 const TRACK: f64 = 0.3;
 /// A concrete path's slabs: about this long along it (a path's, a drive's, m), and the joint cut between two (half its

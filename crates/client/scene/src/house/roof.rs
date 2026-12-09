@@ -1,5 +1,4 @@
-//! Roofs and gutters (house.ts `addRoofShaped`, `addFlatRoof`, `addRoof`, `addRoofArea`, `capCourse`, `gutter`, `pipe`,
-//! `downpipe`, `capShingles`, `Creases`, `indoorAreas`, `indoorRects`).
+//! Roofs and gutters.
 
 use client_base::content_types_b::RoofShape;
 use client_base::pmath;

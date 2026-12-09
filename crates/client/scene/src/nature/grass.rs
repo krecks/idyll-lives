@@ -1,5 +1,5 @@
 //! The engine-neutral half of the lawn's grass: where it grows, how dense it is drawn with distance, and the gusts that
-//! roll across it. A port of web/src/render/shared/grass.ts (S-07).
+//! roll across it.
 //!
 //! The blades themselves are built on the GPU, each from a hash of its patch and its number, so nothing here places a
 //! blade. What the GPU reads is made here: `GrassField` (the land's colour and grassiness a texel a metre, the town's
@@ -42,7 +42,7 @@ pub struct GrassLod {
     pub segments: u32,
 }
 
-/// The grass's numbers (see the TS's `GRASS`).
+/// The grass's numbers (`GRASS`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GrassLook {
     /// How far the grass grows round the town (m) unless told.
@@ -166,7 +166,7 @@ pub struct GrassField {
     pub ground: Vec<f32>,
     /// On a land the town follows, per patch: 1 where it lies over a step its blades can't follow.
     pub uneven: Option<Vec<u8>>,
-    /// The world its town mask was last made for (`town_grass`; the TS's `madeFor`).
+    /// The world its town mask was last made for (`town_grass`).
     /// shortcut: a copy, told apart by value; upgrade with the bridge's shared world parts (P3).
     pub(crate) made_for: Option<WorldStructure>,
 }
@@ -857,7 +857,7 @@ struct Near {
 /// nearest the eye push it, each easing in over a fifth of a second as it starts (and out as it stops).
 #[derive(Default)]
 pub struct GrassPush {
-    /// Each pusher's strength, in the order they first pushed (the TS's `Map`).
+    /// Each pusher's strength, in the order they first pushed.
     strength: Vec<(u32, GrassPusher)>,
     near: Vec<Near>,
     out: Vec<GrassPusher>,

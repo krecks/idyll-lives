@@ -1,5 +1,4 @@
-//! `HousePlanner::build`: the viewed lot's house on one storey (house.ts `build`, `doorway`, `leaf`, `window`,
-//! `cornerBoards`, `slantClear`, `turnY`, `turnAbout`).
+//! `HousePlanner::build`: the viewed lot's house on one storey.
 
 use std::collections::HashMap;
 use std::f64::consts::{FRAC_1_SQRT_2 as SQRT1_2, PI};
@@ -145,7 +144,7 @@ const SLANT_SKIP: f64 = 0.2;
 /// Least a double door's leaf by a diagonal opens before it tries its other jamb; one that can't, nor slide, isn't drawn.
 const MIN_SWING: f64 = 10.0 / 90.0;
 const WOOD: usize = 4;
-/// A shrub's or a tree's turn: the TS's 6.28, not τ.
+/// A shrub's or a tree's turn: 6.28, not τ (the recorded houses turn by it).
 #[allow(clippy::approx_constant)]
 const TURN: f64 = 6.28;
 
@@ -165,7 +164,7 @@ pub struct HousePlanner {
     pub(super) looks: HouseLooks,
 }
 
-/// The town's roads (`roads.ts` `townRoads`): the meta's, or older towns' straight streets along x.
+/// The town's roads: the meta's, or older towns' straight streets along x.
 fn town_roads(world: &WorldStructure) -> Vec<RoadPlan> {
     let Some(meta) = &world.meta else {
         return Vec::new();
@@ -2922,7 +2921,7 @@ impl HousePlanner {
             false,
             true,
         ));
-        // (The TS lists each door leaf's parts in `parts` too, after these; here they are only in its `DoorPlan`.)
+        // (A door leaf's parts are only in its `DoorPlan`, not in `parts`.)
         let doors: Vec<DoorPlan> = swinging
             .into_iter()
             .map(|s| {

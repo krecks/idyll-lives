@@ -1,5 +1,4 @@
-//! Ported from web/tests/junctions.test.ts (the cases that draw: `junctions as drawn`, `road markings` and the stop lines
-//! across every lane): each junction's pad of asphalt with a kerb return round each corner, the sidewalk turning the corner,
+//! The junctions as drawn, their markings and the stop lines across every lane: each junction's pad of asphalt with a kerb return round each corner, the sidewalk turning the corner,
 //! where the roads' own sidewalks stop for it, and the stop lines and crosswalks on its arms. The junction plans themselves
 //! are `worldgen::junctions`'s tests.
 

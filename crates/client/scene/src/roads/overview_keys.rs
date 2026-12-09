@@ -1,4 +1,4 @@
-//! What the menus' town is built from, as keys: a port of web/src/render/shared/overviewKeys.ts (S-05).
+//! What the menus' town is built from, as keys.
 //!
 //! The overview builds again only when one changes, and keeps the draws whose own key is the same. Engine-neutral, so the
 //! tests can check them. (`surface`: the built surface of the world, if its town follows its land: `land_surface::surface_of`.)

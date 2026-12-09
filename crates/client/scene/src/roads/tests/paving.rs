@@ -1,5 +1,5 @@
-//! Ported from web/tests/paving.test.ts: the street's and the garden's hard ground toned by vertex (`paving.rs`) and the
-//! town's paving (`town_paving.rs`). (The `pathLooks` case is `floorings.rs`'s own, W0-047.)
+//! The street's and the garden's hard ground toned by vertex (`paving.rs`) and the
+//! town's paving (`town_paving.rs`). (The path looks are `floorings.rs`'s own.)
 
 use crate::geometry::Geo;
 use crate::roads::paving::*;
@@ -379,7 +379,7 @@ fn a_motorways_carriageway_and_a_ramp_are_worn_from_edge_to_edge_as_a_country_ro
 const W: usize = 40;
 const STOREY: usize = 40;
 
-/// The real town's fixture (`web/tests/fixtures/realTown.ts`): its lot, meta, bays and car park, from `golden.json`.
+/// The real town's fixture: its lot, meta, bays and car park, from `golden.json`.
 struct Town {
     plots: Vec<PlotInfo>,
     meta: WorldMeta,

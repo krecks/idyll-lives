@@ -1,4 +1,4 @@
-//! wallCut.test.ts, its geometry half (the shader half, `CUTAWAY`'s hidden vertex, is H-03's): every triangle of the
+//! The cutaway's geometry (its shader half, `CUTAWAY`'s hidden vertex, is the renderer's): every triangle of the
 //! cut parts has one cut; what lies flat on a cut wall is in its tone; boards stop at the faces of walls they meet.
 
 use super::*;

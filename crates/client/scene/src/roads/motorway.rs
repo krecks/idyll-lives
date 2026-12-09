@@ -1,11 +1,11 @@
-//! A motorway as drawn (engine-neutral): a port of web/src/render/shared/motorway.ts (S-05).
+//! A motorway as drawn (engine-neutral).
 //!
 //! A motorway is two one-way `motorway` roads, one carriageway each way (`road_kinds`): `motorway_pairs` finds which two
 //! run side by side, and `barrier_runs` the line between them where the concrete barrier stands, the verge between their
 //! edges as wide as they lie apart. `inside_of` says which side of a carriageway is its inside. `deck_levels`: the heights
 //! of a road raised over another where the world has no built surface to give them.
 //!
-//! The TS keeps per-array `WeakMap` caches (pairs, runs, decks, sign places); here each call works its answer out again.
+//! Nothing is cached (pairs, runs, decks, sign places): each call works its answer out again.
 
 use super::road_meshes::RoadLevels;
 use crate::geometry::{Geo, V3, encode_finish};
@@ -49,7 +49,7 @@ pub fn barrier_finish() -> f64 {
     encode_finish(0.92, 0.0)
 }
 
-/// An overpass's measures (m, `street.ts` `overpass`).
+/// An overpass's measures (m).
 pub struct Overpass {
     pub slab: f64,
     pub lid: f64,

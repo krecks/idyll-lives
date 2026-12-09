@@ -1,5 +1,4 @@
-//! The garden dressing split into species, and the wind's numbers as the plant shaders sway them: a port of the
-//! dressing and wind half of web/src/render/shared/nature.ts (S-07).
+//! The garden dressing split into species, and the wind's numbers as the plant shaders sway them.
 
 use super::PlantPlacement;
 use crate::roads::road_meshes::town_roads;
