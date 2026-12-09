@@ -139,20 +139,6 @@ mod tests {
     use client_base::snapshot_layout::read_layout;
     use client_base::testing::merged_content;
 
-    /// Equal as JSON is in the page: a number is its f64 (1.0 is 1).
-    fn same(a: &Value, b: &Value) -> bool {
-        match (a, b) {
-            (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
-            (Value::Array(x), Value::Array(y)) => {
-                x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same(x, y))
-            }
-            (Value::Object(x), Value::Object(y)) => {
-                x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| same(v, w)))
-            }
-            _ => a == b,
-        }
-    }
-
     /// `goldens/live.json`: the answers recorded for a hand-made snapshot, with the shipped content.
     #[test]
     fn sims_cars_and_lights_match_the_golden() {
@@ -194,15 +180,19 @@ mod tests {
                 std::sync::Arc::new(serde_json::from_value(v).unwrap())
             })
             .collect();
-        let got = sims(&snap, &layout, &content, &views);
-        assert!(same(&got, &g["sims"]), "{got}");
-        assert!(same(&cars(&snap, &layout), &g["cars"]));
-        assert!(same(&lights(&snap, &layout), &g["lights"]));
         // (The golden's things are the ones the content has at those places.)
         let defs: Vec<&str> = [2, 4, 3]
             .iter()
             .map(|&i| content.object_list[i].id.as_str())
             .collect();
-        assert_eq!(json!(defs), g["defs"]);
+        client_base::testing::check_golden(
+            "crates/client/app/goldens/live.json",
+            [
+                ("/sims", sims(&snap, &layout, &content, &views)),
+                ("/cars", cars(&snap, &layout)),
+                ("/lights", lights(&snap, &layout)),
+                ("/defs", json!(defs)),
+            ],
+        );
     }
 }
