@@ -2,11 +2,13 @@
 
 All notable changes to Idyll Lives. Versions follow [semantic versioning](https://semver.org); each release is a git tag `vX.Y.Z`.
 
-## Unreleased
+## 0.10.3 — 2026-12-09
 
 - **The game is at the site's root:** https://krecks.github.io/idyll-lives/ opens the game; the old `/rs/` address sends you on to it.
 - **Build mode fixes:** a moved thing shows its ghost again when picked up a second time, a gate goes down by a drag as well as a click (a drag had only panned the camera), and named pictures in the menus keep their names for screen readers.
 - **A porch and garage on a lone lot:** a lot the town gives no street side now draws its porch and garage.
+- **Credits say what the game is built on:** its own renderer in Rust on WebGPU (wgpu); the old engine's credit is gone with its code.
+- **Under the hood:** the code no longer carries the notes and checks of its move from TypeScript to Rust; the longest functions are split into named steps, tests can re-record their expected output, and the pull-request checks run in less time. Nothing changes in play.
 
 ## 0.10.2 — 2026-12-07
 
