@@ -1,11 +1,10 @@
-//! Step 2's town edits (`web/src/game/edit/*`, G-08): each a pure function from draft to draft, the land settled under
-//! the result later (`land_follow::settle_edit`). `Edited` is `edited.ts`'s: the draft with the edit made and what it
-//! cleared out of its way (lots, by their index in the draft it was made on), or why it was refused.
+//! Step 2's town edits: each a pure function from draft to draft, the land settled under the result later
+//! (`land_follow::settle_edit`). `Edited`: the draft with the edit made and what it cleared out of its way (lots, by
+//! their index in the draft it was made on), or why it was refused.
 //!
-//! The TS keeps identity caches (`WeakMap`s keyed by a draft's roads or slots) for the pointer's checks. A Rust draft is
-//! a value with no identity, so the three a pointer move needs (the base ground, the roads' meets, a land's 8 m cells)
-//! are kept per thread and told apart by value (G-09: a pointer move on a city, compare and all, measured under 0.1 ms; a stale key is never possible); every
-//! other call works its answer out again (measured: `render-plan/notes/G-09.md`).
+//! A draft is a value with no identity, so the three things a pointer move needs (the base ground, the roads' meets, a
+//! land's 8 m cells) are kept per thread and told apart by value (a pointer move on a city, compare and all, measured
+//! under 0.1 ms; a stale key is never possible); every other call works its answer out again.
 
 pub mod buildup;
 pub mod checked;
@@ -54,7 +53,7 @@ impl Made {
     }
 }
 
-/// `edited.ts` `Edited`: an edit made, or why it was refused.
+/// An edit made, or why it was refused.
 pub type Edited = Result<Made, String>;
 
 /// An edit that cleared nothing.
@@ -62,7 +61,7 @@ pub(crate) fn made(draft: NeighbourhoodDraft) -> Edited {
     Ok(Made::of(draft, Vec::new()))
 }
 
-/// A stream of numbers 0..1 from `seed` (`noise.ts` `mulberry32`).
+/// A stream of numbers 0..1 from `seed` (mulberry32).
 pub(crate) fn stream(seed: f64) -> impl FnMut() -> f64 {
     let mut m = mulberry32(seed);
     move || m.next()
@@ -77,8 +76,8 @@ pub(crate) fn scramble(h: u32) -> u32 {
     h ^ (h >> 16)
 }
 
-/// One 32-bit seed from a seed and words (FNV-1a over them, each character's first UTF-16 unit as the TS's
-/// `for (const ch of ...) ch.charCodeAt(0)` reads it, scrambled): the streams of `buildup.ts` and `build.ts`.
+/// One 32-bit seed from a seed and words (FNV-1a over each character's first UTF-16 unit, scrambled): the streams of
+/// `buildup` and `build`.
 pub(crate) fn mix(seed: f64, words: &[&str]) -> f64 {
     let mut h = 0x811c_9dc5u32 ^ js::to_uint32(seed);
     for c in words.join("|").chars() {
@@ -112,7 +111,7 @@ pub(crate) fn rect(x: f64, z: f64, w: f64, d: f64) -> Rect {
     }
 }
 
-/// The spec `draft`'s world was laid out from (`world.ts` `specOf`): its lot mix, gaps, main town, hamlets.
+/// The spec `draft`'s world was laid out from (`world`): its lot mix, gaps, main town, hamlets.
 pub(crate) fn spec_for(draft: &NeighbourhoodDraft) -> WorldSpec {
     let w = draft.world.as_ref();
     let kind = place_of(w.map_or("country", |w| w.kind.as_str()));

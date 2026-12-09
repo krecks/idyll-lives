@@ -1,4 +1,4 @@
-//! buildFromUses.slow.test.ts's and editSettle.slow.test.ts's flows held to the TS's (g08.ts): the proposed layout,
+//! Build from uses and the edit settles held to `goldens/editor.json`: the proposed layout,
 //! Build untouched and painted again, the summary, and the settles of step 2's edits.
 #![cfg(feature = "slow-tests")]
 
@@ -88,8 +88,8 @@ fn build_from_uses_matches_the_golden() {
         check.draft(&format!("{key}.town"), &layout.town.draft);
         check.draft(&format!("{key}.plan"), &proposal.plan);
         check.draft(&format!("{key}.built"), &proposal.built);
-        // (The hash's first part is `JSON.stringify` of the roads and areas, keys in the TS's order: Rust writes them in its
-        // own, so only its uses' part is the TS's; Build compares Rust's hashes with Rust's.)
+        // (The hash's first part is the roads' and areas' JSON with the golden's key order, which Rust's differs from: only
+        // its uses' part is compared; Build compares Rust's hashes with Rust's.)
         let want = goldens()[format!("{key}.hash")].as_str().unwrap();
         assert_eq!(
             proposal.hash.split_once(':').unwrap().1,

@@ -1,9 +1,9 @@
-//! Step 2's street edits: a port of web/src/game/edit/streets.ts. A street, lane, avenue, country road or footpath
+//! Step 2's street edits. A street, lane, avenue, country road or footpath
 //! drawn on the town, one-way or not (snapped to the roads it starts and ends at, joining them in a T, bridged over
 //! water), a road's kind or way changed, a road removed with what stands on it (the motorway whole), a road, place,
-//! village or the town renamed. Each keeps the generator's own rules. See the TS's note.
+//! village or the town renamed. Each keeps the generator's own rules.
 #![allow(clippy::needless_range_loop)]
-// (`!(a <= b)` as the TS writes it: true where `a` is NaN.)
+// (`!(a <= b)` on purpose: true where `a` is NaN.)
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 use std::collections::{BTreeSet, HashSet};
@@ -34,7 +34,7 @@ use crate::roads::{
 use crate::town_types::{NeighbourhoodDraft, Rect, SlotKind, Templates, plot_rect};
 use crate::world::{avenue_name, street_names};
 
-/// A street being drawn (see the TS's `StreetStroke`).
+/// A street being drawn.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StreetStroke {
     pub points: Vec<Pt>,
@@ -346,7 +346,7 @@ impl<'a> Meeting<'a> {
         self.roads[r].width / 2.0 + self.width / 2.0 + 1.0
     }
 
-    /// Where the pointer at `p` is pulled to (the Street tool's magnet), within `reach` m (see the TS).
+    /// Where the pointer at `p` is pulled to (the Street tool's magnet), within `reach` m.
     pub fn magnet(
         &self,
         p: Pt,
@@ -541,7 +541,7 @@ impl<'a> Meeting<'a> {
         Ok(first)
     }
 
-    /// `line` turned to meet road `r` at `s_t` m along it over its last `approach` m (see the TS's `meetAt`).
+    /// `line` turned to meet road `r` at `s_t` m along it over its last `approach` m.
     fn meet_at(&self, line: &[Pt], r: usize, s_t: f64, approach: f64, lo: &[f64]) -> (Vec<Pt>, Pt) {
         let o = &self.roads[r];
         let pa = point_at(&o.points, s_t, lo);
@@ -872,7 +872,7 @@ pub struct StreetCourse {
     pub ends: [RoadEnd; 2],
 }
 
-/// Where a drawn street's line meets the town's roads (see the TS's `streetCourse`); or why not.
+/// Where a drawn street's line meets the town's roads; or why not.
 pub fn street_course(meet: &Meeting, shaped: &StreetLine) -> Result<StreetCourse, String> {
     let roads = meet.roads;
     let named = |r: usize| roads[r].name.clone().unwrap_or_else(|| "a road".into());
@@ -984,7 +984,7 @@ fn cut_off_before(roads: &[RoadPlan]) -> Vec<usize> {
     cut_off_roads(roads, CutOffAsk::default())
 }
 
-/// `draft` with the street `stroke` draws (see the TS's `drawStreet`).
+/// `draft` with the street `stroke` draws.
 pub fn draw_street(
     draft: &NeighbourhoodDraft,
     t: &Templates,
@@ -1366,8 +1366,7 @@ pub const CHANGE_KINDS: [RoadKind; 4] = [
     RoadKind::Country,
 ];
 
-/// `draft` with road `road` made a `kind`, one-way (`oneway`: +1, -1, 0 both ways; None: as it is) (see the TS's
-/// `changeKind`).
+/// `draft` with road `road` made a `kind`, one-way (`oneway`: +1, -1, 0 both ways; None: as it is).
 pub fn change_kind(
     draft: &NeighbourhoodDraft,
     t: &Templates,
@@ -1709,7 +1708,7 @@ const TRAIL_IN: f64 = 0.5;
 const TRAIL_LEAST: f64 = 4.0;
 const TRAIL_STEP: f64 = 0.25;
 
-/// `roads` with each footpath that the roads `made` run over cut there (see the TS's `cutTrails`).
+/// `roads` with each footpath that the roads `made` run over cut there.
 pub fn cut_trails(
     roads: &[RoadPlan],
     made: &[usize],
@@ -1859,7 +1858,7 @@ pub struct Goes {
     pub parking: Vec<usize>,
 }
 
-/// What removing road `road` from `draft` takes with it, or why it may not go (see the TS's `whatGoes`).
+/// What removing road `road` from `draft` takes with it, or why it may not go.
 pub fn what_goes(draft: &NeighbourhoodDraft, t: &Templates, road: i64) -> Result<Goes, String> {
     let roads = &draft.roads;
     if road < 0 || road as usize >= roads.len() {
@@ -2085,8 +2084,7 @@ fn without_roads(roads: &[RoadPlan], gone: &BTreeSet<usize>) -> Without {
     }
 }
 
-/// `draft` without road `road`, its lots and parking, and any road it leaves joined to nothing (see the TS's
-/// `removeRoad`).
+/// `draft` without road `road`, its lots and parking, and any road it leaves joined to nothing.
 pub fn remove_road(draft: &NeighbourhoodDraft, t: &Templates, road: i64) -> Edited {
     let goes = what_goes(draft, t, road)?;
     let made_set: BTreeSet<usize> = goes.streets.iter().copied().collect();
@@ -2203,7 +2201,7 @@ fn motorway_renamed(roads: &[RoadPlan], old: &str, wanted: &str) -> Vec<RoadPlan
         .collect()
 }
 
-/// `draft` with `what` called `name` (spaces tidied) (see the TS's `rename`).
+/// `draft` with `what` called `name` (spaces tidied).
 pub fn rename(draft: &NeighbourhoodDraft, what: Named, name: &str) -> Edited {
     let wanted = name.split_whitespace().collect::<Vec<_>>().join(" ");
     if wanted.is_empty() {

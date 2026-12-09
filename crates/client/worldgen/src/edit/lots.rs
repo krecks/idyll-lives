@@ -1,7 +1,7 @@
-//! Step 2's lot edits: a port of web/src/game/edit/lots.ts. A lot added along a road (a home, a farm, a building of
+//! Step 2's lot edits. A lot added along a road (a home, a farm, a building of
 //! flats, a public place, an outdoor spot, a named place), moved, a new street filled with homes, a lot's house, garden
 //! or public place changed, a civic place's lot made another civic place, lots removed, and the houses along streets
-//! numbered again. Each keeps the generator's own rules (see the TS's note).
+//! numbered again. Each keeps the generator's own rules.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -849,8 +849,7 @@ pub fn can_place(
     }
 }
 
-/// `draft` with a lot of `choice` at `at`, its house drawn from `seed`: where `can_place` says it fits (see the TS's
-/// `addLot`).
+/// `draft` with a lot of `choice` at `at`, its house drawn from `seed`: where `can_place` says it fits.
 pub fn add_lot(
     draft: &NeighbourhoodDraft,
     t: &Templates,
@@ -927,8 +926,7 @@ pub fn add_lot(
     made(next)
 }
 
-/// `draft` with the lot on `slot` moved to `at`, keeping its house, garden, kind, farm and household (see the TS's
-/// `moveLot`).
+/// `draft` with the lot on `slot` moved to `at`, keeping its house, garden, kind, farm and household.
 pub fn move_lot(draft: &NeighbourhoodDraft, t: &Templates, slot: usize, at: RoadSpot) -> Edited {
     let Some(old) = draft.slots.get(slot) else {
         return Err("There is no such lot.".into());
@@ -1355,7 +1353,7 @@ pub fn civic_swaps(draft: &NeighbourhoodDraft, slot: usize) -> Vec<CivicSwap> {
         .collect()
 }
 
-/// `draft` with civic place lot `slot` made civic place `civic` (see the TS's `swapCivic`).
+/// `draft` with civic place lot `slot` made civic place `civic`.
 pub fn swap_civic(
     draft: &NeighbourhoodDraft,
     t: &Templates,

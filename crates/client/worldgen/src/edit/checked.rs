@@ -1,4 +1,4 @@
-//! The town checks on a town nobody lives in yet, straight from its draft: a port of web/src/game/edit/checked.ts.
+//! The town checks on a town nobody lives in yet, straight from its draft.
 //! `checked_town` writes the part of a town file the checks read as `assemble_town` would write it, with nobody living
 //! there; `edited_problems` is what step 2's `edit` job checks.
 

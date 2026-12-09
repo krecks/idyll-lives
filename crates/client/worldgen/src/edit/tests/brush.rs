@@ -1,4 +1,4 @@
-//! useBrush.test.ts (4 cases): the zone brush on a little world, the same cases and values.
+//! The zone brush on a little world.
 
 use super::super::uses::*;
 use super::*;
