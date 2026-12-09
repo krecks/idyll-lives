@@ -1,8 +1,8 @@
-//! The dev pages' text over the scene (the TS pages' `#labels` spans and the clips page's `#controls`): a name under
+//! The dev pages' text over the scene: a name under
 //! each thing or resident, standing on its point (`translate(-50%, 0)`), the clips page's row of buttons (pressed:
 //! `take_pressed`) and the pose bench's red line of problems. Laid out
 //! by the interface kit over the page's picture (pass 14), each label placed again only when the camera moved it.
-//! (The TS's labels are `12px system-ui`: the browser's, `Style::system`.)
+//! (The labels are `12px system-ui`: the browser's, `Style::system`.)
 
 use client_render::device::{Gpu, wgpu};
 use client_render::frame::Frame;
@@ -215,7 +215,7 @@ impl Top for Over<'_> {
     }
 }
 
-/// The page's labels and buttons, as the TS pages' style sheets have them: the button pressed, if one was.
+/// The page's labels and buttons: the button pressed, if one was.
 fn build(
     b: &mut Build,
     words: &Words,
@@ -319,7 +319,7 @@ fn build(
         });
     }
     if let Some(problems) = &words.problems {
-        // (`debug/poses.ts`: a label at 50 %, 8 px down, `#a00d`, 14 px.)
+        // (A label at 50 %, 8 px down, `#a00d`, 14 px.)
         let anchor = El::column()
             .absolute(Some(0.0), Some(8.0), Some(0.0), None)
             .align(AlignItems::CENTER)

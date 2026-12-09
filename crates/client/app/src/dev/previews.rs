@@ -1,20 +1,20 @@
-//! The previews bench (`debug/previews.ts`, `/?dev=previews`): eight portraits of looks from fixed seeds and the
+//! The previews bench (`/?dev=previews`): eight portraits of looks from fixed seeds and the
 //! catalog's pictures of the shop's first `count` things (or those `ids` names), drawn by the game's own preview
-//! engine (R-20, `lot_view/previews.rs`) and laid out as the TS page's HTML lays them (`previews.html`'s rules).
+//! engine (`lot_view/previews.rs`), laid out in rows.
 //! `Spec` is the flags, `cells` the layout (pure, tested natively).
 //!
-//! `stage=male|female` shows the household creator's stage alone over the whole page (R-20's `CreatorStage`, row 0 of
-//! the studio), the first look on it (`zoom=1`: its face view; `bald`; `hd=0`: without the close-up body), as the
-//! TS page draws it four seconds in.
+//! `stage=male|female` shows the household creator's stage alone over the whole page (`CreatorStage`, row 0 of
+//! the studio), the first look on it (`zoom=1`: its face view; `bald`; `hd=0`: without the close-up body), drawn
+//! four seconds in.
 //!
-//! Not here: the headings and captions (no text on a dev page, as the residents' sheets), `renderer=webgl`.
+//! The headings and captions are not drawn (no text on a dev page, as the residents' sheets).
 
 use super::query::Query;
 
 /// The page's background (`#e8eef3`); the stage's host's (`#9cc3e6`).
 pub const PAGE: [u8; 3] = [0xe8, 0xee, 0xf3];
 pub const STAGE: [u8; 3] = [0x9c, 0xc3, 0xe6];
-/// The TS page waits this long (ms) for the stage's framing to ease in.
+/// The page waits this long (ms) for the stage's framing to ease in.
 pub const STAGE_WAIT: f64 = 4000.0;
 
 /// The page's flags.
@@ -106,8 +106,8 @@ mod tests {
         );
         assert_eq!(Spec::looks()[0], ("male", 7919.0));
         assert_eq!(Spec::looks()[1].0, "female");
-        // The TS page at 1920 px (its picture, `render.mjs --pages previews-catalogue`): portraits at y 37, 148 px
-        // apart; the thumbnails from y 239, twelve a row, the next row 165 px lower.
+        // At 1920 px: portraits at y 37, 148 px apart; the thumbnails from y 239, twelve a row, the next row 165 px
+        // lower.
         let c = cells(8, 20, 1920.0);
         assert_eq!(c[0], [16.0, 37.0, 140.0]);
         assert_eq!(c[1][0], 164.0);

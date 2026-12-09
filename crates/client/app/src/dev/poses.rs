@@ -1,15 +1,14 @@
-//! The pose bench (`debug/poses.ts`, `/?dev=poses`): residents at real furniture, driven through the game's own
+//! The pose bench (`/?dev=poses`): residents at real furniture, driven through the game's own
 //! `Characters` with a synthetic snapshot, to check activity animations without a game. Each station is one object and
 //! one resident (two for a social one) doing an activity tag; a station with a `script` cycles through poses.
 //! `Spec` is the page's flags and stations, `layout` where everything stands (pure, tested natively); `Bench` is the
 //! residents running on it (`lot_view::poses_page` places the objects).
 //!
-//! Flags as the TS page has them: `only`, `cols`, `gap`, `focus` (an index, a label or an object id), `alpha`, `beta`,
-//! `radius`, `manual` (the page stands after its first 2 s, stepped at 1/30 s as `render.mjs` advances the TS's),
+//! Flags: `only`, `cols`, `gap`, `focus` (an index, a label or an object id), `alpha`, `beta`,
+//! `radius`, `manual` (the page stands after its first 2 s, stepped at 1/30 s),
 //! `clip` (every resident plays it), `strip` (a filmstrip of `clip`: no stations), `stage`, `bottom`, `top`, `hair`,
 //! `plate`, `ground=0`, `labels=0`; the problems (a station asked for that is not there) in red at the top
 //! (`labels.rs`) and on the console.
-//! Not here: `seats` and `beds` (with their objects' clips held open), `renderer=webgl`, the `__poses` hooks.
 
 use super::query::Query;
 use client_base::content_index::Content;
@@ -51,7 +50,7 @@ pub struct Step {
     pub tag: &'static str,
 }
 
-/// A station: an object and who uses it how (`poses.ts` `Station`).
+/// A station: an object and who uses it how.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Station {
     pub label: String,
@@ -97,7 +96,7 @@ fn st(label: &str) -> Station {
     }
 }
 
-/// `poses.ts` `STATIONS` but the socials, in its order: label, object, activity tag, and the rest (`sit` or `lie`; `f` a
+/// The stations but the socials, in order: label, object, activity tag, and the rest (`sit` or `lie`; `f` a
 /// woman; a life stage; `held=` and `plate=` an item; `walk`; `baby` a baby awake in the crib, `asleep` asleep; `alone`
 /// the baby alone; `pair` a woman beside; `tall` or `short` the resident's height and build; a script: `cuddle`, `cut`
 /// (a cuddle cut short), `bed` (into and out of bed), `chair` (sitting down and standing up)).
@@ -162,7 +161,7 @@ const STATIONS: [(&str, &str, &str, &str); 128] = [
     ("eat (fridge)", "fridge", "eat", ""),
     ("drink (espresso)", "foodie.espressoBar", "drink", "f"),
     ("eat seated", "romantic.candlelitTable", "eat", "sit"),
-    // Props in hand (G-70)
+    // Props in hand
     (
         "eat with a fork",
         "diningChair",
@@ -202,7 +201,7 @@ const STATIONS: [(&str, &str, &str, &str); 128] = [
     ("shake a cocktail", "barCart", "drink", "f"),
     ("wish at the fountain", "fountainTown", "look", ""),
     ("feed the birds", "parkBench", "feed", "sit f"),
-    // The rest of G-70
+    // More props in hand
     ("water the plant", "plant", "water", "f"),
     ("water the flowers", "planterBox", "water", ""),
     ("trim the shrub", "bush", "prune", ""),
@@ -326,7 +325,7 @@ fn script(name: &str) -> Vec<Step> {
     }
 }
 
-/// `poses.ts` `STATIONS`, in its order. (Read from a table: a literal of them all overflows a debug build's stack.)
+/// The stations, in order. (Read from a table: a literal of them all overflows a debug build's stack.)
 pub fn stations() -> Vec<Station> {
     let mut out = Vec::with_capacity(STATIONS.len() + SOCIALS.len());
     for &(label, def, tag, rest) in &STATIONS {
@@ -402,7 +401,7 @@ pub struct Spec {
     pub ground: bool,
     /// Each station's number and name on the floor in front of it (`labels=0`: none).
     pub labels: bool,
-    /// What the page could not do as asked (said on the console, as the TS says it on the page).
+    /// What the page could not do as asked (said on the console).
     pub problems: Vec<String>,
 }
 
@@ -500,8 +499,7 @@ impl Spec {
         })
     }
 
-    /// The stage's light (`poses.ts` `createStage`: sky 0.6, a sun of 3 along (-0.45, -1, -0.35), the environment at 1,
-    /// `pcStage.ts`'s exposure 1.1).
+    /// The stage's light: sky 0.6, a sun of 3 along (-0.45, -1, -0.35), the environment at 1, the exposure 1.1.
     pub fn lighting() -> Lighting {
         let rgb = |r, g, b| RGB { r, g, b };
         let n = (0.45f64 * 0.45 + 1.0 + 0.35 * 0.35).sqrt();
@@ -526,7 +524,7 @@ impl Spec {
     }
 }
 
-/// A resident's place on the page (`poses.ts` `Actor`).
+/// A resident's place on the page.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Actor {
     pub station: usize,
@@ -577,7 +575,7 @@ impl Layout {
         )
     }
 
-    /// The camera: the whole grid, or a station close up (`aimAt`: a little right of, above and in front of its middle).
+    /// The camera: the whole grid, or a station close up (a little right of, above and in front of its middle).
     pub fn orbit(&self, spec: &Spec) -> Orbit {
         let whole = self.cols.max(self.rows) as f64 * self.gap * 1.05;
         let (radius, target) = match spec.focus {
@@ -727,7 +725,7 @@ fn allows(s: &Station, a: &Actor, stage: &str) -> bool {
     grown_up || (s.baby.is_none() && s.social != Some("flirt") && s.social != Some("kiss"))
 }
 
-/// The residents' looks, a row an actor (`poses.ts` `look` and `actorSims`).
+/// The residents' looks, a row an actor.
 pub fn sims(
     spec: &Spec,
     layout: &Layout,
@@ -859,7 +857,7 @@ fn snapshot_layout(spec: &Spec, content: &Content) -> SnapshotLayout {
     }
 }
 
-/// One actor's row at `clock` (`poses.ts` `writeSnapshot`): x, z, yaw, pose, moving, social and anim, object, action,
+/// One actor's row at `clock`: x, z, yaw, pose, moving, social and anim, object, action,
 /// held, plate (the rest are fixed).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Row {
@@ -1094,8 +1092,8 @@ impl Bench {
         }
     }
 
-    /// A frame: a `manual` page runs its first 2 s in steps of 1/30 s and then stands (as `render.mjs` advances the TS
-    /// page); else it goes on in real time. Whether anything drawn changed.
+    /// A frame: a `manual` page runs its first 2 s in steps of 1/30 s and then stands; else it goes on in real time.
+    /// Whether anything drawn changed.
     pub fn tick(
         &mut self,
         lot: &mut Lot,
@@ -1123,7 +1121,7 @@ impl Bench {
         } else {
             return false;
         }
-        // (No contact shadows: the pages' stage draws none, `pcStage.ts`; the game's renderer does.)
+        // (No contact shadows: the pages' stage draws none; the game's renderer does.)
         residents::sync(lot, gpu, &mut self.chars, &[], self.actors.len())
     }
 }
