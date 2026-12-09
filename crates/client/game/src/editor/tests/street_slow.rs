@@ -1,4 +1,4 @@
-//! `streetTool.slow.test.ts` (1 case, `slow-tests`): step 2's Street tool's live checks on a generated river world: every
+//! `slow-tests`: step 2's Street tool's live checks on a generated river world: every
 //! live verdict is `draw_street`'s, within the per-move budget. (The tool on a hand-made town: `street_tool.rs`.)
 
 use client_base::noise::mulberry32;

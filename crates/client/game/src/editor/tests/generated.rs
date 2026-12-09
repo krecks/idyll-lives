@@ -1,5 +1,5 @@
-//! `townEditor.test.ts`'s second half (the Problems list and picking, on a generated town: 9 cases) and
-//! `townEditor.slow.test.ts` (a laid city blocks nothing, `slow-tests`): the hamlet of seed 4242 with a few villages.
+//! The Problems list and picking on a generated town, and a laid city blocking nothing (`slow-tests`): the hamlet of
+//! seed 4242 with a few villages.
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
@@ -90,7 +90,7 @@ fn file_of(draft: &NeighbourhoodDraft, home: usize) -> Value {
     serde_json::from_str(&text).unwrap()
 }
 
-/// A town file as the checks read it (`CheckedTown`: the TS hands `townProblems` the parsed file itself).
+/// A town file as the checks read it (`CheckedTown`).
 fn checked_of_file(f: &Value) -> CheckedTown<'static> {
     let of = |v: &Value| -> Option<Vec<f64>> {
         v.as_array()
@@ -614,7 +614,7 @@ fn the_lot_tools_building_of_flats_drawn_as_the_generator_draws_one_where_it_goe
     let _ = (UseKind::Homes, Arc::new(()), Pt::default());
 }
 
-/// `townEditor.slow.test.ts`: a laid city blocks nothing (a city's checks take seconds: printed to keep an eye on).
+/// A laid city blocks nothing (a city's checks take seconds: printed to keep an eye on).
 #[cfg(feature = "slow-tests")]
 #[test]
 fn a_laid_city_blocks_nothing() {

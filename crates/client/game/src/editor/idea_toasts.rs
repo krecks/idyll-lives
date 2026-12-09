@@ -1,11 +1,10 @@
 //! A toast with Accept / Decline when someone in the player's household comes up with a goal idea, asks to buy something, or
-//! has a wish (`ui/planner/ideaToasts.ts`). Goal ideas are taken on or dismissed (as in the planner); a purchase is bought or
+//! has a wish. Goal ideas are taken on or dismissed (as in the planner); a purchase is bought or
 //! turned down (they ask again later). A wish is acted on (the catalog, Build mode, a repair); declining only closes the
 //! toast, since the wish stays in the planner until it comes true. A toast goes by itself once its idea or wish is gone.
 //!
 //! Pure: the toasts are the screen's (`ToastSink`), what an answer does is returned as an `IdeaAction` for the session to
-//! carry out. (The TS skips the work while a snapshot has the same ideas' sources as the last, by object identity; here the
-//! ideas are worked out each time, which is as cheap as that check over the few residents of one household.)
+//! carry out. The ideas are worked out each snapshot: cheap over the few residents of one household.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;

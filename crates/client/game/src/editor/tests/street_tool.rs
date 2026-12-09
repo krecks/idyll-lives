@@ -1,5 +1,5 @@
-//! `streetTool.test.ts` (31 cases): the Street tool and its live checks on the hand-made town (a high street across the
-//! world with a lane off it, a river south of it and a far lane past the river); the same cases and values.
+//! The Street tool and its live checks on the hand-made town (a high street across the world with a lane off it, a
+//! river south of it and a far lane past the river).
 
 use client_base::protocol_town::{RoadEnd, RoadKind, RoadPlan, WorldMeta};
 use client_worldgen::edit::Edited;

@@ -1,6 +1,5 @@
-//! `chosenBuilding.test.ts` (13 cases): what a click on a building chooses, a building of flats' card, a place's card line
-//! and who is inside; the same cases and values, on the same hand-made towns (the real town's: its plots, flats and
-//! households, `tests/fixtures/realTown.ts`).
+//! What a click on a building chooses, a building of flats' card, a place's card line and who is inside, on hand-made
+//! towns (one a real town's plots, flats and households).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -112,7 +111,7 @@ const BUILDING: f64 = 0.0;
 const FLATS: [f64; 4] = [1.0, 2.0, 3.0, 4.0];
 const STOREY: f64 = 40.0;
 
-/// The real town's plots, flats and households (`fixtures/realTown.ts`).
+/// The real town's plots, flats and households.
 fn real_town() -> (Vec<PlotInfo>, Vec<FlatInfo>, Vec<HouseholdInfo>) {
     let flats = FLATS
         .iter()
@@ -415,7 +414,7 @@ mod flats_card {
     }
 }
 
-/// A resident as `chosenBuilding.test.ts` makes one.
+/// A resident for these cases.
 fn sim_view(
     id: f64,
     household: f64,

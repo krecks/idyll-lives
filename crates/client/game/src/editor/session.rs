@@ -1,4 +1,4 @@
-//! Step 2's editing, as state (`ui/townedit/session.ts`): the town's plan draft (what the player's edits make), the
+//! Step 2's editing, as state: the town's plan draft (what the player's edits make), the
 //! town settled from it and on screen, undo and redo (`TownHistory`), and what is wrong with the plan (the Problems
 //! list). No screen in it, so the tests can drive it.
 //!
@@ -8,7 +8,7 @@
 //! (the host's job: the town worker's `edit`) and the town built again from it (`show`); edits made meanwhile wait for
 //! the next pause. One settle at a time: a pause that comes while one runs is taken once it is done. `flush` settles now.
 //!
-//! Where the TS awaits, the session asks its host and is told the answer (`settle_done`, `show_done`, `check_done`);
+//! Where it would wait, the session asks its host and is told the answer (`settle_done`, `show_done`, `check_done`);
 //! its timers are deadlines on the host's clock, run by `tick`. An edit the settle refuses (a road too steep, say) is
 //! taken back, with every edit after it; what it was and why stays for the editor to show (`refusals`): the road or lot
 //! red for `REFUSED_SHOW` ms (`refusal_ghosts`), a line under the tools (`refusal_line`) and an entry for the Problems
@@ -403,7 +403,7 @@ impl<W, H: SessionHooks<W>> EditSession<W, H> {
     }
 
     /// The town settled from the plan as it stands, now (the timer not waited for): a settle starts at once, and, if
-    /// the plan moves on meanwhile, another after it (up to four, as the TS's loop).
+    /// the plan moves on meanwhile, another after it (up to four).
     pub fn flush(&mut self) {
         self.clear_timer();
         self.flushing = 4;

@@ -1,4 +1,4 @@
-//! The Street tool (`ui/townedit/streetTool.ts`): draws a street, lane, avenue, country road or footpath
+//! The Street tool: draws a street, lane, avenue, country road or footpath
 //! (`streets::draw_street`), one-way or not, as its card (`StreetChoice`) asks. Clicks set its points, or a drag draws
 //! it freehand. The pointer is pulled to a road, a dead end or the world's edge within `PULL_PX` CSS px
 //! (`Meeting::magnet`, 10 to 40 m; once a street is begun, only where the street would not be refused there). It is

@@ -1,4 +1,4 @@
-//! The Remove tool (`ui/townedit/removeTool.ts`): a click on a lot or a street removes it (a building of flats with its
+//! The Remove tool: a click on a lot or a street removes it (a building of flats with its
 //! flats, a place with the flats over it); a street takes with it what stands on it and the roads it leaves joined to
 //! nothing (`streets::what_goes`). As the pointer goes over one, what would go is greyed on the town and said under the
 //! tools; what may not go (the town's last home, its last park, a street the roads need) is red, with why.

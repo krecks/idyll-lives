@@ -1,4 +1,4 @@
-//! A building clicked in the play view (`Renderer.buildingAt`) as the town card's choice (`ui/town/chosen.ts`): what it
+//! A building clicked in the play view (`Renderer.buildingAt`) as the town card's choice: what it
 //! is, its icon, where its pin stands, who is inside now, and a building's flats (a building of flats', those over a
 //! place), each with who lives there or its price. Pure: the town card gives it the game's views.
 

@@ -1,12 +1,12 @@
-//! The town editor as the screens see it, in step 2 (Streets & zones: the layout) and step 3 (Build: the built town)
-//! (`ui/townedit/editor.svelte.ts`): the edit session (`session.rs`: the plan draft, the settled town, undo, the Problems
+//! The town editor as the screens see it, in step 2 (Streets & zones: the layout) and step 3 (Build: the built town):
+//! the edit session (`session.rs`: the plan draft, the settled town, undo, the Problems
 //! list) with what the tools and cards share besides: the tool in hand, what is picked and what is under the pointer (kept
 //! by what they are, `pick.rs`), the tools' own ghosts, step 2's zones and a line of hint, all drawn over the town through
-//! the host (`menuScene` in the TS).
+//! the host (the menus' scene).
 //!
-//! The state never waits: what the TS awaits (the town worker's settle, putting the settled town on screen, the Problems
+//! The state never waits: what takes time (the town worker's settle, putting the settled town on screen, the Problems
 //! list's checks) it asks of the `EditorHost` and is told the answer (`settled`, `shown`, `checked`). The host's own calls
-//! (`ground`, `ghosts`...) are made as the TS made `menuScene`'s.
+//! (`ground`, `ghosts`...) are made as the menus' scene makes its own.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};

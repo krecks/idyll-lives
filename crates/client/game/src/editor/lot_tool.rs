@@ -1,4 +1,4 @@
-//! The Lot tool (`ui/townedit/lotTool.ts`): puts down what its card chose (`LotPick`) along the road nearest the pointer,
+//! The Lot tool: puts down what its card chose (`LotPick`) along the road nearest the pointer,
 //! as the generator would put one there (`lots::can_place`: off the corners, on free ground, a car able to drive out; a
 //! building of flats drawn as the generator draws one there, what it is said under the tools). Its ghost follows the
 //! pointer, snapped to where it would go: blue where it fits, red where it doesn't, with why under the tools. A click puts

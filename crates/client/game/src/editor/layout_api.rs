@@ -1,4 +1,4 @@
-//! What step 2 (Streets & zones) asks of the layout's own edits and figures, in one place (`ui/townedit/layoutApi.ts`):
+//! What step 2 (Streets & zones) asks of the layout's own edits and figures, in one place:
 //! the zones as drawn, the summary in a line, and the edits the generation side has none of: the Village tool's village
 //! as streets and zones, and the panel's Clear all and Clear zones.
 
@@ -70,7 +70,7 @@ pub fn summary_line(s: &UsesSummary) -> String {
 
 // ---- the panel's and the Village tool's edits --------------------------------------------------------
 
-/// The use a lot of the generator's stands for (`proposal.ts` maps them the same way); None: none (a farm).
+/// The use a lot of the generator's stands for; None: none (a farm).
 fn use_of_lot(s: &PlotSlot) -> Option<UseKind> {
     use client_worldgen::town_types::LotSize;
     match s.kind {

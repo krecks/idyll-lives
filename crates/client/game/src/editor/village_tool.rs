@@ -1,4 +1,4 @@
-//! The Village tool (`ui/townedit/villageTool.ts`): puts a village down (a hamlet of the place's own kind, with its road
+//! The Village tool: puts a village down (a hamlet of the place's own kind, with its road
 //! to the town and its homes: `villages::place_village`) where the pointer is. Its ghost is the village's box, following
 //! the pointer: as the plan's new things where the land lets a village stand there, red where it doesn't, with why under
 //! the tools (`can_place_village`). A click puts it down and picks it. A village dragged by its box (its name tag stands in

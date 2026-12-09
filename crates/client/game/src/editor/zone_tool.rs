@@ -1,4 +1,4 @@
-//! The zone brush (step 2; `ui/townedit/zoneTool.ts`): paints what the land is to be used for (`uses`) with the card's
+//! The zone brush (step 2): paints what the land is to be used for (`uses`) with the card's
 //! use, or erases it (`ZoneChoice`). A drag is one stroke: its dabs are painted over the town as the pointer goes (the
 //! overlay shows the stroke before it is taken), and the stroke is one edit, one step of undo, taken when the button is
 //! let go. The brush's ring follows the pointer in the use's colour.
