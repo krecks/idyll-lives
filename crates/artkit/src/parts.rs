@@ -413,32 +413,6 @@ pub fn check_size(
     ))
 }
 
-/// Scales `obj` into an exact w × h × d box (game metres), bottom on z = 0, centred. It stretches each axis on its
-/// own, so it is only for third-party files; a model built here is made to its real size and checked with
-/// `check_size` (docs/design/objects.md, "Real size, uniform scale").
-pub fn fit(obj: Obj, w: f64, h: f64, d: f64) -> Obj {
-    let world = obj.matrix_world();
-    let ws: Vec<V3> = obj.read(|o| o.mesh.verts.iter().map(|&v| world * v).collect());
-    let (mut mn, mut mx) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-    for p in &ws {
-        for i in 0..3 {
-            mn[i] = mn[i].min(p[i] as f64);
-            mx[i] = mx[i].max(p[i] as f64);
-        }
-    }
-    let ext = [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]];
-    let s = [w / ext[0], d / ext[1], h / ext[2]];
-    obj.edit(|o| {
-        for v in &mut o.mesh.verts {
-            v.x = ((v.x as f64 - (mn[0] + mx[0]) / 2.0) * s[0]) as f32;
-            v.y = ((v.y as f64 - (mn[1] + mx[1]) / 2.0) * s[1]) as f32;
-            v.z = ((v.z as f64 - mn[2]) * s[2]) as f32;
-        }
-        (o.loc, o.scale) = (V3::ZERO, v3(1, 1, 1));
-    });
-    obj
-}
-
 /// `parts::join` as the family scripts wrote it: `join!(parts, name)` or `join!(parts, name, origin = point)`.
 #[macro_export]
 macro_rules! join {

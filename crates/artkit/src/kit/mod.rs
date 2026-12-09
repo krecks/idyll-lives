@@ -11,7 +11,6 @@
 //!   kit::scroll!(F, "curl", (0, 0.66, 0.2), (0.62, 0.2), M.iron, turns = -1.1);  // a scroll in the depth-height plane
 //!   kit::bench_end!(F, "end", 0.8, 0.415, 0.19, -0.21, (0.885, -0.27), M.iron, arm = 0.68);  // a cast-iron bench end
 //!   kit::cut!(carcass, fbox!(F, "oven_cut", 0.62, 0.42, 0.36, (-0.4, 0.42, 0.06), M.body));   // a recess cut in through a side
-//!   kit::recessed_box!(F, "carcass", 0.6, 0.82, 0.6, (0, 0.46, 0), M.enamel, (0.48, 0.38, 0.46), (0, 0.43, 0.08), lining = M.dark);
 //!   kit::letters!(F, "letters", "MARIE", 0.064, 0.003, (-0.04, 0.705, 0.115), M.gold, space = 1.25);   // a name in raised letters
 //!   kit::turned!(F, "saucer", x, y, z, &[(0.0, 0.0), (0.03, 0.0), (0.05, 0.006), (0.0, 0.005)], M.porcelain, segments = 16);   // a profile revolved on a game point
 //!   kit::lathe!(F, "bowl", x, y, z, &[(0.05, 0.0), (0.09, 0.05), (0.085, 0.06)], M.glaze, verts = 24, square = 7, sy = 0.68);   // rings lofted on one
@@ -78,8 +77,8 @@ pub use crate::{
     kit_bench_end as bench_end, kit_cabriole as cabriole, kit_chequer as chequer, kit_cut as cut,
     kit_duvet as duvet, kit_duvet_flap as duvet_flap, kit_fillet as fillet, kit_knob as knob,
     kit_lathe as lathe, kit_letters as letters, kit_moulding as moulding, kit_mug as mug,
-    kit_pleats as pleats, kit_pull as pull, kit_recessed_box as recessed_box, kit_scroll as scroll,
-    kit_shaker as shaker, kit_songbird as songbird, kit_taxi_word as taxi_word, kit_throw as throw,
+    kit_pleats as pleats, kit_pull as pull, kit_scroll as scroll, kit_shaker as shaker,
+    kit_songbird as songbird, kit_taxi_word as taxi_word, kit_throw as throw,
     kit_tiled_walls as tiled_walls, kit_tube as tube, kit_turn_down as turn_down,
     kit_turned as turned,
 };

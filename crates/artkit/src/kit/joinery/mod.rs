@@ -10,7 +10,6 @@ mod fillet;
 mod hole;
 mod moulding;
 mod polygon;
-mod recessed;
 mod shaker;
 
 pub use bench::*;
@@ -22,5 +21,4 @@ pub use fillet::*;
 use hole::*;
 pub use moulding::*;
 use polygon::*;
-pub use recessed::*;
 pub use shaker::*;

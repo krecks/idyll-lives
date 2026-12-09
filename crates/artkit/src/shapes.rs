@@ -79,14 +79,10 @@ pub fn recalc_normals(obj: Obj) -> Obj {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Size(pub P3);
 
-impl From<f64> for Size {
-    fn from(s: f64) -> Size {
-        Size(P3 { x: s, y: s, z: s })
-    }
-}
 impl From<i32> for Size {
     fn from(s: i32) -> Size {
-        Size::from(s as f64)
+        let s = s as f64;
+        Size(P3 { x: s, y: s, z: s })
     }
 }
 impl<A: Num, B: Num, C: Num> From<(A, B, C)> for Size {

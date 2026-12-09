@@ -27,7 +27,6 @@ mod keypoints;
 mod keys;
 mod moves;
 mod path;
-mod peak;
 mod pose;
 
 pub use clips::*;
@@ -39,7 +38,6 @@ pub use keypoints::*;
 pub use keys::*;
 pub use moves::*;
 pub use path::*;
-pub use peak::*;
 pub use pose::*;
 
 #[cfg(test)]

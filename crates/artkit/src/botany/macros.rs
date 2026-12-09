@@ -525,21 +525,6 @@ macro_rules! on_masses {
     };
 }
 
-/// `botany::dots` with its options by name, as the family scripts wrote them: `dots!(rng, n, centre, radii, size, materials, name, key = value, ...)`.
-#[macro_export]
-macro_rules! dots {
-    ($rng:expr, $n:expr, $centre:expr, $radii:expr, $size:expr, $materials:expr, $name:expr $(, $k:ident = $v:expr)* $(,)?) => {
-        match ($n, $centre, $radii, $size, $materials, $name) {
-            (n, centre, radii, size, materials, name) => {
-                #[allow(unused_mut)]
-                let mut o = $crate::botany::Dots::default();
-                $(o.$k = $crate::Arg::arg($v);)*
-                $crate::botany::dots($rng, n, centre, radii, size, materials, name, o)
-            }
-        }
-    };
-}
-
 /// `botany::perches` with its options by name, as the family scripts wrote them: `perches!(n, seed, centres, key = value, ...)`.
 #[macro_export]
 macro_rules! perches {

@@ -65,8 +65,8 @@ gate below, so the review does.
   what's drawn (the shadow is the model's own shape on the floor, `render/shared/contactShadow.ts`).
 - **Real size, uniform scale.** Build to the object's real size; `settle_all` stands it on the floor,
   centred, by moving it, and the family's `Model::new(id, build, size)` (`.tolerance(..)`) asserts its size (2 %
-  by default). `parts::fit` scales each axis on its own to hit an exact box. It, and the manifest's
-  `fit`, are for third-party files only.
+  by default). The manifest's `fit`, which scales each axis on its own to hit an exact box, is for
+  third-party files only.
 - **What a model carries is drawn, not its size.** A desk's chair, the picture, vase and jewellery box on a
   chest of drawers, the blocks in front of a toy box, the flag on a climbing frame and the block and bottle
   beside a rolled mat are drawn with the model but stand outside the piece's own box: `parts::aside(&parts, name)`
