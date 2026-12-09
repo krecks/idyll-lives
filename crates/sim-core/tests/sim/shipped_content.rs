@@ -1,5 +1,7 @@
 //! Guards the content files the game ships with.
 
+use crate::common;
+
 use sim_core::world::TaskKind;
 use sim_core::{Content, World};
 
@@ -123,9 +125,7 @@ fn starter_lot_runs_a_game_day_quickly() {
     let mut world = World::from_json(&content(), &starter_with_household(), 1).unwrap();
     let ticks = sim_core::clock::TICKS_PER_DAY;
     let start = std::time::Instant::now();
-    for _ in 0..ticks {
-        world.tick_once();
-    }
+    common::ticks(&mut world, ticks);
     let per_tick = start.elapsed() / ticks as u32;
     eprintln!("avg tick: {per_tick:?}");
     // Sims should have looked after themselves over a full day.
@@ -414,12 +414,7 @@ fn gardening_feeds_the_household_and_trains_its_skill() {
         .iter()
         .position(|i| i.id == "harvest")
         .unwrap();
-    let hunger = world
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "hunger")
-        .unwrap();
+    let hunger = common::need(&world, "hunger");
     let gardening = world.content.skill_index("gardening").unwrap();
     world.sims[0].needs[hunger] = 0.2;
     world
@@ -430,9 +425,7 @@ fn gardening_feeds_the_household_and_trains_its_skill() {
         })
         .unwrap();
     // An hour and a half of game time.
-    for _ in 0..sim_core::mins(90.0) {
-        world.tick_once();
-    }
+    common::ticks(&mut world, sim_core::mins(90.0));
     assert!(
         world.sims[0].needs[hunger] > 0.4,
         "a fresh harvest fed them"

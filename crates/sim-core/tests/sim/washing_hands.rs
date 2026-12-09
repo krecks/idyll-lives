@@ -2,10 +2,9 @@
 //! nearest sink, for its full time even with clean hands; with no sink, nothing follows.
 
 use crate::common;
-
-use common::buy;
+use common::{buy, need};
 use sim_core::world::{Phase, TaskKind};
-use sim_core::{Command, MINUTES_PER_TICK, World};
+use sim_core::{MINUTES_PER_TICK, World};
 
 /// An open 16×14 plot with one resident.
 const TOWN: &str = r#"{"width":16,"depth":16,
@@ -17,10 +16,6 @@ fn world() -> World {
     let mut w = World::from_json(&common::content(), TOWN, 1).unwrap();
     w.autonomy = false;
     w
-}
-
-fn need(w: &World, id: &str) -> usize {
-    w.content.needs.iter().position(|n| n.id == id).unwrap()
 }
 
 /// The object and interaction resident 0 is using (not on their way to).
@@ -44,12 +39,7 @@ fn after_the_toilet(w: &mut World, toilet: u32) -> Option<(u32, usize, f32)> {
     w.sims[0].needs[bladder] = 0.3;
     w.sims[0].needs[hygiene] = 1.0;
     let use_it = common::interaction(w, toilet, "use");
-    w.apply(Command::Use {
-        sim: 0,
-        object: toilet,
-        interaction: use_it,
-    })
-    .unwrap();
+    common::use_(w, 0, toilet, use_it);
     let ticks = common::mins(60.0);
     let mut on = false;
     for _ in 0..ticks {
@@ -105,12 +95,7 @@ fn a_toilet_visit_given_up_at_once_has_no_hand_washing_after() {
     let bladder = need(&w, "bladder");
     w.sims[0].needs[bladder] = 1.0;
     let use_it = common::interaction(&w, toilet, "use");
-    w.apply(Command::Use {
-        sim: 0,
-        object: toilet,
-        interaction: use_it,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, toilet, use_it);
     let mut sat = 0;
     for _ in 0..common::mins(10.0) {
         // (Still nothing to go for when they get there: the walk doesn't make it a little.)

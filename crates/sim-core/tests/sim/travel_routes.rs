@@ -149,13 +149,7 @@ fn short_trips_are_found_over_the_tiles_as_before() {
     w.tick_once();
     let route = waypoints(&w, i);
     let tile = (p[0].floor() as i32, p[1].floor() as i32);
-    let nav = sim_core::path::NavGrid {
-        lot: &w.lot,
-        blocked: w.blocked(),
-        stairs: w.stair_map(),
-        kept_off: &[],
-        steps: None,
-    };
+    let nav = common::nav(&w);
     // The same as A* would give (the way they set off may have been cut short by a step).
     let path = nav.find_path(tile, goal).expect("a way");
     let smooth = nav.smooth(&path);
@@ -180,9 +174,7 @@ fn a_far_away_change_does_not_reroute() {
     .unwrap();
     // Some way along it (walking on the street's near side, the right of their way: short of the
     // last house on its far side).
-    for _ in 0..common::secs(15.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, common::secs(15.0));
     let next = |w: &World| match w.sims[i].current().map(|a| &a.phase) {
         Some(Phase::Routing { next, .. }) => *next,
         _ => 0,

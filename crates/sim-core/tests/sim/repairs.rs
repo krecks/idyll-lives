@@ -1,6 +1,8 @@
 //! Wear and repairs: things wear out with use and break; broken things don't work (or count
 //! for their room) until a resident repairs them or the player pays for a quick fix.
 
+use crate::common;
+
 use sim_core::social::EventKind;
 use sim_core::world::TaskKind;
 use sim_core::{Command, World};
@@ -29,36 +31,20 @@ const TOWN: &str = r#"{"width":12,"depth":10,
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 
 fn sit(w: &mut World) {
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
-    for _ in 0..sim_core::mins(30.0) {
-        w.tick_once();
-    }
+    common::use_(w, 0, 0, 0);
+    common::ticks(w, sim_core::mins(30.0));
 }
 
 #[test]
 fn a_chair_that_broke_on_the_way_isnt_sat_on() {
     let mut w = world();
     w.sims[0].needs[0] = 0.2;
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, 0);
     w.tick_once();
     assert!(w.sims[0].is_moving(), "on the way to the chair");
     // Someone else wears it out before they get there.
@@ -127,11 +113,7 @@ fn things_wear_out_break_and_get_repaired() {
 
     // With free will, Ada repairs it herself (and gets handier).
     w.apply(Command::SetSpeed { speed: 1 }).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: true,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, true);
     for _ in 0..sim_core::mins(120.0) {
         w.tick_once();
         if !w.objects[0].broken() {

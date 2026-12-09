@@ -7,40 +7,10 @@
 
 use crate::common;
 
-use common::hamlets::{Hamlets, Place, hamlets_with_parking, with_cars};
-use serde_json::Value;
+use common::hamlets::{Hamlets, trip_world as world};
 use sim_core::cars::CarState;
 use sim_core::travel::Mode;
 use sim_core::{Command, World};
-
-/// Two hamlets 330 m apart along the country road, cars on the driveways, and a parking bay off
-/// the second hamlet's street by its park (as `travel_trips.rs`).
-fn world(seed: u64) -> (World, Hamlets, u32) {
-    let content = common::content();
-    let h = hamlets_with_parking(
-        &content,
-        seed,
-        3,
-        &[Place { x: 0, z: 0 }, Place { x: 330, z: 60 }],
-        (512, 160),
-        Some(1),
-    );
-    let town: Value = serde_json::from_str(&with_cars(&h)).unwrap();
-    let park = h.plots[1]
-        .clone()
-        .find(|&p| town["plots"][p]["public"].as_bool() == Some(true))
-        .expect("a park in the second hamlet");
-    let mut w = World::from_json(&content, &town.to_string(), seed as u32).expect("the town loads");
-    w.autonomy = false;
-    for hh in 0..w.households.len() as u32 {
-        w.apply(Command::SetAutonomy {
-            enabled: false,
-            household: Some(hh),
-        })
-        .unwrap();
-    }
-    (w, h, park as u32)
-}
 
 /// A car of the first hamlet whose household has at least three residents at home, an owner
 /// of it among them: the car, the owner and two more of them.

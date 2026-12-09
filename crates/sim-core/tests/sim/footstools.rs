@@ -4,6 +4,8 @@
 //! at from behind, may stand with its screen to a wall, between other things; with its back to
 //! one and its front tile taken, it is sat at from the other half of its front.
 
+use crate::common;
+
 use sim_core::command::{EdgeAxis, EdgeEdit, EdgeKind};
 use sim_core::content::Pose;
 use sim_core::{Command, TICKS_PER_MINUTE, World};
@@ -28,11 +30,7 @@ const TOWN: &str = r#"{"width":16,"depth":16,
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 
@@ -54,12 +52,7 @@ fn an_armchair_with_a_footstool_in_front_is_sat_in_from_beside_it() {
     let mut w = world();
     buy(&mut w, "armchair", 6, 6, 0).unwrap();
     buy(&mut w, "pouf", 6, 7, 0).expect("a footstool in front of the armchair");
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, 0);
     let mut sat = false;
     for _ in 0..10 * TICKS_PER_MINUTE {
         w.tick_once();
@@ -108,12 +101,7 @@ fn a_desk_stands_with_its_screen_to_the_wall_between_other_things() {
         .find(|o| w.content.objects[o.def].id == "desk")
         .unwrap()
         .id;
-    w.apply(Command::Use {
-        sim: 0,
-        object: desk,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, desk, 0);
     let mut from = None;
     for _ in 0..10 * TICKS_PER_MINUTE {
         if w.sims[0].pose == Pose::Sit {
@@ -152,12 +140,7 @@ fn a_desk_with_its_back_to_the_wall_is_sat_at_from_the_other_half_of_its_front()
         .find(|o| w.content.objects[o.def].id == "desk")
         .unwrap()
         .id;
-    w.apply(Command::Use {
-        sim: 0,
-        object: desk,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, desk, 0);
     let mut from = None;
     for _ in 0..10 * TICKS_PER_MINUTE {
         if w.sims[0].pose == Pose::Sit {

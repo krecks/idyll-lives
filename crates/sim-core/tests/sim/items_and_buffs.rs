@@ -1,6 +1,8 @@
 //! Interaction costs, skill-scaled interactions, feelings earned by finishing, feeling
 //! buffs, and 64-bit tag masks from content packs.
 
+use crate::common;
+
 use sim_core::{Command, Content, World, merge_content, social};
 
 const CONTENT: &str = r#"{
@@ -43,9 +45,7 @@ fn world() -> World {
 }
 
 fn minutes(w: &mut World, m: u32) {
-    for _ in 0..u64::from(m) * sim_core::TICKS_PER_MINUTE {
-        w.tick_once();
-    }
+    common::ticks(w, u64::from(m) * sim_core::TICKS_PER_MINUTE);
 }
 
 fn use_object(w: &mut World, object: u32) -> Result<(), sim_core::Error> {

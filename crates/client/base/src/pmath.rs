@@ -537,6 +537,20 @@ pub fn cbrt(x: f64) -> f64 {
     if x < 0.0 { -t } else { t }
 }
 
+/// Whether a point is inside a polygon (even-odd).
+pub fn inside(poly: &[[f64; 2]], x: f64, z: f64) -> bool {
+    let mut hit = false;
+    let mut j = poly.len().wrapping_sub(1);
+    for i in 0..poly.len() {
+        let ([xi, zi], [xj, zj]) = (poly[i], poly[j]);
+        if (zi > z) != (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi {
+            hit = !hit;
+        }
+        j = i;
+    }
+    hit
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

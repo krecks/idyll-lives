@@ -1,6 +1,8 @@
 //! Rooms and their scores: kind from what stands in them, size, light, decor, cleanliness and
 //! function, and each plot's garden.
 
+use crate::common;
+
 use sim_core::command::{EdgeAxis, EdgeEdit, EdgeKind, FloorPaint};
 use sim_core::{Command, World};
 
@@ -356,9 +358,7 @@ fn surroundings_follow_the_room_and_draw_residents_to_nicer_ones() {
         household: None,
     })
     .unwrap();
-    for _ in 0..sim_core::mins(240.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, sim_core::mins(240.0));
     let need = w.sims[0].needs[1];
     assert!(
         (need - good).abs() < 0.15,
@@ -406,21 +406,10 @@ const KITCHEN: &str = r#"{"width":12,"depth":10,
 #[test]
 fn using_things_makes_a_mess_and_residents_tidy_it_up() {
     let mut w = World::from_json(MESS_CONTENT, KITCHEN, 3).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     // Cooking leaves a mess in front of the fridge (and a little around it).
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
-    for _ in 0..sim_core::mins(45.0) {
-        w.tick_once();
-    }
+    common::use_(&mut w, 0, 0, 0);
+    common::ticks(&mut w, sim_core::mins(45.0));
     let front = w.lot.tile_index(2, 2);
     assert!((w.dirt[front] - 0.3).abs() < 1e-4, "dirt {}", w.dirt[front]);
     assert!((w.dirt[w.lot.tile_index(3, 2)] - 0.15).abs() < 1e-4);
@@ -434,11 +423,7 @@ fn using_things_makes_a_mess_and_residents_tidy_it_up() {
     assert!((loaded.dirt[front] - 0.3).abs() < 0.01);
 
     // With free will, the neat resident tidies it up.
-    w.apply(Command::SetAutonomy {
-        enabled: true,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, true);
     w.sims[0].needs[0] = 1.0;
     let mut tidied = false;
     for _ in 0..sim_core::mins(180.0) {

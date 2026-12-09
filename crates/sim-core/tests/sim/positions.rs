@@ -62,12 +62,7 @@ fn using(w: &World, sim: usize) -> bool {
 /// Sends each of `sims` to use interaction `i` of object `object`, until all are using it.
 fn all_use(w: &mut World, sims: &[u32], object: u32, i: usize) {
     for &sim in sims {
-        w.apply(Command::Use {
-            sim,
-            object,
-            interaction: i,
-        })
-        .unwrap();
+        common::use_(w, sim, object, i);
     }
     assert!(
         until(w, 15, |w| sims.iter().all(|&s| using(w, s as usize))),
@@ -227,12 +222,7 @@ fn beds_are_got_into_from_the_side_and_left_that_way() {
     );
     let mut from = [(0, 0); 2];
     for sim in 0..2 {
-        w.apply(Command::Use {
-            sim,
-            object: 0,
-            interaction: 0,
-        })
-        .unwrap();
+        common::use_(&mut w, sim, 0, 0);
     }
     assert!(until(&mut w, 15, |w| {
         for (tile, sim) in from.iter_mut().zip(&w.sims) {
@@ -260,12 +250,7 @@ fn beds_are_got_into_from_the_side_and_left_that_way() {
         r#"{"name":"Ada","x":2.5,"z":12.5}"#,
     );
     w.sims[0].pos = [7.5, 12.5];
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, 0);
     let mut last = (0, 0);
     assert!(until(&mut w, 15, |w| {
         if w.sims[0].pose == Pose::Stand {
@@ -280,12 +265,7 @@ fn beds_are_got_into_from_the_side_and_left_that_way() {
         r#"{"def":"single","x":6,"z":6,"rot":0},{"def":"box","x":5,"z":7},{"def":"box","x":7,"z":7}"#,
         r#"{"name":"Ada","x":2.5,"z":12.5}"#,
     );
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, 0);
     assert!(until(&mut w, 15, |w| {
         if w.sims[0].pose == Pose::Stand {
             last = w.sims[0].tile();
@@ -304,12 +284,7 @@ fn a_desk_chair_is_reached_from_behind_or_beside_it_not_through_the_desk() {
         r#"{"name":"Ada","x":6.5,"z":12.5}"#,
     );
     let mut last = (0, 0);
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, 0);
     assert!(until(&mut w, 15, |w| {
         if w.sims[0].pose == Pose::Stand {
             last = w.sims[0].tile();
@@ -323,12 +298,7 @@ fn a_desk_chair_is_reached_from_behind_or_beside_it_not_through_the_desk() {
         r#"{"def":"desk","x":6,"z":6,"rot":0}"#,
         r#"{"name":"Ada","x":12.5,"z":12.5}"#,
     );
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, 0);
     assert!(until(&mut w, 15, |w| {
         if w.sims[0].pose == Pose::Stand {
             last = w.sims[0].tile();
@@ -350,12 +320,7 @@ fn a_bike_is_got_onto_from_its_side_and_a_sofas_end_seat_from_in_front_of_it() {
         r#"{"name":"Ada","x":2.5,"z":12.5}"#,
     );
     let mut last = (0, 0);
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, 0);
     assert!(until(&mut w, 15, |w| {
         if w.sims[0].pose == Pose::Stand {
             last = w.sims[0].tile();
@@ -371,12 +336,7 @@ fn a_bike_is_got_onto_from_its_side_and_a_sofas_end_seat_from_in_front_of_it() {
     );
     let mut from = [(0, 0); 3];
     for sim in 0..3 {
-        w.apply(Command::Use {
-            sim,
-            object: 0,
-            interaction: 0,
-        })
-        .unwrap();
+        common::use_(&mut w, sim, 0, 0);
     }
     assert!(until(&mut w, 15, |w| {
         for (tile, sim) in from.iter_mut().zip(&w.sims) {

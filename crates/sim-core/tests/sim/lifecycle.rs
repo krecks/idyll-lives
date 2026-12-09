@@ -1,6 +1,8 @@
 //! Life cycle: residents age once a day at the lifespan's pace and move through life stages,
 //! which bring a story event, a feeling and what the stage does to them.
 
+use crate::common;
+
 use sim_core::lifecycle::Lifespan;
 use sim_core::social::EventKind;
 use sim_core::{Command, World};
@@ -23,18 +25,12 @@ const TOWN: &str = r#"{"width":12,"depth":10,
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 
 fn days(w: &mut World, d: u32) {
-    for _ in 0..u64::from(d) * sim_core::clock::TICKS_PER_DAY {
-        w.tick_once();
-    }
+    common::ticks(w, u64::from(d) * sim_core::clock::TICKS_PER_DAY);
 }
 
 #[test]
@@ -138,11 +134,7 @@ const ELDERS: &str = r#"{"width":20,"depth":10,
 #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: --features slow-tests")]
 fn working_residents_retire_with_a_pension() {
     let mut w = World::from_json(LATER_LIFE, ELDERS, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     days(&mut w, 1);
     assert!(w.sims[0].retired && w.sims[0].job.is_none(), "65: retired");
     assert_eq!(w.sims[0].pension, 80, "40% of 5 shifts of 4 hours at $10");
@@ -170,11 +162,7 @@ fn working_residents_retire_with_a_pension() {
 #[test]
 fn the_old_pass_away_and_are_mourned() {
     let mut w = World::from_json(LATER_LIFE, ELDERS, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w.sims[0].age = 80.0;
     w.apply(Command::SetLifespan {
         lifespan: Lifespan::Off,

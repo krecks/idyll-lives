@@ -3,6 +3,7 @@
 //! goodbye to a host who's free (`visits.farewell`).
 
 use crate::common;
+use crate::phone::minutes;
 
 use sim_core::social::EventKind;
 use sim_core::world::TaskKind;
@@ -39,13 +40,6 @@ fn world(bond: &str) -> World {
         w.tick_once();
     }
     w
-}
-
-fn minutes(w: &mut World, m: f32) {
-    let end = w.tick + common::mins(m);
-    while w.tick < end {
-        w.tick_once();
-    }
 }
 
 fn knock_anim(w: &World) -> f32 {
@@ -327,12 +321,7 @@ fn a_guest_with_nothing_to_do_while_the_host_is_busy_goes_home() {
     let arrived = w.tick;
     let until = w.sims[1].visiting.unwrap().until;
     // Ada settles down at her desk for hours.
-    w.apply(Command::Use {
-        sim: 0,
-        object: 1,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 1, 0);
     let (mut stood, mut worst, mut walked, mut jump) = (0.0f32, 0.0f32, false, 0.0f32);
     let mut prev = w.sims[1].pos;
     while w.sims[1].visiting.is_some() {
@@ -395,12 +384,7 @@ fn without_free_will_a_guest_waits_for_the_player() {
         household: Some(1),
     })
     .unwrap();
-    w.apply(Command::Use {
-        sim: 0,
-        object: 1,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 1, 0);
     minutes(&mut w, 60.0);
     assert_eq!(
         w.sims[1].visiting.map(|v| v.plot),
@@ -525,12 +509,7 @@ fn a_guest_says_goodbye_to_the_host_then_walks_home() {
 fn a_guest_leaves_a_sleeping_host_be() {
     let mut w = visiting();
     // Ada goes to bed.
-    w.apply(Command::Use {
-        sim: 0,
-        object: BED,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, BED, 0);
     while !in_bed(&w) {
         w.tick_once();
         assert!(
@@ -567,12 +546,7 @@ fn a_goodbye_that_cannot_happen_soon_is_skipped() {
         );
     }
     // Ada heads off to bed just as Bo comes over.
-    w.apply(Command::Use {
-        sim: 0,
-        object: BED,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, BED, 0);
     let mut waited = sim_core::MINUTES_PER_TICK;
     // (Whether Ada was off to bed when Bo gave up: walked off from him, busy, she can't be
     // followed for a goodbye.)
@@ -712,9 +686,7 @@ fn guests_hug_close_friends_goodbye_and_wave_to_others() {
             "{name}: to one of the hosts"
         );
         assert_eq!(s, farewell, "{name}: {social}");
-        for _ in 0..sim_core::TICKS_PER_SECOND / 4 {
-            w.tick_once();
-        }
+        common::ticks(&mut w, u64::from(sim_core::TICKS_PER_SECOND / 4));
         common::dump_state(&w, name);
         minutes(&mut w, 60.0);
         assert!(w.sims[guest].visiting.is_none(), "{name}: went home");
@@ -762,12 +734,7 @@ fn guest_uses_the_toilet(content: &str) -> bool {
         .find(|o| w.content.objects[o.def].id == "toilet")
         .unwrap()
         .id;
-    let bladder = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "bladder")
-        .unwrap();
+    let bladder = common::need(&w, "bladder");
     w.sims[1].needs[bladder] = 0.2;
     let mut used = false;
     for _ in 0..common::mins(30.0) {
@@ -816,12 +783,7 @@ fn a_guest_sent_home_says_goodbye_first() {
 #[test]
 fn a_guest_sent_home_while_the_host_sleeps_just_goes() {
     let mut w = visiting();
-    w.apply(Command::Use {
-        sim: 0,
-        object: BED,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, BED, 0);
     while !in_bed(&w) {
         w.tick_once();
         assert!(

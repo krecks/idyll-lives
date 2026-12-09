@@ -68,7 +68,12 @@ fn world(sims: &str) -> World {
     w
 }
 
-fn order(w: &mut World, sim: u32, object: u32, interaction: usize) -> Result<(), String> {
+pub(crate) fn order(
+    w: &mut World,
+    sim: u32,
+    object: u32,
+    interaction: usize,
+) -> Result<(), String> {
     w.apply(Command::Use {
         sim,
         object,

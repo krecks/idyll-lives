@@ -20,12 +20,7 @@ fn world() -> World {
 #[test]
 fn set_need_sets_one_need_or_all_within_range() {
     let mut w = world();
-    let bladder = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "bladder")
-        .unwrap();
+    let bladder = common::need(&w, "bladder");
     w.apply(Command::SetNeed {
         sim: 0,
         need: "bladder".into(),

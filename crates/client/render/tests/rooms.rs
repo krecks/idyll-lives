@@ -250,12 +250,6 @@ impl Rig {
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
             mapped_at_creation: false,
         });
-        let read = g.device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size,
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
         // The groups the entry uses (an auto layout has only those bindings).
         let wants: [&[(u32, wgpu::BindingResource)]; 4] = [
             &[(0, self.frame.as_entire_binding())],
@@ -307,14 +301,8 @@ impl Rig {
             }
             pass.dispatch_workgroups(cases, 1, 1);
         }
-        encoder.copy_buffer_to_buffer(&output, 0, &read, 0, size);
         g.queue.submit([encoder.finish()]);
-        read.slice(..)
-            .map_async(wgpu::MapMode::Read, |r| r.unwrap());
-        g.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-        let out = bytemuck::cast_slice(&read.slice(..).get_mapped_range().unwrap()).to_vec();
-        read.unmap();
-        out
+        bytemuck::pod_collect_to_vec(&g.read_buffer(&output, 0, size))
     }
 }
 

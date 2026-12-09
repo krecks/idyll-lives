@@ -1,7 +1,10 @@
 //! Storeys: rooms upstairs stand on rooms below, stairs lead up, residents climb them to use
 //! what's upstairs, and saves keep it all (older saves grow the storeys).
 
-use sim_core::command::{EdgeAxis, EdgeEdit, EdgeKind};
+use crate::common;
+use common::{build, room, try_buy as buy};
+
+use sim_core::command::{EdgeEdit, EdgeKind};
 use sim_core::lot::OUTDOORS;
 use sim_core::{Command, World, snapshot};
 
@@ -28,52 +31,8 @@ const UP: i32 = 16;
 
 fn world(storeys: u8) -> World {
     let mut w = World::from_json(&content(storeys), TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
-}
-
-/// The walls of a `w`×`d` room with its corner at `(x, z)`, and a door at the bottom unless `up`.
-fn room(x: i32, z: i32, w: i32, d: i32, door: bool) -> Vec<EdgeEdit> {
-    let mut edits = Vec::new();
-    for i in 0..w {
-        edits.push(EdgeEdit::new(EdgeAxis::H, x + i, z, EdgeKind::Wall));
-        let kind = if door && i == 1 {
-            EdgeKind::Door
-        } else {
-            EdgeKind::Wall
-        };
-        edits.push(EdgeEdit::new(EdgeAxis::H, x + i, z + d, kind));
-    }
-    for i in 0..d {
-        edits.push(EdgeEdit::new(EdgeAxis::V, x, z + i, EdgeKind::Wall));
-        edits.push(EdgeEdit::new(EdgeAxis::V, x + w, z + i, EdgeKind::Wall));
-    }
-    edits
-}
-
-fn build(w: &mut World, edits: Vec<EdgeEdit>) -> Result<(), sim_core::Error> {
-    w.apply(Command::Build {
-        household: 0,
-        edits,
-    })
-}
-
-fn buy(w: &mut World, def: &str, x: i32, z: i32, rot: i32) -> Result<u32, sim_core::Error> {
-    w.apply(Command::Buy {
-        household: 0,
-        object: def.into(),
-        at: Some([x, z, rot]),
-        colors: Default::default(),
-        turn: None,
-        offset: None,
-        size: None,
-        tall: None,
-    })?;
-    Ok(w.objects.last().unwrap().stable)
 }
 
 fn height(w: &World, i: usize) -> f32 {
@@ -127,12 +86,7 @@ fn residents_climb_the_stairs_to_use_things_upstairs() {
         buy(&mut w, "chair", 9, 4 + UP, 0).is_err(),
         "the stairwell is open"
     );
-    w.apply(Command::Use {
-        sim: 0,
-        object: chair,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, chair, 0);
     let mut climbing = false;
     for _ in 0..sim_core::mins(300.0) {
         w.tick_once();
@@ -169,9 +123,7 @@ fn hold_key(w: &mut World, dir: [f32; 2], secs: u32) {
             run: false,
         })
         .unwrap();
-        for _ in 0..sim_core::secs(0.15) {
-            w.tick_once();
-        }
+        common::ticks(w, sim_core::secs(0.15));
     }
 }
 
@@ -220,12 +172,7 @@ fn a_spiral_winds_up_a_square_of_tiles_and_comes_up_a_side_of_it() {
     assert!(err.to_string().contains("clear way off"), "{err}");
     // Up the spiral to a chair in the room above: climbed in steps, and stood at the top.
     let chair = buy(&mut w, "chair", 4, 3 + UP, 0).unwrap();
-    w.apply(Command::Use {
-        sim: 0,
-        object: chair,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, chair, 0);
     let mut climbing = false;
     let mut turned = false;
     let mut last = w.sims[0].tile();
@@ -251,12 +198,7 @@ fn a_spiral_winds_up_a_square_of_tiles_and_comes_up_a_side_of_it() {
     assert_eq!(height(&w, 0), 1.0);
     // And back down it: the chair downstairs brings them to the ground again.
     let below = buy(&mut w, "chair", 4, 3, 0).unwrap();
-    w.apply(Command::Use {
-        sim: 0,
-        object: below,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, below, 0);
     for _ in 0..sim_core::mins(300.0) {
         w.tick_once();
         if w.storey_of(w.sims[0].tile().1) == 0 && w.sims[0].pose == sim_core::content::Pose::Sit {
@@ -303,11 +245,7 @@ fn a_two_storey_house_goes_through_a_blueprint() {
         "households":[{"name":"Player","plot":0,"player":true},{"name":"Other","plot":1}],
         "sims":[{"name":"Ada","household":0,"x":9.5,"z":11.5}]}"#;
     let mut w = World::from_json(&content(2), two_lots, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     build(&mut w, room(4, 2, 6, 6, true)).unwrap();
     build(&mut w, room(4, 2 + UP, 6, 6, false)).unwrap();
     buy(&mut w, "stairs", 9, 3, 0).unwrap();
@@ -384,22 +322,8 @@ fn a_neighbour_climbs_the_stairs_at_lower_detail() {
     buy(&mut w, "stairs", 29, 3);
     let chair = buy(&mut w, "chair", 25, 3 + UP);
     w.set_view(Some([2, 1, 18, 13]));
-    w.apply(Command::Use {
-        sim: 1,
-        object: chair,
-        interaction: 0,
-    })
-    .unwrap();
-    let free = |w: &World, (x, z): (i32, i32)| {
-        sim_core::path::NavGrid {
-            lot: &w.lot,
-            blocked: w.blocked(),
-            stairs: w.stair_map(),
-            kept_off: &[],
-            steps: None,
-        }
-        .tile_free(x, z)
-    };
+    common::use_(&mut w, 1, chair, 0);
+    let free = |w: &World, (x, z): (i32, i32)| common::nav(w).tile_free(x, z);
     let sitting = |w: &World| w.sims[1].pose == sim_core::content::Pose::Sit;
     let mut lower = 0;
     for t in 0..sim_core::mins(300.0) {

@@ -24,12 +24,7 @@ fn two_on_the_sofa_talk_from_their_seats_and_a_third_walks_over_to_listen() {
         .unwrap();
     home.rotate_left((k + 1) % 3);
     let (a, b, c) = (home[0], home[1], home[2]);
-    let social = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "social")
-        .unwrap();
+    let social = common::need(&w, "social");
     w.sims[a].needs[social] = 0.05;
     let mut w = common::sit_on_the_sofa(w, &content, &[a, b]);
     let seats = [w.sims[a].pos, w.sims[b].pos];
@@ -199,12 +194,7 @@ fn a_lonely_housemate_joins_a_chat_at_home() {
         let n = w.content.needs.len();
         w.sims[i].needs[..n].fill(1.0);
     }
-    let social = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "social")
-        .unwrap();
+    let social = common::need(&w, "social");
     w.sims[c].needs[social] = 0.05;
     for x in (0..w.sims.len()).filter(|x| !home.contains(x)) {
         *w.relationships.get_mut(c, x) = Default::default();
@@ -249,9 +239,7 @@ fn a_lonely_housemate_joins_a_chat_at_home() {
     );
     let near = |p: [f32; 2], q: [f32; 2]| (p[0] - q[0]).hypot(p[1] - q[1]) < 2.2;
     assert!(near(w.sims[c].pos, w.sims[a].pos) && near(w.sims[c].pos, w.sims[b].pos));
-    for _ in 0..sim_core::TICKS_PER_SECOND * 3 {
-        w.tick_once();
-    }
+    common::ticks(&mut w, u64::from(sim_core::TICKS_PER_SECOND) * 3);
     common::dump_state(&w, "group-talk");
     // The talk broken off, and B hugs A (A-social-02): C, who was listening in, doesn't stand by
     // the hug waiting for A's next word.
@@ -280,9 +268,7 @@ fn a_lonely_housemate_joins_a_chat_at_home() {
         "B hugs A: {:?}",
         w.sims[b].current().map(|act| act.task.kind)
     );
-    for _ in 0..2 {
-        w.tick_once();
-    }
+    common::ticks(&mut w, 2);
     assert!(hugging(&w));
     assert!(
         !matches!(

@@ -62,23 +62,14 @@ fn residents_use_the_countryside_spots() {
 #[test]
 fn a_trail_walk_goes_along_the_trail_and_back() {
     let mut w = world(42);
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     let head = w
         .objects
         .iter()
         .position(|o| w.content.objects[o.def].id == "countryside.trailhead")
         .unwrap() as u32;
     let walk = common::interaction(&w, head, "walk");
-    w.apply(Command::Use {
-        sim: 0,
-        object: head,
-        interaction: walk,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, head, walk);
     let pts: Vec<[f32; 2]> = trail().iter().map(|p| [p[0] as f32, p[1] as f32]).collect();
     let off_trail = |p: [f32; 2]| {
         pts.windows(2)

@@ -133,12 +133,7 @@ fn urgent_needs_still_come_first() {
         json!([{"activity": "fun", "days": EVERY_DAY, "start": 10 * 60, "minutes": 120}]),
     );
     run_to(&mut w, 1, 10.0);
-    let bladder = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "bladder")
-        .unwrap();
+    let bladder = common::need(&w, "bladder");
     w.sims[0].needs[bladder] = 0.03;
     for _ in 0..common::hours(2.0) {
         w.tick_once();

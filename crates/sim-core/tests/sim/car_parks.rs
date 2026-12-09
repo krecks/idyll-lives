@@ -6,8 +6,8 @@
 //! their cars off to work in the same hour and home again, none held up for good.
 
 use crate::common;
-use crate::travel_cars::cars_overlap;
 
+use common::cars::cars_overlap;
 use common::hamlets::{Place, hamlets_with_car_park, with_cars};
 use serde_json::{Value, json};
 use sim_core::cars::{BAY_DEEP, BAY_LINES, BAY_WIDE, CarState};

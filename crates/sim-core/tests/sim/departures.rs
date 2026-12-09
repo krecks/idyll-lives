@@ -2,6 +2,8 @@
 //! being part of anything, and a newcomer can take the slot later while the story still names
 //! the one who left.
 
+use crate::common;
+
 use sim_core::lot::SimSpawn;
 use sim_core::social::{EventKind, FORMER};
 use sim_core::world::{GoneWhy, Phase, TaskKind};
@@ -25,11 +27,7 @@ const TOWN: &str = r#"{"width":20,"depth":10,
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 
@@ -38,9 +36,7 @@ fn spawn(name: &str) -> SimSpawn {
 }
 
 fn minutes(w: &mut World, m: u32) {
-    for _ in 0..u64::from(m) * sim_core::TICKS_PER_MINUTE {
-        w.tick_once();
-    }
+    common::ticks(w, u64::from(m) * sim_core::TICKS_PER_MINUTE);
 }
 
 #[test]
@@ -53,12 +49,7 @@ fn a_resident_who_leaves_stops_everything() {
         social: 0,
     })
     .unwrap();
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, 0);
     minutes(&mut w, 2);
     assert!(w.objects[0].in_use());
     assert!(w.relationships.get(1, 0).met, "housemates");

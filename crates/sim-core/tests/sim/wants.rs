@@ -586,9 +586,7 @@ fn reached_ideas_just_go_and_reached_goals_cant_be_added() {
         .iter()
         .filter(|e| e.kind == EventKind::GoalReached)
         .count();
-    for _ in 0..common::mins(10.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, common::mins(10.0));
     assert!(w.sims[0].planner.suggestions.is_empty());
     assert_eq!(
         w.events
