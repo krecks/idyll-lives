@@ -190,6 +190,8 @@ pub struct Bench {
     pub working: u8,
     /// The session's counts, taken as `__gameStats` is called.
     pub session: Option<Value>,
+    /// The sim worker's wasm memory as its last report said, taken with `session`.
+    pub sim_memory: Option<f64>,
     hour: Option<f64>,
     ticks: Option<f64>,
     frozen: bool,
@@ -318,6 +320,7 @@ impl Bench {
             busy: false,
             working: 0,
             session: None,
+            sim_memory: None,
             hour: flags.hour,
             ticks: None,
             frozen: flags.diag.contains(&"freeze"),
@@ -914,7 +917,7 @@ impl Bench {
                 stats["framesDrawn"] = json!(renderer.stats.frames);
                 stats["bundlesRecorded"] = json!(renderer.stats.bundles);
                 // (The sim worker's memory comes with its reports.)
-                stats["simMemoryBytes"] = Value::Null;
+                stats["simMemoryBytes"] = json!(self.sim_memory);
                 // The session's cost rules, each with its count.
                 stats["session"] = self.session.take().unwrap_or(Value::Null);
                 Some(stats)
