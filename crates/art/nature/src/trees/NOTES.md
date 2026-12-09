@@ -53,12 +53,12 @@ masses and small shapes the plants use too (`leaves`, `clad`, `lump`, `tube`, `p
 - **Trunk on the origin:** crowns are built round the trunk, so `settle` moves a lopsided crown's bounds only by a
   few centimetres.
 - **Clips:** `pick` shrinks one apple at the front for `pick` and `harvest`, 1.6 s into it (`PICK_DELAY`: the picker's
-  hand closes on it then, `pickApple*`/`pickLemon*` in `characters/clips/uses.ts`, fitted to where it hangs; move
-  the fruit and those clips' `FRUIT` together). The apple hangs on a low bough 1.13 m up and 0.62 m out, where every
+  hand closes on it then, `pickApple*`/`pickLemon*` in `clips::uses`, fitted to where it hangs; move
+  the fruit and those clips together). The apple hangs on a low bough 1.13 m up and 0.62 m out, where every
   size of picker reaches it, a child on tiptoe too (I-garden-11, 2026-10-26; it was 1.84 m up and 0.7 m out from
   2026-10-21, 2.95 m and 1.95 m before). `trim` the Japanese maple's stray sprigs
   for `shape`. Each is one more draw call (the apple and lemon trees come to four; `check-glb` warns).
-- **Ripeness (G-68, 2026-10-21):** the fruit trees `grows` in content: their fruit over the crown is a moving part
+- **Ripeness (2026-10-21):** the fruit trees `grows` in content: their fruit over the crown is a moving part
   (`_fruiting`) with the growth clip `ripen` (`motions.growth`, `motion::stages`): in fruit at rest, gone (shrunk into the
   crown's middle) when picked and while it fruits again; the apple's front apple follows it too. The lemon tree's
   lemons are all picked at once, so its front lemon is one with the rest (no `pick` clip): still four draws.
@@ -70,8 +70,8 @@ masses and small shapes the plants use too (`leaves`, `clad`, `lump`, `tube`, `p
   from 1.12 to 1.75 m up (`PICKED`, `HARVEST`, `LOW_APPLES`; the crown's own nine, `_hang`, over its leaves). The
   picked apple (`pick`) is at 1.13 m, 0.62 m out: a grown-up takes it at the chest, a child of 1.09-1.13 m at full
   stretch on tiptoe (their palm reaches about 1.17-1.21 m on the 1.12 m clip). "Pick the apples" (`harvest`) reaches
-  one apple each: `pickHigh177` the one at 1.75 m, `pickHigh147` 1.45 m, `pickHigh112` 1.12 m (`uses.ts`, chosen by
-  height in `actions.ts`). The lemon tree has a lemon for each too: 1.62 m (a grown-up's), 1.42 (a teen's, on the
+  one apple each: `pickHigh177` the one at 1.75 m, `pickHigh147` 1.45 m, `pickHigh112` 1.12 m (`clips::uses`, chosen by
+  height in `characters::actions`). The lemon tree has a lemon for each too: 1.62 m (a grown-up's), 1.42 (a teen's, on the
   crown's front) and 1.1 (a child's, hung under the crown's front), all one part with the rest (`ripen`). The palm
   lands 2-6 cm from the fruit's middle on the men's and boys' bodies and 4-11 cm on the women's and
   girls' (the clips are sized to 1.77, 1.47 and 1.12 m): on the fruit (an apple is 0.2-0.22 m across, a lemon
@@ -115,7 +115,7 @@ broadleaf's leaf masses are now cut-out cards over dark cores (`artkit::botany` 
   where it centred them, and the perches (found on the lumps before the cards are made) are the same points:
   the pack's `perches` didn't change, nor the sizes in the table below. (Short of that, a crown 20 cm lower left the
   birch's top perch outside its box, which the gate fails, and a box 3 cm narrower moved every perch by as much,
-  which the recorded day of birds, `web/tests/birds.test.ts`, notices.) The lowest point farther than 0.85 m from
+  which the recorded day of birds (`birds/tests.rs` in the scene) notices.) The lowest point farther than 0.85 m from
   the trunk is as high or higher on all but the Japanese maple, 6 cm lower at 2.29 m ("Walking past them", below).
 - **The willow.** Its crown is cards as the others'; each strand of its curtain is upright cards down its ribbon's
   line (`strand`, `Cards::hang`: one every half metre, overlapping, turned a little off the next, the clusters drawn
@@ -138,7 +138,7 @@ no boughs, one lump a mass spanning its clumps (so the crown keeps its size), th
 conifers' sprays on three-point paths with a wedge profile, the willow's outer curtain only (wedge ribbons, as its
 curtain was), half the magnolia's blooms. A far version keeps the lumps, on `foliage`: no cards. Its lumps' colours
 are the leaf shades; the cards' are those shades toned (`CARD_TONE`), so a tree and its far version match where the
-near woods meet the far and where Low draws the street's far versions. It keeps the tree's size within 5 % at 16–30 % of its triangles, and its foot where the model's is. The far woods (`nature.ts` `forests`) used to draw the `*.far` old part keys whatever the model; they
+near woods meet the far and where Low draws the street's far versions. It keeps the tree's size within 5 % at 16–30 % of its triangles, and its foot where the model's is. The far woods used to draw the `*.far` old part keys whatever the model; they
 now draw a file's own far version, so the woods match the town, and those keys are gone (2026-10-18, with the
 primitive parts). The town overview draws them too.
 
@@ -164,7 +164,7 @@ old parts' bounds as they were built (those bounds counted each turned blob's or
 spruce's read 7.8 m for cones 5.4 m across); the oak's and maple's crowns were drawn in a little to match (`spread`
 0.75 to 0.71 and 0.78 to 0.74, 2026-10-15). Khronos validator: 0 errors, 0 warnings on all 24 files.
 
-## Walking past them (G-38, 2026-10-21)
+## Walking past them (2026-10-21)
 
 A one-tile tree must let residents walk past and work at it from the next tile: what reaches past 0.75 m from the
 trunk stands above head height (the tallest resident is 1.77 m). Measured on the exported files, the lowest point
@@ -193,7 +193,7 @@ As leaf cards (2026-11-10), by the same measure: Japanese maple 2.29 m, magnolia
   the side of each lower one, each set where a line out from the mass's tip clump leaves the crown (a ray cast), so
   none stands off it. `_mass` lists the clumps for this.
 - **Potted lemon tree** (M-garden-04): trunk and crown 0.38 m lower (crown middle 1.47 m), two metres tall in all;
-  the picked lemon stays at 1.62 m, on the crown's front, as `FRUIT.lemon` in `clips/uses.ts` has it.
+  the picked lemon stays at 1.62 m, on the crown's front, as `clips::uses` has it.
 - The trunks the shade sit leans on are as thick as they were at a sitter's back (`furniture.json` `seats` rows
   unchanged): the rebuilt trunks' radius at 0.3-0.6 m is 0.1-0.33 m, each inside its `fwd`, with root buttresses
   at the ground.

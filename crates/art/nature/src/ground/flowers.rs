@@ -284,7 +284,7 @@ pub fn flowers() -> Vec<Obj> {
 /// A patch of one kind of lawn flower, as daisies stand in a lawn: `heads` small heads (their `heights` over
 /// the ground, from and to: at the tips of a mown lawn's blades) scattered over a disc `spread` across, none on
 /// another, each tilted its own way a little. No leaves: they are down among the grass. The game stands patches by
-/// the hundred where the lawn's flowers gather (render/shared/nature.ts `lawns`), so it is light: a head under 3
+/// the hundred where the lawn's flowers gather, so it is light: a head under 3
 /// triangles a petal (`head`) and no stem, which the blades round it would hide (a sliver of one drew as a dark
 /// mark beside each head); a far version's heads a fan each.
 #[allow(clippy::too_many_arguments)]
@@ -477,7 +477,7 @@ pub fn violets() -> Vec<Obj> {
     )
 }
 
-/// Fallen petals under a tree in blossom (render/shared/nature.ts `natureDecor`): pale pink flakes lying on the
+/// Fallen petals under a tree in blossom (`nature::nature_decor`): pale pink flakes lying on the
 /// lawn's tips over a disc 5 m across (at a tree's scale 1), most of them under the crown's middle, each a flat
 /// rhombus tipped a little its own way, lit as the lawn is, larger than life as the game's flowers are (a petal
 /// under 6 cm did not show from the play camera): 2 triangles; a far version's half as many, 1 each.

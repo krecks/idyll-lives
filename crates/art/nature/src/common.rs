@@ -52,7 +52,7 @@ fn sky_normals(mesh: &Mesh, sky: f64) -> Vec<V3> {
         let corners: Vec<u32> = (face.start..face.start + face.len).collect();
         apart.push_face(&corners, face.mat, false);
         let normal = mesh.face_normal(f);
-        // (Never past the face's side: the game winds each triangle by its normals, models.ts `pushTri`.)
+        // (Never past the face's side: the game winds each triangle by its normals, `push_tri`.)
         let k = if normal.z >= 0.0 {
             sky
         } else {

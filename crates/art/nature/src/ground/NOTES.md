@@ -4,9 +4,9 @@ The last things on the ground and over the residents' heads, built 2026-10-16.
 One pack, `packs/ground/manifest.json`. None of them is an object the player buys: no content entry, no Validate
 group. The keys are unchanged.
 
-- **Grass tuft** (`model.grassTuft`, **removed 2026-10-25**: the lawn's grass is built on the GPU now,
-  `web/src/render/pc/grass.ts`; what follows is the model as it was): drawn by the ten thousand as thin instances on every unpaved tile and round
-  the town (`render/shared/nature.ts` `lawns`, in squares the camera leaves out, half of them on Low). Four bent
+- **Grass tuft** (`model.grassTuft`, **removed 2026-10-25**: the lawn's grass is built on the GPU now;
+  what follows is the model as it was): drawn by the ten thousand as thin instances on every unpaved tile and round
+  the town (in squares the camera leaves out, half of them on Low). Four bent
   blades leaning out from the middle in the old part's three greens and the fourth, one draw call
   (`foliage`: the nature shader's wind and per-instance tint). Each blade is a flat ribbon with one joint drawn
   from both sides, two faces back to back with their own vertices (6 triangles), so the camera draws only the 12 of
@@ -22,7 +22,7 @@ group. The keys are unchanged.
   old part took 192, and one draw call where it took two. Every part is on `foliage`, so the heads sway with
   their stems (the old part's satin heads stayed still while their stems swayed) and take the tint; the petals'
   colours are a little brighter than the old part's, as the foliage finish's leaf texture darkens what it is on.
-- **Rock** (`model.rock`): the woods' rocks (`nature.ts` `forests`, scaled 0.6–1.3, always at the low level of
+- **Rock** (`model.rock`): the woods' rocks (scaled 0.6–1.3, always at the low level of
   detail and without a shadow), so what the game draws is its far version. Two lumpy boulders where the
   old part's blobs are (the lighter one leaning on the bigger), the big one with three faces split off flat, both
   cut flat 11.5 cm under the ground as the old part's reach, plain matte (one draw call): 492 triangles. Its far
@@ -30,7 +30,7 @@ group. The keys are unchanged.
   56 triangles (the old part at that level: 40), few enough that the woods still draw all of them as one mesh
   (`SPLIT_TRIANGLES`: 36,000 over every rock of the village's woods). Centred where the old part was (game x 8.5 cm,
   depth 1 cm: its `Model`'s `centre`, which the gate checks); its `sink` (0.115 m) is how far `check-glb` lets it reach under the floor.
-- **Marker** (`model.marker`): the sparkle star over the selected resident (`render/pc/selectionMarker.ts`), which
+- **Marker** (`model.marker`): the sparkle star over the selected resident, which
   the game draws in its own unlit material, shaded by its normals and tinted by mood, with an outline of the same
   mesh pushed out along its normals (an inverted hull), turned to the camera, bobbing and breathing. One closed
   shell: the old part's four concave rays and round core as a smooth union of their depths, the front and back

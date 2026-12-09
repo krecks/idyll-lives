@@ -133,8 +133,8 @@ pub fn bush_flowering() -> Vec<Obj> {
     settle(&[still])
 }
 
-/// Clipped hedge segment of the streets and hedged lots: the garden hedge's block, still (rows overlap, street.ts
-/// spaces them about 1.05 m apart).
+/// Clipped hedge segment of the streets and hedged lots: the garden hedge's block, still (rows overlap, spaced about 1.05 m
+/// apart).
 pub fn street_hedge() -> Vec<Obj> {
     // 1.55 x 1.0 x 0.85 m over all, as its old part
     let (_, still) = clipped_hedge((1.547, 1.019, 0.85), 134);

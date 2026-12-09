@@ -20,7 +20,7 @@ Flowers), then the G3 shrubs (Validate › Shrubs) and the G4 edibles (Validate 
 
 ## Wind
 
-The nature shader (`render/pc/nature.ts`, `installNature`) hooks the shared `material.finish.foliage` and
+The nature shader hooks the shared `material.finish.foliage` and
 `bark` materials, which a file's parts mapped to those finishes are drawn with, so the files sway as the
 old parts do: with the wind on, two frames 1.5 s apart differ in about 9,500 pixels of the fern and none of the
 cacti (gallery, WebGPU). Heights are from the floor (the still part's origin), so the bend grows with the plant.
@@ -109,7 +109,7 @@ the floor and lost thin parts. Every far version comes to 30–49 % of its model
 
 `model.bush` and `model.garden.boxwood`, `topiaryCone`, `hedge`, `hydrangea`, `rosebush`, `azalea`, `lavender`,
 `fern`, `grass`, `hosta`. The bush, hydrangea, roses, lavender and boxwood also dress every lot's border, and the
-bush stands in the woods (`nature.ts` `natureDecor`, thin instances), so they cost what the old parts did.
+bush stands in the woods (`nature::nature_decor`, thin instances), so they cost what the old parts did.
 The lot dressing's other two old parts, `model.bush.small` (also in the woods) and `model.bush.flowering`, and
 the streets' and hedged lots' `model.hedge` are built here too (`bushSmall`, `bushFlowering`, `streetHedge`: the
 shrub, the shrub with pink blossom, the garden hedge's block without its sprigs), each one draw call on `foliage`.
@@ -182,7 +182,7 @@ the planter (plain, to stay within three draw calls), the soil mound, straw or p
 `check-glb`: 5 models, 0 failed, no warnings. Khronos validator: 0 errors, 0 warnings. Each stage checked in
 play from a state with all four crops at each (picked, planted, growing, ripe).
 
-## The authenticity review's rebuild (G-29, G-38, 2026-10-21)
+## The authenticity review's rebuild (2026-10-21)
 
 - **Bonsai** (I-garden-09): on a bonsai stand at bench height, its top at 0.76 m (was a knee-high table at 0.38) with
   a shelf below, so it is pruned standing at a working height (reference `bonsaiBench`: 75-95 cm). The sizes table

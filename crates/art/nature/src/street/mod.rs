@@ -2,7 +2,7 @@
 //! flower tub, the street-name sign, the taxi rank's sign, the car park's P sign, the pot by a front door, the garden path light, and the
 //! foliage of the street (`flowers`). Notes: NOTES.md.
 //!
-//! render/pc/street.ts draws them as thin instances along the kerbs and in the neighbours' front gardens, dozens
+//! The renderer draws them as thin instances along the kerbs and in the neighbours' front gardens, dozens
 //! to hundreds of copies, and the town overview draws them again from afar: each is small (a few hundred to a
 //! thousand triangles), takes one or two draw calls, and has a far version, its own build at low detail
 //! (`far_low`). They are still; the leaves and flowers are on the `foliage` finish, so the nature shader sways
