@@ -249,8 +249,7 @@ fn a_car_door_swings_its_rear_edge_out_about_its_hinge() {
 }
 
 /// The snapshot's layout as sim-core writes it, from its own constants (`snapshot.rs` `layout_json`): the header, the
-/// cars with their trails and the signal heads (`web/tests/snapshotLayout.ts`'s `layout` for the renderer's tests). A
-/// layout that moves fails there rather than reading the wrong floats.
+/// cars with their trails and the signal heads. A layout that moves fails there rather than reading the wrong floats.
 pub fn sim_layout() -> client_base::snapshot_layout::SnapshotLayout {
     use sim_core::snapshot as s;
     let json = serde_json::json!({
