@@ -25,9 +25,9 @@ K9 (2026-10-14): catalog2's `sideboard`, `buffet`, `chinaCabinet` and `barCart`.
 - **Seats** at furniture.json `seats` or the content's `seat`: the seat's (hard) top at that height, the pad or
   cushion a little above, as the old parts: the sets' chairs 0.46 (at the content's `places`, `fwd` 0), the bar
   stool 0.74 (sitters at 0.72), the counter stool 0.685 (0.68), the high stool 0.805 (0.8), the
-  chairs 0.46–0.48, the carver chair's board 0.425 under a cushion to 0.475 (0.47, a dining chair's height: G-30),
+  chairs 0.46–0.48, the carver chair's board 0.425 under a cushion to 0.475 (0.47, a dining chair's height),
   the bench 0.465 (0.47, two slots). catalog2's seats are centred 5 cm forward (`SZ`), as the old parts.
-- **The sets for two** (`diningTable`, `diningGlass`, `diningOak`; G-39, 2026-10-21) seat their two across the top,
+- **The sets for two** (`diningTable`, `diningGlass`, `diningOak`; 2026-10-21) seat their two across the top,
   facing each other: a chair at each end (`SET_X` ±0.62, `SET_Z` 0.1, the content's `places` `[±0.62, 0.1]` facing
   ±90), the top 0.84 × 0.75 (the dining table) or 0.9 × 0.8 m (glass, farmhouse) centred at depth 0.1, a place
   setting before each. A chair is built facing the front and turned a quarter (`end_chair`). The glass set's sleds
@@ -53,7 +53,7 @@ it costs no draw call. The bar cart's trays, bottles and wine glasses are `glass
 - **Bar cart**: the cocktail shaker is a part of its own, its origin at its foot, in the middle of the top tray's
   front edge, before the resident who mixes from the front tile. `shake` squashes it away in 0.2 s for `mix`, for as
   long as the drink is mixed, while the resident shakes the same shaker in both hands (`crates/art/things/src/held`'s `tool.shaker`,
-  `clips/props.ts` `shake`; 2026-10-26, review I-kitchen-13: it lifted 10 cm and tipped 30° on its own).
+  `shake`; 2026-10-26, review I-kitchen-13: it lifted 10 cm and tipped 30° on its own).
 - **Storage doors:** the sideboard's four fluted doors, the buffet's five panelled doors and the china cabinet's two
   glazed doors are parts of their own, hinged on their outer edges. All three are `cupboard` stations (content
   `stations`): clean things are put away in the nearest cupboard or counter (cooking `putAwayAt`), and one door

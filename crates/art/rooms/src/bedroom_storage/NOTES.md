@@ -46,7 +46,7 @@ they leave (until 2026-10-21 they shut after 2.5 or 3 s, before the change):
 | `armoire` | `doors_open` | both doors, 100° | 3 s |
 | `wardrobeSingle` | `door_open` | its 0.58 m door, hinged on the left (the old part's handle is on the right), 100° | 3 s |
 
-The chest, the low dresser and the wardrobes' doors stay open for the whole "Pick an outfit" use (G-69: no `hold` there), and shut as the resident leaves.
+The chest, the low dresser and the wardrobes' doors stay open for the whole "Pick an outfit" use (no `hold` there), and shut as the resident leaves.
 
 The dresser's old part has two columns of three drawers; the model has two small drawers over two wide ones,
 so "the middle drawer" is one drawer.
