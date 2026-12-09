@@ -1,12 +1,6 @@
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
-/// What a resident can do with an item (`Command::UseItem`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ItemAction {
-    Eat,
-    Clear,
-}
+pub use sim_types::ItemAction;
 
 /// Player commands. Serialized as `{"type": "...", ...}` from the UI.
 #[derive(Debug, Clone, Deserialize)]
@@ -469,43 +463,9 @@ pub struct FloorPaint {
     pub covering: u8,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum EdgeAxis {
-    H,
-    V,
-    /// Diagonal `/` across tile `(x, z)`: from corner `(x, z)` to `(x + 1, z + 1)`.
-    Dp,
-    /// Diagonal `\` across tile `(x, z)`: from corner `(x, z + 1)` to `(x + 1, z)`.
-    Dn,
-}
+pub use sim_types::EdgeAxis;
 
-impl EdgeAxis {
-    /// The diagonal direction, for `dp` / `dn`.
-    pub fn diagonal(self) -> Option<crate::lot::DiagDir> {
-        match self {
-            EdgeAxis::Dp => Some(crate::lot::DiagDir::Dp),
-            EdgeAxis::Dn => Some(crate::lot::DiagDir::Dn),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum EdgeKind {
-    Wall,
-    /// A door in a wall (Sims walk through).
-    Door,
-    /// A window in a wall (Sims can't pass).
-    Window,
-    /// No wall: tears down a wall, door, window, fence or gate.
-    Open,
-    /// A garden fence (blocks walking, makes no rooms); `style` is a fence style.
-    Fence,
-    /// A gate (walked through); `style` is a fence style.
-    Gate,
-}
+pub use sim_types::EdgeKind;
 
 impl Command {
     /// The object (stable id) this command names, if it names one, to rewrite.

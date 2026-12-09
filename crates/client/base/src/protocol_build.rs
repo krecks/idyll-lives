@@ -36,36 +36,11 @@ pub struct WallEdge {
     pub form: Option<f64>,
 }
 
-/// Diagonal wall directions across tile (x, z): `dp` ("/") from (x, z) to (x + 1, z + 1),
-/// `dn` ("\") from (x, z + 1) to (x + 1, z).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum DiagonalAxis {
-    Dp,
-    Dn,
-}
+pub use sim_types::DiagDir;
 
-/// `WallEdge['axis'] | DiagonalAxis`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum EdgeAxis {
-    H,
-    V,
-    Dp,
-    Dn,
-}
+pub use sim_types::EdgeAxis;
 
-/// What an `EdgeEdit` sets.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum EdgeKind {
-    Wall,
-    Door,
-    Window,
-    Open,
-    Fence,
-    Gate,
-}
+pub use sim_types::EdgeKind;
 
 /// A wall edge (or a diagonal across a tile) to set: a plain wall, a door or window in a wall, or nothing (`open`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -142,7 +117,7 @@ pub enum OpeningKind {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiagonalWall {
-    pub axis: DiagonalAxis,
+    pub axis: DiagDir,
     pub x: f64,
     pub z: f64,
     pub kind: OpeningKind,
@@ -274,13 +249,7 @@ pub struct ObjectPlacement {
     pub repair_cost: Option<f64>,
 }
 
-/// Why a Sim is gone.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum GoneWhy {
-    Died,
-    MovedAway,
-}
+pub use sim_types::GoneWhy;
 
 /// `SimInfo.gone`: died or moved away, on a day.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

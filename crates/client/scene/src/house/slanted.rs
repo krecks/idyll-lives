@@ -4,32 +4,32 @@
 //! convex outline. Coordinates are world metres; 2D points are `[x, z]`; counter-clockwise is ascending `atan2(z, x)`.
 
 use client_base::pmath;
-use client_base::protocol_build::DiagonalAxis;
+use client_base::protocol_build::DiagDir;
 
 use crate::geometry::{Geo, V3, eased_box};
 
 pub type P2 = [f64; 2];
 
 /// Which half of a tile split by a diagonal a point lies in (0 touches the tile's -z side).
-pub fn half_at(axis: DiagonalAxis, fx: f64, fz: f64) -> usize {
+pub fn half_at(axis: DiagDir, fx: f64, fz: f64) -> usize {
     match axis {
-        DiagonalAxis::Dp => usize::from(fz >= fx),
-        DiagonalAxis::Dn => usize::from(fx + fz >= 1.0),
+        DiagDir::Dp => usize::from(fz >= fx),
+        DiagDir::Dn => usize::from(fx + fz >= 1.0),
     }
 }
 
 /// Corners (tile-local, 0..1) of half `h` of a tile split by a diagonal, counter-clockwise.
-pub fn half_triangle(axis: DiagonalAxis, h: usize) -> [P2; 3] {
+pub fn half_triangle(axis: DiagDir, h: usize) -> [P2; 3] {
     match (axis, h) {
-        (DiagonalAxis::Dp, 0) => [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]],
-        (DiagonalAxis::Dp, _) => [[0.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
-        (DiagonalAxis::Dn, 0) => [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
-        (DiagonalAxis::Dn, _) => [[1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+        (DiagDir::Dp, 0) => [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]],
+        (DiagDir::Dp, _) => [[0.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+        (DiagDir::Dn, 0) => [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+        (DiagDir::Dn, _) => [[1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
     }
 }
 
 /// Centre (tile-local) of half `h` of a split tile.
-pub fn half_centroid(axis: DiagonalAxis, h: usize) -> P2 {
+pub fn half_centroid(axis: DiagDir, h: usize) -> P2 {
     let t = half_triangle(axis, h);
     [
         (t[0][0] + t[1][0] + t[2][0]) / 3.0,
@@ -38,10 +38,10 @@ pub fn half_centroid(axis: DiagonalAxis, h: usize) -> P2 {
 }
 
 /// End points of the diagonal across tile (x, z): `dp` from (x, z), `dn` from (x, z + 1).
-pub fn diagonal_ends(axis: DiagonalAxis, x: f64, z: f64) -> [P2; 2] {
+pub fn diagonal_ends(axis: DiagDir, x: f64, z: f64) -> [P2; 2] {
     match axis {
-        DiagonalAxis::Dp => [[x, z], [x + 1.0, z + 1.0]],
-        DiagonalAxis::Dn => [[x, z + 1.0], [x + 1.0, z]],
+        DiagDir::Dp => [[x, z], [x + 1.0, z + 1.0]],
+        DiagDir::Dn => [[x, z + 1.0], [x + 1.0, z]],
     }
 }
 

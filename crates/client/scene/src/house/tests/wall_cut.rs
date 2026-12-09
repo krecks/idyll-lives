@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::geometry::Cut;
-use client_base::protocol_build::{DiagonalAxis, DiagonalWall, OpeningKind};
+use client_base::protocol_build::{DiagDir, DiagonalWall, OpeningKind};
 
 const MEETS: (f64, f64) = (5.0, 2.0);
 const DEPTH: f64 = 12.0;
@@ -78,7 +78,7 @@ fn two_storeys() -> WorldStructure {
         }
         let r = kf + 1.0;
         diagonals.push(DiagonalWall {
-            axis: DiagonalAxis::Dp,
+            axis: DiagDir::Dp,
             x: 3.0,
             z: z0 + 3.0,
             kind: OpeningKind::Window,
@@ -88,7 +88,7 @@ fn two_storeys() -> WorldStructure {
             style: None,
         });
         diagonals.push(DiagonalWall {
-            axis: DiagonalAxis::Dn,
+            axis: DiagDir::Dn,
             x: 4.0,
             z: z0 + 3.0,
             kind: OpeningKind::Door,

@@ -2,7 +2,7 @@
 //! follows edits the simulation accepted.
 
 use crate::bridge::World;
-use client_base::protocol_build::{Axis, DiagonalAxis, EdgeAxis, ObjectPlacement, colors_key};
+use client_base::protocol_build::{Axis, DiagDir, EdgeAxis, ObjectPlacement, colors_key};
 use client_base::protocol_world::{GarageInfo, PorchInfo, PorchPieceInfo};
 use client_base::render_types::{BuildEffect, BuildEffectKind};
 use std::collections::{HashMap, HashSet};
@@ -75,8 +75,8 @@ fn wall(a: Axis) -> EdgeAxis {
     }
 }
 
-fn diag(a: DiagonalAxis) -> EdgeAxis {
-    if a == DiagonalAxis::Dp {
+fn diag(a: DiagDir) -> EdgeAxis {
+    if a == DiagDir::Dp {
         EdgeAxis::Dp
     } else {
         EdgeAxis::Dn

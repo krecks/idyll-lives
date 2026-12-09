@@ -316,14 +316,7 @@ pub struct Shift {
     pub days: Vec<f64>,
 }
 
-/// `CareerGrade.carAge`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum CarAge {
-    Old,
-    Used,
-    New,
-}
+pub use sim_types::CarAge;
 
 /// A grade of every career (`careers.json` `grades`): a career's titles are its grades in order.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -518,13 +511,7 @@ pub struct SocialDef {
     pub icon: String,
 }
 
-/// `PhoneActionDef.meet`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Meet {
-    Here,
-    There,
-}
+pub use sim_types::Meet;
 
 /// Something to do on the phone (`phone.actions`; sim-core `phone.rs`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -562,19 +549,7 @@ pub struct ActivityDef {
     pub sleep: Opt<bool>,
 }
 
-/// `GoalDef.kind`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum GoalKind {
-    HasJob,
-    JobLevel,
-    Promoted,
-    Skill,
-    Friends,
-    Partner,
-    Funds,
-    Own,
-}
+pub use crate::protocol_ui::GoalKind;
 
 /// A goal.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use client_base::lens::WALL_HEIGHT;
 use client_base::protocol_build::{
-    Axis, DiagonalAxis, DiagonalWall, DoorOrWindow, Opening, OpeningKind,
+    Axis, DiagDir, DiagonalWall, DoorOrWindow, Opening, OpeningKind,
 };
 use client_base::render_types::ViewRect;
 
@@ -135,7 +135,7 @@ pub fn dark_tiles(
                         mark(
                             x,
                             z,
-                            bits | if d.axis == DiagonalAxis::Dn { DN } else { 0 },
+                            bits | if d.axis == DiagDir::Dn { DN } else { 0 },
                             &mut tiles,
                         );
                     }

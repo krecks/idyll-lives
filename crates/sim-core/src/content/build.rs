@@ -122,35 +122,7 @@ pub struct BuildRules {
     pub basement: bool,
 }
 
-/// What shaping the land costs (`build.land`): the page works out a stroke's price from these and
-/// the simulation charges it (`Command::ShapeLand`). `earth` is a cubic metre of earth raised or
-/// lowered by the brushes, `mountain` one raised or lowered by the peak, range and level tools
-/// (cheap: a range is a lot of earth); the rest are a square metre: of `water` made, and of
-/// `woods`, `meadow` or `fields` planted, or of cover `clear`ed.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
-pub struct LandPrices {
-    pub earth: f64,
-    pub mountain: f64,
-    pub water: f64,
-    pub woods: f64,
-    pub meadow: f64,
-    pub fields: f64,
-    pub clear: f64,
-}
-
-impl Default for LandPrices {
-    fn default() -> Self {
-        Self {
-            earth: 3.0,
-            mountain: 0.02,
-            water: 2.0,
-            woods: 6.0,
-            meadow: 1.0,
-            fields: 2.0,
-            clear: 1.5,
-        }
-    }
-}
+pub use sim_types::LandPrices;
 
 /// A look for walls, doors or windows. The simulation only needs its id (saves) and price; the
 /// renderer reads the rest of the content entry (finish, colour, glazing...).

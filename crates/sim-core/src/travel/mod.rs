@@ -74,56 +74,7 @@ pub const DRIVE_MINUTES: f32 = 60.0 * crate::GAME_MINUTES_PER_SECOND / crate::DR
 /// Spatial cells for finding the road near a point (m).
 const CELL: f32 = 16.0;
 
-/// What kind of way a road is (`RoadPlan.kind`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum RoadKind {
-    #[default]
-    Street,
-    Lane,
-    /// Between areas: where cars drive fast.
-    Country,
-    /// Two metres wide, on foot only.
-    Trail,
-    /// Two lanes each way about a median: a city's main road.
-    Avenue,
-    /// One of a motorway's two carriageways (one-way, two lanes): cars only, joined only by ramps.
-    Motorway,
-    /// One lane onto the motorway or off it (one-way): cars only.
-    Ramp,
-}
-
-impl RoadKind {
-    /// Whether it's the motorway's, grade separated: a carriageway or a ramp (no walkers).
-    /// Nobody on foot is on it, no car comes onto it but at its ends (no
-    /// driveway, bay or kerb: `Road::enterable`), and it has a level of its own
-    /// (`Graph::layer_at`).
-    pub fn separated(self) -> bool {
-        matches!(self, RoadKind::Motorway | RoadKind::Ramp)
-    }
-
-    /// Whether cars go only one way along it, whatever its `OneWay` says: a motorway's carriageway, a ramp. Nobody comes the other way there.
-    pub fn oneway_always(self) -> bool {
-        matches!(self, RoadKind::Motorway | RoadKind::Ramp)
-    }
-
-    /// Whether its width takes in sidewalks: a street's, a lane's, an
-    /// avenue's. Not a country road (its verge), a trail, nor the motorway (its shoulders): their
-    /// kerbs are their edges (`cars::kerb_of`).
-    pub fn has_sidewalk(self) -> bool {
-        !matches!(
-            self,
-            RoadKind::Country | RoadKind::Trail | RoadKind::Motorway | RoadKind::Ramp
-        )
-    }
-
-    /// Whether cars on it speed up and slow down as cars do, each at a speed of its own
-    /// (`cars::Car::speed`): an avenue, a motorway and a ramp. Every classic town's roads are none
-    /// of them: there each car keeps to its way's timing as it always did.
-    pub fn fast(self) -> bool {
-        matches!(self, RoadKind::Avenue | RoadKind::Motorway | RoadKind::Ramp)
-    }
-}
+pub use sim_types::RoadKind;
 
 /// Which way cars may go along a road (`RoadPlan.oneway`): both ways, or one way only, along its
 /// points (1) or against them (-1).
@@ -254,13 +205,7 @@ impl Area {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum AreaKind {
-    #[default]
-    Hamlet,
-    Countryside,
-}
+pub use sim_types::AreaKind;
 
 /// A marked public parking bay, for car trips between areas (the town file's `parking`): its
 /// middle, the way a car parked in it faces (`yaw`, nose in, away from the road: `cars::park_spot`

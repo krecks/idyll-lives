@@ -48,14 +48,7 @@ pub struct Porch {
     pub out: i8,
 }
 
-/// What a porch piece is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum PieceKind {
-    Post,
-    Canopy,
-    Step,
-}
+pub use sim_types::PieceKind;
 
 /// A porch piece on its own (see the module's doc): it covers tiles `x .. x + w` × `z .. z + d` (as
 /// turned) and faces `rot`.
@@ -168,16 +161,6 @@ impl PorchPiece {
             [self.w, self.d]
         } else {
             [self.d, self.w]
-        }
-    }
-}
-
-impl PieceKind {
-    fn name(self) -> &'static str {
-        match self {
-            PieceKind::Post => "porch post",
-            PieceKind::Canopy => "porch canopy",
-            PieceKind::Step => "step platform",
         }
     }
 }

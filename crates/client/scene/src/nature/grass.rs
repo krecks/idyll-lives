@@ -14,7 +14,7 @@ use crate::ground_shade::{TexelRect, rect_bounds, tile_texels, update_ground_sha
 use crate::lawn::lawn_map;
 use client_base::js;
 use client_base::noise::{fbm, smoothstep};
-use client_base::protocol_build::{Axis, DiagonalAxis};
+use client_base::protocol_build::{Axis, DiagDir};
 use client_base::protocol_world::WorldStructure;
 use std::collections::HashMap;
 
@@ -564,7 +564,7 @@ pub fn town_grass(
                         if bare[t] > 1 {
                             // A split tile: grass on its outdoor half only.
                             grows = split_half(
-                                mask.split_axis.get(&t).copied().unwrap_or(DiagonalAxis::Dp),
+                                mask.split_axis.get(&t).copied().unwrap_or(DiagDir::Dp),
                                 fx - tx as f64,
                                 fz - tz as f64,
                             ) != bare[t] - 2;
@@ -627,7 +627,7 @@ fn wall_segments(
         if d.z >= td {
             continue;
         }
-        if d.axis == DiagonalAxis::Dp {
+        if d.axis == DiagDir::Dp {
             add(d.x, d.z, d.x + 1.0, d.z + 1.0);
         } else {
             add(d.x, d.z + 1.0, d.x + 1.0, d.z);

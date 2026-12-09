@@ -15,11 +15,11 @@
 use super::mesh::{Mesh, hex, rgba, shape};
 use client_base::lens::{WALL_HALF, WALL_HEIGHT};
 use client_base::protocol_build::{
-    Axis, DiagonalAxis, DiagonalWall, DoorOrWindow, Opening, OpeningKind, WallEdge,
+    Axis, DiagDir, DiagonalWall, DoorOrWindow, Opening, OpeningKind, WallEdge,
 };
 use client_base::protocol_world::WorldStructure;
 use client_base::render_types::{
-    EdgeAxis, EdgePreview, EdgePreviewKind as K, GaragePreview, PaintPreviewFace, PorchPreview,
+    EdgeAxis, EdgeKind as K, EdgePreview, GaragePreview, PaintPreviewFace, PorchPreview,
     RoomOverlayTile, ViewRect, WallMode,
 };
 use client_scene::house::{GARAGE_HEIGHT, HALF_WALL_HEIGHT};
@@ -55,10 +55,10 @@ fn edge_axis(a: Axis) -> EdgeAxis {
     }
 }
 
-fn diagonal_axis(a: DiagonalAxis) -> EdgeAxis {
+fn diagonal_axis(a: DiagDir) -> EdgeAxis {
     match a {
-        DiagonalAxis::Dp => EdgeAxis::Dp,
-        DiagonalAxis::Dn => EdgeAxis::Dn,
+        DiagDir::Dp => EdgeAxis::Dp,
+        DiagDir::Dn => EdgeAxis::Dn,
     }
 }
 
@@ -313,9 +313,9 @@ pub fn edge_world(
                 }
                 diagonals.push(DiagonalWall {
                     axis: if e.axis == EdgeAxis::Dp {
-                        DiagonalAxis::Dp
+                        DiagDir::Dp
                     } else {
-                        DiagonalAxis::Dn
+                        DiagDir::Dn
                     },
                     x: e.x,
                     z: e.z,

@@ -29,15 +29,7 @@ use crate::world::{
     prefer_factor, walk_route,
 };
 
-/// After a yes, who goes where (`phone.actions[].meet`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Meet {
-    /// The contact comes over to the caller's home (an invitation).
-    Here,
-    /// The caller goes over to the contact's home.
-    There,
-}
+pub use sim_types::Meet;
 
 /// How the other end took it, decided once the phone is out (`update`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

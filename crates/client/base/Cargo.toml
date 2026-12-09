@@ -13,6 +13,8 @@ test-support = ["dep:content-pack"]
 libm = "0.2"
 serde.workspace = true
 serde_json.workspace = true
+# The simulation's enums the wire and the content files carry (without the simulation).
+sim-types = { path = "../../sim-types" }
 # Only for `testing`: the content tests merge the real content files as the sim does (its own merge, without the sim).
 content-pack = { path = "../../content-pack", optional = true }
 

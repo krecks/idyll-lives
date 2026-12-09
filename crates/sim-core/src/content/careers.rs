@@ -22,32 +22,7 @@ pub struct CareerLevel {
     pub car: Option<CarLook>,
 }
 
-/// How old a household's car is, by the grade of the job it fits (`grades[].carAge`): a better,
-/// newer car higher up the ladder.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum CarAge {
-    Old,
-    /// Neither old nor new (every car before cars fitted the job).
-    #[default]
-    Used,
-    New,
-}
-
-impl CarAge {
-    /// As the renderer has it (`CarAge`): 0 old, 1 used, 2 new.
-    pub fn index(self) -> u8 {
-        match self {
-            CarAge::Old => 0,
-            CarAge::Used => 1,
-            CarAge::New => 2,
-        }
-    }
-
-    pub fn is_used(&self) -> bool {
-        *self == CarAge::Used
-    }
-}
+pub use sim_types::CarAge;
 
 /// What a car looks like, but its paint: its body (index into `Content::car_bodies`, the
 /// renderer's `CARS`) and how old it is.

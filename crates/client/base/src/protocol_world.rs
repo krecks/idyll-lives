@@ -14,13 +14,7 @@ fn nullable<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
     Option::<T>::deserialize(d).map(Some)
 }
 
-/// `living` or `creative`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum GameKind {
-    Living,
-    Creative,
-}
+pub use sim_types::GameMode as GameKind;
 
 /// A `world` message's structure (sim-core `view::StructureSync`): what changed since the last
 /// message, the first time everything. The parts it has replace the last ones, those `unset` names
@@ -334,14 +328,7 @@ pub struct PorchInfo {
     pub out: f64,
 }
 
-/// What a porch piece is: a post (it blocks its tile), a gabled canopy, a step platform.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum PorchPieceKind {
-    Post,
-    Canopy,
-    Step,
-}
+pub use sim_types::PieceKind as PorchPieceKind;
 
 /// A porch piece (`WorldStructure.porchPieces`): the tiles it covers, `x .. x + w` x `z .. z + d` (as turned), and the way it faces (`rot`, as a thing's: 0 towards +z, 1 +x, 2 -z, 3 -x).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
