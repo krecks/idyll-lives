@@ -467,6 +467,55 @@ pub const MAX_HEAD: u16 = 270;
 pub const MIN_DOOR_HEAD: u16 = 180;
 /// The least height (centimetres) of a window, sill to top.
 pub const MIN_WINDOW: u16 = 30;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GoalKind {
+    /// Have a job (in `category`, if set).
+    HasJob,
+    /// Reach job level `target` (1 = the first grade).
+    JobLevel,
+    /// One promotion from where they are now.
+    Promoted,
+    /// Reach `target` in `skill`.
+    Skill,
+    /// Have `target` friends (friendship 50+).
+    Friends,
+    /// Have a partner.
+    Partner,
+    /// Household funds of `target` dollars.
+    Funds,
+    /// Have `object` at home (saving up to `target`, its price).
+    Own,
+}
+
+/// How fast residents age (a per-game option): `Off` nobody does; the others scale content
+/// `life.daysPerYear` (the *Normal* speed).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Lifespan {
+    Off,
+    Short,
+    #[default]
+    Normal,
+    Long,
+}
+
+impl Lifespan {
+    /// Game days per year of age (`None`: nobody ages).
+    pub fn days_per_year(self, normal: f32) -> Option<f32> {
+        match self {
+            Lifespan::Off => None,
+            Lifespan::Short => Some(normal * 0.5),
+            Lifespan::Normal => Some(normal),
+            Lifespan::Long => Some(normal * 2.0),
+        }
+    }
+}
+
+/// An event reference with this bit set names a former resident (`World::former`, the rest of
+/// the bits its index) rather than a resident slot: their slot has someone new in it.
+pub const FORMER: u32 = 1 << 31;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -480,8 +529,13 @@ mod tests {
             WorkOn::Dried,
             RoadKind::Motorway,
             PieceKind::Canopy,
+            GoalKind::HasJob,
+            Lifespan::Short,
         ))
         .unwrap();
-        assert_eq!(names, r#"["dp","movedAway","dried","motorway","canopy"]"#);
+        assert_eq!(
+            names,
+            r#"["dp","movedAway","dried","motorway","canopy","hasJob","short"]"#
+        );
     }
 }

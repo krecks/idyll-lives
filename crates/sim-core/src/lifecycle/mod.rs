@@ -1,35 +1,11 @@
 //! Life cycle: residents age once a day and move through life stages (content `life`).
 
-use serde::{Deserialize, Serialize};
-
 use crate::clock;
 use crate::content::StageMask;
 use crate::social::{self, EventKind, Kin};
 use crate::world::{GoneWhy, Household, World};
 
-/// How fast residents age (a per-game option): `Off` nobody does; the others scale content
-/// `life.daysPerYear` (the *Normal* speed).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Lifespan {
-    Off,
-    Short,
-    #[default]
-    Normal,
-    Long,
-}
-
-impl Lifespan {
-    /// Game days per year of age (`None`: nobody ages).
-    pub fn days_per_year(self, normal: f32) -> Option<f32> {
-        match self {
-            Lifespan::Off => None,
-            Lifespan::Short => Some(normal * 0.5),
-            Lifespan::Normal => Some(normal),
-            Lifespan::Long => Some(normal * 2.0),
-        }
-    }
-}
+pub use sim_types::Lifespan;
 
 /// A starting age for a resident nothing gave one: within content `life.startAge`, from a hash
 /// of their name and slot (not the world's random numbers, so adding ages changed no run).

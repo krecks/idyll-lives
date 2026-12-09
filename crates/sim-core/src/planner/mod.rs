@@ -128,26 +128,7 @@ impl Default for PlannerRules {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum GoalKind {
-    /// Have a job (in `category`, if set).
-    HasJob,
-    /// Reach job level `target` (1 = the first grade).
-    JobLevel,
-    /// One promotion from where they are now.
-    Promoted,
-    /// Reach `target` in `skill`.
-    Skill,
-    /// Have `target` friends (friendship 50+).
-    Friends,
-    /// Have a partner.
-    Partner,
-    /// Household funds of `target` dollars.
-    Funds,
-    /// Have `object` at home (saving up to `target`, its price).
-    Own,
-}
+pub use sim_types::GoalKind;
 
 #[derive(Debug, Clone)]
 pub struct GoalDef {

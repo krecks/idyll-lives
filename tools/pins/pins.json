@@ -31,16 +31,16 @@
     {
       "name": "sim-planner",
       "file": "crates/sim-core/src/planner/mod.rs",
-      "sha256": "c71571fdf286ceb3797dcf7c3b438c1d35ddbd0e8b814f50d9b79b3836d1516b",
-      "by": "setup",
-      "reason": "split into planner/ (mod, model, update, goals, purchases, factors, parse); behaviour unchanged"
+      "sha256": "0399e68b5255a1d23ebfe25e42b8cf69024434570f4edb76ae57d7d45444ab3b",
+      "by": "lean-repo/sim-types",
+      "reason": "behaviour unchanged: GoalKind, Lifespan (with days_per_year) and FORMER moved to sim-types, written once for sim-core and the client; re-exported here under the same names"
     },
     {
       "name": "sim-lifecycle",
       "file": "crates/sim-core/src/lifecycle/mod.rs",
-      "sha256": "e6864eb928382f530a805e6e4b0e76d39848494046720c2a1bf919c93fe7fb32",
-      "by": "audit",
-      "reason": "audit (PR #132, owner asked to merge): the last grown-up's children go to their other parent in town only if that home is under the household most, else to family out of town."
+      "sha256": "7d4d56ba518db5a63264372c7a9f18dbcc56a8fa36a5c7397fe2fac699d283f4",
+      "by": "lean-repo/sim-types",
+      "reason": "behaviour unchanged: GoalKind, Lifespan (with days_per_year) and FORMER moved to sim-types, written once for sim-core and the client; re-exported here under the same names"
     },
     {
       "name": "sim-hosting",
@@ -122,9 +122,9 @@
     {
       "name": "sim-social-relationships",
       "file": "crates/sim-core/src/social/relationships.rs",
-      "sha256": "1c4ef8d3af87b7fa3513ee440b3f420df9c2ace76a2899d257c559d71fe9debe",
-      "by": "perf/generated-checks",
-      "reason": "perf/generated-checks, behaviour unchanged: the per-call debug cross-checks (a full scan each call) moved to a whole-index check about once a game minute in the tick; grid_identity identical."
+      "sha256": "c466b71f0b03e28bba7314b2054e41802a77b15f705f8267e7cbaf93d86db7e9",
+      "by": "lean-repo/sim-types",
+      "reason": "behaviour unchanged: GoalKind, Lifespan (with days_per_year) and FORMER moved to sim-types, written once for sim-core and the client; re-exported here under the same names"
     },
     {
       "name": "sim-social-events",

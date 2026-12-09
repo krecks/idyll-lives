@@ -46,9 +46,7 @@ impl Kin {
     }
 }
 
-/// An event reference with this bit set names a former resident (`World::former`, the rest of
-/// the bits its index) rather than a resident slot: their slot has someone new in it.
-pub const FORMER: u32 = 1 << 31;
+pub use sim_types::FORMER;
 
 /// Residents the relationship matrix makes room for at a time (`Relationships::grow`).
 pub(super) const GROW_BY: usize = 64;
