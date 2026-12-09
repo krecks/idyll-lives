@@ -1,13 +1,12 @@
-//! What the game keeps in the browser (RUST-PLAN.md 1.6, 6.3 §1-4), under the TS client's names, so both clients
-//! read and write the same until the switch:
+//! What the game keeps in the browser, under the names earlier builds used, so what players stored still reads:
 //!
-//! - `Prefs`, the `localStorage` keys: the settings (`open-sims-wasm.settings`, settings.svelte.ts), the saved houses
-//!   (`littlelives.blueprints`, blueprints.svelte.ts) and the town view's tag filters (`idyll.townTags`,
-//!   townHud.svelte.ts). What this build does not know of a stored value is written back as it was (the TS
-//!   client's `renderer`, a filter kind, a blueprint's field), so neither client loses the other's.
-//! - `Saves`, the save slots in IndexedDB (saves.ts and session.ts's load and store): Continue's choice, a game's
-//!   autosave slot, opening a save (the game it goes on as), setting aside one that cannot open, export and import.
-//! - The menu's still (menuStill.ts), in Cache Storage.
+//! - `Prefs`, the `localStorage` keys: the settings (`open-sims-wasm.settings`), the saved houses
+//!   (`littlelives.blueprints`) and the town view's tag filters (`idyll.townTags`). What this build does not know of
+//!   a stored value is written back as it was (an older build's `renderer`, a filter kind, a blueprint's field), so
+//!   nothing stored is lost.
+//! - `Saves`, the save slots in IndexedDB: Continue's choice, a game's autosave slot, opening a save (the game it goes
+//!   on as), setting aside one that cannot open, export and import.
+//! - The menu's still, in Cache Storage.
 
 use client_base::js;
 use client_base::protocol_ui::SaveProblem;
@@ -270,7 +269,7 @@ impl Prefs {
 
 // ---- Saves ----
 
-/// A save opened to play (session.ts's load): the record and the game it goes on as.
+/// A save opened to play: the record and the game it goes on as.
 pub struct Opened {
     pub record: SaveRecord,
     pub game: String,
@@ -515,23 +514,22 @@ pub async fn forget_showcase(local: &mut Local) {
 mod tests {
     use super::*;
 
-    /// `JSON.stringify({ ...DEFAULT_SETTINGS, settingsVersion: SETTINGS_VERSION })` of the TS client
-    /// (`cd web && bun -e`), its `renderer` kept as stored.
-    const TS_DEFAULTS: &str = include_str!("persist_ts_defaults.json");
+    /// The default settings as an earlier build stored them, its `renderer` kept as stored.
+    const STORED_DEFAULTS: &str = include_str!("persist_ts_defaults.json");
 
     #[test]
     fn settings_keep_what_another_client_stored() {
-        let ts: Value = serde_json::from_str(TS_DEFAULTS).unwrap();
-        // The defaults written over the TS's own text: the same object, its `renderer` too.
-        let written = settings_text(Some(TS_DEFAULTS), &settings::DEFAULT_SETTINGS);
-        assert_eq!(serde_json::from_str::<Value>(&written).unwrap(), ts);
+        let defaults: Value = serde_json::from_str(STORED_DEFAULTS).unwrap();
+        // The defaults written over the stored text: the same object, its `renderer` too.
+        let written = settings_text(Some(STORED_DEFAULTS), &settings::DEFAULT_SETTINGS);
+        assert_eq!(serde_json::from_str::<Value>(&written).unwrap(), defaults);
         // Over nothing: the same less `renderer`.
-        let mut bare = ts.as_object().unwrap().clone();
+        let mut bare = defaults.as_object().unwrap().clone();
         bare.remove("renderer");
         let alone: Value =
             serde_json::from_str(&settings_text(None, &settings::DEFAULT_SETTINGS)).unwrap();
         assert_eq!(alone, Value::Object(bare));
-        // A changed setting, the TS's WebGL2 switch and a key of a later build survive, and read back.
+        // A changed setting, an older build's renderer switch and a key of a later build survive, and read back.
         let stored = r#"{"renderer":"webgl","later":{"a":1},"clock24h":false,"settingsVersion":3}"#;
         let mut s = settings::load(Some(stored));
         s.clock24h = true;
@@ -631,7 +629,7 @@ mod tests {
         assert_eq!(tags_of(Some("{")).len(), 5);
     }
 
-    // menuStill.test.ts: the entry's name and picture read back; an entry without a name, not a picture, or empty
+    // The menu's still: the entry's name and picture read back; an entry without a name, not a picture, or empty
     // is none of ours.
     #[test]
     fn the_menus_still_reads_back() {

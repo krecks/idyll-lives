@@ -1,4 +1,4 @@
-//! `menuScene.ts` has no tests: its shots, keys, tags and picks, held to its code's values on a small hand-made town.
+//! The menus' scene's shots, keys, tags and picks on a small hand-made town.
 
 use super::*;
 use client_base::protocol_town::default_landscape;

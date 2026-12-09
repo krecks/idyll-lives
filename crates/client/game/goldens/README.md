@@ -1,1 +1,1 @@
-Frozen fixtures: recorded from the TypeScript client, whose scripts that wrote them went with it (X-02, 2026-12-07); the tests here hold the Rust code to them as they are. The module docs that name those scripts (`*.ts`) name what wrote them.
+Frozen fixtures: recorded once by the client before it was written in Rust; the scripts that wrote them are gone. They are now the Rust code's pinned output, and the tests here hold it to them as they are.

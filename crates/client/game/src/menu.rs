@@ -1,11 +1,9 @@
-//! The menus' scene (`menuScene.ts`, RUST-PLAN.md 6.2 row "menuScene.ts", G-14): the live town behind New game's
-//! screens, its camera shots, the lots lit up, the tags pinned to lots, what is under a point, and the main menu's
-//! picture of it (`still_size`, `MenuScene::begin_still`). The TS's object reaches the renderer through the host; here
-//! the scene is the state and the rules, and its owner (the town stage, U-07) hands what they give to the renderer's
-//! overview (`set_town_shot`, the highlight) and lays the tags as overlay quads (RUST-PLAN.md 6.2: "Labels become
-//! overlay quads").
+//! The menus' scene: the live town behind New game's screens, its camera shots, the lots lit up, the tags pinned to
+//! lots, what is under a point, and the main menu's picture of it (`still_size`, `MenuScene::begin_still`). The scene
+//! is the state and the rules; its owner (the town stage) hands what they give to the renderer's overview
+//! (`set_town_shot`, the highlight) and lays the tags as overlay quads.
 //!
-//! What is the page's in the TS is an argument here: the screen's size (`window.innerWidth`/`innerHeight`), the clock
+//! What is the page's is an argument here: the screen's size (`window.innerWidth`/`innerHeight`), the clock
 //! (`performance.now()`), reduced motion, a tag's size (its `ResizeObserver`), the UI over the town (`avoid`'s
 //! elements' rectangles) and the renderer's `project`.
 
@@ -45,7 +43,7 @@ const REACH: f64 = 60.0;
 /// A tag's size before it is measured (CSS px).
 const TAG_SIZE: (f64, f64) = (150.0, 40.0);
 
-/// A camera shot of the menus' town (`menuScene.ts` `Shot`).
+/// A camera shot of the menus' town.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Shot {
     /// The main menu: a slow, low orbit, the town to the right of the menu panel.
@@ -355,7 +353,7 @@ struct Wanted {
     cut: bool,
 }
 
-/// A tag pinned to a lot (`menuScene.ts` `Label`), laid out every frame.
+/// A tag pinned to a lot, laid out every frame.
 #[derive(Clone, Debug)]
 struct Label {
     /// Its anchor in the world: above the middle of the house's roof, or of the lot.
@@ -390,7 +388,7 @@ pub struct Before {
     glide: bool,
 }
 
-/// The menus' scene (`menuScene.ts` `MenuScene`): the shot wanted and applied, the lots lit, the tags.
+/// The menus' scene: the shot wanted and applied, the lots lit, the tags.
 #[derive(Debug)]
 pub struct MenuScene {
     wanted: Option<Wanted>,

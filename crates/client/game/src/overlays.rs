@@ -1,9 +1,9 @@
-//! What is placed over the game's picture (RUST-PLAN.md 4.3 "World overlays"): the speech and thought bubbles over
-//! the residents (`game/bubbles.ts`), a line said shown in its bubble (subtitles), a name called out; and Build
-//! mode's room tags with the rooms' floors tinted by their scores (`game/roomOverlay.ts`). The TS writes DOM elements
-//! over the canvas; here each is an overlay quad laid out by the interface (`build`) where the frame put it.
+//! What is placed over the game's picture: the speech and thought bubbles over
+//! the residents, a line said shown in its bubble (subtitles), a name called out; and Build
+//! mode's room tags with the rooms' floors tinted by their scores. Each is an overlay quad laid out by the interface
+//! (`build`) where the frame put it.
 //!
-//! The cost rules are the TS's: per frame only the places are worked out, and the overlays' generation goes up only
+//! The cost rules: per frame only the places are worked out, and the overlays' generation goes up only
 //! when something shown changed (a bubble came, went, moved, or changed its icon or words; a tag moved), so the
 //! interface builds them again only then; the room tags are made again only when the rooms' key changed.
 
@@ -271,7 +271,7 @@ fn hide(b: &mut Bubble) -> bool {
     true
 }
 
-// (Moved to `client_logic::room_overlay` for the Home tab, U-04.)
+// (In `client_logic::room_overlay`, shared with the Home tab.)
 pub use client_logic::room_overlay::{ROOM_FACTORS, room_name, score_color, weakest};
 /// What a weak factor asks for, as a tag's second line.
 fn needs(factor: &str) -> &'static str {
@@ -633,9 +633,8 @@ fn bubble_tails(b: &mut client_ui::kit::Build) -> (u32, u32) {
     (tail, puffs)
 }
 
-/// Where a bubble over a head at `at` stands so it is seen whole on a `canvas` of CSS px (the TS lets the canvas'
-/// edge cut it): moved in from the sides and down from the top by its most size (a line said: 240 px wide, three
-/// lines high). None: the head is off the canvas, its bubble not shown (as the TS's layer clips it away).
+/// Where a bubble over a head at `at` stands so it is seen whole on a `canvas` of CSS px: moved in from the sides and down from the top by its most size (a line said: 240 px wide, three
+/// lines high). None: the head is off the canvas, its bubble not shown.
 fn clamp(at: [f64; 2], words: bool, canvas: [f32; 2]) -> Option<[f64; 2]> {
     const MARGIN: f64 = 8.0;
     let [w, h] = canvas.map(f64::from);
@@ -673,9 +672,9 @@ mod tests {
         .unwrap()
     }
 
-    // Goldens from the TS (`cd web && bun` on `roomOverlay.ts` and `bubbles.ts`).
+    // Recorded goldens.
     #[test]
-    fn scores_colours_names_and_the_weakest_factor_are_the_tss() {
+    fn scores_colours_names_and_the_weakest_factor_are_as_recorded() {
         let want = [
             (-0.2, [0.9, 0.33, 0.3]),
             (0.0, [0.9, 0.33, 0.3]),

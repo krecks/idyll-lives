@@ -1,10 +1,10 @@
-//! The watching director (`game/director.ts`): while the player leaves the game alone it picks what's worth seeing
+//! The watching director: while the player leaves the game alone it picks what's worth seeing
 //! at home (a conversation, a fight, a first kiss, someone carrying in and setting up something new, someone trying
 //! out what was just built, a guest arriving, a story event) and frames it; when nothing is going on it looks
 //! around the house. Any input hands the camera back (the session's `take_back`). It reads the newest snapshot
 //! (`Snap`, shared with the app, which copies the rows each frame) and asks for shots (`Effect::Shot`) and walls.
 //!
-//! Held to the TS by golden runs (`goldens/director.ts` → `director.json`): two homes, 1,166 steps, every shot.
+//! Held to recorded golden runs (`goldens/director.json`): two homes, 1,166 steps, every shot.
 
 use crate::bridge::World;
 use crate::session::{Effect, Seen};
@@ -85,7 +85,7 @@ const NEW_OBJECT_MS: f64 = 10.0 * 60_000.0;
 const EVENT_MS: f64 = 20_000.0;
 const SCAN_MS: f64 = 250.0;
 
-/// What a moment is (the TS's string keys: two moments are the same moment when their keys are).
+/// What a moment is (two moments are the same moment when their keys are).
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Key {
     Talk(usize, f64),
@@ -436,7 +436,7 @@ impl Director {
                 out.push(self.people_moment(Key::Event(event.id), priority, sims, None));
             }
         }
-        // (A stable sort, as the TS's.)
+        // (A stable sort.)
         out.sort_by(|a, b| b.priority.total_cmp(&a.priority));
         out
     }
@@ -730,7 +730,7 @@ mod tests {
     }
 
     #[test]
-    fn the_director_takes_the_tss_shots() {
+    fn the_director_takes_the_recorded_shots() {
         let golden: Value = serde_json::from_str(include_str!("../goldens/director.json")).unwrap();
         let layout: SnapshotLayout = serde_json::from_value(golden["layout"].clone()).unwrap();
         let socials: Vec<SocialDef> = serde_json::from_value(golden["socials"].clone()).unwrap();
