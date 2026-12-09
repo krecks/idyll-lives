@@ -198,7 +198,7 @@ impl Hub {
         let ctx = ctx_of(self.mixer.port.ring.word(CTX));
         self.life.state(ctx);
         self.life.drain();
-        self.life.apply(&mut self.mixer, settings);
+        client_audio::lifecycle::apply(&mut self.life, &mut self.mixer, settings);
         self.mixer.pump();
         self.clips.tick(&mut self.mixer);
         self.took(0, worker::now() - began);

@@ -185,27 +185,43 @@ pub fn main_with(args: &[String]) -> i32 {
 ///   (`service_worker`).
 pub fn loader(root: &Path, opts: Loader) -> Result<(), String> {
     if !opts.no_build {
-        for pkg in MODULES.map(|m| m.0).into_iter().chain([AUDIO.0, SW.0]) {
-            let mut cmd = Command::new(root.join("tools/wasm-cache.sh"));
-            cmd.arg(pkg).current_dir(root);
-            cmd.env(
-                "LL_RS_PROFILE",
-                if opts.dev { "client-dev" } else { "release" },
-            );
-            // (`dev` has the client's dev feature too: its pages and the dev play log.)
-            let features = match (opts.bench, opts.dev) {
-                (true, _) => "bench,dev",
-                (false, true) => "dev",
-                (false, false) => "",
-            };
-            cmd.env("LL_RS_FEATURES", features);
-            let status = cmd
-                .status()
-                .map_err(|e| format!("tools/wasm-cache.sh: {e}"))?;
-            if !status.success() {
-                return Err(format!("tools/wasm-cache.sh {pkg} failed"));
+        let profile = if opts.dev { "client-dev" } else { "release" };
+        // (`dev` has the client's dev feature too: its pages and the dev play log.)
+        let features = match (opts.bench, opts.dev) {
+            (true, _) => "bench,dev",
+            (false, true) => "dev",
+            (false, false) => "",
+        };
+        // Start `client` slightly ahead so it acquires Cargo's target lock and compiles the shared
+        // dependencies once; once its `cargo build` finishes and enters `wasm-opt`, the other
+        // packages build and run `wasm-opt` concurrently.
+        let pkgs = ["client", "simworker", "shell", "ml", AUDIO.0, SW.0];
+        std::thread::scope(|s| {
+            let mut handles = Vec::with_capacity(pkgs.len());
+            for (idx, pkg) in pkgs.into_iter().enumerate() {
+                if idx == 1 {
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                }
+                handles.push(s.spawn(move || -> Result<(), String> {
+                    let mut cmd = Command::new(root.join("tools/wasm-cache.sh"));
+                    cmd.arg(pkg).current_dir(root);
+                    cmd.env("LL_RS_PROFILE", profile);
+                    cmd.env("LL_RS_FEATURES", features);
+                    let status = cmd
+                        .status()
+                        .map_err(|e| format!("tools/wasm-cache.sh: {e}"))?;
+                    if !status.success() {
+                        return Err(format!("tools/wasm-cache.sh {pkg} failed"));
+                    }
+                    Ok(())
+                }));
             }
-        }
+            for h in handles {
+                h.join()
+                    .map_err(|_| "wasm-cache thread panicked".to_string())??;
+            }
+            Ok::<(), String>(())
+        })?;
     }
 
     let site = root.join("web/.rs");

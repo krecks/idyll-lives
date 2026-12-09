@@ -481,7 +481,7 @@ dependencies = [
 name = "client-shell"
 version = "0.10.3"
 dependencies = [
- "client-audio",
+ "client-base",
  "client-web",
  "js-sys",
  "wasm-bindgen",

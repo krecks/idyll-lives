@@ -15,14 +15,36 @@ license = "GPL-3.0-or-later"
 wgpu = { path = "patches/wgpu" }
 
 [workspace.dependencies]
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 
 # Tests are the only dev builds (the wasm builds are release); unoptimised, the simulation made
-# the sim-core suite take minutes.
+# the sim-core suite take minutes. Non-hot CLI/art/asset-compression crates stay unoptimised in dev
+# so workspace builds and clippy/test builds stay fast.
 [profile.dev]
 opt-level = 1
 debug = "line-tables-only"
+
+[profile.dev.package.ll-tools]
+opt-level = 0
+[profile.dev.package.ll-dev]
+opt-level = 0
+[profile.dev.package.artkit]
+opt-level = 0
+[profile.dev.package.art-nature]
+opt-level = 0
+[profile.dev.package.art-outside]
+opt-level = 0
+[profile.dev.package.art-packs]
+opt-level = 0
+[profile.dev.package.art-rooms]
+opt-level = 0
+[profile.dev.package.art-things]
+opt-level = 0
+[profile.dev.package.art-wet]
+opt-level = 0
+[profile.dev.package.basisu_c_sys]
+opt-level = 0
 
 [profile.release]
 opt-level = 3

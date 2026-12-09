@@ -28,7 +28,7 @@ profile=${LL_RS_PROFILE:-release} features='' bindgen=1
 client_inputs="crates/client crates/sound crates/voice crates/sim-core/src crates/sim-core/Cargo.toml patches"
 case "$pkg" in
   client) crate=client inputs=$client_inputs features=${LL_RS_FEATURES:-} ;;
-  shell) crate=client-shell inputs="crates/client/shell crates/client/web" ;;
+  shell) crate=client-shell inputs="crates/client/shell crates/client/web crates/client/base" ;;
   sw) crate=client-sw inputs="crates/client/sw" ;;
   audio) crate=audio-engine bindgen=0 inputs="crates/client/audio-engine crates/sound" ;;
   ml) crate=client-ml inputs=$client_inputs ;;
@@ -59,7 +59,7 @@ optimise() {
 build() {
   # shellcheck disable=SC2086
   cargo build -p "$crate" --target wasm32-unknown-unknown --profile "$profile" --locked ${features:+--features "$features"}
-  local wasm=target/wasm32-unknown-unknown/$profile/$lib.wasm
+  local wasm=${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/$profile/$lib.wasm
   mkdir -p "$1"
   if [ "$bindgen" = 1 ]; then
     # (The service worker's script is classic, so its glue is too.)
