@@ -3,6 +3,7 @@
 //! what's there and back up, rooms down there are rooms, and saves keep it all.
 
 use crate::common;
+use common::{build, room, try_buy as buy};
 
 use sim_core::command::{EdgeAxis, EdgeEdit, EdgeKind};
 use sim_core::content::Pose;
@@ -33,56 +34,12 @@ const DOWN: i32 = 32;
 
 fn world_with(storeys: u8, basement: bool) -> World {
     let mut w = World::from_json(&content(storeys, basement), TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 
 fn world() -> World {
     world_with(2, true)
-}
-
-/// The walls of a `w`×`d` room with its corner at `(x, z)`, and a door at the bottom if `door`.
-fn room(x: i32, z: i32, w: i32, d: i32, door: bool) -> Vec<EdgeEdit> {
-    let mut edits = Vec::new();
-    for i in 0..w {
-        edits.push(EdgeEdit::new(EdgeAxis::H, x + i, z, EdgeKind::Wall));
-        let kind = if door && i == 1 {
-            EdgeKind::Door
-        } else {
-            EdgeKind::Wall
-        };
-        edits.push(EdgeEdit::new(EdgeAxis::H, x + i, z + d, kind));
-    }
-    for i in 0..d {
-        edits.push(EdgeEdit::new(EdgeAxis::V, x, z + i, EdgeKind::Wall));
-        edits.push(EdgeEdit::new(EdgeAxis::V, x + w, z + i, EdgeKind::Wall));
-    }
-    edits
-}
-
-fn build(w: &mut World, edits: Vec<EdgeEdit>) -> Result<(), sim_core::Error> {
-    w.apply(Command::Build {
-        household: 0,
-        edits,
-    })
-}
-
-fn buy(w: &mut World, def: &str, x: i32, z: i32, rot: i32) -> Result<u32, sim_core::Error> {
-    w.apply(Command::Buy {
-        household: 0,
-        object: def.into(),
-        at: Some([x, z, rot]),
-        colors: Default::default(),
-        turn: None,
-        offset: None,
-        size: None,
-        tall: None,
-    })?;
-    Ok(w.objects.last().unwrap().stable)
 }
 
 fn height(w: &World, i: usize) -> f32 {
@@ -106,12 +63,7 @@ fn house() -> World {
 /// Runs until resident 0 sits down on the chair's storey (or gives up), noting the heights
 /// they passed.
 fn walk_to_sit(w: &mut World, chair: u32) -> Vec<f32> {
-    w.apply(Command::Use {
-        sim: 0,
-        object: chair,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(w, 0, chair, 0);
     let storey = w.storey_of(w.objects[w.index_of(chair).unwrap()].z);
     let mut heights = Vec::new();
     for _ in 0..common::hours(5.0) {
@@ -349,11 +301,7 @@ fn a_house_with_a_basement_goes_through_a_blueprint() {
         "households":[{"name":"Player","plot":0,"player":true},{"name":"Other","plot":1}],
         "sims":[{"name":"Ada","household":0,"x":9.5,"z":11.5}]}"#;
     let mut w = World::from_json(&content(2, true), two_lots, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     build(&mut w, room(4, 2, 6, 6, true)).unwrap();
     build(&mut w, room(4, 2 + DOWN, 8, 9, false)).unwrap();
     buy(&mut w, "stairs", 9, 3 + DOWN, 0).unwrap();
@@ -411,11 +359,7 @@ fn a_town_file_can_bring_a_basement() {
         room(2 + UP)
     );
     let mut w = World::from_json(&content(2, true), &town, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     assert_eq!((w.storeys, w.lowest_storey(), w.lot.depth), (2, -1, 48));
     assert_eq!(
         (w.storey_row(-1), w.storey_row(1)),
@@ -441,11 +385,7 @@ fn a_shipped_house_gets_a_basement() {
     let content = common::content();
     let file = common::town(&content, 5, 1);
     let mut w = World::from_json(&content, &file, 5).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     assert_eq!(w.lowest_storey(), -1, "the shipped content has basements");
     let p = w.plots[w.households[0].plot.unwrap() as usize].clone();
     w.households[0].funds = 1_000_000;
@@ -508,12 +448,7 @@ fn a_shipped_house_gets_a_basement() {
         );
     }
     assert!(placed.len() >= 5, "furnished: {placed:?}");
-    w.apply(Command::Use {
-        sim: 0,
-        object: placed[0],
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, placed[0], 0);
     for _ in 0..common::hours(5.0) {
         w.tick_once();
         if w.sims[0]

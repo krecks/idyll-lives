@@ -555,9 +555,7 @@ fn object(w: &World, id: &str) -> u32 {
 }
 
 fn minutes(w: &mut World, n: u32) {
-    for _ in 0..n * TICKS_PER_MINUTE {
-        w.tick_once();
-    }
+    common::ticks(w, u64::from(n * TICKS_PER_MINUTE));
 }
 
 #[test]
@@ -565,12 +563,7 @@ fn a_snack_from_a_restaurants_fridge_is_paid_for() {
     // (Its kitchen is furnished as a home's, where a snack is free: there it costs `publicCost`.)
     let (mut w, restaurant) = town_beside("restaurant");
     w.autonomy = false;
-    let hunger = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "hunger")
-        .unwrap();
+    let hunger = common::need(&w, "hunger");
     w.sims[0].needs[hunger] = 0.3;
     let fridge = object(&w, "fridgeFrenchDoor");
     let at = &w.objects[fridge as usize];
@@ -583,12 +576,7 @@ fn a_snack_from_a_restaurants_fridge_is_paid_for() {
         "free at home, four dollars at a place"
     );
     let funds = w.households[0].funds;
-    w.apply(Command::Use {
-        sim: 0,
-        object: fridge,
-        interaction: snack,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, fridge, snack);
     minutes(&mut w, 60);
     assert!(
         w.sims[0].needs[hunger] > 0.4,
@@ -602,18 +590,8 @@ fn a_snack_from_a_restaurants_fridge_is_paid_for() {
 fn residents_buy_a_snack_and_sit_on_a_bench_at_the_market() {
     let (mut w, market) = market_town();
     w.autonomy = false;
-    let hunger = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "hunger")
-        .unwrap();
-    let comfort = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "comfort")
-        .unwrap();
+    let hunger = common::need(&w, "hunger");
+    let comfort = common::need(&w, "comfort");
     w.sims[0].needs[hunger] = 0.2;
     let machine = object(&w, "vendingSnack");
     let at = &w.objects[machine as usize];
@@ -679,12 +657,7 @@ fn residents_buy_a_snack_and_sit_on_a_bench_at_the_market() {
 #[test]
 fn hungry_residents_with_an_empty_house_eat_out() {
     let (mut w, market) = market_town();
-    let hunger = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "hunger")
-        .unwrap();
+    let hunger = common::need(&w, "hunger");
     w.sims[0].needs[hunger] = 0.15;
     let funds = w.households[0].funds;
     let mut ate_out = false;
@@ -765,12 +738,7 @@ fn a_coffee_at_a_cafe_table() {
 fn cake_and_a_pastry_from_the_case_at_a_cafe_table() {
     let (mut w, cafe) = town_beside("cafe");
     w.autonomy = false;
-    let hunger = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "hunger")
-        .unwrap();
+    let hunger = common::need(&w, "hunger");
     let case = object(&w, "bakeryCase");
     let chair = w
         .objects
@@ -966,12 +934,7 @@ fn a_vendor_serves_an_ice_cream() {
     assert!(head[header::STAFF_COUNT] as usize > k);
     assert_eq!(row[sim::AWAY], 0.0, "at work at 10:30");
     let funds = w.households[0].funds;
-    let hunger = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "hunger")
-        .unwrap();
+    let hunger = common::need(&w, "hunger");
     w.sims[0].needs[hunger] = 0.3;
     w.apply(Command::Use {
         sim: 0,
@@ -1095,12 +1058,7 @@ fn off_shift_the_cart_is_closed() {
         .is_err()
     );
     // Free will looks elsewhere.
-    let hunger = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "hunger")
-        .unwrap();
+    let hunger = common::need(&w, "hunger");
     w.sims[0].needs[hunger] = 0.15;
     let mut at_cart = false;
     for _ in 0..90 {
@@ -1198,12 +1156,7 @@ fn two_customers_are_served_in_turn() {
         .id;
     let fruit = interaction(&w, stall, "fruit");
     for s in [0, 1] {
-        w.apply(Command::Use {
-            sim: s,
-            object: stall,
-            interaction: fruit,
-        })
-        .unwrap();
+        common::use_(&mut w, s, stall, fruit);
     }
     minutes(&mut w, 1);
     let k = w.staff.server_of(stall).unwrap();
@@ -1376,12 +1329,7 @@ fn a_customer_who_waits_too_long_gives_up_and_pays_nothing() {
     let fruit = interaction(&w, stall, "fruit");
     let funds = w.households[0].funds;
     for s in [0, 1] {
-        w.apply(Command::Use {
-            sim: s,
-            object: stall,
-            interaction: fruit,
-        })
-        .unwrap();
+        common::use_(&mut w, s, stall, fruit);
     }
     let mut ate = [false; 2];
     for _ in 0..40 * TICKS_PER_MINUTE {
@@ -1421,12 +1369,7 @@ fn a_customer_called_away_while_waiting_pays_nothing() {
     let fruit = interaction(&w, stall, "fruit");
     let funds = w.households[0].funds;
     for s in [0, 1] {
-        w.apply(Command::Use {
-            sim: s,
-            object: stall,
-            interaction: fruit,
-        })
-        .unwrap();
+        common::use_(&mut w, s, stall, fruit);
     }
     let at_stall = |w: &World, s: usize| match w.sims[s].current().map(|a| (a.task.kind, &a.phase))
     {
@@ -1468,12 +1411,7 @@ fn at_the_stall(w: &mut World, market: u32, sims: &[u32]) -> u32 {
         .id;
     let fruit = interaction(w, stall, "fruit");
     for &sim in sims {
-        w.apply(Command::Use {
-            sim,
-            object: stall,
-            interaction: fruit,
-        })
-        .unwrap();
+        common::use_(w, sim, stall, fruit);
     }
     stall
 }
@@ -1848,12 +1786,7 @@ fn nobody_uses_a_closed_places_things() {
         1,
         Some(hours(9 * 60, 17 * 60, 0)),
     );
-    let hunger = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "hunger")
-        .unwrap();
+    let hunger = common::need(&w, "hunger");
     w.sims[0].needs[hunger] = 0.15;
     let mut used = Vec::new();
     for _ in 0..180 {

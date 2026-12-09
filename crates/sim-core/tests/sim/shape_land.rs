@@ -36,11 +36,7 @@ fn town() -> String {
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, &town(), 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 

@@ -27,11 +27,7 @@ fn town(gate: bool) -> String {
 
 fn world(gate: bool) -> World {
     let mut w = World::from_json(&common::content(), &town(gate), 3).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 

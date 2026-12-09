@@ -92,9 +92,7 @@ fn told_to_chat_while_about_to_drop_they_leave_the_other_be() {
         interaction: 0,
     })
     .unwrap();
-    for _ in 0..mins(3.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, mins(3.0));
     assert!(
         matches!(
             w.sims[1].current().map(|a| &a.phase),
@@ -279,9 +277,7 @@ fn nobody_follows_someone_across_town_for_a_chat() {
     }
     let mut minutes = 0;
     while chatting(&w) && minutes < 120 {
-        for _ in 0..TICKS_PER_MINUTE {
-            w.tick_once();
-        }
+        common::ticks(&mut w, TICKS_PER_MINUTE);
         minutes += 1;
     }
     eprintln!(
@@ -513,12 +509,7 @@ fn an_order_holds_against_needs() {
         w.sims[sim].needs[..n].fill(low);
         let fun = w.content.needs.iter().position(|d| d.id == "fun").unwrap();
         w.sims[sim].needs[fun] = 0.0;
-        w.apply(Command::Use {
-            sim: sim as u32,
-            object: tv,
-            interaction: 0,
-        })
-        .unwrap();
+        common::use_(&mut w, sim as u32, tv, 0);
         let (mut watched, mut other) = (0u64, None);
         // (Time for the walk home first: at noon with free will on they may be out in town.)
         for _ in 0..mins(150.0) {

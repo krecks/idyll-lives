@@ -234,9 +234,7 @@ fn saving_and_loading_mid_run_keeps_the_town() {
     let content = common::content();
     let town = common::town(&content, 5, 2);
     let mut w = World::from_json(&content, &town, 5).unwrap();
-    for _ in 0..(TICKS_PER_HOUR * 30) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, TICKS_PER_HOUR * 30);
     let json = w.save_json();
     let loaded = World::from_save_json(&content, &json).unwrap();
     common::check(&loaded);

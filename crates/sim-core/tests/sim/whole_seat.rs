@@ -26,11 +26,7 @@ const DOZE: usize = 1;
 
 fn world(autonomy: bool) -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: autonomy,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, autonomy);
     w
 }
 
@@ -57,12 +53,7 @@ fn the_flag_parses() {
 #[test]
 fn a_whole_nap_takes_both_places_and_keeps_a_sitter_off() {
     let mut w = world(false);
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: DOZE,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, DOZE);
     assert!(
         until(&mut w, 10, |w| w.sims[0].pose
             == sim_core::content::Pose::Lie),
@@ -74,12 +65,7 @@ fn a_whole_nap_takes_both_places_and_keeps_a_sitter_off() {
         "both places hers"
     );
     // Told to sit beside her: there's no room (the order is taken, and dropped when it comes up).
-    w.apply(Command::Use {
-        sim: 1,
-        object: 0,
-        interaction: GAZE,
-    })
-    .unwrap();
+    common::use_(&mut w, 1, 0, GAZE);
     assert!(!until(&mut w, 20, |w| on_seat(w, 1)), "Bea never gets on");
     assert_eq!(using(&w, 0), Some(DOZE), "Ada dozes on");
 }
@@ -87,28 +73,15 @@ fn a_whole_nap_takes_both_places_and_keeps_a_sitter_off() {
 #[test]
 fn a_whole_nap_waits_for_the_seat_to_be_empty() {
     let mut w = world(false);
-    w.apply(Command::Use {
-        sim: 1,
-        object: 0,
-        interaction: GAZE,
-    })
-    .unwrap();
+    common::use_(&mut w, 1, 0, GAZE);
     assert!(until(&mut w, 10, |w| using(w, 1) == Some(GAZE)
         && w.sims[1].pose == sim_core::content::Pose::Sit));
     // On their own, tired: the nap isn't chosen while Bea sits there.
-    w.apply(Command::SetAutonomy {
-        enabled: true,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, true);
     w.sims[0].needs[0] = 0.05;
     assert!(!until(&mut w, 30, |w| using(w, 0) == Some(DOZE)
         || w.sims[0].pose == sim_core::content::Pose::Lie));
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     // Told to: the player hears why not.
     let err = w
         .apply(Command::Use {
@@ -125,12 +98,7 @@ fn a_whole_nap_waits_for_the_seat_to_be_empty() {
     w.apply(Command::Cancel { sim: 1, index: 0 }).unwrap();
     w.apply(Command::Cancel { sim: 0, index: 0 }).unwrap();
     assert!(until(&mut w, 5, |w| !w.objects[0].in_use()), "both off it");
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: DOZE,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, DOZE);
     assert!(until(&mut w, 10, |w| w.sims[0].pose
         == sim_core::content::Pose::Lie));
 }
@@ -138,23 +106,13 @@ fn a_whole_nap_waits_for_the_seat_to_be_empty() {
 #[test]
 fn getting_up_frees_both_places_and_two_sit_at_once() {
     let mut w = world(false);
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: DOZE,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, DOZE);
     assert!(until(&mut w, 10, |w| w.sims[0].pose
         == sim_core::content::Pose::Lie));
     w.apply(Command::Cancel { sim: 0, index: 0 }).unwrap();
     assert!(!w.objects[0].in_use(), "both places free");
     for sim in 0..2 {
-        w.apply(Command::Use {
-            sim,
-            object: 0,
-            interaction: GAZE,
-        })
-        .unwrap();
+        common::use_(&mut w, sim, 0, GAZE);
     }
     assert!(
         until(&mut w, 10, |w| (0..2).all(

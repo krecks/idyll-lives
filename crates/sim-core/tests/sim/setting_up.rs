@@ -357,12 +357,7 @@ fn with_nowhere_to_put_it_a_yes_buys_nothing() {
 fn a_need_running_low_doesnt_keep_them_from_it() {
     // A home without a shower: hygiene stays low all day. That's no reason never to set it up.
     let (mut w, _) = garden_home();
-    let hygiene = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "hygiene")
-        .unwrap();
+    let hygiene = common::need(&w, "hygiene");
     w.sims[0].needs[hygiene] = 0.02;
     let object = something_new(&w);
     yes(&mut w, 0, object);

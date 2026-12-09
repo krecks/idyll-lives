@@ -137,16 +137,9 @@ fn work_trains_skills_and_promotion_waits_for_them() {
 fn training_objects_raise_skills_and_cost_needs() {
     let mut w = world();
     w.autonomy = false;
-    w.apply(Command::Use {
-        sim: 0,
-        object: 1,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 1, 0);
     let hygiene = w.sims[0].needs[2];
-    for _ in 0..common::mins(70.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, common::mins(70.0));
     assert!(
         w.sims[0].skills[0] > 0.4,
         "strength {}",
@@ -163,12 +156,7 @@ fn two_sims_share_a_double_bed_and_sleep_until_morning() {
     run_to(&mut w, 1, 22.0);
     for sim in 0..2 {
         w.sims[sim as usize].needs[1] = 0.7;
-        w.apply(Command::Use {
-            sim,
-            object: 0,
-            interaction: 0,
-        })
-        .unwrap();
+        common::use_(&mut w, sim, 0, 0);
     }
     run_to(&mut w, 2, 5.0);
     assert_eq!(w.objects[0].users().count(), 2);
@@ -308,15 +296,8 @@ fn upgrades_are_instant_purchases_that_make_objects_better() {
     // A better shower cleans faster.
     let before = w.sims[1].needs[2];
     w.sims[1].needs[2] = 0.1;
-    w.apply(Command::Use {
-        sim: 1,
-        object: 2,
-        interaction: 0,
-    })
-    .unwrap();
-    for _ in 0..common::mins(25.0) {
-        w.tick_once();
-    }
+    common::use_(&mut w, 1, 2, 0);
+    common::ticks(&mut w, common::mins(25.0));
     assert!(
         w.sims[1].needs[2] > 0.1 + 0.4 * 1.25,
         "{before} -> {}",
@@ -439,12 +420,7 @@ fn a_resident_in_bed_cant_be_shut_in_where_they_get_up() {
     // Bo goes to bed, then Ada beside him; the tile she lay down from is where she'll get up.
     let mut from = None;
     for sim in [1, 0] {
-        w.apply(Command::Use {
-            sim,
-            object: 0,
-            interaction: 0,
-        })
-        .unwrap();
+        common::use_(&mut w, sim, 0, 0);
         for _ in 0..sim_core::TICKS_PER_MINUTE * 20 {
             if w.sims[sim as usize].pose == Pose::Lie {
                 break;

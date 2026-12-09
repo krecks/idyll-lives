@@ -25,11 +25,7 @@ const LEMON: u32 = 3;
 
 fn world(town: &str) -> World {
     let mut w = World::from_json(&common::content(), town, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     let n = w.content.needs.len();
     w.sims[0].needs[..n].fill(1.0);
     w
@@ -48,12 +44,7 @@ fn weeding_and_watering_bring_the_crop_on() {
     let mut w = world(TOWN);
     w.objects[PATCH as usize].growth = 0.4;
     let tend = interaction(&w, PATCH, "tend");
-    w.apply(Command::Use {
-        sim: 0,
-        object: PATCH,
-        interaction: tend,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, PATCH, tend);
     assert!(
         until(&mut w, 5, |w| w.sims[0].current().is_some_and(
             |a| matches!(a.phase, sim_core::world::Phase::Using { .. })
@@ -71,12 +62,7 @@ fn weeding_and_watering_bring_the_crop_on() {
     assert!(idle.objects[PATCH as usize].growth < 0.43);
     // Ripe or picked, tending does nothing for it.
     let mut ripe = world(TOWN);
-    ripe.apply(Command::Use {
-        sim: 0,
-        object: PATCH,
-        interaction: tend,
-    })
-    .unwrap();
+    common::use_(&mut ripe, 0, PATCH, tend);
     assert!(until(&mut ripe, 60, |w| w.sims[0].current().is_none()
         && w.sims[0].queue().count() == 0));
     assert_eq!(ripe.objects[PATCH as usize].growth, 1.0);
@@ -86,18 +72,8 @@ fn weeding_and_watering_bring_the_crop_on() {
 fn the_harvest_goes_in_the_fridge() {
     let mut w = world(TOWN);
     let harvest = interaction(&w, PATCH, "harvest");
-    let hunger = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "hunger")
-        .unwrap();
-    w.apply(Command::Use {
-        sim: 0,
-        object: PATCH,
-        interaction: harvest,
-    })
-    .unwrap();
+    let hunger = common::need(&w, "hunger");
+    common::use_(&mut w, 0, PATCH, harvest);
     let mut carried = false;
     let stored = until(&mut w, 90, |w| {
         let s = &w.sims[0];
@@ -140,20 +116,10 @@ fn the_harvest_goes_in_the_fridge() {
 #[test]
 fn a_hungry_harvester_has_some_then_and_there() {
     let mut w = world(TOWN);
-    let hunger = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "hunger")
-        .unwrap();
+    let hunger = common::need(&w, "hunger");
     w.sims[0].needs[hunger] = 0.3;
     let harvest = interaction(&w, PATCH, "harvest");
-    w.apply(Command::Use {
-        sim: 0,
-        object: PATCH,
-        interaction: harvest,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, PATCH, harvest);
     // Off to the fridge with it, and some of it at once, sitting down.
     let mut before = None;
     let eating = |w: &World| {
@@ -189,12 +155,7 @@ fn with_no_fridge_they_sit_down_and_eat_it() {
     let mut w = world(&town);
     let patch = PATCH - 1;
     let harvest = interaction(&w, patch, "harvest");
-    w.apply(Command::Use {
-        sim: 0,
-        object: patch,
-        interaction: harvest,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, patch, harvest);
     let ate = until(&mut w, 60, |w| {
         w.sims[0]
             .current()
@@ -213,12 +174,7 @@ fn the_apple_tree_is_picked_bare_and_fruits_again() {
     assert!(w.objects[APPLE as usize].ripe(), "in fruit with the lot");
     let one = interaction(&w, APPLE, "pick");
     let all = interaction(&w, APPLE, "harvest");
-    w.apply(Command::Use {
-        sim: 0,
-        object: APPLE,
-        interaction: one,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, APPLE, one);
     assert!(
         until(&mut w, 40, |w| w.sims[0].current().is_none()
             && w.sims[0].queue().count() == 0),
@@ -228,12 +184,7 @@ fn the_apple_tree_is_picked_bare_and_fruits_again() {
         w.objects[APPLE as usize].ripe(),
         "one apple doesn't strip it"
     );
-    w.apply(Command::Use {
-        sim: 0,
-        object: APPLE,
-        interaction: all,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, APPLE, all);
     assert!(
         until(&mut w, 30, |w| w.objects[APPLE as usize].growth_stage()
             != GrowthStage::Ripe),
@@ -266,22 +217,12 @@ fn the_apple_tree_is_picked_bare_and_fruits_again() {
 #[test]
 fn lemons_are_for_cooking() {
     let mut w = world(TOWN);
-    let hunger = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "hunger")
-        .unwrap();
+    let hunger = common::need(&w, "hunger");
     w.sims[0].needs[hunger] = 0.5;
     let pick = interaction(&w, LEMON, "pick");
     let inter = &w.content.objects[w.objects[LEMON as usize].def].interactions[pick];
     assert_eq!(inter.total_gain[hunger], 0.0, "not eaten like an apple");
-    w.apply(Command::Use {
-        sim: 0,
-        object: LEMON,
-        interaction: pick,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, LEMON, pick);
     assert!(until(&mut w, 30, |w| w.sims[0].current().is_none()
         && w.sims[0].queue().count() == 0));
     let lemons = w
@@ -297,12 +238,7 @@ fn lemons_are_for_cooking() {
     assert!(!w.objects[LEMON as usize].ripe(), "picked");
     let water = interaction(&w, LEMON, "water");
     let before = w.objects[LEMON as usize].growth;
-    w.apply(Command::Use {
-        sim: 0,
-        object: LEMON,
-        interaction: water,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, LEMON, water);
     assert!(until(&mut w, 30, |w| w.sims[0].current().is_none()
         && w.sims[0].queue().count() == 0));
     assert!(

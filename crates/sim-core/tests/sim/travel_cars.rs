@@ -3,6 +3,7 @@
 
 use crate::common;
 
+use common::cars::{body, cars_overlap, overlap_where};
 use common::hamlets::{two_hamlets, with_cars};
 use sim_core::World;
 use sim_core::cars::CarState;
@@ -205,10 +206,6 @@ const CAR: (f32, f32) = (4.6, 1.88);
 /// end) and a house at each of `houses` (its driveway's x, and whether it's north of the street),
 /// with its driveway onto the street and a car on it, and its driver at home.
 fn street(width: f32, houses: &[(f32, bool)]) -> World {
-    let content = r#"{
-        "needs":[{"id":"hunger","label":"Hunger","decayPerHour":0.01}],
-        "objects":[],
-        "economy":{"startingFunds":500}}"#;
     let road: Vec<String> = (0..=199).map(|x| format!("[{x}.5,30]")).collect();
     let (mut plots, mut households, mut sims, mut drives, mut cars) =
         (vec![], vec![], vec![], vec![], vec![]);
@@ -252,7 +249,7 @@ fn street(width: f32, houses: &[(f32, bool)]) -> World {
         drives.join(","),
         cars.join(",")
     );
-    let mut w = World::from_json(content, &town, 1).unwrap();
+    let mut w = World::from_json(CONTENT, &town, 1).unwrap();
     w.autonomy = false;
     assert!(w.cars.iter().all(|c| !c.no_way), "every car has a way out");
     w
@@ -279,68 +276,6 @@ fn come_home(w: &mut World, c: usize) {
     car.done = vec![c as u32];
     car.ready_at = w.tick;
     w.sims[c].away_until = Some(w.tick + common::mins(5000.0));
-}
-
-/// How far two of `w`'s cars' bodies overlap at most where they're drawn, one of them on the move
-/// (m; 0 or less: apart), and which.
-pub(crate) fn cars_overlap(w: &World) -> (f32, usize, usize) {
-    overlap_where(w, |_| true)
-}
-
-/// As `cars_overlap`, of the pairs one of which is `counted`.
-fn overlap_where(w: &World, counted: impl Fn(usize) -> bool) -> (f32, usize, usize) {
-    let corners = |p: [f32; 2], yaw: f32, len: f32, wid: f32| {
-        let (s, c) = yaw.sin_cos();
-        let (f, r) = (
-            [s * len / 2.0, c * len / 2.0],
-            [c * wid / 2.0, -s * wid / 2.0],
-        );
-        [
-            [p[0] + f[0] + r[0], p[1] + f[1] + r[1]],
-            [p[0] + f[0] - r[0], p[1] + f[1] - r[1]],
-            [p[0] - f[0] - r[0], p[1] - f[1] - r[1]],
-            [p[0] - f[0] + r[0], p[1] - f[1] + r[1]],
-        ]
-    };
-    // (Separating axes: the least overlap along any side's normal.)
-    let depth = |a: &[[f32; 2]; 4], b: &[[f32; 2]; 4]| {
-        let mut best = f32::INFINITY;
-        for poly in [a, b] {
-            for k in 0..2 {
-                let (p, q) = (poly[k], poly[k + 1]);
-                let l = (q[1] - p[1]).hypot(p[0] - q[0]);
-                let n = [(q[1] - p[1]) / l, (p[0] - q[0]) / l];
-                let span = |r: &[[f32; 2]; 4]| {
-                    r.iter()
-                        .map(|v| v[0] * n[0] + v[1] * n[1])
-                        .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), x| {
-                            (lo.min(x), hi.max(x))
-                        })
-                };
-                let ((a0, a1), (b0, b1)) = (span(a), span(b));
-                best = best.min(a1.min(b1) - a0.max(b0));
-            }
-        }
-        best
-    };
-    let shown: Vec<_> = w
-        .cars
-        .iter()
-        .enumerate()
-        .filter_map(|(k, c)| c.shown.map(|s| (k, s.2, corners(s.0, s.1, c.len, c.wid))))
-        .collect();
-    let mut worst = (f32::NEG_INFINITY, 0, 0);
-    for (i, a) in shown.iter().enumerate() {
-        for b in &shown[i + 1..] {
-            if (a.1 || b.1) && (counted(a.0) || counted(b.0)) {
-                let d = depth(&a.2, &b.2);
-                if d > worst.0 {
-                    worst = (d, a.0, b.0);
-                }
-            }
-        }
-    }
-    worst
 }
 
 #[test]
@@ -384,9 +319,7 @@ fn two_cars_meeting_on_a_7_m_street_pass_each_other_in_their_lanes() {
     // coming the other way).
     let mut w = street(7.0, &[(90.0, true), (60.0, false)]);
     set_off(&mut w, 0);
-    for _ in 0..common::drive_secs(4.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, common::drive_secs(4.0));
     come_home(&mut w, 1);
     let mut met = false;
     let mut stood = vec![0u64; 2];
@@ -439,11 +372,7 @@ struct House {
 /// A town 200 by 60 m with `roads` (JSON, `kind` street) and `exits` (JSON) and a car at each of
 /// `houses`, its driver at home.
 fn roads_town(roads: &str, exits: &str, houses: &[House]) -> World {
-    let content = r#"{
-        "needs":[{"id":"hunger","label":"Hunger","decayPerHour":0.01}],
-        "objects":[],
-        "economy":{"startingFunds":500}}"#;
-    town_of(content, "", 200, 60, roads, exits, houses)
+    town_of(CONTENT, "", 200, 60, roads, exits, houses)
 }
 
 /// A town `width` by `depth` m with `content`, `more` (JSON fields, each with a comma before it),
@@ -580,15 +509,6 @@ fn two_cars_meeting_on_a_6_m_lane_pass_each_other_pulled_over() {
 /// the least distance from a corner of either to a side of the other; below 0, how far they
 /// overlap), and which.
 fn cars_gap(w: &World) -> (f32, usize, usize) {
-    let corners = |p: [f32; 2], yaw: f32, len: f32, wid: f32| {
-        let (s, c) = yaw.sin_cos();
-        let (f, r) = (
-            [s * len / 2.0, c * len / 2.0],
-            [c * wid / 2.0, -s * wid / 2.0],
-        );
-        [(1.0, 1.0), (1.0, -1.0), (-1.0, -1.0), (-1.0, 1.0)]
-            .map(|(a, b)| [p[0] + a * f[0] + b * r[0], p[1] + a * f[1] + b * r[1]])
-    };
     let to_side = |p: [f32; 2], a: [f32; 2], b: [f32; 2]| {
         let ab = [b[0] - a[0], b[1] - a[1]];
         let t = ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / (ab[0] * ab[0] + ab[1] * ab[1]);
@@ -603,7 +523,7 @@ fn cars_gap(w: &World) -> (f32, usize, usize) {
         .cars
         .iter()
         .enumerate()
-        .filter_map(|(k, c)| c.shown.map(|s| (k, s.2, corners(s.0, s.1, c.len, c.wid))))
+        .filter_map(|(k, c)| c.shown.map(|s| (k, s.2, body(s.0, s.1, c.len, c.wid))))
         .collect();
     let mut least = (f32::INFINITY, 0, 0);
     for (i, a) in shown.iter().enumerate() {
@@ -1433,9 +1353,7 @@ fn someone_on_foot_left_in_a_lit_junctions_box_gets_out_with_nothing_to_do_or_on
     let out = out.unwrap_or_else(|| panic!("still in the road at {p:?}"));
     // (A couple of metres: a few seconds.)
     assert!(out < common::secs(8.0), "out after {out} ticks");
-    for _ in 0..common::secs(5.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, common::secs(5.0));
     let p = w.sims[0].pos;
     assert!(
         !w.travel.on_carriageway(p, 0.0) && in_junction(&sig, p).is_none(),
@@ -2105,9 +2023,7 @@ fn a_car_pulling_up_at_a_light_resting_on_another_arms_green_gets_its_turn_soon(
     let mut w = crossroads(&[crossroads_house(170.0, true)]);
     common::run_to(&mut w, 2, 7.0);
     // (Resting: a while with nobody at it.)
-    for _ in 0..common::secs(20.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, common::secs(20.0));
     let mut buf = vec![0.0f32; snapshot::CAPACITY];
     snapshot::write(&w, &mut buf);
     let resting: Vec<f32> = (0..4)
@@ -2517,9 +2433,7 @@ fn a_lit_junction_rests_on_its_main_roads_green_and_its_walk_is_over_once_nobody
     assert_eq!(street.len(), 2);
     let resting =
         |h: &[f32]| street.iter().all(|&k| h[k] == light::GREEN) && h[country] == light::RED;
-    for _ in 0..common::secs(20.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, common::secs(20.0));
     let h = heads(&w);
     assert!(resting(&h), "resting on the street's green: {h:?}");
     // A car down the country road and through.

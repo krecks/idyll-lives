@@ -110,9 +110,7 @@ fn a_decent_worker_is_promoted_within_a_working_week_and_a_poor_one_later() {
     let end = clock::tick_at(22, 0.0).unwrap();
     while w.tick < end && promoted.iter().any(Option::is_none) {
         keep_unhappy(&mut w, poor);
-        for _ in 0..TICKS_PER_HOUR {
-            w.tick_once();
-        }
+        common::ticks(&mut w, TICKS_PER_HOUR);
         for (k, &i) in [decent, poor].iter().enumerate() {
             let job = w.sims[i].job.as_ref().expect("still employed");
             if promoted[k].is_none() && job.level > 0 {

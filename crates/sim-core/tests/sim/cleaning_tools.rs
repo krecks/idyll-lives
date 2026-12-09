@@ -32,11 +32,7 @@ const BOARD: u32 = 5;
 fn world_with(town: &str) -> World {
     let content = common::content();
     let mut w = World::from_json(&content, town, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     common::run_to(&mut w, 1, 9.0);
     fill(&mut w);
     w
@@ -172,11 +168,7 @@ fn the_broom_sweeps_round_the_spot_and_out_in_the_garden() {
 #[test]
 fn neat_residents_take_the_tools_to_a_dirty_room_on_their_own() {
     let mut w = world();
-    w.apply(Command::SetAutonomy {
-        enabled: true,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, true);
     soil(&mut w, HALL.0, HALL.1, 0.45);
     let mut tool = None;
     for _ in 0..4 * 60 {
@@ -225,18 +217,12 @@ fn minutes_to_clean(trait_id: &str, dirt: f32) -> u32 {
             r#"{"def":"wardrobe","x":8,"z":1},{"def":"tv","x":10,"z":1},{"def":"bookshelf","x":12,"z":4}"#,
         );
     let mut w = world_with(&town);
-    w.apply(Command::SetAutonomy {
-        enabled: true,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, true);
     let fun = w.content.needs.iter().position(|d| d.id == "fun").unwrap();
     w.sims[0].needs[fun] = 0.2;
     soil(&mut w, HALL.0, HALL.1, dirt);
     for m in 0..8 * 60 {
-        for _ in 0..sim_core::TICKS_PER_MINUTE {
-            w.tick_once();
-        }
+        common::ticks(&mut w, sim_core::TICKS_PER_MINUTE);
         fill_but_fun(&mut w);
         if worst(&w, HALL.0, HALL.1) < dirt / 2.0 {
             return m;

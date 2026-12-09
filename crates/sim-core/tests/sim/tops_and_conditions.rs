@@ -150,9 +150,7 @@ fn a_kettle_on_the_counter_is_used_standing_in_front_of_the_counter() {
         ada.yaw
     );
     let before = w.sims[0].needs[2];
-    for _ in 0..common::mins(10.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, common::mins(10.0));
     assert!(w.sims[0].needs[2] > before + 0.2, "the tea did her good");
     assert_eq!(tile(w.sims[0].pos), (2, 2), "she stays where she stood");
 }
@@ -474,9 +472,7 @@ fn the_laundry_is_washed_then_dried_and_piles_up_again() {
     assert!(until_using(&mut w, "dryer", 30.0));
     w.tick_once();
     assert_eq!(w.households[0].laundry[1], 0.0, "taken up to dry and fold");
-    for _ in 0..common::mins(25.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, common::mins(25.0));
     // ...and there's no more to fold until a wash.
     let err = order(&mut w, "dryer", 0).unwrap_err();
     assert!(err.contains("no washed laundry"), "{err}");
@@ -499,15 +495,11 @@ fn the_laundry_is_washed_then_dried_and_piles_up_again() {
         dirty < 0.1 && washed == 0.0,
         "washed and taken up to dry: {dirty}, {washed}"
     );
-    for _ in 0..common::mins(25.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, common::mins(25.0));
     let err = order(&mut w, "washer", 0).unwrap_err();
     assert!(err.contains("no washing to do"), "{err}");
     // A day on, Ada (perDay 0.5) has half a load more; two days, a load to wash.
-    for _ in 0..common::mins(2.0 * 1440.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, common::mins(2.0 * 1440.0));
     assert!(
         w.households[0].laundry[0] >= 1.0,
         "{:?}",

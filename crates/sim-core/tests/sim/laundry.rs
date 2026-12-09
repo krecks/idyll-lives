@@ -31,11 +31,7 @@ const LINE: u32 = 3;
 fn world() -> (World, String) {
     let content = common::content();
     let mut w = World::from_json(&content, TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     common::run_to(&mut w, 1, 9.0);
     fill(&mut w);
     (w, content)
@@ -330,11 +326,7 @@ fn a_load_cut_short_goes_back_on_its_pile() {
 #[test]
 fn free_will_takes_the_washing_out_once_its_done() {
     let (mut w, _) = world();
-    w.apply(Command::SetAutonomy {
-        enabled: true,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, true);
     w.objects[WASHER as usize].run = Some(0.0);
     w.objects[DRYER as usize].run = Some(0.0);
     w.households[0].laundry = [0.0; 4];

@@ -6,40 +6,11 @@
 
 use crate::common;
 
-use common::hamlets::{Hamlets, Place, hamlets_with_parking, with_cars};
+use common::hamlets::{Place, hamlets_with_parking, trip_world as world, with_cars};
 use serde_json::Value;
 use sim_core::cars::CarState;
 use sim_core::travel::Mode;
 use sim_core::{Command, World};
-
-/// Two hamlets 330 m apart along the country road, cars on the driveways, and a parking bay
-/// off the second hamlet's street by its park (`hamlets::hamlets_with_parking`).
-fn world(seed: u64) -> (World, Hamlets, u32) {
-    let content = common::content();
-    let h = hamlets_with_parking(
-        &content,
-        seed,
-        3,
-        &[Place { x: 0, z: 0 }, Place { x: 330, z: 60 }],
-        (512, 160),
-        Some(1),
-    );
-    let town: Value = serde_json::from_str(&with_cars(&h)).unwrap();
-    let park = h.plots[1]
-        .clone()
-        .find(|&p| town["plots"][p]["public"].as_bool() == Some(true))
-        .expect("a park in the second hamlet");
-    let mut w = World::from_json(&content, &town.to_string(), seed as u32).expect("the town loads");
-    w.autonomy = false;
-    for hh in 0..w.households.len() as u32 {
-        w.apply(Command::SetAutonomy {
-            enabled: false,
-            household: Some(hh),
-        })
-        .unwrap();
-    }
-    (w, h, park as u32)
-}
 
 /// How far a car's middle may be from its trip's parking bay's (m) and be in it or turning into
 /// it off the road: half the bay's 6 m length, the half metre of verge between it and the road and

@@ -180,9 +180,7 @@ fn a_far_away_change_does_not_reroute() {
     .unwrap();
     // Some way along it (walking on the street's near side, the right of their way: short of the
     // last house on its far side).
-    for _ in 0..common::secs(15.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, common::secs(15.0));
     let next = |w: &World| match w.sims[i].current().map(|a| &a.phase) {
         Some(Phase::Routing { next, .. }) => *next,
         _ => 0,

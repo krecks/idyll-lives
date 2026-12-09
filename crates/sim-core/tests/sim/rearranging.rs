@@ -199,9 +199,7 @@ fn the_same_move_sent_twice_moves_nothing_else() {
         // (A refusal is fine: the turn may not fit twice.)
         let _ = w.apply(turn);
         assert_eq!(layout(&w, (x, z)), others, "something else moved");
-        for _ in 0..rng.below(common::mins(2.0) as usize) {
-            w.tick_once();
-        }
+        common::ticks(&mut w, rng.below(common::mins(2.0) as usize) as u64);
         common::check(&w);
     }
 }

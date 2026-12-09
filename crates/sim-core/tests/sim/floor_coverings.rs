@@ -1,6 +1,8 @@
 //! Floor coverings in build mode: laying them indoors on the home plot, their prices, what the
 //! renderer is told, and saving them by content id.
 
+use crate::common;
+
 use sim_core::command::{EdgeAxis, EdgeEdit, EdgeKind, FloorPaint};
 use sim_core::{Command, World};
 
@@ -20,11 +22,7 @@ const TOWN: &str = r#"{"width":16,"depth":12,
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 

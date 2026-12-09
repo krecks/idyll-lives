@@ -2,8 +2,10 @@
 //! back are come to from the tile in front at every turn, never from the tile behind through its
 //! back wall, as an open bench's far side is (a picnic table's).
 
+use crate::common;
+
 use sim_core::content::Pose;
-use sim_core::{Command, TICKS_PER_MINUTE, World};
+use sim_core::{TICKS_PER_MINUTE, World};
 
 const CONTENT: &str = r#"{
     "needs":[{"id":"comfort","label":"Comfort","decayPerHour":0.01}],
@@ -27,12 +29,7 @@ fn sat_in_from(def: &str, rot: u8) -> ((i32, i32), (i32, i32)) {
     );
     let mut w = World::from_json(CONTENT, &town, 1).unwrap();
     w.autonomy = false;
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, 0);
     let mut stood = (0, 0);
     for _ in 0..30 * TICKS_PER_MINUTE {
         let s = &w.sims[0];

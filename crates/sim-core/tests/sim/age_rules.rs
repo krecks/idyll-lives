@@ -306,12 +306,7 @@ fn up_from_the_upper_bunk_they_climb_down_its_ladder_before_anything_else() {
     use sim_core::content::Pose;
     let mut w = world();
     let bunk = object(&w, "bunk", 0);
-    let energy = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "energy")
-        .unwrap();
+    let energy = common::need(&w, "energy");
     let lying = |w: &World, sim: u32| {
         w.objects[bunk as usize].users().any(|u| u == sim) && w.sims[sim as usize].pose == Pose::Lie
     };

@@ -23,11 +23,7 @@ const TOWN: &str = r#"{"width":14,"depth":14,
 fn world() -> (World, String) {
     let content = common::content();
     let mut w = World::from_json(&content, TOWN, 3).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     common::run_to(&mut w, 1, 10.0);
     let n = w.content.needs.len();
     for s in &mut w.sims {
@@ -82,12 +78,7 @@ fn the_garden_gives_a_bunch_and_the_vase_takes_it() {
     assert!(refused.contains("is closed"), "{refused}");
 
     // The flower bed: the bunch is in their hand as they cut it.
-    w.apply(Command::Use {
-        sim: 0,
-        object: bed,
-        interaction: cut,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, bed, cut);
     let (mut in_hand, mut finished) = (false, false);
     for _ in 0..40 * TICKS_PER_MINUTE {
         if using(&w, cut) {
@@ -109,12 +100,7 @@ fn the_garden_gives_a_bunch_and_the_vase_takes_it() {
     );
 
     // The vase: the bunch in the arms on the way there, the vase's own bunch grown up as it goes in.
-    w.apply(Command::Use {
-        sim: 0,
-        object: vase,
-        interaction: put,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, vase, put);
     let (mut carried, mut empty_handed, mut opened) = (false, false, false);
     for _ in 0..40 * TICKS_PER_MINUTE {
         carried |= routing(&w, put) && shown_held(&w).as_deref() == Some("cutFlowers");
@@ -139,12 +125,7 @@ fn the_garden_gives_a_bunch_and_the_vase_takes_it() {
     // (The things on tops are placed after the rest, so the vase's row can differ.)
     let o = object(&w, "vaseEmpty") as usize;
     assert!(w.objects[o].open, "still open after loading");
-    w.apply(Command::Use {
-        sim: 0,
-        object: vase,
-        interaction: out,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, vase, out);
     assert!(
         until(&mut w, 20, |w| !w.objects[o].open
             && w.sims[0].current().is_none()),
@@ -157,12 +138,7 @@ fn a_bed_of_tulips_gives_a_bunch_too() {
     let (mut w, _content) = world();
     let bed = object(&w, "garden.tulips");
     let cut = interaction(&w, bed, "cut");
-    w.apply(Command::Use {
-        sim: 0,
-        object: bed,
-        interaction: cut,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, bed, cut);
     let mut in_hand = false;
     for _ in 0..40 * TICKS_PER_MINUTE {
         if using(&w, cut) {
@@ -183,12 +159,7 @@ fn the_daisies_make_a_daisy_chain() {
     let (mut w, _content) = world();
     let bed = object(&w, "garden.daisies");
     let make = interaction(&w, bed, "daisyChain");
-    w.apply(Command::Use {
-        sim: 0,
-        object: bed,
-        interaction: make,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, bed, make);
     let (mut in_hand, mut finished) = (false, false);
     for _ in 0..40 * TICKS_PER_MINUTE {
         if using(&w, make) {

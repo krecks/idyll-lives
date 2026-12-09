@@ -195,12 +195,7 @@ fn the_checks_see_a_follow_up() {
         w.apply(cmd).unwrap();
     }
     let (toilet, sink) = (0, 1);
-    let bladder = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "bladder")
-        .unwrap();
+    let bladder = common::need(&w, "bladder");
     w.sims[0].needs[bladder] = 0.3;
     let interaction = common::interaction(&w, toilet as u32, "use");
     w.apply(sim_core::Command::Use {

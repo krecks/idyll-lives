@@ -17,9 +17,7 @@ fn quick_lookups_agree_with_asking_afresh() {
     let mut w = World::from_json(&content, &with_cars(&h), 5).expect("the hamlets load");
     let (mut held, mut doors, mut charged) = (0, 0, 0);
     for _ in 0..24 {
-        for _ in 0..common::TICKS_PER_HOUR {
-            w.tick_once();
-        }
+        common::ticks(&mut w, common::TICKS_PER_HOUR);
         let (h, d) = common::check_lookups(&w);
         held += h;
         doors += d;

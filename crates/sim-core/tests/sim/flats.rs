@@ -177,12 +177,7 @@ fn a_visitor_knocks_at_the_flats_own_door_and_is_let_in() {
         .find(|&o| def_of(&w, o) == "sofa" && belongs(&w, o) == Some(1))
         .unwrap();
     let relax = common::interaction(&w, sofa, "relax");
-    w.apply(Command::Use {
-        sim: CARA,
-        object: sofa,
-        interaction: relax,
-    })
-    .unwrap();
+    common::use_(&mut w, CARA, sofa, relax);
     assert!(
         common::until(&mut w, 20, |w| {
             let (x, z) = w.sims[CARA as usize].tile();
@@ -406,12 +401,7 @@ fn the_shops_customers_keep_out_of_the_flats_hall() {
     w.sims[EVE as usize].needs.iter_mut().for_each(|n| *n = 1.0);
     w.sims[EVE as usize].pos = [16.5, 30.5];
     let sit = common::interaction(&w, SOFA, "relax");
-    w.apply(Command::Use {
-        sim: EVE,
-        object: SOFA,
-        interaction: sit,
-    })
-    .unwrap();
+    common::use_(&mut w, EVE, SOFA, sit);
     let mut sat = false;
     for _ in 0..common::mins(30.0) {
         w.tick_once();

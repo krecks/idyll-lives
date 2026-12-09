@@ -13,7 +13,7 @@ use sim_core::{Command, World};
 /// A house (walls round 0..10 × 0..8, a door at the bottom) with a kitchen along the back wall
 /// and a table for four with a chair on each side (as the house generator sets one), on a
 /// 16 × 14 plot.
-fn town(kitchen: &str) -> String {
+pub(crate) fn town(kitchen: &str) -> String {
     format!(
         r#"{{"width":16,"depth":16,
         "walls":[[0,0,10,0],[0,8,10,8],[0,0,0,8],[10,0,10,8]],
@@ -52,7 +52,7 @@ fn world() -> World {
 }
 
 /// The dining table (after the kitchen's `kitchen` objects).
-fn table(w: &World) -> u32 {
+pub(crate) fn table(w: &World) -> u32 {
     w.objects
         .iter()
         .find(|o| w.content.objects[o.def].id == "tableDining4")
@@ -532,9 +532,7 @@ fn a_stack_of_plates_put_down_part_way_is_so_many_plates() {
     assert!(w.sims[0].held.is_some(), "carrying the stack");
     // Called away with it in hand: put down where they are, as the plates it's a stack of.
     w.apply(Command::Cancel { sim: 0, index: 0 }).unwrap();
-    for _ in 0..common::TICKS_PER_MINUTE {
-        w.tick_once();
-    }
+    common::ticks(&mut w, common::TICKS_PER_MINUTE);
     assert_eq!(w.sims[0].held, None, "put down");
     let plate = w.content.item_index("plateDirty").unwrap();
     assert_eq!(w.items.list.len(), 3, "three: {:?}", w.items.list);
@@ -605,9 +603,7 @@ fn a_half_eaten_plate_put_down_part_way_is_a_dirty_plate() {
     }
     assert!(w.sims[0].held.is_some(), "picked up");
     w.apply(Command::Cancel { sim: 0, index: 0 }).unwrap();
-    for _ in 0..common::TICKS_PER_MINUTE {
-        w.tick_once();
-    }
+    common::ticks(&mut w, common::TICKS_PER_MINUTE);
     let dirty = w.content.item_index("plateDirty").unwrap();
     assert_eq!(w.sims[0].held, None);
     assert!(

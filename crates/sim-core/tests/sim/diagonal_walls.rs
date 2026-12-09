@@ -1,6 +1,8 @@
 //! Diagonal walls in build mode: rooms with diagonal sides, costs, doors and windows in
 //! diagonal walls, the keep-reach rule, furniture, and residents walking around and through.
 
+use crate::common;
+
 use sim_core::command::{EdgeAxis, EdgeEdit, EdgeKind};
 use sim_core::lot::{DiagDir, Edge, OUTDOORS};
 use sim_core::{Command, World};
@@ -22,11 +24,7 @@ const TOWN: &str = r#"{"width":12,"depth":12,
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 

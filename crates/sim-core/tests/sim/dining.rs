@@ -145,12 +145,7 @@ fn a_diner_comes_round_the_chair_sits_facing_the_table_and_gets_up_behind_it() {
     let chair = buy(&mut w, "chair", 4, 3, 0).unwrap();
     w.sims[0].needs[0] = 0.2;
     let dine = interaction(&w, chair, "dine");
-    w.apply(Command::Use {
-        sim: 0,
-        object: chair,
-        interaction: dine,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, chair, dine);
     until_pose_changes(&mut w, Pose::Stand, common::mins(100.0));
     let s = &w.sims[0];
     assert_eq!(s.pose, Pose::Sit);
@@ -343,12 +338,7 @@ fn long_seats_spread_their_sitters_across_their_width() {
     let sit = interaction(&w, long, "sit");
     for sim in 0..3 {
         w.sims[sim as usize].needs[1] = 0.1;
-        w.apply(Command::Use {
-            sim,
-            object: long,
-            interaction: sit,
-        })
-        .unwrap();
+        common::use_(&mut w, sim, long, sit);
     }
     for _ in 0..common::mins(100.0) {
         w.tick_once();
@@ -376,22 +366,12 @@ fn kitchen(table: bool) -> (World, u32, Option<u32>) {
 fn a_snack_is_eaten_sitting_at_the_table_if_there_is_one_else_standing() {
     for with_table in [true, false] {
         let (mut w, fridge, table) = kitchen(with_table);
-        let hunger = w
-            .content
-            .needs
-            .iter()
-            .position(|n| n.id == "hunger")
-            .unwrap();
+        let hunger = common::need(&w, "hunger");
         w.sims[0].needs[hunger] = 0.3;
         let snack = interaction(&w, fridge, "snack");
         let gain = w.content.objects[w.objects[fridge as usize].def].interactions[snack].total_gain
             [hunger];
-        w.apply(Command::Use {
-            sim: 0,
-            object: fridge,
-            interaction: snack,
-        })
-        .unwrap();
+        common::use_(&mut w, 0, fridge, snack);
         // Fetched at the fridge, then eaten: sitting at the table with the plate on it, or
         // standing with it in hand.
         let mut eating = None;
@@ -496,20 +476,10 @@ fn a_diner_takes_the_chair_whose_place_is_clear_over_one_with_a_dirty_plate_in_f
 fn a_plate_eaten_from_standing_with_nowhere_to_put_it_is_taken_away_not_left_on_the_floor() {
     let (mut w, fridge, _) = kitchen(false);
     buy(&mut w, "trashCan", 6, 2, 0).unwrap();
-    let hunger = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "hunger")
-        .unwrap();
+    let hunger = common::need(&w, "hunger");
     w.sims[0].needs[hunger] = 0.3;
     let snack = interaction(&w, fridge, "snack");
-    w.apply(Command::Use {
-        sim: 0,
-        object: fridge,
-        interaction: snack,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, fridge, snack);
     let mut on_floor = false;
     for _ in 0..common::mins(600.0) {
         w.tick_once();

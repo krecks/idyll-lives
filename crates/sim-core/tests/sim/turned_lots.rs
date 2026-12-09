@@ -5,10 +5,10 @@
 
 use crate::common;
 
+use sim_core::World;
 use sim_core::content::Pose;
 use sim_core::path::NavGrid;
 use sim_core::surface;
-use sim_core::{Command, World};
 
 const W: i32 = 10;
 const D: i32 = 10;
@@ -160,12 +160,7 @@ fn on_a_turned_lot_they_get_into_bed_from_the_free_side() {
     let mut w = World::from_json(&content, &town(true), 3).unwrap();
     w.autonomy = false;
     let sleep = common::interaction(&w, BED, "sleep");
-    w.apply(Command::Use {
-        sim: 0,
-        object: BED,
-        interaction: sleep,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, BED, sleep);
     // Where they last stood before lying down.
     let mut stood = None;
     for _ in 0..common::mins(60.0) {

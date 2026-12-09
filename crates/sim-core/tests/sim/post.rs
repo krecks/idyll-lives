@@ -5,6 +5,7 @@
 //! with the shipped content, a household with free will fetches its post by itself.
 
 use crate::common;
+use common::need;
 
 use sim_core::social::EventKind;
 use sim_core::world::{GrowthStage, Phase, TaskKind};
@@ -83,10 +84,6 @@ fn until(w: &mut World, minutes: u64, mut done: impl FnMut(&World) -> bool) -> b
 
 fn idle(w: &World, sim: u32) -> bool {
     w.sims[sim as usize].current().is_none() && w.sims[sim as usize].queue().next().is_none()
-}
-
-fn need(w: &World, id: &str) -> usize {
-    w.content.needs.iter().position(|n| n.id == id).unwrap()
 }
 
 #[test]

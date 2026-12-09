@@ -5,6 +5,8 @@
 //! on, the way up to the door kept open, and platforms and canopies they walk under and across;
 //! and a town from before porches keeping the ones that were drawn.
 
+use crate::common;
+
 use serde_json::Value;
 use sim_core::command::{EdgeAxis, EdgeEdit, EdgeKind};
 use sim_core::path::NavGrid;
@@ -28,11 +30,7 @@ const TOWN: &str = r#"{"width":24,"depth":14,
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 
