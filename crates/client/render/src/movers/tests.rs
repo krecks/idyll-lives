@@ -1,7 +1,6 @@
 //! `signalHeads.test.ts`: the traffic lights' draws.
 
 use super::*;
-use client_base::testing::sim_layout;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -247,4 +246,23 @@ fn a_car_door_swings_its_rear_edge_out_about_its_hinge() {
             "door {d}: {rear_open:?}"
         );
     }
+}
+
+/// The snapshot's layout as sim-core writes it, from its own constants (`snapshot.rs` `layout_json`): the header, the
+/// cars with their trails and the signal heads (`web/tests/snapshotLayout.ts`'s `layout` for the renderer's tests). A
+/// layout that moves fails there rather than reading the wrong floats.
+pub fn sim_layout() -> client_base::snapshot_layout::SnapshotLayout {
+    use sim_core::snapshot as s;
+    let json = serde_json::json!({
+        "capacity": s::CAPACITY, "headerLen": s::HEADER_LEN, "simStride": s::SIM_STRIDE, "maxSims": sim_core::world::MAX_SIMS,
+        "maxStaff": sim_core::staff::MAX_STAFF,
+        "header": { "tick": 0, "day": 1, "minute": 2, "speed": 3, "simCount": 4, "structureVersion": 5, "carCount": s::header::CAR_COUNT, "lightCount": s::header::LIGHT_COUNT },
+        "carBase": s::CAR_BASE, "carStride": s::CAR_STRIDE,
+        "car": { "shown": s::car::SHOWN, "x": s::car::X, "z": s::car::Z, "yaw": s::car::YAW, "doors": s::car::DOORS, "kind": s::car::KIND, "kinds": { "household": s::car::HOUSEHOLD, "taxi": s::car::TAXI }, "trail": s::car::TRAIL, "trailLen": s::car::TRAIL_LEN },
+        "trailBase": s::TRAIL_BASE, "trailStride": s::TRAIL_STRIDE,
+        "trail": { "t": s::trail::T, "x": s::trail::X, "z": s::trail::Z, "yaw": s::trail::YAW },
+        "lightBase": s::LIGHT_BASE, "lightStride": s::LIGHT_STRIDE, "maxLights": s::MAX_LIGHTS,
+        "light": { "shown": s::light::SHOWN, "x": s::light::X, "z": s::light::Z, "yaw": s::light::YAW, "state": s::light::STATE, "states": { "red": s::light::RED, "amber": s::light::AMBER, "green": s::light::GREEN, "walk": s::light::WALK } },
+    });
+    serde_json::from_value(json).expect("the layout reads")
 }

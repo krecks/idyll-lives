@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/art", "crates/art/nature", "crates/art/outside", "crates/art/packs", "crates/art/rooms", "crates/art/things", "crates/art/wet", "crates/artkit", "crates/client/app", "crates/client/audio", "crates/client/audio-engine", "crates/client/base", "crates/client/game", "crates/client/logic", "crates/client/media", "crates/client/ml", "crates/client/render", "crates/client/scene", "crates/client/shell", "crates/client/sw", "crates/client/ui", "crates/client/web", "crates/client/worldgen", "crates/sim-core", "crates/sim-worker", "crates/sound", "crates/tools", "crates/voice"]
+members = ["crates/art", "crates/art/nature", "crates/art/outside", "crates/art/packs", "crates/art/rooms", "crates/art/things", "crates/art/wet", "crates/artkit", "crates/client/app", "crates/client/audio", "crates/client/audio-engine", "crates/client/base", "crates/client/game", "crates/client/logic", "crates/client/media", "crates/client/ml", "crates/client/render", "crates/client/scene", "crates/client/shell", "crates/client/sw", "crates/client/ui", "crates/client/web", "crates/client/worldgen", "crates/content-pack", "crates/dev", "crates/sim-core", "crates/sim-worker", "crates/sound", "crates/tools", "crates/voice"]
 # (The carried wgpu copy is a patch, not a member: no fmt, clippy or tests of ours run on it.)
 exclude = ["patches"]
 
@@ -59,7 +59,7 @@ debug-assertions = true
 overflow-checks = true
 debug = "line-tables-only"
 
-# The repo's tools (crates/tools): the aliases in .cargo/config.toml, their tests and CI's tools job.
+# The repo's tools (crates/tools, crates/dev): the aliases in .cargo/config.toml, their tests and CI's tools job.
 # Release's optimisations without its fat LTO, in 16 codegen units and incremental, so a change to the
 # tools builds again in seconds where fat LTO took about a minute; their outputs are the same to the
 # byte, and they run about as fast. (Release itself stays as it is for the wasm builds.)

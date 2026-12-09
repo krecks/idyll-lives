@@ -18,7 +18,27 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
-use crate::Error;
+/// A content file that does not merge: its message names the file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Error {
+    pub message: String,
+}
+
+impl Error {
+    fn new(msg: impl Into<String>) -> Self {
+        Self {
+            message: msg.into(),
+        }
+    }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for Error {}
 
 /// Effect maps in `traitPatches` whose entries are set per key.
 const PATCH_MAPS: [&str; 6] = [

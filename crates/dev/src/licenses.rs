@@ -1,6 +1,6 @@
 //! `cargo licenses --header <text> --out <file>`: the site's `THIRD-PARTY-LICENSES.txt`, written by `cargo site`:
 //! what the game ships that others made, and their licence texts. (Was tools/release/licenses.mjs; its texts/ are
-//! now crates/tools/texts/.)
+//! now crates/dev/texts/.)
 //!
 //! - The Rust crates compiled into the client's WebAssembly: `cargo metadata` for the dependencies of the wasm
 //!   modules' crates, the licence files from Cargo's sources.
@@ -28,7 +28,7 @@ pub struct Package {
 }
 
 /// A work adapted into the game's code: its name, licence, where
-/// it comes from, and its texts as published, kept in crates/tools/texts/.
+/// it comes from, and its texts as published, kept in crates/dev/texts/.
 type Kept = (
     &'static str,
     &'static str,
@@ -227,7 +227,7 @@ fn rust_crates(root: &Path) -> Result<Vec<Package>, String> {
                 let files = license_files(Path::new(dir));
                 // A crate that ships no licence file: the repository's, kept in texts/ as <crate>-LICENSE.
                 let kept = root
-                    .join("crates/tools/texts")
+                    .join("crates/dev/texts")
                     .join(format!("{name}-LICENSE"));
                 match text_of(&kept) {
                     Ok(t) if files.is_empty() => vec![(format!("{name}-LICENSE"), t)],
@@ -241,9 +241,9 @@ fn rust_crates(root: &Path) -> Result<Vec<Package>, String> {
     Ok(out)
 }
 
-/// One of the kept works, its texts from `crates/tools/texts/`.
+/// One of the kept works, its texts from `crates/dev/texts/`.
 fn kept(root: &Path, (name, license, url, files): Kept) -> Result<Package, String> {
-    let dir = root.join("crates").join("tools").join("texts");
+    let dir = root.join("crates").join("dev").join("texts");
     let files = files
         .iter()
         .map(|file| Ok((file.to_string(), text_of(&dir.join(file))?)))

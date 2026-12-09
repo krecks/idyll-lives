@@ -3,32 +3,34 @@
 [target.wasm32-unknown-unknown]
 rustflags = ["-C", "target-feature=+simd128"]
 
-# The repo's tools (crates/tools), run from the repo root. Their Python and JavaScript predecessors
-# are gone. The release and fetch tools (fetch-llm, fetch-voice, licenses, release-version) are
-# unoptimised: they wait on the network, so a release build would only cost minutes of compiling. The rest build in the `tools` profile (Cargo.toml: release without fat
-# LTO), as their tests do.
+# The repo's tools, run from the repo root: ll-tools (crates/tools), which runs the simulation's and the client's
+# code, and the light commands in ll-dev (crates/dev: serve, site, client-loader, assets, pins, the release work),
+# which build on neither, so an edit to those builds none of them again. Their Python and JavaScript predecessors
+# are gone. The release and fetch tools (fetch-llm, fetch-voice, licenses, release-version) are unoptimised: they
+# wait on the network, so a release build would only cost minutes of compiling. The rest build in the `tools`
+# profile (Cargo.toml: release without fat LTO), as their tests do.
 [alias]
 art = "run -q -p ll-art --profile tools --bin art --"
-assets = "run -q -p ll-tools --profile tools --bin assets --"
+assets = "run -q -p ll-dev --profile tools --bin assets --"
 characters = "run -q -p ll-tools --profile tools --bin characters --"
 blend-analysis = "run -q -p ll-tools --profile tools --bin blend-analysis --"
 built-dump = "run -q -p ll-tools --profile tools --bin built-dump --"
 check-clips = "run -q -p ll-tools --profile tools --bin check-clips --"
 check-glb = "run -q -p ll-tools --profile tools --bin check-glb --"
-client-loader = "run -q -p ll-tools --profile tools --bin client_loader --"
+client-loader = "run -q -p ll-dev --profile tools --bin client_loader --"
 content = "run -q -p ll-tools --profile tools --bin content --"
 review = "run -q -p ll-tools --profile tools --bin review --"
-serve = "run -q -p ll-tools --profile tools --bin serve --"
+serve = "run -q -p ll-dev --profile tools --bin serve --"
 shots = "run -q -p ll-tools --profile tools --bin shots --"
-site = "run -q -p ll-tools --profile tools --bin site --"
+site = "run -q -p ll-dev --profile tools --bin site --"
 tex = "run -q -p ll-tools --profile tools --bin tex --"
 envconv = "run -q -p ll-tools --profile tools --bin envconv --"
-fetch-llm = "run -q -p ll-tools --bin fetch-llm --"
-fetch-voice = "run -q -p ll-tools --bin fetch-voice --"
+fetch-llm = "run -q -p ll-dev --bin fetch-llm --"
+fetch-voice = "run -q -p ll-dev --bin fetch-voice --"
 ml-pack = "run -q -p ll-tools --profile tools --bin ml-pack --"
-licenses = "run -q -p ll-tools --bin licenses --"
-pins = "run -q -p ll-tools --profile tools --bin pins --"
-release-version = "run -q -p ll-tools --bin release-version --"
+licenses = "run -q -p ll-dev --bin licenses --"
+pins = "run -q -p ll-dev --profile tools --bin pins --"
+release-version = "run -q -p ll-dev --bin release-version --"
 house-sample = "run -q -p ll-tools --profile tools --bin house-sample --"
 state = "run -q -p ll-tools --profile tools --features game --bin state --"
 simtick = "run -q -p ll-tools --profile tools --bin simtick --"

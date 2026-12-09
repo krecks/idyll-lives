@@ -81,7 +81,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: web/.assets/cache
-          key: assets-rs-${{ hashFiles('crates/tools/src/assets.rs', 'crates/tools/src/assets/**', 'crates/tools/src/tex/jpeg.rs', 'crates/tools/src/tex/jpeg/**', 'Cargo.lock', 'web/public/assets/**') }}
+          key: assets-rs-${{ hashFiles('crates/dev/src/assets.rs', 'crates/dev/src/assets/**', 'crates/dev/src/tex/jpeg.rs', 'crates/dev/src/tex/jpeg/**', 'Cargo.lock', 'web/public/assets/**') }}
           restore-keys: assets-rs-
 
       # The voice model and dictionary (about 400 MB from Hugging Face and GitHub, stored as
@@ -91,12 +91,12 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: web/public/voice
-          key: voice-${{ hashFiles('crates/tools/src/voicefetch.rs', 'crates/tools/src/fp16.rs', 'crates/tools/src/int8.rs', 'crates/tools/src/download.rs') }}
+          key: voice-${{ hashFiles('crates/dev/src/voicefetch.rs', 'crates/dev/src/fp16.rs', 'crates/dev/src/int8.rs', 'crates/dev/src/download.rs') }}
           restore-keys: voice-
       - uses: actions/cache@v6
         with:
           path: web/public/llm
-          key: llm-${{ hashFiles('crates/tools/src/llmfetch.rs', 'crates/tools/src/llmslim.rs', 'crates/tools/src/download.rs') }}
+          key: llm-${{ hashFiles('crates/dev/src/llmfetch.rs', 'crates/dev/src/llmslim.rs', 'crates/dev/src/download.rs') }}
           restore-keys: llm-
 
       # binaryen's native wasm-opt (pinned by version and SHA-256, tools/ci-binaryen.sh) for the client's wasm

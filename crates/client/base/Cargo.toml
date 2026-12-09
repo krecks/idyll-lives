@@ -7,14 +7,16 @@ license.workspace = true
 
 [features]
 # `testing`: the shipped content and files for the ported tests (each client crate's dev-dependency turns it on).
-test-support = ["dep:sim-core"]
+test-support = ["dep:content-pack"]
 
 [dependencies]
 libm = "0.2"
 serde.workspace = true
 serde_json.workspace = true
-# Only for `testing`: the content tests merge the real content files as the sim does.
-sim-core = { path = "../../sim-core", optional = true }
+# Only for `testing`: the content tests merge the real content files as the sim does (its own merge, without the sim).
+content-pack = { path = "../../content-pack", optional = true }
 
 [dev-dependencies]
 client-base = { path = ".", features = ["test-support"] }
+# This crate's own tests hold its copies of the simulation's constants to the simulation's.
+sim-core = { path = "../../sim-core" }

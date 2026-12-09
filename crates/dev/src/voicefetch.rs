@@ -166,7 +166,7 @@ const LEXICON: [(&str, &str); 2] = [
 const NOTICE: &str = "Supertonic 3 (Supertone Inc.), https://huggingface.co/Supertone/supertonic-3, revision 3cadd1ee.
 Licensed under the BigScience OpenRAIL-M licence (LICENSE.txt), including its use restrictions.
 
-Modified by Idyll Lives (cargo fetch-voice, crates/tools/src/nbits.rs, int8.rs and fp16.rs): in
+Modified by Idyll Lives (cargo fetch-voice, crates/dev/src/nbits.rs, int8.rs and fp16.rs): in
 text_encoder, vector_estimator and vocoder, every float32 weight of 1,024 values or more that a
 MatMul or a pointwise (1x1) Conv multiplies by is stored as 8-bit integers with a scale per block
 of 32 (stored as float16) and multiplied by as such (ONNX Runtime's MatMulNBits; such a Conv

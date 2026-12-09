@@ -20,6 +20,8 @@ slow-tests = []
 test-support = []
 
 [dependencies]
+# The content files' merge (`sim_core::pack`).
+content-pack = { path = "../content-pack" }
 serde.workspace = true
 serde_json.workspace = true
 
