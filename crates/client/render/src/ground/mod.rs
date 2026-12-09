@@ -1,4 +1,4 @@
-//! The ground (RUST-PLAN.md R-13): a big world's terrain tiles with their three levels and skirts (`tiles`), the
+//! The ground: a big world's terrain tiles with their three levels and skirts (`tiles`), the
 //! lots' pads and the pad mask (`pads`), the land editing paths (a brush's stamp touches only its tiles), and the
 //! farmland's and the town view's ground maps drawn on the GPU by a path renderer (`paths`, `maps`), all drawn
 //! through the lot's core with `wgsl/ground.wgsl` (`lot::Kind::Ground`, the ground layout's group 3).
@@ -120,7 +120,7 @@ impl<'w> Ground<'w> {
         Ground::shaded(layout, looks, None)
     }
 
-    /// `new`, its tiles' shading taken from `shaded` (`tiles::shade_all` of the same land, made in a job worker: U-07T)
+    /// `new`, its tiles' shading taken from `shaded` (`tiles::shade_all` of the same land, made in a job worker)
     /// where it fits, else made here.
     pub fn shaded(layout: LandscapeLayout<'w>, looks: Looks, shaded: Option<&[u8]>) -> Ground<'w> {
         let mut tiles = Tiles::new(&layout, looks.reach);
@@ -283,7 +283,7 @@ impl<'w> Ground<'w> {
         self.sync(lot, gpu);
     }
 
-    /// The ground's group 3 made (its textures are new, or the lawn's: `Lawn::refresh`): the lawn's maps (R-14: the
+    /// The ground's group 3 made (its textures are new, or the lawn's: `Lawn::refresh`): the lawn's maps (the
     /// lot's lawn's, else none), then its own.
     pub fn regroup(&self, lot: &mut Lot, gpu: &Gpu) {
         let g = self.gpu.as_ref().expect("attached");
@@ -567,7 +567,7 @@ impl<'w> Ground<'w> {
         any
     }
 
-    /// The datum taken on (`d`: the viewed lot's pad moved, `applyDatum`): the tiles and pads drawn that much lower from
+    /// The datum taken on (`d`: the viewed lot's pad moved): the tiles and pads drawn that much lower from
     /// now on, those drawn now moved down with them.
     pub fn set_datum(&mut self, lot: &mut Lot, d: f64) {
         let dy = (self.looks.datum - d) as f32;
@@ -620,7 +620,7 @@ impl<'w> Ground<'w> {
 
     /// Another town on the same land taken on in place (`relay`; step 2's edits): laid out again, the pads drawn again
     /// in the tiles where a lot came, went or moved or the land changed, the tiles there shaded again, the maps made
-    /// again. Says the box (m) whose woods and flowers are to be grown again (R-15), or None when nothing changed (or
+    /// again. Says the box (m) whose woods and flowers are to be grown again, or None when nothing changed (or
     /// it cannot be taken on in place: `can_relay`).
     pub fn relay(
         &mut self,
@@ -656,7 +656,7 @@ impl<'w> Ground<'w> {
     }
 
     /// A height field taken on or let go of (None: the world's own): every tile shaded again, the pads, their mask and
-    /// the maps made again (`redrawLand`).
+    /// the maps made again (`Tiles::redraw_land`).
     pub fn set_land(
         &mut self,
         lot: &mut Lot,
@@ -890,7 +890,7 @@ fn alloc(core: &mut Core, gpu: &Gpu, n: u32, old: u32) -> u32 {
 #[cfg(test)]
 pub(crate) mod tests;
 
-/// The `land-shade` job (`job_main`'s `run`, U-07T): `input` is `land_world`'s JSON; the answer every ground tile shaded
+/// The `land-shade` job (`job_main`'s `run`): `input` is `land_world`'s JSON; the answer every ground tile shaded
 /// (`tiles::shade_all`), as `Ground::shaded` takes it.
 pub fn shade_job(input: &[u8]) -> Result<Vec<u8>, String> {
     let world: client_base::protocol_world::WorldStructure =

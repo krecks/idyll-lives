@@ -1,4 +1,4 @@
-//! `signalHeads.test.ts`: the traffic lights' draws.
+//! The traffic lights' draws.
 
 use super::*;
 use std::cell::Cell;
@@ -54,7 +54,7 @@ fn a_lamp_changing_lights_the_glow_where_its_pole_stands_not_looking_the_ground_
     assert!((d.near[0][13] - 1.0).abs() < 1e-6);
 }
 
-// ---- rightHand.test.ts ----
+// ---- right-hand traffic ----
 // Traffic keeps to the right as the game shows it (German rules), pinned end to end with sim-core's
 // `travel_hierarchy::traffic_keeps_to_the_right_as_the_game_draws_it`: the simulation's one right (`cars::right_of`)
 // taken through the game's own camera to the screen. Game space is drawn as it is (no world root's mirror to go
@@ -68,7 +68,7 @@ mod right_hand {
     use client_scene::roads::markings::lane_layout;
     use client_scene::roads::motorway::inside_of;
 
-    /// sim-core's `LANE` (crate-private: read from its source, as the TS test reads it).
+    /// sim-core's `LANE` (crate-private: read from its source).
     fn lane() -> f64 {
         let src = include_str!("../../../../sim-core/src/cars/mod.rs");
         let at = src.find("const LANE: f32 = ").expect("LANE in cars/mod.rs")

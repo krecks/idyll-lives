@@ -1,17 +1,14 @@
-//! A big world's ground tiles, the CPU side: a port of the tile half of `web/src/render/pc/nature.ts` (`terrainTiles`,
-//! `tileFrame`, `tileGrid`, `tilesIn`, `landBox`, `reground`, `tileHeights`, `roadLevels`, `frameLevels`,
-//! `refreshLevel`, `redrawTile`, `landDone`'s tiles, `redrawLand`'s, `drawnAt`) and of `writeTileLevel`,
-//! `tileIndexBuffer` and `tileBox`.
+//! A big world's ground tiles, the CPU side.
 //!
 //! The landscape's square in `TILE` m tiles, each with three levels (64, 32 and 16 quads across) and a skirt hanging
 //! from its edges (no cracks where neighbours differ). Only the finest grid is shaded (heights and colours, a ring past
 //! the tile for its normals; both kept, the colours as bytes); the coarser take every second and fourth of its points.
 //! The finest level is made only for the tiles near enough to draw it (`frame_levels`), and let go again far off.
 //!
-//! Nothing here touches the GPU: each level says what its GPU copy needs (`Level::dirty`: made, or rows written
-//! again), and `ground::Ground` (`mod.rs`) writes that into the core's buffers. Unlike the TS, every level can be
-//! written in place (its vertices sit in the core's mega buffer at a known offset), so a stamp never makes a new
-//! mesh: there is no "live" level kept on the CPU and no "made anew" on a level's first stamp.
+//! Nothing here touches the GPU: each level says what its GPU copy needs (`Level::dirty`: made, or rows written again),
+//! and `ground::Ground` (`mod.rs`) writes that into the core's buffers. Every level can be written in place (its
+//! vertices sit in the core's mega buffer at a known offset), so a stamp never makes a new mesh: there is no "live"
+//! level kept on the CPU and no "made anew" on a level's first stamp.
 
 use crate::gpu::meshes::Vertex;
 use client_base::noise::smoothstep;
@@ -27,7 +24,7 @@ pub const TILE_LODS: [usize; 3] = [64, 32, 16];
 /// How far (m) past a stroke's samples the ground is shaded again once it's done: the zones' soft edges and the beach
 /// lean on them.
 pub const LAND_DONE_PAD: f64 = 16.0;
-/// How far past the world's edge a height field's edge carries (`LandscapeLayout.ground`).
+/// How far past the world's edge a height field's edge carries (`LandscapeLayout`'s ground).
 pub const LAND_EDGE_FADE_M: f64 = 60.0;
 
 /// The ground tiles' layout: the landscape's square's corner and side, tiles across, and the finest level's quads
@@ -180,7 +177,7 @@ fn edge(e: u32, q: u32, segs: u32, m: u32) -> u32 {
     }
 }
 
-/// The world's size the layout lays out (m): its width and its ground storey's depth (`groundDepth`).
+/// The world's size the layout lays out (m): its width and its ground storey's depth.
 pub fn world_size(layout: &LandscapeLayout) -> (f64, f64) {
     let w = layout.laid_out();
     (w.width, w.storey_depth.unwrap_or(w.depth))
@@ -243,8 +240,7 @@ pub fn write_level(
     }
 }
 
-/// A tile level's bounds sphere: round its square, from its lowest height less the skirt's drop to its highest
-/// (`tileBox`).
+/// A tile level's bounds sphere: round its square, from its lowest height less the skirt's drop to its highest.
 pub fn level_sphere(g: &TileGrid, segs: usize, heights: &[f32]) -> [f32; 4] {
     let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
     for &v in heights {
@@ -334,7 +330,7 @@ pub fn heights_of(positions: &[f32]) -> Vec<f32> {
 }
 
 /// Every tile of `layout`'s frame shaded (`Tiles::shade_tile`'s numbers): the tiles across (u32), then a tile at a time
-/// its colours' bytes (`bytes_of`) and its heights (f32). What the `land-shade` job sends back (U-07T).
+/// its colours' bytes (`bytes_of`) and its heights (f32). What the `land-shade` job sends back.
 pub fn shade_all(layout: &LandscapeLayout) -> Vec<u8> {
     let frame = TileFrame::of(layout);
     let painter = layout.painter();
@@ -409,8 +405,7 @@ impl Tiles {
         self.changed = true;
     }
 
-    /// Tile `k` shaded from `layout` (heights and colours of its finest grid, kept) and its two coarser levels made:
-    /// `terrainTiles`' work for one tile (the TS's worker shades a few ahead; A-04's job worker will).
+    /// Tile `k` shaded from `layout` (heights and colours of its finest grid, kept) and its two coarser levels made.
     pub fn shade_tile(&mut self, layout: &LandscapeLayout, k: usize) {
         let mut positions = self.frame().positions(k);
         let mut colors = vec![0f32; positions.len() / 3 * 4];
@@ -434,7 +429,7 @@ impl Tiles {
         Some(out)
     }
 
-    /// Every tile's heights and colours as `shade_all` sent them (a job worker's, the same land: U-07T) kept as
+    /// Every tile's heights and colours as `shade_all` sent them (a job worker's, the same land) kept as
     /// `shade_tile` keeps its own, the coarser levels made. False (nothing kept): they are not this frame's tiles.
     pub fn shade_from(&mut self, shaded: &[u8]) -> bool {
         let Some(frame) = self.frame else {
@@ -467,7 +462,7 @@ impl Tiles {
     }
 
     /// Tile `k`'s level `q` from its heights and colours as kept now: written into its mesh where it has one, else
-    /// made (`refreshLevel`).
+    /// made.
     fn refresh_level(&mut self, k: usize, q: usize) {
         let t = &mut self.tiles[k];
         t.stale &= !(1 << q);
@@ -478,7 +473,7 @@ impl Tiles {
         self.changed = true;
     }
 
-    /// `frameTiles`' levels: each tile's by distance from the camera's target (`x`, `z`), chosen again once it moves
+    /// The tiles' levels: each tile's by distance from the camera's target (`x`, `z`), chosen again once it moves
     /// (in the town view, `town` > 0, from up its radius: `hypot(d, town × radius)`). Its finest made as it comes near
     /// and let go once it is far off; a level a brush changed while another was drawn, written again.
     pub fn frame_levels(&mut self, x: f64, z: f64, town: f64, radius: f64) {
@@ -589,7 +584,7 @@ impl Tiles {
         if c1 < c0 || r1 < r0 {
             return (1, 0);
         }
-        // (`heightAt`, the roads' levelling kept by point: the roads don't move as the land is shaped.)
+        // (`height_at`, the roads' levelling kept by point: the roads don't move as the land is shaped.)
         if !layout.has_pads() && t.road_levels.is_none() {
             t.road_levels = Some(road_levels(layout, &frame.positions(k)));
         }
@@ -620,13 +615,13 @@ impl Tiles {
     /// the colours they had (`kept`; shaded again once the stroke is done, `land_done`). Only the heights of the
     /// tiles' points in the stamp's box are worked out again, and only the level each tile draws is written, the rows
     /// of it they are in (the others are written when the tile next draws them, `frame_levels`, or when the stroke is
-    /// done). Says the tiles it drew again. (The grass's ground and the water there: R-14, R-16, from the same box,
+    /// done). Says the tiles it drew again. (The grass's ground and the water there come from the same box,
     /// `land_box(rect, LAND_CELL, 0)`.)
     pub fn reground(&mut self, layout: &mut LandscapeLayout, rect: LandRect) -> Vec<usize> {
         if layout.height_field().is_none() || self.frame.is_none() {
             return Vec::new();
         }
-        // (On a land its town follows, drawn from the field there until the stroke is done: `landChanged`.)
+        // (On a land its town follows, drawn from the field there until the stroke is done: `land_changed`.)
         layout.land_stamped(rect);
         let bx = Self::land_box(layout, &rect, LAND_CELL, 0.0);
         let tiles = self.frame().tiles_in(bx);
@@ -662,7 +657,7 @@ impl Tiles {
     }
 
     /// The tiles of `bx` (m) shaded again from `layout` (heights and colours, kept) and their levels written again
-    /// (`landDone`'s and `relay`'s tiles, `redrawTile`).
+    /// (`land_done`'s and `relay`'s tiles, `redraw_tile`).
     pub fn reshade(&mut self, layout: &LandscapeLayout, bx: [f64; 4]) -> Vec<usize> {
         let Some(frame) = self.frame else {
             return Vec::new();
@@ -693,7 +688,7 @@ impl Tiles {
     /// A stroke of the brushes done over the samples in `rect`: the land's water, top and zones measured again
     /// (`LandscapeLayout::land_changed`), then the ground tiles there shaded again (their colours too). Says the box
     /// (m) it reached and whether the roads or lots moved (`built_moved`: their pads drawn again, `pads`). The grass,
-    /// the flow map and the sheet over that box: R-14, R-16.
+    /// the flow map and the sheet are made again over that box elsewhere.
     pub fn land_done(
         &mut self,
         layout: &mut LandscapeLayout,
@@ -737,7 +732,7 @@ impl Tiles {
     }
 
     /// The land drawn again whole (a height field taken on or let go of): every tile shaded again, its stale bits
-    /// cleared, its levels written again (`redrawLand`'s tiles).
+    /// cleared, its levels written again.
     pub fn redraw_land(&mut self, layout: &LandscapeLayout) {
         for k in 0..self.tiles.len() {
             self.tiles[k].stale = 0;
@@ -787,7 +782,7 @@ impl Tiles {
     }
 }
 
-/// How the roads level the land at each point of a tile's grid (`heightAt`): how much of the way (0..1) to the height
+/// How the roads level the land at each point of a tile's grid (`height_at`): how much of the way (0..1) to the height
 /// it is levelled to (a pair a point).
 pub fn road_levels(layout: &LandscapeLayout, positions: &[f32]) -> Vec<f32> {
     let mut out = vec![0f32; positions.len() / 3 * 2];

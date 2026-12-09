@@ -1,24 +1,20 @@
-//! The landscape's plants (RUST-PLAN.md R-15): a big world's woods, orchards, hedgerows and rocks, and the lawn's
-//! flowers, drawn through the lot's core with the plants' rows (`wgsl/wind.wgsl`, H-06). The port of `pc/nature.ts`'s
-//! `forests`, `plantLawns`, `instanced`, `findSquares` and `frameLevels`; the layout is S-07's (`LandscapeLayout`).
+//! The landscape's plants: a big world's woods, orchards, hedgerows and rocks, and the lawn's flowers, drawn through
+//! the lot's core with the plants' rows (`wgsl/wind.wgsl`); the layout is `LandscapeLayout`'s.
 //!
-//! `Plants::new` lays them out (`woods`, `lawns`; the flowers under a roof or a thing hidden as `refreshLawn` hides
-//! them) and says which model files to make templates of (`models`: a model's full version near the town, its far
-//! version further out, as the TS's `lod` 0 and 1). `attach` places every copy as instances of those templates' meshes
-//! in a region of its own; `frame` hides the squares past the preset's reach from the camera's target.
+//! `Plants::new` lays them out (`woods`, `lawns`; the flowers under a roof or a thing hidden) and says which model
+//! files to make templates of (`models`: a model's full version near the town, its far version further out).
+//! `attach` places every copy as instances of those templates' meshes in a region of its own; `frame` hides the
+//! squares past the preset's reach from the camera's target.
 //!
-//! What the GPU-driven core changes against the TS: one region for all of it and one batch a (model, kind), the cull
-//! choosing copy by copy (the TS split a model's heavy meshes into a draw per square so the frustum could leave squares
-//! out); the squares past `woodsFar` / `flowersFar` are hidden copy by copy, all of a copy's meshes (the TS left a
-//! model's unsplit meshes, bark mostly, drawn whole). The near woods cast the sun's shadow (`landscapeShadows`), the
-//! far ones do not, as today.
+//! One region for all of it and one batch a (model, kind), the cull choosing copy by copy; the squares past
+//! `woods_far` / `flowers_far` are hidden copy by copy, all of a copy's meshes. The near woods cast the sun's shadow
+//! (`landscape_shadows`), the far ones do not.
 //!
-//! The trees' impostors (`pc/impostors.ts`, `frameImpostors`): `reserve_cards` gives each tree model a material row
-//! and four layers of the lot's cards' array; `attach` gives every tree copy a card instance beside its meshes,
-//! hidden; `start_bake` and `bake` draw each model's pictures on the GPU with the plants' own rows, a step a frame
-//! (`bake.rs`, `cards.rs`). In the town view `frame` shows a model's cards in a square and hides its trees there once
-//! the square, less its reach, is `SWITCH` m from the eye (a `Cell`: the TS's `woodsCells`, a model's draws a
-//! square) and the model's card is baked; out of it no card is shown, as the TS shows none there.
+//! The trees' impostors: `reserve_cards` gives each tree model a material row and four layers of the lot's cards'
+//! array; `attach` gives every tree copy a card instance beside its meshes, hidden; `start_bake` and `bake` draw each
+//! model's pictures on the GPU with the plants' own rows, a step a frame (`bake.rs`, `cards.rs`). In the town view
+//! `frame` shows a model's cards in a square and hides its trees there once the square, less its reach, is `SWITCH` m
+//! from the eye (a `Cell`: a model's copies in a square) and the model's card is baked; out of it no card is shown.
 
 pub mod bake;
 pub mod cards;
@@ -33,7 +29,7 @@ use client_base::quality::QualitySettings;
 use client_scene::nature::{LandscapeLayout, LawnMask, Matrix, Woods, hide_lawn, lawn_layer};
 use std::collections::HashMap;
 
-/// What a model's copies are (`pc/nature.ts` `NaturePart`, less the grass: R-14's).
+/// What a model's copies are (less the grass: `grass`'s).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
     /// The woods near the town: full models, casting.
@@ -44,7 +40,7 @@ pub enum Part {
     Flowers,
 }
 
-/// One model's copies at one level (the TS's `Batch`).
+/// One model's copies at one level.
 #[derive(Clone, Debug)]
 pub struct Batch {
     pub key: String,
@@ -63,7 +59,7 @@ pub struct Batch {
     pub triangles: usize,
 }
 
-/// A tree model's copies in one square (`pc/nature.ts` `WoodsCell`): the middle of the box round them and its reach
+/// A tree model's copies in one square: the middle of the box round them and its reach
 /// across (as drawn), their trees' instances and their cards'.
 #[derive(Clone, Debug)]
 pub struct Cell {
@@ -89,7 +85,7 @@ pub struct Square {
     pub ids: Vec<u32>,
     /// Some copy of it casts the sun's shadow.
     pub casts: bool,
-    /// Drawn at any distance (flowers drawn in one draw in the TS: no `cell`).
+    /// Drawn at any distance (flowers: no `cell`).
     pub always: bool,
 }
 
@@ -98,9 +94,9 @@ pub struct Plants {
     pub batches: Vec<Batch>,
     pub squares: Vec<Square>,
     /// The preset's reach (m) from the camera's target: woods' squares past the first and flowers' past the second
-    /// are not drawn (`OpenWorldQuality.woodsFar`, `flowersFar`); the town view draws all the woods.
+    /// are not drawn (`OpenWorldQuality::woods_far`, `flowers_far`); the town view draws all the woods.
     pub far: [f64; 2],
-    /// The near woods cast the sun's shadow (`landscapeShadows`).
+    /// The near woods cast the sun's shadow (`landscape_shadows`).
     pub casts: bool,
     /// Heights are drawn relative to this (the viewed lot's pad: the ground's `Looks::datum`).
     pub datum: f64,
@@ -118,8 +114,8 @@ pub struct Plants {
     dug: Vec<u32>,
     /// The instances the lawn's mask hides for good (in no square: taken off with the rest, `take_off`).
     lawn_hidden: Vec<u32>,
-    /// The menus' town: every tree whole, no cards (`nature.ts` frames its impostors in the game's town view alone,
-    /// `frameImpostors`; the overview draws the plants whole).
+    /// The menus' town: every tree whole, no cards (impostors are framed in the game's town view alone; the overview
+    /// draws the plants whole).
     pub whole: bool,
 }
 
@@ -137,14 +133,12 @@ pub struct CardModel {
     pub baked: bool,
 }
 
-/// The woods' rocks: no impostor (`pc/nature.ts` `ROCK`).
+/// The woods' rocks: no impostor.
 pub const ROCK: &str = "model.rock";
 
-/// From this far from the eye (m) a square's trees are drawn as their cards in the town view
-/// (`IMPOSTOR.switchDistance`).
+/// From this far from the eye (m) a square's trees are drawn as their cards in the town view.
 pub const SWITCH: f64 = 250.0;
-/// A model's copies are drawn square by square, and so have cards, from this many triangles of a mesh over them all
-/// (`shared/nature.ts` `SPLIT_TRIANGLES`, `splitsByGroup`).
+/// A model's copies are drawn square by square, and so have cards, from this many triangles of a mesh over them all.
 pub const SPLIT_TRIANGLES: usize = 36_000;
 
 /// The square of flowers laid out without squares.
@@ -206,7 +200,7 @@ impl Plants {
                     square,
                 );
                 if let (Some(mask), Some(b)) = (mask, plants.batches.get_mut(first)) {
-                    // (`refreshLawn`'s hide on the copies as laid: one layer of all of them.)
+                    // (The lawn's hide on the copies as laid: one layer of all of them.)
                     let all: Vec<usize> = (0..lawn.matrices.len()).collect();
                     let mut layers = [lawn_layer(
                         Vec::<()>::new(),
@@ -414,7 +408,7 @@ impl Plants {
 
     /// A card for every tree model (`card_keys`), before the lot is made of `scene`: a material slot of its own and
     /// its place among the scene's cards (four layers of the lot's cards' array), baked from the model's full
-    /// version where the woods have one, else its far one (`nature.ts`'s `bakeFrom`).
+    /// version where the woods have one, else its far one.
     pub fn reserve_cards(&mut self, scene: &mut Scene) {
         for key in self.card_keys() {
             let of = |lod: u8| {
@@ -473,8 +467,8 @@ impl Plants {
     }
 
     /// A frame's steps of the cards' bake (`bake::Baker::step`): one, then more while `more()` says so and the next
-    /// does not wait on the GPU, several cards drawn at once (a town made behind a panel: U-07T). Some: the last card is in, after so many ms of this
-    /// thread in all and at most in one step.
+    /// does not wait on the GPU, several cards drawn at once (a town made behind a panel). Some: the last card is in,
+    /// after so many ms of this thread in all and at most in one step.
     pub fn bake(
         &mut self,
         gpu: &Gpu,
@@ -503,8 +497,8 @@ impl Plants {
     /// Every copy placed in `lot` (whose scene made the templates): a region of its own, an instance a mesh of a
     /// copy, square by square (a square is a run of rows); the squares' middles.
     /// The copies standing inside `rect` (x0, z0, x1, z1, game space; None: nowhere) kept out of sight, whatever the
-    /// squares' and cells' own showing says meanwhile: the ground dug away over a basement in view (`applyDig`: the
-    /// woods and the flowers are the landscape's).
+    /// squares' and cells' own showing says meanwhile: the ground dug away over a basement in view (the woods and
+    /// the flowers are the landscape's).
     pub fn dig(&mut self, lot: &mut Lot, rect: Option<[f32; 4]>) {
         let was = !self.dug.is_empty();
         for id in self.dug.drain(..) {
@@ -588,8 +582,8 @@ impl Plants {
             lot.core
                 .meshes
                 .add_pulled(gpu, &[0, 1, 2, 3, 4, 5], 0, [0.0, mid, 0.0, reach], true);
-        // A model's copies have cards where the TS draws them square by square (`instanced`: more than one square,
-        // and a mesh heavy enough over all its copies); its cells by square.
+        // A model's copies have cards where they are drawn square by square (more than one square, and a mesh heavy
+        // enough over all its copies); its cells by square.
         let mut cell_of: HashMap<(usize, u32), usize> = HashMap::new();
         let carded: Vec<Option<usize>> = self
             .batches
@@ -650,7 +644,7 @@ impl Plants {
                 continue;
             };
             // Its card, beside it, hidden (casting nothing; its material row in `extra`'s high bits), and its cell:
-            // the box round the cell's copies of the model's box, as drawn (`Instances.updateBox`).
+            // the box round the cell's copies of the model's box, as drawn.
             let row = rows(&batch.matrices[i]);
             let f = (f & !flags::CASTS_SUN) | flags::HIDDEN;
             let extra = u32::from(self.cards[model].slot) << 16;
@@ -711,7 +705,7 @@ impl Plants {
         self.take_off(lot);
     }
 
-    /// The datum taken on (`d`: the viewed lot's pad moved, `applyDatum`): the copies drawn that much lower from now on,
+    /// The datum taken on (`d`: the viewed lot's pad moved): the copies drawn that much lower from now on,
     /// those drawn now moved down with them.
     pub fn set_datum(&mut self, lot: &mut Lot, d: f64) {
         let dy = (self.datum - d) as f32;
@@ -751,8 +745,8 @@ impl Plants {
 
     /// Each frame: the squares shown by their distance from the camera's target (`x`, `z`, game space): a woods
     /// square within `far[0]` (every one in the town view, `town`), a flowers' one within `far[1]`; chosen again once
-    /// the target moved half a metre or the town view came or went (`frameLevels`). And in the town view, by the
-    /// `eye` (as drawn), each cell's trees or its cards (`frameImpostors`). Whether anything changed.
+    /// the target moved half a metre or the town view came or went. And in the town view, by the
+    /// `eye` (as drawn), each cell's trees or its cards. Whether anything changed.
     pub fn frame(&mut self, lot: &mut Lot, (x, z): (f64, f64), eye: [f64; 3], town: bool) -> bool {
         if self.region.is_none() {
             return false;

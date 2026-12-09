@@ -1,8 +1,7 @@
-//! H-08's check: the town's buildings (`wgsl/town.wgsl`) drawn on this machine's GPU through the real pipeline table,
-//! pixel by pixel against today's own WGSL (`pc/shaders/townBuilding.ts`'s fragment chunk, as the TS client generates
-//! it: `town/ts-chunks.json`, from `cd web && bun ../crates/client/render/tests/town/golden_town.ts`) run on the same
-//! GPU with the varyings today's vertex chunk gives each pixel; and the ground's colour maps
-//! (`wgsl/lib/ground_maps.wgsl`) against `townGround.ts` and `fieldGround.ts` the same way.
+//! The town's buildings (`wgsl/town.wgsl`) drawn on this machine's GPU through the real pipeline table, pixel by pixel
+//! against the golden WGSL (the fragment chunk in `town/ts-chunks.json`) run on the same GPU with the varyings its
+//! vertex chunk gives each pixel; and the ground's colour maps (`wgsl/lib/ground_maps.wgsl`) against the golden's
+//! `townGround` and `fieldGround` chunks the same way.
 //!
 //! Also: a picture of a small town by day and by night to judge by eye (`target/tmp/town-{day,night}.png`), and the
 //! GPU time of a town view's draw (printed; `--nocapture`).
@@ -86,7 +85,7 @@ fn srgb_decode(c: V3) -> V3 {
     c.map(|x| x.max(0.0).powf(2.2))
 }
 
-// ---- the unit meshes (`shared/townBuildings.ts` `unitMeshes`: walls and a gable) -----------------------------------
+// ---- the unit meshes (walls and a gable) ----------------------------------------------------------------------------
 
 /// `encodeFinish(0.8, 0)` (`FINISH` 0.4) in a byte.
 const FINISH: u8 = 102;
@@ -133,7 +132,7 @@ impl Mesh {
     }
 }
 
-/// The walls (a box, no top or bottom: `'ny py'`) and a gable roof, as `unitMeshes` has them.
+/// The walls (a box, no top or bottom: `'ny py'`) and a gable roof, as `town_view`'s `unit_meshes` has them.
 fn unit_meshes() -> (Mesh, std::ops::Range<u32>, std::ops::Range<u32>) {
     let wall = [255, 255, 0, FINISH];
     let mut m = Mesh::default();
@@ -212,7 +211,7 @@ fn unit_meshes() -> (Mesh, std::ops::Range<u32>, std::ops::Range<u32>) {
 
 // ---- the copies -----------------------------------------------------------------------------------------------------
 
-/// A building as `townView.ts` `TownBuildings.write` streams it.
+/// A building as the town view streams it.
 #[derive(Clone, Copy)]
 struct Building {
     /// Its middle (x, z), along its ridge (unit, x z), its footprint (w along, d across).
@@ -249,7 +248,7 @@ impl Building {
             [self.uz * self.w, 0.0, self.ux * self.d, self.cz],
         ]
     }
-    /// Its look in the arena: today's three streams.
+    /// Its look in the arena: three streams.
     fn look(&self) -> [[f32; 4]; 3] {
         [
             [
@@ -597,7 +596,7 @@ fn draw_float(
     out
 }
 
-// ---- today's fragment chunk on the GPU ------------------------------------------------------------------------------
+// ---- the golden fragment chunk on the GPU ---------------------------------------------------------------------------
 
 const CHUNKS: &str = include_str!("town/ts-chunks.json");
 
@@ -613,9 +612,9 @@ fn chunk(feature: &str, slot: &str) -> String {
         .join("\n")
 }
 
-/// Today's town fragment chunk as a function of its varyings and its two derivatives (`fw`: `fwidth(tU)`,
+/// The golden town fragment chunk as a function of its varyings and its two derivatives (`fw`: `fwidth(tU)`,
 /// `fwidth(tw.y) / 3`); the dither's lines out (checked apart). Returns (dAlbedo, gameTownLit).
-fn ts_town_function() -> String {
+fn golden_town_function() -> String {
     let decl: String = chunk("town", "psDecl")
         .lines()
         .filter(|l| {
@@ -631,11 +630,11 @@ fn ts_town_function() -> String {
             continue;
         }
         kept.push(
-            l.replace("fwidth(tU)", "ts_fw.x")
-                .replace("fwidth(tw.y) / 3.0", "ts_fw.y")
-                .replace("vTownWin", "ts_win")
-                .replace("vTownCol", "ts_col")
-                .replace("vTownSeed", "ts_seed"),
+            l.replace("fwidth(tU)", "golden_fw.x")
+                .replace("fwidth(tw.y) / 3.0", "golden_fw.y")
+                .replace("vTownWin", "golden_win")
+                .replace("vTownCol", "golden_col")
+                .replace("vTownSeed", "golden_seed"),
         );
     }
     let body = kept.join("\n");
@@ -644,18 +643,25 @@ fn ts_town_function() -> String {
         "{body}"
     );
     format!(
-        "{decl}\nfn ts_town(ts_col: vec4f, ts_win: vec4f, ts_seed: vec3f, ts_fw: vec2f) -> vec4f {{\n\
+        "{decl}\nfn golden_town(golden_col: vec4f, golden_win: vec4f, golden_seed: vec3f, \
+         golden_fw: vec2f) -> vec4f {{\n\
          var dAlbedo = vec3f(0.0);\n{body}\nreturn vec4f(dAlbedo, gameTownLit);\n}}\n"
     )
 }
 
-/// The varyings of a case (`col`, `win`, `seed` as vec4s, `fw` in a fourth) run through today's chunk on the GPU.
-fn run_ts(r: &Rig, entry_src: &str, entry: &str, input: &[[f32; 4]], per: usize) -> Vec<[f32; 4]> {
+/// The varyings of a case (`col`, `win`, `seed` as vec4s, `fw` in a fourth) run through the golden chunk on the GPU.
+fn run_golden(
+    r: &Rig,
+    entry_src: &str,
+    entry: &str,
+    input: &[[f32; 4]],
+    per: usize,
+) -> Vec<[f32; 4]> {
     let gpu = &r.gpu;
     let module = gpu
         .device
         .create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("ts chunks"),
+            label: Some("golden chunks"),
             source: wgpu::ShaderSource::Wgsl(entry_src.into()),
         });
     let pipeline = gpu
@@ -704,19 +710,19 @@ fn run_ts(r: &Rig, entry_src: &str, entry: &str, input: &[[f32; 4]], per: usize)
     bytemuck::cast_slice(&read_back(gpu, &read)).to_vec()
 }
 
-const TS_ENTRY: &str = "
-@group(0) @binding(0) var<storage, read> ts_in: array<vec4f>;
-@group(0) @binding(1) var<storage, read_write> ts_out: array<vec4f>;
+const GOLDEN_ENTRY: &str = "
+@group(0) @binding(0) var<storage, read> golden_in: array<vec4f>;
+@group(0) @binding(1) var<storage, read_write> golden_out: array<vec4f>;
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id: vec3u) {
     let i = id.x + id.y * 65535u * 64u;
-    if (i >= arrayLength(&ts_out)) { return; }
+    if (i >= arrayLength(&golden_out)) { return; }
     gameTownLit = 0.0;
-    let a = ts_in[i * 4u];
-    let b = ts_in[i * 4u + 1u];
-    let c = ts_in[i * 4u + 2u];
-    let d = ts_in[i * 4u + 3u];
-    ts_out[i] = ts_town(a, b, c.xyz, d.xy);
+    let a = golden_in[i * 4u];
+    let b = golden_in[i * 4u + 1u];
+    let c = golden_in[i * 4u + 2u];
+    let d = golden_in[i * 4u + 3u];
+    golden_out[i] = golden_town(a, b, c.xyz, d.xy);
 }
 ";
 
@@ -762,7 +768,7 @@ fn street() -> Vec<Building> {
     ]
 }
 
-/// The face of `b` the eye sees at world `p` (x, y on its front plane): the varyings today's vertex chunk gives it
+/// The face of `b` the eye sees at world `p` (x, y on its front plane): the varyings the golden vertex chunk gives it
 /// (`col`, `win`, `seed` and the two derivatives at `per_px` m a pixel), or None off it or within a pixel of its edge.
 fn varyings(b: &Building, p: [f32; 2], per_px: [f32; 2]) -> Option<[[f32; 4]; 4]> {
     let turned = b.uz != 0.0;
@@ -811,13 +817,13 @@ fn world_at(hx: f32, x: u32, y: u32) -> [f32; 2] {
 }
 
 #[test]
-fn the_town_buildings_are_todays_pixel_for_pixel() {
+fn the_town_buildings_match_the_golden_pixel_for_pixel() {
     let Some(r) = rig(1) else {
         return;
     };
     let buildings = street();
     let town = Town::new(&r, &buildings);
-    let ts_src = format!("{}{TS_ENTRY}", ts_town_function());
+    let golden_src = format!("{}{GOLDEN_ENTRY}", golden_town_function());
 
     // Near (64 m across: windows 15 pixels wide) and far (600 m: a bay under a pixel, the pattern its average).
     for hx in [64.0f32, 300.0] {
@@ -846,7 +852,7 @@ fn the_town_buildings_are_todays_pixel_for_pixel() {
                 }
             }
         }
-        let want = run_ts(&r, &ts_src, "main", &input, 4);
+        let want = run_golden(&r, &golden_src, "main", &input, 4);
         let (mut worst, mut worst_lit, mut window_px, mut lit_px) = (0.0f32, 0.0f32, 0, 0);
         for (k, &i) in pixels.iter().enumerate() {
             let w = want[k];
@@ -900,7 +906,7 @@ fn the_town_buildings_are_todays_pixel_for_pixel() {
 }
 
 #[test]
-fn the_town_fades_in_by_todays_dither() {
+fn the_town_fades_in_by_its_dither() {
     let Some(r) = rig(1) else {
         return;
     };
@@ -927,7 +933,7 @@ fn the_town_fades_in_by_todays_dither() {
             }
         }
         let share = kept as f32 / faces as f32;
-        println!("fade {fade}: {share:.4} kept, {wrong} of {faces} unlike today's noise");
+        println!("fade {fade}: {share:.4} kept, {wrong} of {faces} unlike the noise");
         assert!((share - fade).abs() < 0.02, "{share}");
         // (The noise on the CPU and on the GPU round alike but at a threshold's hair.)
         assert!(wrong * 1000 < faces, "{wrong}");
@@ -937,24 +943,24 @@ fn the_town_fades_in_by_todays_dither() {
 // ---- the ground's maps -----------------------------------------------------------------------------------------------
 
 #[test]
-fn the_ground_maps_lay_over_as_today() {
+fn the_ground_maps_lay_over_as_the_golden() {
     let Some(r) = rig(1) else {
         return;
     };
-    // Today's two chunks as functions of (albedo, world, the map's texel, area, blend); ours beside them.
-    let ts = |feature: &str, prefix: &str| {
+    // The golden's two chunks as functions of (albedo, world, the map's texel, area, blend); ours beside them.
+    let golden = |feature: &str, prefix: &str| {
         chunk(feature, "albedo")
-            .replace("gamePos(vPositionW)", "ts_world")
+            .replace("gamePos(vPositionW)", "golden_world")
             .replace(
                 &format!(
                     "textureSample(game_{prefix}, game_{prefix}Sampler, {}Uv)",
                     if prefix == "townMap" { "tg" } else { "fm" }
                 ),
-                "ts_m",
+                "golden_m",
             )
-            .replace("uniform.game_townMapArea", "ts_area")
-            .replace("uniform.game_fieldArea", "ts_area")
-            .replace("uniform.game_townGround", "ts_blend")
+            .replace("uniform.game_townMapArea", "golden_area")
+            .replace("uniform.game_fieldArea", "golden_area")
+            .replace("uniform.game_townGround", "golden_blend")
     };
     let ours = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -963,35 +969,35 @@ fn the_ground_maps_lay_over_as_today() {
     .unwrap();
     let src = format!(
         "{ours}
-fn ts_town(albedo: vec3f, ts_world: vec3f, ts_m: vec4f, ts_area: vec4f, ts_blend: f32) -> vec3f {{
+fn golden_town(albedo: vec3f, golden_world: vec3f, golden_m: vec4f, golden_area: vec4f, golden_blend: f32) -> vec3f {{
     var dAlbedo = albedo;
 {}
     return dAlbedo;
 }}
-fn ts_field(albedo: vec3f, ts_world: vec3f, ts_m: vec4f, ts_area: vec4f) -> vec3f {{
+fn golden_field(albedo: vec3f, golden_world: vec3f, golden_m: vec4f, golden_area: vec4f) -> vec3f {{
     var dAlbedo = albedo;
 {}
     return dAlbedo;
 }}
-@group(0) @binding(0) var<storage, read> ts_in: array<vec4f>;
-@group(0) @binding(1) var<storage, read_write> ts_out: array<vec4f>;
+@group(0) @binding(0) var<storage, read> golden_in: array<vec4f>;
+@group(0) @binding(1) var<storage, read_write> golden_out: array<vec4f>;
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id: vec3u) {{
     let i = id.x;
-    if (i * 4u >= arrayLength(&ts_out)) {{ return; }}
-    let a = ts_in[i * 4u];
-    let w = ts_in[i * 4u + 1u];
-    let m = ts_in[i * 4u + 2u];
-    let area = ts_in[i * 4u + 3u];
+    if (i * 4u >= arrayLength(&golden_out)) {{ return; }}
+    let a = golden_in[i * 4u];
+    let w = golden_in[i * 4u + 1u];
+    let m = golden_in[i * 4u + 2u];
+    let area = golden_in[i * 4u + 3u];
     let uv = ground_map_uv(w.xyz, area);
-    ts_out[i * 4u] = vec4f(ts_town(a.xyz, w.xyz, m, area, a.w), 0.0);
-    ts_out[i * 4u + 1u] = vec4f(ground_map_over(a.xyz, m, uv, a.w), 0.0);
-    ts_out[i * 4u + 2u] = vec4f(ts_field(a.xyz, w.xyz, m, area), 0.0);
-    ts_out[i * 4u + 3u] = vec4f(ground_map_over(a.xyz, m, uv, 1.0), 0.0);
+    golden_out[i * 4u] = vec4f(golden_town(a.xyz, w.xyz, m, area, a.w), 0.0);
+    golden_out[i * 4u + 1u] = vec4f(ground_map_over(a.xyz, m, uv, a.w), 0.0);
+    golden_out[i * 4u + 2u] = vec4f(golden_field(a.xyz, w.xyz, m, area), 0.0);
+    golden_out[i * 4u + 3u] = vec4f(ground_map_over(a.xyz, m, uv, 1.0), 0.0);
 }}
 ",
-        ts("townGround", "townMap"),
-        ts("fieldGround", "fieldMap")
+        golden("townGround", "townMap"),
+        golden("fieldGround", "fieldMap")
     );
     assert!(
         !src.contains("textureSample") && !src.contains("uniform."),
@@ -1024,7 +1030,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {{
             }
         }
     }
-    let out = run_ts(&r, &src, "main", &input, 1);
+    let out = run_golden(&r, &src, "main", &input, 1);
     let mut worst = 0.0f32;
     for k in 0..n {
         for (a, b) in [(4 * k, 4 * k + 1), (4 * k + 2, 4 * k + 3)] {
@@ -1147,7 +1153,7 @@ fn a_town_by_day_and_night_and_its_cost() {
         };
         f.set_light(&light, &LOOK, None);
         f.set_sky(&SKY_SH);
-        // (No haze: the town view's is the land's, H-07's; here it would hide the buildings.)
+        // (No haze: the town view's is the land's; here it would hide the buildings.)
         f.fog[3] = 0.0;
         f.set_size(w, h);
         let mut post = PostBlock::new(&LOOK, w, h);

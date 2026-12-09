@@ -1,19 +1,18 @@
-//! The town view's drawing (RUST-PLAN.md 6.5 row 17, R-18; today's `pc/townView.ts`): what the camera shows of the
-//! town once it zooms out past `TOWN_FROM` (`town_blend > 0`), and nothing before.
+//! The town view's drawing: what the camera shows of the town once it zooms out past `TOWN_FROM` (`town_blend > 0`),
+//! and nothing before.
 //!
 //! - **Buildings**: every far lot's house (the street's far LOD, `Street::town_houses`, the lots of the chunks not
-//!   streamed in) as copies of five unit meshes and the spire (`unit_meshes`), drawn by H-08's `town_building`
+//!   streamed in) as copies of five unit meshes and the spire (`unit_meshes`), drawn by `town_building`
 //!   (`wgsl/town.wgsl`): a draw per mesh for the whole world. A copy's `extra` is its part (walls 0, a roof 1) and its
-//!   look's place in this drawer's arena (three `vec4f`: today's three instance streams); the town's material row
+//!   look's place in this drawer's arena (three `vec4f`); the town's material row
 //!   carries the lit windows' glow and the fade.
 //! - **Movers**: the cars, taxis, bikes and residents the near drawing leaves out, as tiny shapes in their own colours
 //!   (`object`, the plain finish tinted by the instance colour), larger the further out (`MOVER_GROW`).
 //!
 //! The drawer keeps its own buffers and data group (instances, an identity visible list, its two material rows, its
 //! arena) and is drawn into the lot's main pass after the opaque things with the lot's frame and maps groups
-//! (`Lot::town`). Nothing of it is culled: the copies are few (at most 6 batches for the world's buildings, as
-//! today's 5 draws, and 3 for the movers). It casts nothing (the game's town view: `castShadows` off) and is kept out
-//! of the depth pre-pass and the lamps (`withoutContact`, `excludeFromLights`).
+//! (`Lot::town`). Nothing of it is culled: the copies are few (at most 6 batches for the world's buildings and 3
+//! for the movers). It casts nothing and is kept out of the depth pre-pass and the lamps.
 
 use crate::device::Gpu;
 use crate::gpu::instances::{InstanceRow, flags};
@@ -58,7 +57,7 @@ pub struct Mover {
     pub colour: [f64; 3],
 }
 
-/// A mover's shape (m, as made; along +z, as the cars face: yaw 0 along +z): `townView.ts` `moverMesh`.
+/// A mover's shape (m, as made; along +z, as the cars face: yaw 0 along +z).
 fn mover_mesh(kind: usize) -> Geo {
     let mut g = Geo::new();
     g.color("#FFFFFF", FINISH);
@@ -86,7 +85,7 @@ fn mover_mesh(kind: usize) -> Geo {
     g
 }
 
-/// The copies' rows as `TownBuildings.upload` writes them: the walls (x along the rectangle, up to the eaves, z
+/// The copies' rows: the walls (x along the rectangle, up to the eaves, z
 /// across), then the roof over them, each with its look's arena index; the looks; and how many of each mesh, walls
 /// first then `ROOFS`' order (the roofs' copies sorted by kind). `datum`: the world drawn that much lower.
 pub fn building_rows(
@@ -157,7 +156,7 @@ pub fn mover_rows(movers: &[Mover], grow: f64, datum: f64) -> (Vec<InstanceRow>,
         for m in movers.iter().filter(|m| slot(m.kind) == s) {
             *count += 1;
             let (cs, sn) = (m.yaw.cos() * grow, m.yaw.sin() * grow);
-            // (`townView.ts`'s column-major m[0] cs, m[2] -sn, m[8] sn, m[10] cs, as rows.)
+            // (The column-major m[0] cs, m[2] -sn, m[8] sn, m[10] cs, as rows.)
             let rows = [
                 [cs as f32, 0.0, sn as f32, m.x as f32],
                 [0.0, grow as f32, 0.0, (m.y - datum) as f32],
@@ -387,8 +386,8 @@ impl TownView {
         self.lots.len()
     }
 
-    /// The hour's lights: the share of lit windows at `minute` on `weekday` of each lot with hours or a home's
-    /// (`TownBuildings.setTime`); written again only when a share changed.
+    /// The hour's lights: the share of lit windows at `minute` on `weekday` of each lot with hours or a home's;
+    /// written again only when a share changed.
     pub fn set_time(&mut self, minute: f64, weekday: f64) {
         for b in &mut self.lots {
             if b.hours.is_none() && !b.home {
@@ -528,7 +527,7 @@ mod tests {
     }
 
     #[test]
-    fn the_copies_are_todays_streams_walls_then_roofs_by_kind() {
+    fn the_copies_are_walls_then_roofs_by_kind() {
         let lots = [
             building(RoofKind::Hip, 0.0),
             building(RoofKind::Gable, 20.0),
@@ -576,7 +575,7 @@ mod tests {
         ];
         let (rows, counts) = mover_rows(&list, 2.0, 0.0);
         assert_eq!(counts, [2, 1, 1]);
-        // A quarter turn: the car's +z (its nose) along +x, twice as large (PlayCanvas's turn about +y).
+        // A quarter turn: the car's +z (its nose) along +x, twice as large (a turn about +y).
         let p = rows[0].direction([0.0, 0.0, 1.0]);
         assert!((p[0] - 2.0).abs() < 1e-6 && p[2].abs() < 1e-6, "{p:?}");
         assert_eq!(rows[0].rows[1][3], 1.0);

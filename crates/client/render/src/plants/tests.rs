@@ -1,5 +1,5 @@
-//! The plants laid out from a big world's land (S-07's woods and lawns, as `pc/nature.ts` groups them), placed in a
-//! lot on this machine's GPU, and their squares hidden and shown by the camera's target.
+//! The plants laid out from a big world's land (its woods and lawns), placed in a lot on this machine's GPU, and their
+//! squares hidden and shown by the camera's target.
 
 // (The ground's fixtures, its test module being private to it: the same file, compiled here too.)
 #[path = "../ground/tests/fixtures.rs"]
@@ -283,7 +283,7 @@ fn placed_in_a_lot_and_hidden_by_square() {
         "half a metre: not chosen again"
     );
     // In the town view every square is drawn: as its trees while its model's card is not baked, then from far off as
-    // its cards, the cell the eye is in as its trees (`frameImpostors`: the cell's middle less its reach `SWITCH` m
+    // its cards, the cell the eye is in as its trees (the cell's middle less its reach `SWITCH` m
     // from the eye).
     assert!(plants.frame(&mut lot, (5000.0, 5000.0), up, true));
     for c in &plants.cells {
@@ -466,8 +466,7 @@ fn oak() -> Option<Scene> {
     Some(scene)
 }
 
-/// The bake's pixels as `tools`' golden run made them (`/tmp`-run `bun` on `impostors.ts`'s own functions): a disc a
-/// tile, the same in every band, its texels from a hash.
+/// The bake's pixels the goldens were made from: a disc a tile, the same in every band, its texels from a hash.
 fn golden_pixels() -> Vec<u8> {
     let (w, t) = (cards::WIDTH, cards::TILE);
     let mut px = vec![0u8; w * cards::HEIGHT * cards::BANDS * 4];
@@ -505,10 +504,9 @@ fn fnv(bytes: &[u8]) -> u32 {
     })
 }
 
-/// `fit`, `compose` and `bleed` against `pc/impostors.ts`'s own (goldens: its functions run by `bun` on
-/// `golden_pixels`: every output's FNV-1a hash and five texels).
+/// `fit`, `compose` and `bleed` against their goldens (on `golden_pixels`: every output's FNV-1a hash and five texels).
 #[test]
-fn the_pictures_are_made_as_the_ts_makes_them() {
+fn the_pictures_match_the_golden() {
     let px = golden_pixels();
     assert_eq!(fnv(&px), 2_697_777_737, "the input");
     let (drop, half) = cards::fit(&px, 7.5).expect("drawn");
@@ -589,7 +587,7 @@ fn the_pictures_are_made_as_the_ts_makes_them() {
     }
 }
 
-/// The levels as the GPU makes today's pictures': each texel the mean of four, a colour's decoded first; down to one.
+/// The levels as a GPU makes them: each texel the mean of four, a colour's decoded first; down to one.
 #[test]
 fn the_mipmaps_are_averaged_as_the_gpu_averages_them() {
     let srgb = cards::Srgb::default();
@@ -793,7 +791,7 @@ fn an_oaks_card_is_baked_on_the_gpu() {
     assert_eq!(plants.baking(), 0);
 }
 
-/// Baked wide (several cards drawn at once, a town made behind a panel: U-07T), the oak's drawings and its card are the
+/// Baked wide (several cards drawn at once, a town made behind a panel), the oak's drawings and its card are the
 /// ones baked a card at a time.
 #[test]
 fn a_card_baked_wide_is_the_one_baked_a_card_at_a_time() {
@@ -912,7 +910,7 @@ fn a_far_oak_is_drawn_as_its_card() {
     );
 }
 
-/// A template's heaviest mesh is counted a material (the TS's meshes), whatever part its kind merged it into.
+/// A template's heaviest mesh is counted a material, whatever part its kind merged it into.
 #[test]
 fn a_templates_heaviest_mesh_is_a_materials_triangles() {
     let v = |slot: u16| Vertex {

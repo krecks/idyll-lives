@@ -1,7 +1,7 @@
-//! The lots' pads on a land the town follows, as the ground draws them: a port of `nature.ts`' `padDraws`,
-//! `padsChanged` and `redrawBuilt`'s choice. Inside a lot the terrain is not drawn (the pad mask, a byte a metre:
-//! `client_scene::roads::pads::pad_mask`), and each lot's pad is a slab at its level in the ground's colours, with its
-//! retaining edges in the foundations' stone (`pad_geometry`), one mesh of each a ground tile.
+//! The lots' pads on a land the town follows, as the ground draws them. Inside a lot the terrain is not drawn (the pad
+//! mask, a byte a metre: `client_scene::roads::pads::pad_mask`), and each lot's pad is a slab at its level in the
+//! ground's colours, with its retaining edges in the foundations' stone (`pad_geometry`), one mesh of each a ground
+//! tile.
 
 use super::tiles::{TILE, TileFrame};
 use crate::gpu::meshes::Vertex;
@@ -18,7 +18,7 @@ pub enum PadRedraw {
     Tiles(BTreeSet<usize>),
 }
 
-/// `redrawBuilt`'s choice once roads or lots moved: all the pads where the surface was solved whole (`bx` None:
+/// The pads drawn again once roads or lots moved: all the pads where the surface was solved whole (`bx` None:
 /// `take_roads`) or nothing is known of what moved (`changed` None), else those round a pad that moved (`changed`,
 /// `Pads::changed`) and those over `bx` (where the ground was shaded again, so the slabs take its colours).
 pub fn pads_to_redraw(
@@ -88,7 +88,7 @@ fn mesh_of(geo: &Geo, slot: u16, both: bool) -> PadMesh {
         Indices::U32(i) => i,
     };
     if both {
-        // (The TS's material is double-sided: the back faces as triangles of their own, their normals turned.)
+        // (Double-sided: the back faces as triangles of their own, their normals turned.)
         vertices.extend((0..count).map(|i| vertex(i, -1.0)));
         let back: Vec<u32> = indices
             .as_chunks::<3>()

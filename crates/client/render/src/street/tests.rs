@@ -1,7 +1,7 @@
-//! The street drawn: the `neighbourGlass` counterpart (the panes a set at a time are the mesh one geometry of them all
-//! gives), and through the renderer on the machine's GPU: a town of the street tests (`streetChunks.test.ts`'s) planned
-//! and attached to a lot, lit by day and by night (pane sets written a bit at a time, nothing recorded again),
-//! streamed (groups up hidden within the byte budget, shown together), and what it costs a frame.
+//! The street drawn: the neighbours' glass (the panes a set at a time are the mesh one geometry of them all gives), and
+//! through the renderer on the machine's GPU: a town of the street tests planned and attached to a lot, lit by day
+//! and by night (pane sets written a bit at a time, nothing recorded again), streamed (groups up hidden within the
+//! byte budget, shown together), and what it costs a frame.
 
 use super::*;
 use crate::frame::Diag;
@@ -12,9 +12,9 @@ use client_base::render_types::{Shading, WallMode};
 use client_scene::street::panes::{concat_mesh_data, pane_data};
 use serde_json::{Value, json};
 
-// ---- neighbourGlass.test.ts's counterpart ----
+// ---- the neighbours' glass ----
 
-/// The TS test's sets: three sets of panes, coloured and cut their own ways, one empty.
+/// Three sets of panes, coloured and cut their own ways, one empty.
 fn sets() -> Vec<Geo> {
     let mut sets: Vec<Geo> = (0..3)
         .map(|k| {
@@ -59,7 +59,7 @@ fn the_neighbours_glass_a_set_at_a_time_is_one_geometrys_mesh_of_them() {
     let whole = panes_of(&all, 7);
     assert_eq!(ours, whole.0);
     assert_eq!(indices, whole.1);
-    // The very arrays the TS's mesh has (`concatMeshData` of each set's `paneData`): positions, normals, uvs, the
+    // The very arrays the joined mesh has (`concat_mesh_data` of each set's `pane_data`): positions, normals, uvs, the
     // glass's one colour, its triangles (wound as every mesh here is).
     let joined = concat_mesh_data(&sets.iter().map(pane_data).collect::<Vec<_>>()).unwrap();
     assert_eq!(ours.len(), joined.positions.len() / 3);
@@ -94,7 +94,7 @@ fn the_neighbours_glass_a_set_at_a_time_is_one_geometrys_mesh_of_them() {
 const LOTS: usize = 12;
 const LOT_W: f64 = 20.0;
 
-/// `streetChunks.test.ts`'s town: lots along both sides of a road along x at z = 23, a public lot, benches.
+/// The street tests' town: lots along both sides of a road along x at z = 23, a public lot, benches.
 fn town() -> WorldStructure {
     let (mut plots, mut paths, mut facing, mut openings) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
@@ -452,7 +452,7 @@ fn a_focus_moving_next_door_plans_only_its_chunks_and_streaming_swaps_groups_who
     assert_eq!(crate::pipelines::made_in_play(), 0);
 }
 
-/// Another layout of the same land taken on with its plans kept (New game's stage's edited town, U-07H): a lot gone
+/// Another layout of the same land taken on with its plans kept (New game's stage's edited town): a lot gone
 /// plans only the chunks round it again; without keeping, every chunk.
 #[test]
 fn an_edited_town_taken_on_keeping_plans_plans_only_what_the_edit_changed() {
@@ -860,8 +860,7 @@ fn a_group_all_in_view_is_drawn_whole() {
 }
 
 /// The town's three benches stand in two groups: a bench light over all its copies is drawn as its full model
-/// everywhere, one heavy enough (`SPLIT_TRIANGLES` over them all) as its far version from `FAR_MODELS` off
-/// (`pc/street.ts` `instances`' `farWanted`).
+/// everywhere, one heavy enough (`SPLIT_TRIANGLES` over them all) as its far version from `FAR_MODELS` off.
 #[test]
 fn only_a_model_drawn_group_by_group_has_its_far_version_far_off() {
     let Some(mut s) = shot() else {
@@ -924,7 +923,7 @@ fn only_a_model_drawn_group_by_group_has_its_far_version_far_off() {
         );
         // The target on a bench: its group is near. From an eye 10 m over it that bench at least is drawn in full,
         // and each copy as one version; from an eye past `FAR_EYE` over it (the wide view, the town view) every copy
-        // of a model drawn group by group is its far version (FIX-P2-D: not the TS's rule, which asks the target only).
+        // of a model drawn group by group is its far version (not the target's rule alone).
         let [x, y, z] = spots[0].map(f64::from);
         street.frame(&mut lot, x, z, Some([x, y + 10.0, z]));
         let (n, f) = (hidden(&lot, &near), hidden(&lot, &far));
@@ -942,7 +941,7 @@ fn only_a_model_drawn_group_by_group_has_its_far_version_far_off() {
             if grouped { (3, 0) } else { (0, 3) },
             "{triangles} triangles"
         );
-        // In the town view the eye is not asked: the target's rule alone, as the TS.
+        // In the town view the eye is not asked: the target's rule alone.
         street.frame(&mut lot, x, z, None);
         let (n, f) = (hidden(&lot, &near), hidden(&lot, &far));
         assert!(

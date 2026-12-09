@@ -1,5 +1,5 @@
-//! `web/tests/support/landFixtures.ts`'s `plainWorld` and `bigWorld` (as `client-scene`'s nature tests have them: their
-//! fixtures are that crate's test code, so the two this file needs are copied here).
+//! The plain and big test lands (as `client-scene`'s nature tests have them: their fixtures are that crate's test
+//! code, so the two this file needs are copied here).
 
 use client_base::protocol_world::WorldStructure;
 use serde_json::{Value, json};

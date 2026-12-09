@@ -1,15 +1,14 @@
-//! What moves in the town and is drawn near (RUST-PLAN.md 6.5 row 16, 6.8 rows 9 to 11, R-18): the traffic lights
-//! (`pc/signals.ts`), the cars and taxis (`pc/cars.ts`: where each is drawn this frame), as CPU rules the drawn frame
-//! acts on. No GPU here: the app's glue places the copies.
+//! What moves in the town and is drawn near: the traffic lights, the cars and taxis (where each is drawn this frame),
+//! as CPU rules the drawn frame acts on. No GPU here: the app's glue places the copies.
 //!
 //! - **`Signals`**: the heads where the newest snapshot has them, each showing its lamp. The rows are read into arrays
 //!   made once (`SignalRows`) and compared; the copies are written again only when a head's lamp changes, the heads
 //!   change or the view does, and a lamp changing writes the glows from the heads' matrices as the poles were last
-//!   written, never looking the ground up again (`signalHeads.test.ts`).
-//! - **`CarPoses`**: each car where the snapshot has it, between the last two along the way it went (`carWay.ts`), the
-//!   households' first in the structure's order, then the taxis' rows as they come (`Cars.pose`); whether it is
-//!   drawn near (in town, in the chunks streamed in, within `FAR` of the camera's target, not on the lot hidden:
-//!   `Vehicles.visible`), else the town view's to draw (`forEachFar`).
+//!   written, never looking the ground up again.
+//! - **`CarPoses`**: each car where the snapshot has it, between the last two along the way it went, the
+//!   households' first in the structure's order, then the taxis' rows as they come; whether it is drawn near (in
+//!   town, in the chunks streamed in, within `FAR` of the camera's target, not on the lot hidden), else the town
+//!   view's to draw.
 
 use client_base::chunks::chunk_at;
 use client_base::noise::smooth;
@@ -22,7 +21,7 @@ use client_scene::math::{compose, quat_yaw_pitch_roll};
 use client_scene::street::signals::SignalRows;
 use std::collections::HashSet;
 
-/// Heads further than this from the camera's target aren't drawn (m), as the cars (`vehicles.ts` `FAR`).
+/// Heads further than this from the camera's target aren't drawn (m), as the cars.
 pub const FAR: f64 = 650.0;
 /// Heads further than this (m) draw the far version (the street's models' `FAR_MODELS`).
 pub const FAR_MODELS: f64 = 100.0;
@@ -47,7 +46,7 @@ pub struct SignalDraws {
     pub dont_walk: Vec<Mat>,
 }
 
-/// The traffic lights' heads (`pc/signals.ts` `Signals`, its rule).
+/// The traffic lights' heads, their rule.
 pub struct Signals {
     rows: SignalRows,
     /// The model's draws are made (`set_model`: whether it has a far version and the pedestrians' head).
@@ -305,13 +304,13 @@ pub struct CarInfo {
     pub yaw: f64,
 }
 
-/// Where each car is drawn this frame (`pc/cars.ts` `Cars.pose`, `Vehicles.visible`).
+/// Where each car is drawn this frame.
 #[derive(Default)]
 pub struct CarPoses {
     pub cars: Vec<CarPose>,
     key: String,
     scanned: usize,
-    /// Those standing in here (x0, z0, x1, z1) aren't drawn (`hideOn`).
+    /// Those standing in here (x0, z0, x1, z1) aren't drawn.
     pub hidden: Option<[f64; 4]>,
     chunks: Option<HashSet<i64>>,
     eye: Option<[f64; 2]>,
@@ -328,7 +327,7 @@ pub const STANDING: usize = usize::MAX;
 
 impl CarPoses {
     /// Cars that stand where `still` has them, parked, on no row of the simulation's (New game's stage: a lot laid
-    /// otherwise than its simulation has it, U-07S), in place of those before; the simulation's rows `off` not drawn.
+    /// otherwise than its simulation has it), in place of those before; the simulation's rows `off` not drawn.
     pub fn stand(&mut self, still: &[CarInfo], off: Vec<usize>) {
         self.cars.retain(|c| c.row != STANDING);
         self.cars.extend(still.iter().map(|c| CarPose {
@@ -542,7 +541,7 @@ impl CarPoses {
 
 // ---- the cars drawn ---------------------------------------------------------------------------------------------
 
-/// How far up a car's body sits over the ground under its middle (m; `vehicles.ts` `LIFT`).
+/// How far up a car's body sits over the ground under its middle (m).
 const LIFT: f64 = 0.015;
 
 /// What a car's copy was made for: its body, age, taxi and paint.
@@ -557,7 +556,7 @@ struct CarMeshes {
     doors: [Vec<(u32, crate::lot::Kind)>; DOORS],
 }
 
-/// A car's copies on the side core and its moving parts (`pc/cars.ts` `Drawn`).
+/// A car's copies on the side core and its moving parts.
 struct CarCopy {
     made: CopyOf,
     /// Drawn (near), and drawn apart (a door open).
@@ -574,13 +573,13 @@ struct CarCopy {
     swing: [f64; DOORS],
 }
 
-/// The cars near on the lot's side core (`pc/cars.ts`): each car its body (in one piece while its doors are shut,
+/// The cars near on the lot's side core: each car its body (in one piece while its doors are shut,
 /// apart with its doors on their hinges while one is open: `paint_door`), tilted as it speeds up and slows down, and
 /// its four wheels (`paint_wheel`), turning as it goes, the front ones steering; meshes made once per body and age
 /// (painted white and tinted by the copy to its paint: `TINT_PAINT`; the taxis' their own), where `CarPoses` has it
 /// this frame. They cast the sun's movers.
 ///
-/// shortcut: no ride for those in it and no contact shadows (`pc/cars.ts`'s own draws); add them when a close shot
+/// shortcut: no ride for those in it and no contact shadows; add them when a close shot
 /// needs it.
 #[derive(Default)]
 pub struct CarDraws {

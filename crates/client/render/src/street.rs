@@ -1,7 +1,7 @@
-//! The street drawn (R-17, RUST-PLAN.md 8.3; today's `render/pc/street.ts`): the town outside the viewed lot as S-06's
-//! `client_scene::street` plans it, chunk by chunk (64 m), drawn per draw group (a 128 m superchunk): each group one
-//! region of the lot's GPU core (`Lot::add_region`), so the cull leaves out every group off the screen or out of the
-//! sun's square, and a chunk planned again (the focus lot moved beside it) builds only its group's meshes again.
+//! The street drawn: the town outside the viewed lot as `client_scene::street` plans it, chunk by chunk (64 m), drawn
+//! per draw group (a 128 m superchunk): each group one region of the lot's GPU core (`Lot::add_region`), so the cull
+//! leaves out every group off the screen or out of the sun's square, and a chunk planned again (the focus lot moved
+//! beside it) builds only its group's meshes again.
 //!
 //! - **Planning** (`Street::plan`, CPU, sliced by the caller between frames): the town laid out once (`TownStreet`, kept
 //!   while its layout key holds; another world only `set_world`), every chunk drawn planned for the focus lot when its
@@ -14,7 +14,7 @@
 //!   every square of it is in view (`cut`, `join`: the squares are runs of the whole mesh's triangles, no vertex or
 //!   index twice); the instanced models (`model.street.*`, the foliage, other lots' things) as copies of the lot's
 //!   templates in the group's region, near or far version by the group's distance from the camera's target
-//!   (`FAR_MODELS`; Low's `streetLod` 1: the far version everywhere). Streaming uploads a new group's meshes hidden
+//!   (`FAR_MODELS`; Low's `street_lod` 1: the far version everywhere). Streaming uploads a new group's meshes hidden
 //!   within a byte budget a frame, then shows every new group and drops the old ones in one frame (the group swap).
 //!   The far LOD (the houses of the chunks not streamed in) is one mesh a group, left out past `far_cull`.
 //! - **Night** (`set_light`): the street lamps' glass and pools by the lamp level (pools hidden by day), the neighbours'
@@ -51,26 +51,26 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// A model's draw group further than this (m, from the camera's target to the group's nearest point) draws the
-/// model's far version where it has one (today's `FAR_MODELS`).
+/// model's far version where it has one.
 pub const FAR_MODELS: f64 = 100.0;
 /// The viewed lot's hedges' model where it differs from the street's: on Low (`lod` 1) the street draws the hedge's
-/// far version, the lot its full one (today's lot places its hedges with the garden's decor, at full detail).
+/// far version, the lot its full one (the lot places its hedges with the garden's decor, at full detail).
 pub const LOT_HEDGE: &str = "model.hedge|lot";
-/// The far LOD's houses past this (m) from the camera's target are not drawn (`OpenWorldQuality.farCull`'s default).
+/// The far LOD's houses past this (m) from the camera's target are not drawn (`OpenWorldQuality::far_cull`'s default).
 pub const FAR_CULL: f64 = 650.0;
 /// Out of the town view a copy further than this (m) from the eye draws its far version too, where its model is drawn
-/// group by group: not the TS's rule, which asks the target alone and so draws every copy within 100 m of the target
-/// in full from an eye 80 m off (FIX-P2-D: the wide view's main pass and pre-pass). From the play camera a far
-/// version is then never larger on screen than the TS already shows one (its nearest are about 76 m from the eye).
-/// In the town view (from 120 m) the TS's rule alone holds: there every copy is past this, and the far versions
-/// differ enough from the full ones to show in the pictures compared from 150 m.
+/// group by group: the target's rule alone would draw every copy within 100 m of the target in full from an eye 80 m
+/// off (the wide view's main pass and pre-pass). From the play camera a far version is then never larger on screen
+/// than the target's rule already shows one (its nearest are about 76 m from the eye). In the town view (from 120 m)
+/// the target's rule alone holds: there every copy is past this, and the far versions differ enough from the full
+/// ones to show in the pictures compared from 150 m.
 pub const FAR_EYE: f64 = 100.0;
 /// The far choices are made again once the camera's target has moved this far (m).
 const REFRAME: f64 = 1.0;
 /// And the eye's once it has moved this far (m).
 const REFRAME_EYE: f64 = 4.0;
 /// A model no bigger than this (m: its height, width and depth) is a small thing (a garden chair, a grill, a bin):
-/// from the full town view it is a pixel or two, and not drawn (`pc/street.ts` `SMALL_PROP`).
+/// from the full town view it is a pixel or two, and not drawn.
 const SMALL_PROP: f64 = 2.5;
 /// Plans kept per chunk: the focus lot's chunks with it and without it, and one more.
 const PLANS_KEPT: usize = 3;
@@ -95,13 +95,13 @@ const GROUP_REACH: f32 = (SUPERCHUNK * 0.71) as f32 + 40.0;
 /// The street's preset knobs (`QualitySettings`).
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
-    /// `streetLod`: 1 the models' far versions everywhere, 0 full detail with far versions past `FAR_MODELS`.
+    /// `street_lod`: 1 the models' far versions everywhere, 0 full detail with far versions past `FAR_MODELS`.
     pub lod: u8,
-    /// `streetShadows`: the street casts the sun's shadows.
+    /// `street_shadows`: the street casts the sun's shadows.
     pub shadows: bool,
-    /// `openWorld.farCull` (m).
+    /// `open_world.far_cull` (m).
     pub far_cull: f64,
-    /// The finishes' layers (`finishLayers`), as the lot's scene makes its surfaces.
+    /// The finishes' layers (`finish_layers`), as the lot's scene makes its surfaces.
     pub layers: bool,
 }
 
@@ -234,7 +234,7 @@ struct LotShare {
     parts: Vec<Part>,
     porches: Vec<(u32, Vec<Part>)>,
     /// Its ground in the chunk (its paths, the town's paving on it), in the street's frame: hidden with the rest while
-    /// its basement is in view, as the TS's lot ground.
+    /// its basement is in view, as the lot's own ground.
     ground: Vec<(Part, u32)>,
 }
 
@@ -410,7 +410,7 @@ struct LotOnGpu {
     swings: Vec<Swing>,
 }
 
-/// A gate's leaf that swings open for someone going through it (`swingGate`): its plan, the side mesh it is in and
+/// A gate's leaf that swings open for someone going through it: its plan, the side mesh it is in and
 /// its vertices there as made (its rest), how far open (0 shut, 1 a quarter turn) and towards which side.
 /// A fences' mesh with its gates' leaves.
 type Gated = (Part, Vec<GateLeaf>);
@@ -444,7 +444,7 @@ impl Swing {
     }
 
     /// A frame's swing: open by `step` more towards whoever of `movers` goes through it within `lead` m, or shut by
-    /// `step` with nobody (`swingDoors`); their hands out to it into `hand` (per resident row). Whether it moved,
+    /// `step` with nobody; their hands out to it into `hand` (per resident row). Whether it moved,
     /// kept in `heard` as it leaves its frame or comes back to it.
     fn step(
         &mut self,
@@ -513,9 +513,9 @@ pub struct Street {
     options: Options,
     layout: Option<Layout>,
     focus: f64,
-    /// The focus lot's pad (m; None on flat land): the street is drawn that much lower, the lot at 0 (today's
-    /// lowered world). shortcut: R-19's frame draws the world at its game height and lifts the lot by the datum
-    /// (`world::datum`), which the lot does not do yet (no land, R-13); once it does, `lifted` goes.
+    /// The focus lot's pad (m; None on flat land): the street is drawn that much lower, the lot at 0.
+    /// shortcut: the world could be drawn at its game height and the lot lifted by the datum (`world::datum`), which
+    /// the lot does not do yet; once it does, `lifted` goes.
     pad: Option<f64>,
     /// The chunks to draw (None: every one the town has).
     wanted: Option<HashSet<i64>>,
@@ -565,8 +565,8 @@ pub struct Street {
     lights_key: i64,
     windows_due: bool,
     windows_drawn: f64,
-    /// Who is up in the neighbours' houses (`set_up`), by house (its box's corner: a group planned again keeps them,
-    /// as `gatherHomes`' `wasUp`); a house not in it is up.
+    /// Who is up in the neighbours' houses (`set_up`), by house (its box's corner: a group planned again keeps them);
+    /// a house not in it is up.
     up: HashMap<(u64, u64), bool>,
     cut: (u32, bool),
     /// The viewed lot's share hidden: its basement is in view (`show_lot`).
@@ -582,7 +582,7 @@ pub struct Street {
     now: fn() -> f64,
     /// What the far LOD was last made for (the chunks drawn, the focus, the world): made again only when it changes.
     far_for: Option<(Vec<i64>, f64, usize)>,
-    /// The town view draws the far lots' houses (`set_town_view`, R-18): the far LOD is hidden meanwhile.
+    /// The town view draws the far lots' houses (`set_town_view`): the far LOD is hidden meanwhile.
     town_view: bool,
     /// The small things are hidden (`set_small_hidden`: the full town view).
     small_hidden: bool,
@@ -599,7 +599,7 @@ const WALK: &str = "streetSidewalks";
 /// The slots made of no manifest entry: the plain finishes (roughness and metal in the vertex alpha), and unlit.
 const PLAIN: &str = "|plain";
 const UNLIT: &str = "|unlit";
-/// The window glass a pane is in: lit (today's `material.window`, glowing at night) and dark (its `dark` variant).
+/// The window glass a pane is in: lit (glowing at night) and dark.
 const LIT_GLASS: &str = "|windowLit";
 const DARK_GLASS: &str = "|windowDark";
 
@@ -891,7 +891,7 @@ fn house_key(b: &[f64; 4]) -> (u64, u64) {
     (b[0].to_bits(), b[1].to_bits())
 }
 
-/// A set of panes as the street draws it: in the glass's one colour (`pc/street.ts` `paneData`), slot `slot`.
+/// A set of panes as the street draws it: in the glass's one colour, slot `slot`.
 fn panes_of(g: &Geo, slot: u16) -> Panes {
     let v = vertices(g, slot, false, 1.0);
     let mut i = g.idx().to_vec();
@@ -974,7 +974,7 @@ impl Street {
         self.set_world_keeping(world, focus, source, false, None);
     }
 
-    /// `set_world`; with `keep`, another layout of the same land (New game's stage's edited town, U-07H) keeps the
+    /// `set_world`; with `keep`, another layout of the same land (New game's stage's edited town) keeps the
     /// chunks planned and drawn: their keys are their contents', so only the chunks the edit changed are planned and
     /// uploaded again. `surface`: the landscape's, solved for this town already, to stand on if laid out again.
     pub fn set_world_keeping(
@@ -1004,7 +1004,7 @@ impl Street {
         if keep {
             self.share_key = None;
         }
-        // (The focus lot's pad on the land the town follows: `BuiltSurface::pad_y`, today's datum.)
+        // (The focus lot's pad on the land the town follows: `BuiltSurface::pad_y`, the datum.)
         let world = &self.layout.as_ref().expect("laid out").now;
         let index = world.plots.iter().position(|p| p.id == focus);
         let l = self.layout.as_mut().expect("laid out");
@@ -1012,7 +1012,7 @@ impl Street {
         self.queue();
     }
 
-    /// The land under the town moved (the game's land shaped, `landUnderTown`): the street stands on `surface` from now
+    /// The land under the town moved (the game's land shaped): the street stands on `surface` from now
     /// on, the landscape's (one surface for the land and what stands on it), and plans again the chunks whose heights
     /// moved. False when it is not the street's (another town's roads, or a town on flat land). The pad the street is
     /// drawn lower by stays the build's, as the ground's datum does.
@@ -1030,8 +1030,8 @@ impl Street {
         moved
     }
 
-    /// The focus lot's pad taken again from the street's surface (the land moved under it: `landUnderTown`'s
-    /// `applyDatum`): what the street draws now moved by the change, all but the lot's own share (planned at its own
+    /// The focus lot's pad taken again from the street's surface (the land moved under it):
+    /// what the street draws now moved by the change, all but the lot's own share (planned at its own
     /// 0). The pad before and now when it changed.
     pub fn pad_again(&mut self, lot: &mut Lot) -> Option<(f64, f64)> {
         let l = self.layout.as_mut()?;
@@ -1083,7 +1083,7 @@ impl Street {
         Some((was, now))
     }
 
-    /// Whether the street stands on `surface` (`standsOn`: solved the same, its copy being the street's own).
+    /// Whether the street stands on `surface` (solved the same, its copy being the street's own).
     pub fn stands_on(&self, surface: &client_worldgen::built_surface::BuiltSurface) -> bool {
         self.layout
             .as_ref()
@@ -1096,7 +1096,7 @@ impl Street {
         self.layout.as_ref()?.town.level_at(x, z)
     }
 
-    /// How many bridge decks the street draws (`bridgeCount`).
+    /// How many bridge decks the street draws.
     pub fn bridge_count(&self) -> usize {
         self.layout.as_ref().map_or(0, |l| l.town.bridge_count())
     }
@@ -1276,7 +1276,7 @@ impl Street {
         at
     }
 
-    /// A chunk's plan as kept: its parts in the street's slots (`pc/street.ts` `draws`: how each mesh is drawn).
+    /// A chunk's plan as kept: its parts in the street's slots (how each mesh is drawn).
     fn planned_of(
         surfaces: &mut Vec<Surface>,
         keys: &mut HashMap<String, u16>,
@@ -1402,7 +1402,7 @@ impl Street {
                 parts.push((format!("ground|{}|{}|menus", g.name, g.material), p));
             }
         }
-        // (The viewed lot's own goes with its share, as the TS's lot draws its paths and the town's paving on it.)
+        // (The viewed lot's own goes with its share: the lot draws its paths and the town's paving on it.)
         let lot_flags = |suffix: &str| name_flags(&format!("ground|{suffix}"));
         let mut lot_ground: Vec<(Part, u32)> = Vec::new();
         for g in &plan.lot_ground {
@@ -1614,7 +1614,7 @@ impl Street {
     }
 
     /// Every model copy the planned groups place, by key (game space, before the pad's lowering): where the garden
-    /// birds may live (`pc/street.ts` `plants`).
+    /// birds may live.
     pub fn model_copies(&self) -> impl Iterator<Item = (&str, &[f32; 16])> {
         self.groups
             .values()
@@ -1635,10 +1635,9 @@ impl Street {
         self.model_parts.insert(key.to_string(), (near, far));
     }
 
-    /// Which models are drawn group by group now (`pc/street.ts` `instances`, each time the chunks drawn change: a
-    /// model's copies in more than one group, and a mesh of it `SPLIT_TRIANGLES` or more over them all): only those
-    /// draw their far version far off, a model of few copies its full one everywhere. The groups up are shown again
-    /// where that changed.
+    /// Which models are drawn group by group now (each time the chunks drawn change: a model's copies in more than one
+    /// group, and a mesh of it `SPLIT_TRIANGLES` or more over them all): only those draw their far version far off, a
+    /// model of few copies its full one everywhere. The groups up are shown again where that changed.
     fn regroup(&mut self, lot: &mut Lot) {
         let mut count: HashMap<&str, (usize, usize)> = HashMap::new();
         for m in self.groups.values().flat_map(|g| &g.models) {
@@ -1999,8 +1998,8 @@ impl Street {
         }
     }
 
-    /// Whether `key`'s model is a small thing (`pc/street.ts` `propSize` ≤ `SMALL_PROP`, hedges never): its near
-    /// parts' height and width and depth, as made.
+    /// Whether `key`'s model is a small thing (size ≤ `SMALL_PROP`, hedges never): its near parts' height and width
+    /// and depth, as made.
     fn small_model(&self, key: &str) -> bool {
         if key == FOLIAGE[HEDGE] {
             return false;
@@ -2020,8 +2019,8 @@ impl Street {
         lo[0] <= hi[0] && f64::from(size) <= SMALL_PROP
     }
 
-    /// The small things (`SMALL_PROP`) hidden (`hidden`: from the full town view) or drawn (`pc/street.ts`
-    /// `setSmallHidden`). True when the picture changed.
+    /// The small things (`SMALL_PROP`) hidden (`hidden`: from the full town view) or drawn. True when the picture
+    /// changed.
     pub fn set_small_hidden(&mut self, lot: &mut Lot, gpu: &Gpu, hidden: bool) -> bool {
         if hidden == self.small_hidden {
             // (The town's parts come once their indices are back.)
@@ -2446,7 +2445,7 @@ impl Street {
             .as_ref()
             .map_or_else(Vec::new, |(part, leaves)| Swing::of(leaves.clone(), part));
         parts.extend(fences.map(|(part, _)| part));
-        // The other lots' gates (`buildWorld`'s `townGates`: the chunks leave every gate to the game), shut, on their
+        // The other lots' gates (the chunks leave every gate to the game), shut, on their
         // lots' pads in the street's frame; a `CULL_CELL` square at a time from near (`cut`: the squares are runs of
         // the whole mesh's triangles, so a leaf's vertices written swing both).
         let mut swings = Vec::new();
@@ -2520,7 +2519,7 @@ impl Street {
         }
     }
 
-    /// Shows or hides the viewed lot's own share (`showLot`): it stands on the lot's ground, hidden while its basement
+    /// Shows or hides the viewed lot's own share: it stands on the lot's ground, hidden while its basement
     /// is in view; shown again as the cutaway has it.
     pub fn show_lot(&mut self, lot: &mut Lot, on: bool) {
         self.lot_hidden = !on;
@@ -2534,9 +2533,8 @@ impl Street {
         }
     }
 
-    /// The viewed lot's own fences as today's lot layer builds them (`buildWorld`'s `lotFences`: `shownFences` inside
-    /// the plot through `buildFences`, posts left out at walls, gates shut) and its hedges' copies (`lotHedges`): the
-    /// street's chunks leave both to the lot (`fence_key`).
+    /// The viewed lot's own fences as the lot layer builds them (the fences shown inside the plot, posts left out at
+    /// walls, gates shut) and its hedges' copies: the street's chunks leave both to the lot (`fence_key`).
     fn lot_fences(&self) -> (Option<Gated>, Vec<[f32; 16]>) {
         let Some((list, part)) = self.fences_planned(true) else {
             return (None, Vec::new());
@@ -2550,7 +2548,7 @@ impl Street {
         )
         .iter()
         .map(|h| {
-            // (`placeDecor`: the viewed lot draws a hedge at one scale every way.)
+            // (The viewed lot draws a hedge at one scale every way.)
             let mut m = [0.0f32; 16];
             instance_matrix(&Inst { sy: h.s, ..*h }, false, &mut m);
             m
@@ -2559,8 +2557,7 @@ impl Street {
         (part, hedges)
     }
 
-    /// The other lots' gates (`buildWorld`: `shownFences` outside the plot that are gates, through `buildFences` on
-    /// the pads).
+    /// The other lots' gates (the fences shown outside the plot that are gates, on the pads).
     fn town_gates(&self) -> Option<Gated> {
         self.fences_planned(false)?.1
     }
@@ -2608,11 +2605,11 @@ impl Street {
         Some((list, part))
     }
 
-    /// The gates' leaves, the lot's own and the other lots' (`swingDoors`' gates): each opens only for someone going
+    /// The gates' leaves, the lot's own and the other lots': each opens only for someone going
     /// through it (`going_through`: not for someone walking past), away from them, and swings back once they are
     /// through, `DOOR_SWING` s a swing at speed 1 (quicker with the game's `rate`, up to 10×). `movers`: the
     /// residents on the move (`doors::MOVER` floats each), `dt` the frame's seconds; the hands put out to a leaf
-    /// into `hand` (per resident row, `doorHand`), a leaf opening or falling shut into `heard` (`doorHeard`). A leaf
+    /// into `hand` (per resident row), a leaf opening or falling shut into `heard`. A leaf
     /// that moved has its vertices written again in its mesh. Whether any moved.
     #[allow(clippy::too_many_arguments)]
     pub fn swing_gates(
@@ -2787,7 +2784,7 @@ impl Street {
         changed
     }
 
-    /// The town view is in (R-18, `pc/street.ts` `setTownView`): it draws the far lots' houses, so the far LOD's are
+    /// The town view is in: it draws the far lots' houses, so the far LOD's are
     /// hidden; chosen again at the next `frame`.
     pub fn set_town_view(&mut self, on: bool) {
         if on != self.town_view {
@@ -2796,7 +2793,7 @@ impl Street {
         }
     }
 
-    /// The street's plain finish's material slot (roughness and metal in the vertex alpha): the cars' (R-18).
+    /// The street's plain finish's material slot (roughness and metal in the vertex alpha): the cars'.
     pub fn plain_slot(&self) -> u16 {
         self.slot_keys.get(PLAIN).copied().unwrap_or(0)
     }
@@ -2809,7 +2806,7 @@ impl Street {
     }
 
     /// The lots' houses the far LOD draws, each with its chunk and how it looks far off (`HousePlanner::far_look`,
-    /// the town view's: `pc/street.ts` `townHouses`), on its pad; the focus lot's left out. Made again only when the
+    /// the town view's), on its pad; the focus lot's left out. Made again only when the
     /// layout, the focus, the land under the town or the named places' looks change.
     pub fn town_houses(&mut self) -> Rc<Vec<TownLotHouse>> {
         let Some(l) = &mut self.layout else {
@@ -2887,8 +2884,7 @@ impl Street {
             .collect()
     }
 
-    /// The groups changed: their panes lit at the next light, not after the second's wait (the TS's `gatherHomes` draws
-    /// them at once).
+    /// The groups changed: their panes lit at the next light, not after the second's wait.
     fn gather_up(&mut self) {
         self.windows_due = true;
         self.windows_drawn = f64::NEG_INFINITY;
@@ -2915,7 +2911,7 @@ impl Street {
             self.lamps = lamps;
             let g = ((lamps - 0.3) / 0.45).clamp(0.0, 1.0);
             // Pale glass by day, a warm glow at night (`LAMP_GLASS` times as bright, to bloom).
-            // (Half of it, in linear light, a face: today's glass is opaque and shows its front faces; the glow
+            // (Half of it, in linear light, a face: the glass is opaque and shows its front faces; the glow
             // here is added with both faces drawn, and a lantern is closed, so every pixel of it has two.)
             let glass = [0.62 + g * 1.7, 0.62 + g * 0.95, 0.58 + g * 0.2];
             let glass = rgba8(glass.map(|c| c.min(1.0) * 0.5f64.powf(1.0 / 2.2)));

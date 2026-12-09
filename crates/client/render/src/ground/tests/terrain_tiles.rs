@@ -1,4 +1,4 @@
-//! `web/tests/terrainTiles.test.ts`: a big world's ground tiles. Each has three levels and draws one; the finest is
+//! A big world's ground tiles. Each has three levels and draws one; the finest is
 //! let go far off. A land drawn from a height field draws again, at a brush's stamp, only the tiles round the samples
 //! it changed (and past the world's edge where it reaches it), with the colours they had, and of each only the level
 //! it draws (the others when next drawn); the pads only round it too, all of them for roads taken on.
@@ -17,8 +17,7 @@ fn rect(i0: f64, j0: f64, i1: f64, j1: f64) -> LandRect {
 }
 
 /// A landscape with its ground tiles laid (no plants, no grass), drawn from its own survey: every tile with all three
-/// levels, its middle at (0, 0), drawing its middle level, its colours a plain grey and its heights not worked out yet
-/// (the TS's stand-in meshes).
+/// levels, its middle at (0, 0), drawing its middle level, its colours a plain grey and its heights not worked out yet.
 fn shaped(world: &WorldStructure) -> (LandscapeLayout<'_>, Tiles) {
     let mut layout = LandscapeLayout::new(world, Growth::default());
     let field = bake_land(&layout, SIDE, SIDE);
@@ -98,7 +97,7 @@ fn only_the_tiles_round_the_changed_samples_are_drawn_again_at_the_land_as_it_is
     assert_eq!(count, 9);
     assert_eq!(again, vec![3 * count + 3]);
     assert_eq!(changed(&before, &drawn(&tiles)), vec![3 * count + 3]);
-    // The tile drawn again stands on the new land: the level it draws written again (in place: the TS made it anew),
+    // The tile drawn again stands on the new land: the level it draws written again (in place),
     // the others left as they were until they are drawn.
     let k = 3 * count + 3;
     let t = &tiles.tiles[k];
@@ -240,7 +239,7 @@ fn a_road_taken_on_draws_all_the_pads_again_for_its_later_blocks_too_a_stroke_on
     }
 }
 
-/// The `land-shade` job (U-07T): the tiles shaded in a job worker from `land_world`'s JSON, taken by `shade_from`, are
+/// The `land-shade` job: the tiles shaded in a job worker from `land_world`'s JSON, taken by `shade_from`, are
 /// the ones the client shades from its own layout (its woods and lawns grown), to the byte, levels and all.
 #[test]
 fn the_land_shade_jobs_tiles_are_the_clients() {

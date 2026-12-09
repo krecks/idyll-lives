@@ -1,8 +1,7 @@
-//! A path renderer on the GPU (RUST-PLAN.md 3 "Town ground map and farmland map": no Canvas2D): the canvas calls the
-//! ground's maps are painted with (`Canvas`: fills by the non-zero or even-odd rule, strokes with butt, round or square
-//! caps and round joins, rectangles, arcs, clips, a two-stop radial gradient, a global alpha, source-over and
-//! destination-out, a transform), recorded on the CPU, then drawn into an RGBA8 map (premultiplied, as the TS made
-//! it) with four samples a pixel and its mips (`Painter::draw`).
+//! A path renderer on the GPU: the canvas calls the ground's maps are painted with (`Canvas`: fills by the non-zero or
+//! even-odd rule, strokes with butt, round or square caps and round joins, rectangles, arcs, clips, a two-stop radial
+//! gradient, a global alpha, source-over and destination-out, a transform), recorded on the CPU, then drawn into an
+//! RGBA8 map (premultiplied) with four samples a pixel and its mips (`Painter::draw`).
 //!
 //! What is convex (a rectangle, one convex polygon, a stroke's pieces in one colour) is drawn at once; the rest by
 //! stencil and cover: its triangle fan counts the winding in the stencil's low seven bits, then a cover over its box
