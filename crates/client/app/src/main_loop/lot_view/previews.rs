@@ -1,12 +1,12 @@
-//! The previews in the client (R-20): the studio's residents loaded and built off the frame, the portraits', the
+//! The previews in the client: the studio's residents loaded and built off the frame, the portraits', the
 //! catalog pictures' and the save picture's jobs drawn in the game's frames before the game's view
-//! (`client_render::preview`). Until the screens that ask for them come (U-04, U-07, G-10), a bench build asks
+//! (`client_render::preview`). Besides the screens, a bench build asks for them
 //! through the URL and reports in the page's title (`previews`):
 //!
 //! - `?previews=<n>`: n portraits of varied looks, asked at once; the time until the last is in, the job's most
 //!   thread time a frame, the longest step between two frames meanwhile;
 //! - `&items=<model,…>`: catalog pictures of those models;
-//! - `&thumb=<w>x<h>`: a save picture of the game's view, encoded as today's (JPEG at 0.8), its bytes;
+//! - `&thumb=<w>x<h>`: a save picture of the game's view, encoded as saves are (JPEG at 0.8), its bytes;
 //! - `&show=portraits|items|thumb`: the atlas (or the picture) shown over the game's view, for a screenshot.
 
 use super::CharacterFetch as Fetch;
@@ -49,7 +49,7 @@ struct Ask {
     items: Vec<String>,
     thumb: Option<(u32, u32)>,
     show: Option<String>,
-    /// The previews dev page (`?dev=previews`, D-03): its flags, and once asked its looks and things (model, footprint).
+    /// The previews dev page (`?dev=previews`): its flags, and once asked its looks and things (model, footprint).
     #[cfg(feature = "dev")]
     page: Option<crate::dev::previews::Spec>,
     looks: Vec<Look>,
@@ -99,7 +99,7 @@ pub struct Previews {
         bool,
         Option<f64>,
     )>,
-    /// The shading the pictures are drawn in (the page's: `?look=`, else the setting, as `shadingFromSettings`).
+    /// The shading the pictures are drawn in (the page's: `?look=`, else the setting's).
     shading: Shading,
     /// The sky's file once it came (the studios take it).
     pub sky: Option<Rc<client_render::assets::sky::SkyFile>>,
@@ -136,7 +136,7 @@ fn ask(url: &str) -> Option<Ask> {
     })
 }
 
-/// The previews dev page's asks (`?dev=previews`): its portraits and pictures, laid out as the TS page (`show`).
+/// The previews dev page's asks (`?dev=previews`): its portraits and pictures, laid out (`show`).
 #[cfg(feature = "dev")]
 fn page_ask(url: &str) -> Option<Ask> {
     let Some(Ok(crate::dev::Page::Previews(spec))) = crate::dev::Page::of(url) else {
@@ -343,7 +343,7 @@ impl Previews {
                 self.ask.page.as_ref().filter(|p| p.stage.is_none()),
                 &self.registry,
             ) {
-                // The TS page's: looks from fixed seeds, the shop's things in id order with a model.
+                // Looks from fixed seeds, the shop's things in id order with a model.
                 let palettes = client_worldgen::household::Palettes::of(registry);
                 self.ask.looks = (crate::dev::previews::Spec::looks().into_iter())
                     .map(|(gender, seed)| Look {
@@ -470,7 +470,7 @@ impl Previews {
             if d && first.is_none() && studio.head_top(CreatorStage::ROW).is_some() {
                 *first = Some(now);
             }
-            // (The page is ready once the framing has had the TS page's four seconds.)
+            // (The page is ready once the framing has had its four seconds.)
             if first.is_some() && since >= crate::dev::previews::STAGE_WAIT && self.answered == 0 {
                 self.answered = 1;
             }
@@ -589,8 +589,8 @@ impl Previews {
         show.draw(frame, texture);
     }
 
-    /// The previews dev page (`?dev=previews`): over its background, each picture's white box and in it the picture,
-    /// where the TS page's HTML puts them. shortcut: a CSS pixel is a canvas pixel (the dev pages' screenshots are at
+    /// The previews dev page (`?dev=previews`): over its background, each picture's white box and in it the picture.
+    /// shortcut: a CSS pixel is a canvas pixel (the dev pages' screenshots are at
     /// a pixel ratio of 1); `size` is the canvas'.
     #[cfg(feature = "dev")]
     fn show_page(&mut self, frame: &mut Frame) {

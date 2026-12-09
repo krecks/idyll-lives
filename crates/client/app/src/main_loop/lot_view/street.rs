@@ -1,8 +1,7 @@
-//! The street round the viewed lot in the lot view (R-17's glue; `PlayCanvasRenderer.ts`'s `street.build` in
-//! `buildWorld`): the town laid out and planned for the lot being built, its slots the scene's first, its models'
-//! files fetched and made templates of the lot, all with turns; drawn into the lot once it is made
-//! (`client_render::street::Street::attach`), and between builds streamed in round the roaming camera in a big world
-//! (or with `?stream=1`, as today's `STREAM_FLAG`).
+//! The street round the viewed lot in the lot view (the glue to `client_render::street`): the town laid out and planned
+//! for the lot being built, its slots the scene's first, its models' files fetched and made templates of the lot, all
+//! with turns; drawn into the lot once it is made (`client_render::street::Street::attach`), and between builds
+//! streamed in round the roaming camera in a big world (or with `?stream=1`).
 
 use super::{Assets, bytes, house};
 use client_base::assets_types::MaterialEntry;
@@ -35,7 +34,7 @@ pub(super) fn street_world(world: &World) -> WorldStructure {
     w
 }
 
-/// What the street asks of the manifests and the content (`PlayCanvasRenderer.ts`'s `StreetOptions`): the models
+/// What the street asks of the manifests and the content: the models
 /// there are and their `vary`, the things on other lots as their models (the rides too, for now: `look`).
 fn source(assets: Rc<Assets>, content: Rc<Content>, looks: HouseLooks) -> Source {
     let has = {
@@ -238,7 +237,7 @@ pub(super) async fn build(
     Some(())
 }
 
-/// The street takes `world` on in place (New game's stage's edited town, U-07H), lot `plot` in view: laid out again
+/// The street takes `world` on in place (New game's stage's edited town), lot `plot` in view: laid out again
 /// only for another layout; the chunks the edit changed are planned and uploaded by the frames' streaming.
 pub(super) fn retake(
     street: &RefCell<Street>,

@@ -1,4 +1,4 @@
-//! The menus' town's camera (`cam=town`, `debug/bench.ts` `showTown`): the overview's rig (`OverviewCamera`) framing
+//! The menus' town's camera (`cam=town`): the overview's rig (`OverviewCamera`) framing
 //! the main town's lots as the main menu frames it, its land kept in bounds with the landscape round it.
 
 use client_base::render_types::{TownShot, ViewRect};
@@ -10,10 +10,10 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// `bench.ts` `TOWN`: the main menu's angle and zoom.
+/// The main menu's angle and zoom.
 const TOWN: (f64, f64, f64) = (0.55, 1.32, 1.55);
 
-/// The box round the main town's lots (`showTown`'s `focus`: those whose middle is in its first area; all without one).
+/// The box round the main town's lots (those whose middle is in its first area; all without one).
 pub fn focus(world: &World) -> ViewRect {
     let main = world
         .meta
@@ -47,7 +47,7 @@ pub fn focus(world: &World) -> ViewRect {
     }
 }
 
-/// The land (x0, z0, x1, z1) with the landscape round it (`landscapeRing`: 260 m round a world with a look, else 150).
+/// The land (x0, z0, x1, z1) with the landscape round it (260 m round a world with a look, else 150).
 pub fn reach(world: &World) -> [f64; 4] {
     let ring = if world.meta.as_ref().is_some_and(|m| m.world.is_some()) {
         260.0
@@ -65,7 +65,7 @@ pub struct Menus {
     pub haze: [f64; 3],
 }
 
-/// The rig as `showTown` and `setTownShot` leave it: bounded to the land and its landscape, the bench's shot cut to.
+/// The rig as the town shot leaves it: bounded to the land and its landscape, the bench's shot cut to.
 pub fn rig(world: &World, fov: f64) -> Menus {
     let (alpha, beta, zoom) = TOWN;
     let shot = TownShot {
@@ -111,7 +111,7 @@ pub fn rig_on(world: &World, fov: f64, shot: TownShot) -> Menus {
     }
 }
 
-/// New game's town stage (U-07B, `setup/stage.rs`): what it reads of the town on screen and its camera.
+/// New game's town stage (`setup/stage.rs`): what it reads of the town on screen and its camera.
 impl super::LotView {
     /// The menus' rig, once the town has been framed by it (its first frame with a world).
     pub fn stage_rig(&mut self) -> Option<&mut OverviewCamera> {
@@ -123,7 +123,7 @@ impl super::LotView {
         self.menus.as_ref().map(|m| m.rig.pose().radius)
     }
 
-    /// New game's town editor's ghosts drawn over the stage's town (U-07D: `menuScene.ghosts`), no thinner on screen than
+    /// New game's town editor's ghosts drawn over the stage's town, no thinner on screen than
     /// their least widths at `metres_per_px`; None: none.
     pub fn set_stage_ghosts(
         &mut self,
@@ -155,8 +155,8 @@ impl super::LotView {
         self.build.interact.changed = true;
     }
 
-    /// New game's stage's lots lit (R-18, `menuScene.highlight`): each plot's states (`lot_lit::states`, by the
-    /// world's plot index, eased: U-07R) on its pad; `far`, the share into the wash (`lot_lit::reach`). The lots lit
+    /// New game's stage's lots lit: each plot's states (`lot_lit::states`, by the
+    /// world's plot index, eased) on its pad; `far`, the share into the wash (`lot_lit::reach`). The lots lit
     /// steadily (None: as they were) are written into a list of their own only when they change, those fading each
     /// frame. Empty: none.
     pub fn set_stage_lit(
@@ -197,10 +197,10 @@ impl super::LotView {
         }
     }
 
-    /// New game's stage: an edited town's game started in this view's place (`menuScene.show`'s overview built again
-    /// in place, U-07H): its simulation on the content this one started with; the town on screen stays drawn, with its
-    /// camera, street, sky and manifests, till the new world's lot takes its place, and the street plans again only
-    /// the chunks the edit changed. False (nothing done) while a lot is being built, or before the content came.
+    /// New game's stage: an edited town's game started in this view's place: its simulation on the content this one
+    /// started with; the town on screen stays drawn, with its camera, street, sky and manifests, till the new world's
+    /// lot takes its place, and the street plans again only the chunks the edit changed. False (nothing done) while a
+    /// lot is being built, or before the content came.
     pub fn stage_restart(&mut self, port: &web_sys::MessagePort, lot: &str, seed: f64) -> bool {
         if self.builds.busy() || self.next.is_some() {
             return false;
@@ -238,7 +238,7 @@ impl super::LotView {
     }
 
     /// New game's stage's town edited, shown from the editor's settled draft (`preview`, `draft_world`) while its game
-    /// starts behind it (`stage_restart`; the TS's stage shows the settle's preview): taken on in place at the next frame
+    /// starts behind it (`stage_restart`): taken on in place at the next frame
     /// as the game's own town is, the game before heard no more. False (nothing done) where it cannot be.
     pub fn stage_draft(&mut self, preview: client_base::protocol_world::WorldStructure) -> bool {
         let sim = self.stage_sim.as_ref().or(self.world.as_ref());
@@ -271,7 +271,7 @@ impl super::LotView {
         self.drafted || self.relay || self.relaying.is_some() || self.stage_draft.is_some()
     }
 
-    /// New game's stage's lots laid otherwise than its simulation has them (U-07R: step 5's empty lot, a garden of
+    /// New game's stage's lots laid otherwise than its simulation has them (step 5's empty lot, a garden of
     /// another size), all of them (none: the simulation's town): taken on in place at the next frame as an edited town
     /// is (`relay_town`: the lots' ground, the street's chunks there and the lawn drawn again, the camera kept).
     pub fn stage_lots(&mut self, lots: Vec<StageLot>) {
@@ -287,7 +287,7 @@ impl super::LotView {
         }
     }
 
-    /// The stage's lots' own cars, standing where each lot laid alone parks them (a house for the player: theirs, U-07S),
+    /// The stage's lots' own cars, standing where each lot laid alone parks them (a house for the player: theirs),
     /// and the simulation's rows of `cars` (the town's list) on those lots, not drawn: the simulation's rows stay its own.
     pub(super) fn stage_cars(
         &self,
@@ -392,7 +392,7 @@ impl super::LotView {
 
 impl super::LotView {
     /// Where the ray through canvas point (`sx`, `sy`) meets the level `level` m (x, z), no further than `reach` m
-    /// along it; None if it rises (`rayToLevel`).
+    /// along it; None if it rises.
     pub fn stage_level(
         &self,
         sx: f64,
@@ -412,17 +412,15 @@ impl super::LotView {
     }
 }
 
-/// New game's stage's edited town taken on in place of the one on screen (U-07H; `TownOverview.build`'s partial
-/// rebuild and the landscape's `refreshLawn` in the TS), a part a frame so no frame is long (U-07J; the TS's
-/// `showTown` is sliced too): the ground's roads and pads drawn again where lots came, went or moved, and the street
-/// laid out again on the surface the ground solved, its chunks the edit changed planned again (`relay_town`; the
-/// frames' streaming uploads them meanwhile), then the lawn's town mask made again where it could differ
-/// (`relaid_changes`) and its patches settled on the pads there (`Relaying::step`). The lot in view, the woods, the
-/// water and the sky stay (the TS keeps its nature too).
+/// New game's stage's edited town taken on in place of the one on screen, a part a frame so no frame is long: the
+/// ground's roads and pads drawn again where lots came, went or moved, and the street laid out again on the surface the
+/// ground solved, its chunks the edit changed planned again (`relay_town`; the frames' streaming uploads them
+/// meanwhile), then the lawn's town mask made again where it could differ (`relaid_changes`) and its patches settled on
+/// the pads there (`Relaying::step`). The lot in view, the woods, the water and the sky stay.
 pub(super) struct Relaying {
     pub world: Rc<World>,
     /// The lot in view drawn by the street as every other lot (its house, things and garden on the lot out of sight):
-    /// it changed (U-08B), or did before. The TS's stage has no lot in view: every lot is its street's.
+    /// it changed, or did before.
     pub handed: bool,
     /// The lot in view's pad: the lawn's patches were lowered by it when made (`lawn_parts`).
     datum: f32,
@@ -557,12 +555,12 @@ impl Relaying {
     }
 }
 
-/// New game's stage's town as the editor's settle laid it (`preview`: its `preview_world`, the town the TS's stage
-/// shows), on screen while its game starts behind it (`stage_draft`): the game's town on screen (`sim`) with the lots
-/// the edit took away gone, those it laid (another lot, or one laid otherwise) put in from the preview (their ground
-/// storey: the game lays the rest), the lots it left as the game has them, so only what the edit changed is drawn
-/// again when the game's own town comes. None where the draft would show another town: another size or roads, or the
-/// lot in view (`view`: x, z, w, d) changed (it stays the game's: its things are drawn by the lot, not the street).
+/// New game's stage's town as the editor's settle laid it (`preview`: its `preview_world`), on screen while its game
+/// starts behind it (`stage_draft`): the game's town on screen (`sim`) with the lots the edit took away gone, those it
+/// laid (another lot, or one laid otherwise) put in from the preview (their ground storey: the game lays the rest), the
+/// lots it left as the game has them, so only what the edit changed is drawn again when the game's own town comes. None
+/// where the draft would show another town: another size or roads, or the lot in view (`view`: x, z, w, d) changed (it
+/// stays the game's: its things are drawn by the lot, not the street).
 pub(super) fn draft_world(
     preview: client_base::protocol_world::WorldStructure,
     sim: &World,
@@ -890,7 +888,7 @@ pub(super) fn draft_world(
 }
 
 /// The things of lot `plot` the new game `b` numbers otherwise than `a` (`same_lot`'s, paired in their order): old id
-/// to new, for the lot in view taken on in place (U-08E).
+/// to new, for the lot in view taken on in place.
 pub(super) fn renumbering(a: &World, b: &World, plot: [f64; 4]) -> HashMap<i64, f64> {
     let [x, z, w, d] = plot;
     let things = |t: &World| -> Vec<f64> {
@@ -982,8 +980,8 @@ fn same_lot(a: &World, b: &World, plot: [f64; 4]) -> bool {
         && garages(a, fa) == garages(b, fb)
 }
 
-/// A lot of New game's stage laid otherwise than its simulation has it (U-07R: step 5's empty lot, a garden of another
-/// size; `ChooseHome`'s `homeTown` and `withGarden` shown): its slot, and the town as `preview_world` lays that lot alone.
+/// A lot of New game's stage laid otherwise than its simulation has it (step 5's empty lot, a garden of another
+/// size): its slot, and the town as `preview_world` lays that lot alone.
 pub type StageLot = (usize, Rc<client_base::protocol_world::WorldStructure>);
 
 /// `spliced`, but where the simulation's town `base` changed none of the parts a splice touches since `last` (the town

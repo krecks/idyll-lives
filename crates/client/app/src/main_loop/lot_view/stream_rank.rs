@@ -1,5 +1,5 @@
-//! The files still to stream (the menu's background stream of every game's files, `streamGameData`) ranked by where
-//! the camera is, as the TS's session does on every watch (`renderer.onWatch` → `streamRanks` → `reprioritize`): the
+//! The files still to stream (the menu's background stream of every game's files) ranked by where
+//! the camera is, again whenever it moves: the
 //! focus lot's models first, then those in the chunks streamed in round the camera, then the rest, nearest first.
 
 use super::{Assets, residents};
@@ -17,7 +17,7 @@ use std::rc::Rc;
 #[derive(Default)]
 pub(super) struct StreamRank {
     registry: Option<Rc<AssetRegistry>>,
-    /// Ranked once at least (the TS's `onWatch` reports at once when the session listens).
+    /// Ranked once at least.
     pub(super) ranked: bool,
 }
 

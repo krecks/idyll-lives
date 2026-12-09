@@ -1,7 +1,7 @@
-//! The lot view's residents (R-06): `client_scene`'s `Characters` on the renderer's view (`client_render::residents`),
+//! The lot view's residents: `client_scene`'s `Characters` on the renderer's view (`client_render::residents`),
 //! their set and the world's residents loaded off the frame, then posed from the snapshots each frame and brought to
-//! the lot's GPU side. Who is drawn is today's `simInView`: on the viewed lot and just round it; elsewhere outdoors
-//! within the preset's `residentRadius` of the camera's target and in the view. `?diag=nosims`: nobody.
+//! the lot's GPU side. Who is drawn: those on the viewed lot and just round it; elsewhere outdoors
+//! within the preset's `resident_radius` of the camera's target and in the view. `?diag=nosims`: nobody.
 //!
 //! Not here yet: the vendors and shopkeepers (`staff`), a world built again (the lot view builds its first world
 //! only), what residents hold (no prop builder: the lot's material table is fixed when it is made), cars, the land's
@@ -25,7 +25,7 @@ use client_scene::characters::rig::MAX_CHARACTERS;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-/// Metres round the viewed lot its residents are drawn in (`PlayCanvasRenderer.ts` `SIM_VIEW_MARGIN`).
+/// Metres round the viewed lot its residents are drawn in.
 const VIEW_MARGIN: f64 = 2.0;
 /// No contact shadow further than this from the camera's target, off the lot (`FAR_SHADOW`).
 const FAR_SHADOW: f64 = 40.0;
@@ -99,10 +99,10 @@ pub struct Life {
     /// By object id, its seat's move from rest and its loop's phase this frame (`set_ride`, `set_loop`: a swing, the
     /// rowing machine's carriage).
     moving: Rc<RefCell<std::collections::HashMap<i64, Moving>>>,
-    /// Those pushing the grass aside (R-14; `PlayCanvasRenderer.pushGrass`), and the clock they were last eased at.
+    /// Those pushing the grass aside, and the clock they were last eased at.
     push: client_scene::nature::grass::GrassPush,
     pushed: f64,
-    /// The hands out to a door's or a gate's handle, per resident row (`doorHand`: the last frame's swing).
+    /// The hands out to a door's or a gate's handle, per resident row (the last frame's swing).
     pub door_hand: Vec<f32>,
 }
 
@@ -175,7 +175,7 @@ impl Life {
 
     /// The residents posed for the frame `f` and brought to `lot`. `camera`: the game's, as last drawn, and the
     /// render height; `plot`: the viewed lot (x, z, w, d) and the storey in view; `radius`: the preset's
-    /// `residentRadius`; `nosims`: nobody is drawn. Whether anything drawn changed.
+    /// `resident_radius`; `nosims`: nobody is drawn. Whether anything drawn changed.
     #[allow(clippy::too_many_arguments)]
     pub fn frame(
         &mut self,
@@ -222,7 +222,7 @@ impl Life {
                 && z <= plot[1] + plot[3] + VIEW_MARGIN
         };
         let in_view = |x: f64, z: f64, k: f64| -> bool {
-            // (Nobody in a part that may not be shown open: `simInView`.)
+            // (Nobody in a part that may not be shown open.)
             if nosims || client_scene::flat_lids::in_closed(closed, x, z, k) {
                 return false;
             }
@@ -314,11 +314,11 @@ impl Life {
         changed
     }
 
-    /// The residents out of doors whom the near drawing leaves out, for the town view's movers (`updateTownMovers`):
+    /// The residents out of doors whom the near drawing leaves out, for the town view's movers:
     /// where each stands (x, z), its turn, its body's colour (a hex), whether it rides. Whoever is within 2.6 m of
     /// one of `cars` (the far cars) is in it.
-    /// shortcut: the vendors, the shopkeepers and the town's own residents (a look drawn from a seed, `Seeded`: not
-    /// ported) are grey; give them their colour once the looks are drawn (P3's session).
+    /// shortcut: the vendors, the shopkeepers and the town's own residents (a look drawn from a seed, `Seeded`) are
+    /// grey; give them their colour once those looks are drawn.
     pub fn far_people(
         &self,
         f: &FrameState,
@@ -445,7 +445,7 @@ impl Life {
         }
     }
 
-    /// Lip sync on resident row `row` from `start` (s, the frames' clock; ML-05's director); None stops it.
+    /// Lip sync on resident row `row` from `start` (s, the frames' clock; the voices' director); None stops it.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // (The voices' call, which a native build has not.)
     pub fn set_speech(
         &mut self,

@@ -1,4 +1,4 @@
-//! Build and Buy mode in the M0 lot (R-11), until the session (G-10, G-11) drives it: the pointer picks (the hover
+//! Build and Buy mode in the lot view: the pointer picks (the hover
 //! tile follows the floor under it, the thing under it is said in a bench build's title), and `?build=<scene>` shows
 //! one of Build mode's pictures, set by the same setter calls as the panels (the
 //! page's title carries them), so it draws the same preview at the same pose each time.
@@ -104,14 +104,14 @@ pub struct BuildMode {
     boxes: Vec<PickBox>,
     /// The canvas in CSS pixels (pointers are in these).
     css: (f64, f64),
-    /// What the TS client is given for the same picture (`[method, ...args]`).
+    /// The setter calls that set the same picture (`[method, ...args]`), for the bench's report.
     pub calls: Vec<Value>,
     /// The thing under the pointer (bench builds say it).
     pub picked: Option<f64>,
-    /// New game's town editor's ghosts over the stage's town (U-07D), added to the overlays' veil.
+    /// New game's town editor's ghosts over the stage's town, added to the overlays' veil.
     pub stage_ghosts: Option<client_render::interact::mesh::Mesh>,
-    /// New game's stage's lots lit (R-18) while they fade, added to the overlays' veil too; those lit steadily, in the
-    /// overlay's list of their own (U-07R), and whether it is to be written.
+    /// New game's stage's lots lit while they fade, added to the overlays' veil too; those lit steadily, in the
+    /// overlay's list of their own, and whether it is to be written.
     pub stage_lit: Option<client_render::interact::mesh::Mesh>,
     stage_lit_steady: Option<client_render::interact::mesh::Mesh>,
     steady_due: bool,
@@ -168,7 +168,7 @@ impl BuildMode {
         }
     }
 
-    /// New game's stage's lots lit steadily (U-07R), written at the next frame.
+    /// New game's stage's lots lit steadily, written at the next frame.
     pub fn set_stage_lit_steady(&mut self, mesh: Option<client_render::interact::mesh::Mesh>) {
         self.stage_lit_steady = mesh;
         self.steady_due = true;
@@ -234,7 +234,7 @@ impl BuildMode {
                 y,
                 ..
             } if self.css.0 > 0.0 && self.scene_name.is_none() => {
-                // The pointer picks: the hover tile over the floor under it (`session.ts`), the thing under it.
+                // The pointer picks: the hover tile over the floor under it, the thing under it.
                 let (o, d) = camera.ray(*x, *y, self.css.0, self.css.1);
                 let storeys: &dyn Storeys = match &self.made {
                     Some(m) => &m.view,
@@ -813,7 +813,7 @@ impl BuildMode {
 }
 
 impl BuildMode {
-    /// What the session's Build mode shows (G-11's `BuildPreview`): the edges built for real where they can go (the
+    /// What the session's Build mode shows (`BuildPreview`): the edges built for real where they can go (the
     /// wall hole with them), the films, the arrows, the grid, the thing in hand. Called when its `rev` moved.
     pub fn show(&mut self, gpu: &Gpu, lot: &mut Lot, p: &client_game::build::BuildPreview) {
         if self.made.is_none() {
@@ -1000,7 +1000,7 @@ impl BuildMode {
         Some(parts)
     }
 
-    /// The thing hidden where it stands (`setHeldObject`): the one in hand, or one moved until its new place shows.
+    /// The thing hidden where it stands: the one in hand, or one moved until its new place shows.
     pub fn hold(&mut self, lot: &mut Lot, id: Option<f64>) {
         if self.held.as_ref().map(|h| h.0) == id {
             return;

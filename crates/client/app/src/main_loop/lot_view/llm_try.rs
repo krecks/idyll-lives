@@ -1,9 +1,9 @@
-//! The language model's device test and sample (`web/src/talk/talk.svelte.ts`, `talk/index.ts`; Settings > Voices'
+//! The language model's device test and sample (Settings > Voices'
 //! "On this computer" and "Try the model", and `__llmBench()`): the test (`client_ml::devices::run_device_test`) runs
 //! in the game's client over the game's own services (the voices' `Hub`, made if there is none), with the frames this
 //! thread draws meanwhile; its reports are the voices' (`voices::tests`), kept in `localStorage`
 //! (`littlelives.deviceTests.5`) through the shell. It runs on its own when the model's lines are chosen and it was not
-//! run here, and what it finds is applied to the settings (`applyReport`).
+//! run here, and what it finds is applied to the settings.
 //! (`client_ml::service::web`'s own `PageEnv` is the bench page's: it needs a window, this runs in the client worker.)
 
 use super::voices::{self, device_of, hub, hub_for, tests};
@@ -230,7 +230,7 @@ async fn run(
     devices::run_device_test(&mut env, &tests(), &mut store, text, device).await
 }
 
-/// "Test" (`testDevices`): the test where the model runs, and what it found applied to the settings (by `follow`). On
+/// "Test": the test where the model runs, and what it found applied to the settings (by `follow`). On
 /// Auto it tests the graphics card, and the processor if the card is missing or wanting; `again`: those already tested
 /// too (else only what has no result yet).
 pub fn test_devices(s: &Settings, again: bool, page: &str, link: Link, wake: Rc<dyn Fn()>) {
@@ -281,7 +281,7 @@ pub fn test_devices(s: &Settings, again: bool, page: &str, link: Link, wake: Rc<
     });
 }
 
-/// "Stop" (`stopDeviceTest`): the model unloads, what it was doing fails, nothing is kept.
+/// "Stop": the model unloads, what it was doing fails, nothing is kept.
 pub fn stop_device_test() {
     if devices::stop_device_test(&tests())
         && let Some(hub) = hub()
@@ -292,9 +292,9 @@ pub fn stop_device_test() {
     }
 }
 
-/// Each frame (`talk.svelte.ts`): the test run on its own while the model's lines are chosen and it was not run here
+/// Each frame: the test run on its own while the model's lines are chosen and it was not run here
 /// (once the GPU's name is known: results are kept per GPU; not again if the player stopped it), and what a test found
-/// applied to `s` (`applyReport`). The toast to show and for how long (ms) when that changed them.
+/// applied to `s`. The toast to show and for how long (ms) when that changed them.
 pub fn follow(
     s: &mut Settings,
     page: &str,
@@ -331,7 +331,7 @@ pub fn follow(
     Some(toast)
 }
 
-/// "Write a sample line" (`sampleLine`, then `speak` and `playClip`): a line for each of the test's moments in turn,
+/// "Write a sample line": a line for each of the test's moments in turn,
 /// said in a woman's voice.
 pub fn write_sample(s: &Settings, page: &str, wake: Rc<dyn Fn()>) {
     let at = TRY.with(|t| {
@@ -413,7 +413,7 @@ pub fn write_sample(s: &Settings, page: &str, wake: Rc<dyn Fn()>) {
     });
 }
 
-/// What Settings > Voices shows of the model (`llmStatus`, `deviceTest`, `deviceText`, the sample).
+/// What Settings > Voices shows of the model (its status, the device test and its text, the sample).
 pub fn tryout(s: &Settings) -> LlmTry {
     let setting = device_of(s.llm_device);
     let t = tests();

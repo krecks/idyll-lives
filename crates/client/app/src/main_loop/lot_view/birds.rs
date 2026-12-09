@@ -1,5 +1,5 @@
-//! The garden birds drawn (`pc/birds.ts`; the life is S-09's `client_scene::birds::Birds`): each species' model in its
-//! five parts (`BIRD_PARTS`, `splitParts`), made with the street's models (`make_parts`, the street's slots), its
+//! The garden birds drawn (the life is `client_scene::birds::Birds`): each species' model in its
+//! five parts (`BIRD_PARTS`), made with the street's models (`make_parts`, the street's slots), its
 //! copies on the lot's side core, a part's copies placed again when the birds wrote its matrices. They cast nothing.
 //! Where they live (`habitat`): the garden things outdoors, the street's plants, the woods near the viewed lot.
 
@@ -32,7 +32,7 @@ pub fn part_key(key: &str, k: usize) -> String {
     format!("{key}|{k}")
 }
 
-/// `splitParts`: which of `BIRD_PARTS` a piece is (the nearest of its nodes named so), -1 none (drawn with the body).
+/// Which of `BIRD_PARTS` a piece is (the nearest of its nodes named so), -1 none (drawn with the body).
 fn part_of(nodes: &[String]) -> i32 {
     nodes
         .iter()
@@ -41,7 +41,7 @@ fn part_of(nodes: &[String]) -> i32 {
 }
 
 /// The bird model `key`'s five parts made in `scene` (the street's slots first) and kept by the street: the pieces
-/// of no part with the body, as `pc/birds.ts` draws them.
+/// of no part with the body.
 pub fn make_parts(
     street: &mut Street,
     scene: &mut Scene,
@@ -227,7 +227,7 @@ impl BirdView for BirdDraw {
             perch_height: b["perchHeight"].as_f64().unwrap_or(0.0),
             pitch: b["pitch"].as_f64().unwrap_or(0.0),
         };
-        // (`splitParts`' rests in the entry's space: its pieces' `space`.)
+        // (The parts' rests in the entry's space: its pieces' `space`.)
         let model: Option<ModelEntryX> = serde_json::from_value(e.clone()).ok();
         let space = model.map_or(IDENTITY, |m| pieces(&m, file, &|_| None).space);
         let rests: Vec<_> = BIRD_PARTS
@@ -273,7 +273,7 @@ impl BirdView for BirdDraw {
             .push(Pending::Part(species as usize, part, m.to_vec()));
     }
 
-    /// The plants' sway at (x, z) per m² of height, as the wind shader bends them (`windSway`).
+    /// The plants' sway at (x, z) per m² of height, as the wind shader bends them.
     fn sway(&self, x: f64, z: f64) -> f64 {
         client_scene::nature::decor::wind_sway_at(self.wind[0], self.wind[1], x, z)
     }

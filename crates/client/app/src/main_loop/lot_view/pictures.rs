@@ -1,5 +1,5 @@
-//! Build mode's screens over the game (U-04): what they read of it (`LotView::build_view`), what they asked done
-//! (`LotView::build_after`), and their pictures drawn on the game's device (R-20): the catalog's pictures into the
+//! Build mode's screens over the game: what they read of it (`LotView::build_view`), what they asked done
+//! (`LotView::build_after`), and their pictures drawn on the game's device: the catalog's pictures into the
 //! item atlas (one a frame, a budgeted heavy job) and the item on its stage (the detail card's turntable, the colour
 //! studio) into a texture of its host's size, drawn only while it moves.
 
@@ -107,7 +107,7 @@ fn sun(renderer: &mut Renderer) -> SunShadow {
 }
 
 impl Pictures {
-    /// A model's paintable parts (`paintSlots` of its manifest entry), read once.
+    /// A model's paintable parts (of its manifest entry), read once.
     fn paint(&mut self, assets: Option<&Rc<Assets>>, model: &str) -> Vec<PaintSlot> {
         if let Some(p) = self.paints.get(model) {
             return p.clone();
@@ -433,7 +433,7 @@ impl LotView {
         };
         g.session.at(g.clock);
         ui.run(&mut g.session);
-        // The blueprints the session asked for (`saveBlueprint`, `buildBlueprint`).
+        // The blueprints the session asked for.
         for ask in std::mem::take(&mut *g.blueprint_asks.borrow_mut()) {
             match ask {
                 BlueprintAsk::Saved(name, Ok(data)) => match new_blueprint(&name, &data, None) {
