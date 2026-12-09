@@ -10,8 +10,7 @@
 #
 # Four jobs (rust, generated, tools, client), on GitHub's runners (the self-hosted one is gone,
 # 2026-12-06: its 30 GB disk filled up); tools/ci-runner.sh readies each: Rust, and the space the
-# runner's unused toolkits take freed for the build. Each job builds from nothing (no kept build), hence
-# the longer timeouts. `changes` and `test` only read the trees and the results. `test` waits for the four
+# runner's unused toolkits take freed for the build. `changes` and `test` only read the trees and the results. `test` waits for the four
 # and passes only when all four did (the generated worlds skipped counts as passed where they don't
 # run): the name the main branch's ruleset requires.
 #
@@ -34,8 +33,13 @@
 # look up nor save. When in doubt it runs: `changes` failing fails `test`, a failed or missing
 # lookup runs the job.
 #
-# The Rust build, Cargo's registry, the toolchain and Bun's packages stay on the runner between
-# jobs, so this workflow saves only the pass markers above (a few bytes each) in the Actions cache.
+# The Rust builds are kept in the Actions cache too (Swatinem/rust-cache, one per job: rust's dev build, tools'
+# `tools` profile, client's wasm release; Cargo's registry with each), and so are the client's wasm packages
+# (tools/wasm-cache.sh's store, keyed by the six packages' keys: an unchanged package is copied, not built).
+# Only a pull request and a push to main restore and save them (`CI_CACHE`); a pull request saves only what
+# main's caches don't already hold (a new Cargo.lock), under its own ref, so the repository's 10 GB holds
+# main's set. A tag and a run by hand build from nothing, as a clean checkout would: what a kept build hides
+# shows there.
 name: CI
 
 on:
@@ -57,6 +61,8 @@ env:
   # The slow tests (tools/ci-local.sh `sim`): on a release tag and by hand, not on a pull
   # request or a push to main.
   SLOW_TESTS: ${{ (startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch') && '1' || '' }}
+  # The kept Rust builds and wasm packages (see the top): a pull request and a push to main only.
+  CI_CACHE: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
 # Each step's commands are in tools/ci-local.sh (run there with no step, they all go: before a push
 # or a pull request).
@@ -129,6 +135,14 @@ jobs:
       - name: Rust toolchain and disk space
         if: steps.passed.outputs.cache-hit != 'true'
         run: tools/ci-runner.sh
+      - uses: Swatinem/rust-cache@v2
+        if: steps.passed.outputs.cache-hit != 'true' && env.CI_CACHE == 'true'
+        with:
+          shared-key: ci-rust
+      - uses: taiki-e/install-action@v2
+        if: steps.passed.outputs.cache-hit != 'true'
+        with:
+          tool: cargo-nextest
 
       - name: Formatting
         if: steps.passed.outputs.cache-hit != 'true'
@@ -203,6 +217,14 @@ jobs:
       - name: Rust toolchain and disk space
         if: steps.passed.outputs.cache-hit != 'true'
         run: tools/ci-runner.sh
+      - uses: Swatinem/rust-cache@v2
+        if: steps.passed.outputs.cache-hit != 'true' && env.CI_CACHE == 'true'
+        with:
+          shared-key: ci-tools
+      - uses: taiki-e/install-action@v2
+        if: steps.passed.outputs.cache-hit != 'true'
+        with:
+          tool: cargo-nextest
 
       # The repo's tools (crates/tools): a fresh character build against the committed set and its
       # checks, the object gate over every shipped model, the models' kernel, runner and families
@@ -276,7 +298,7 @@ jobs:
           key: ci-passed-tools-${{ needs.changes.outputs.tools-key }}
 
   # The Rust client's wasm modules as the release builds them (client, shell, sw, audio, ml, simworker; tools/wasm-cache.sh,
-  # kept on the machine by the module's inputs, so an unchanged module costs a copy) and held to their size budgets
+  # kept in the Actions cache by the module's inputs, so an unchanged module costs a copy) and held to their size budgets
   # (tools/ci-wasm-size.sh: client.wasm 10 MB gzip and 30 MB raw, shell 90 KB, ...; a module that grows more than 2 % over
   # tools/wasm-size-baseline.txt fails until the baseline moves in the same pull request, with its `twiggy top`). The
   # optimiser is binaryen's native wasm-opt (tools/ci-binaryen.sh), the one pages.yml uses. The crates' tests are the rust
@@ -304,6 +326,10 @@ jobs:
       - name: Rust toolchain and disk space
         if: steps.passed.outputs.cache-hit != 'true'
         run: tools/ci-runner.sh
+      - uses: Swatinem/rust-cache@v2
+        if: steps.passed.outputs.cache-hit != 'true' && env.CI_CACHE == 'true'
+        with:
+          shared-key: ci-client
       - name: Native wasm-opt
         if: steps.passed.outputs.cache-hit != 'true'
         run: tools/ci-binaryen.sh
@@ -312,9 +338,31 @@ jobs:
         with:
           tool: wasm-bindgen-cli@0.2.130
 
+      # The six packages' keys (tools/wasm-cache.sh key: what each is built from), and the store as last kept.
+      - name: Wasm package keys
+        id: wasm-keys
+        if: steps.passed.outputs.cache-hit != 'true' && env.CI_CACHE == 'true'
+        run: |
+          for p in client shell sw audio ml simworker; do echo "$p $(tools/wasm-cache.sh key "$p")"; done | tee "$RUNNER_TEMP/wasm-keys"
+          echo "key=$(sha256sum < "$RUNNER_TEMP/wasm-keys" | cut -c1-24)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        if: steps.passed.outputs.cache-hit != 'true' && env.CI_CACHE == 'true'
+        with:
+          path: ~/.cache/idyll-lives/wasm-pkg
+          key: wasm-pkg-${{ steps.wasm-keys.outputs.key }}
+          restore-keys: wasm-pkg-
+      # Only this run's packages kept, so the store saved holds six, not every one ever built.
+      - name: Older wasm packages dropped
+        if: steps.passed.outputs.cache-hit != 'true' && env.CI_CACHE == 'true'
+        run: |
+          while read -r p k; do
+            find ~/.cache/idyll-lives/wasm-pkg/"$p" -mindepth 1 -maxdepth 1 ! -name "$k" -exec rm -rf {} + 2>/dev/null || true
+          done < "$RUNNER_TEMP/wasm-keys"
+          du -sh ~/.cache/idyll-lives/wasm-pkg 2>/dev/null || true
+
       - name: Wasm modules and size budgets
         if: steps.passed.outputs.cache-hit != 'true'
-        # (CI sets $CI, which turns tools/wasm-cache.sh's kept builds off: on this machine they are the point.)
+        # (CI sets $CI, which turns tools/wasm-cache.sh's kept builds off; here they come from the Actions cache.)
         env:
           LL_WASM_CACHE: '1'
         run: tools/ci-local.sh wasm
