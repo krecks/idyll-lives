@@ -1,4 +1,4 @@
-//! The director's camera rig: a port of web/src/render/shared/cameraRig.ts (W0-063).
+//! The director's camera rig.
 //!
 //! The camera is not held by the rig (Rust has no shared reference to it): `set_shot` and `frame` take it as an argument.
 

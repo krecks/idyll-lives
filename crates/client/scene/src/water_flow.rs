@@ -1,4 +1,4 @@
-//! Water flow per land sample: a port of web/src/render/shared/waterFlow.ts (W0-080).
+//! Water flow per land sample.
 
 use crate::land_bake::chamfer;
 use client_base::js;
@@ -273,7 +273,7 @@ fn near(
     ]
 }
 
-/// The samples `lo..hi` (f64, as the TS rectangles) as indices, empty when none.
+/// The samples `lo..hi` (f64, as the rectangles) as indices, empty when none.
 fn span(lo: f64, hi: f64) -> std::ops::Range<usize> {
     let (lo, hi) = (lo.max(0.0), hi);
     if hi <= lo {
@@ -647,9 +647,9 @@ fn spread(field: &[f32], wet: &[u8], w: usize, d: usize, reach: usize) -> Vec<f3
     out
 }
 
-/// The flow of `rect` (samples) as texels of the flow map (`pc/water.ts`), RGBA8 row-major into `into`: R and G the way
+/// The flow of `rect` (samples) as texels of the flow map, RGBA8 row-major into `into`: R and G the way
 /// times the speed (x and z, 128 still), B the foam, A 255. `border` texels of still water round the land (the map is
-/// `cols + 2 border` across): read clamped at its edge, the map has no flow past the land. (The TS default is 0.)
+/// `cols + 2 border` across): read clamped at its edge, the map has no flow past the land.
 pub fn flow_texels(flow: &WaterFlow, rect: &LandRect, into: &mut [u8], border: usize) {
     let cols = flow.cols as usize;
     let across = cols + 2 * border;
@@ -819,9 +819,4 @@ mod tests {
         );
         assert_eq!((r.i0, r.j0, r.i1, r.j1), (0.0, 0.0, 26.0, 32.0));
     }
-
-    // not ported: waterFlow.test.ts "a generated river runs along its course..." needs macro (landDraft)
-    // not ported: waterFlow.test.ts "still water: a lake and the sea have no way..." needs landEdit (LandEditor)
-    // not ported: waterFlow.test.ts "a drawn river runs along the drag..." needs landEdit (LandEditor)
-    // not ported: waterFlow.test.ts "a rectangle worked out on its own is the whole land worked out there" needs landEdit (LandEditor)
 }

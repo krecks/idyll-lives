@@ -1,4 +1,4 @@
-//! A renderer's model files as they load: the policy of web/src/render/shared/modelFiles.ts (R-04), engine-free and
+//! A renderer's model files as they load: the policy, engine-free and
 //! without promises. The renderer asks for a file (`load`), runs the imports it is given (`next_import`) wherever it
 //! likes (a job worker), says how each went (`done`), and moves time on once a frame (`tick`: the background
 //! retries, and letting go of idle files).

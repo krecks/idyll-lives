@@ -1,4 +1,4 @@
-//! The menus' overview camera: a port of web/src/render/shared/overviewCamera.ts (W0-067).
+//! The menus' overview camera.
 
 use client_base::lens::{angle_delta, ease};
 use client_base::render_types::{TownShot, ViewRect};
@@ -6,7 +6,7 @@ use client_base::storeys::{StoreyLayout, ground_depth};
 
 /// How far (m, game space) a view offset (`ox`, `oy`: the picture moved by that much to the right and up, as
 /// `targetScreenOffset` has it) moves an orbit camera at `alpha`, `beta` and its target: along the view's right and up
-/// (a left-handed look-at, up y), into `out`. The camera is drawn from there (`pc/camera.ts` `setPose`), so what keeps
+/// (a left-handed look-at, up y), into `out`. The camera is drawn from there, so what keeps
 /// it clear of the land looks from there too.
 pub fn view_shift(alpha: f64, beta: f64, ox: f64, oy: f64, out: &mut [f64; 3]) -> [f64; 3] {
     if ox == 0.0 && oy == 0.0 {
@@ -156,7 +156,7 @@ pub struct OverviewPose {
 /// the focus box), glides between them (ease in-out), a slow drift and user nudges. Per frame it
 /// only does arithmetic on preallocated poses.
 pub struct OverviewCamera {
-    /// The camera it writes (TS holds a reference; here the rig owns it).
+    /// The camera it writes (the rig owns it).
     pub camera: OverviewCameraTarget,
     cur: Pose,
     from: Pose,
@@ -335,7 +335,7 @@ impl OverviewCamera {
     }
 
     /// Takes on `from`'s shot, pose, glide and the player's turn, zoom, tilt and pan, as if it had been this rig all along
-    /// (the TS's one `menuScene` rig across New game's steps; the RS draws step 1–2's land and step 3's town with two).
+    /// (New game draws step 1–2's land and step 3's town with two rigs, as one shot).
     /// Its own camera, land, bounds and arrival stay.
     pub fn take_player(&mut self, from: &OverviewCamera) {
         (self.cur, self.from, self.goal) = (from.cur, from.from, from.goal);
@@ -451,7 +451,7 @@ impl OverviewCamera {
         self.pan_z = self.pan_z.max(0f64.min(b.z0 - tz)).min(0f64.max(b.z1 - tz));
     }
 
-    /// Where the camera's target is now (m), and its distance from it: for a drag over the land (`PlayCanvasRenderer.dragTown`).
+    /// Where the camera's target is now (m), and its distance from it: for a drag over the land.
     pub fn pose(&self) -> OverviewPose {
         OverviewPose {
             tx: self.cur.tx,
@@ -1072,7 +1072,7 @@ mod tests {
         rig
     }
 
-    /// Where a ground point shows on the window (CSS pixels) through the pose, as `PlayCanvasRenderer`'s camera draws it.
+    /// Where a ground point shows on the window (CSS pixels) through the pose, as the camera draws it.
     fn project(pose: &OverviewCameraTarget, x: f64, y: f64, z: f64) -> (f64, f64) {
         let (alpha, beta, radius) = (pose.alpha, pose.beta, pose.radius);
         let e = [

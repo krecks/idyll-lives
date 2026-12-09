@@ -1,4 +1,4 @@
-//! The sky dome colour at a direction: a port of web/src/render/shared/skyMap.ts (W0-061).
+//! The sky dome colour at a direction.
 
 use client_base::noise::smoothstep;
 use std::f64::consts::PI;
@@ -46,7 +46,7 @@ pub fn dome_colour(sky: &DomeSky, dx: f64, dy: f64, dz: f64, out: &mut [f64; 3])
     }
 }
 
-/// Where a direction (`dx`, `dy`, `dz`, PlayCanvas space: the dome's own, game space, mirrored in z) falls among the
+/// Where a direction (`dx`, `dy`, `dz`, render space: the dome's own, game space, mirrored in z) falls among the
 /// dome's vertices (into `out`): its column, from 0 to `SKY_COLUMNS` - 1, and its row, from 0 (up) to `SKY_ROWS` - 1
 /// (down), between whole ones read between the vertices. As the shaders work it out.
 pub fn sky_cell(dx: f64, dy: f64, dz: f64, out: &mut [f64; 2]) {
@@ -62,7 +62,7 @@ pub fn sky_cell(dx: f64, dy: f64, dz: f64, out: &mut [f64; 2]) {
     out[1] = row;
 }
 
-/// The direction (PlayCanvas space) of the dome's vertex at `col`, `row` (whole), into `out`.
+/// The direction (render space) of the dome's vertex at `col`, `row` (whole), into `out`.
 pub fn sky_vertex(col: f64, row: f64, out: &mut [f64; 3]) {
     let a = row * PI / (SKY_ROWS - 1) as f64;
     let b = col * 2.0 * PI / (SKY_COLUMNS - 1) as f64;
@@ -71,7 +71,7 @@ pub fn sky_vertex(col: f64, row: f64, out: &mut [f64; 3]) {
     out[2] = libm::sin(a) * libm::sin(b);
 }
 
-/// The dome's colour behind a direction (PlayCanvas space, `sky.sun` in it too) as `gameSkyAt` works it out: its four
+/// The dome's colour behind a direction (render space, `sky.sun` in it too) as the shaders work it out: its four
 /// vertices' colours round it (`dome_colour`), read between them. For the tests.
 pub fn sky_colour_at(sky: &DomeSky, dx: f64, dy: f64, dz: f64) -> [f64; 3] {
     let mut cell = [0.0; 2];
@@ -139,7 +139,7 @@ mod tests {
         for row in 1..SKY_ROWS - 1 {
             for col in 0..SKY_COLUMNS {
                 let k = (row * SKY_COLUMNS + col) * 3;
-                // (Game space to PlayCanvas's: z mirrored.)
+                // (Game space to render space: z mirrored.)
                 let (x, y, z) = (positions[k], positions[k + 1], -positions[k + 2]);
                 sky_cell(x, y, z, &mut o);
                 assert!(close(o[1], row as f64, 6));
@@ -173,7 +173,7 @@ mod tests {
             SKY_COLUMNS * 20 + 10,
         ] {
             let (x, y, z) = (positions[k * 3], positions[k * 3 + 1], positions[k * 3 + 2]);
-            // (The dome's colour of its vertex in its own space, game space; the haze's in PlayCanvas's.)
+            // (The dome's colour of its vertex in its own space, game space; the haze's in render space.)
             let mut dome = [0.0; 3];
             dome_colour(&GAME, x, y, z, &mut dome);
             let haze = sky_colour_at(&e, x, y, -z);

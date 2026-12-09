@@ -1,4 +1,4 @@
-//! Door swing timing: a port of web/src/render/shared/doors.ts (W0-054).
+//! Door swing timing.
 
 use std::collections::HashSet;
 
@@ -70,7 +70,7 @@ pub fn door_cell(lead: f64) -> f64 {
     GATE_CELL.max(door_reach(lead))
 }
 
-/// A cell's key (`mover_cells`): the bits of the number the TS uses.
+/// A cell's key (`mover_cells`): the bits of one number for both.
 fn cell_key(cx: f64, cz: f64) -> u64 {
     ((cx + 1024.0) * 4096.0 + cz + 1024.0).to_bits()
 }
@@ -407,6 +407,4 @@ mod tests {
         let walk = found[0].strip_suffix(" / TICKS_PER_SECOND as f32").unwrap();
         assert_eq!(PACE, walk.parse::<f64>().unwrap());
     }
-
-    // not ported: shutDoors (all cases) need HousePlanner (render/shared/house)
 }

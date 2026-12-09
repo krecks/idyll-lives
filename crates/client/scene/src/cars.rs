@@ -1,8 +1,8 @@
-//! Households' cars as the street draws them (`render/shared/cars.ts`): their bodies (made of the street's plain-finish
+//! Households' cars as the street draws them: their bodies (made of the street's plain-finish
 //! primitives, `paint_car`), their paints, and where a house's car parks on its driveway (`park_car`), the same for the
 //! town as it is made, the menus' town and the game, so a car stands where the town showed it. The work taxi's look too
 //! (`paint_taxi`), and which of the snapshot's car rows is which (`car_row_at`, `car_row_is_taxi`). Where a car is drawn
-//! between two snapshots is `way` (`carWay.ts`).
+//! between two snapshots is `way`.
 //!
 //! Engine-neutral: the street and the moving cars draw them.
 
@@ -1817,12 +1817,11 @@ pub fn park_car(plot: &Rect, spot: &DriveEnd, always: bool) -> Option<ParkedCar>
 
 /// The car of the house on `plot` with the driveway `drive` (both on the town; the plot's street on its side `facing`, as
 /// `TownMeta.facing`: 0 north, 1 west, 2 south, 3 east), on the town: `park_car` with the plot laid out as the street
-/// lays it out (`street.ts` `layout`: turned a quarter when its street is east or west of it), so the town's cars
-/// (`game/town.ts`, the sim's `cars`) stand where the street drew them, look as it drew them and go on the same houses
+/// lays it out (turned a quarter when its street is east or west of it), so the town's cars
+/// (the sim's `cars`) stand where the street drew them, look as it drew them and go on the same houses
 /// (about four in five). `always`: a car even on a house the street would leave without one.
 pub fn house_car(plot: &Rect, facing: i32, drive: &Rect, always: bool) -> Option<ParkedCar> {
     let turned = facing % 2 == 1;
-    // (As `street.ts` `localRect`, `townPoint` and `townYaw`.)
     let laid = |r: &Rect| {
         if turned {
             Rect {
@@ -1864,7 +1863,7 @@ pub fn house_car(plot: &Rect, facing: i32, drive: &Rect, always: bool) -> Option
 
 // ---- garages ---------------------------------------------------------------------------
 
-/// Half a wall's thickness (as in `house.ts`).
+/// Half a wall's thickness.
 const WALL_HALF: f64 = 0.07;
 /// How far a garage keeps from the things on the lot (m): a tile, to use them from and walk round them by.
 const GARAGE_CLEAR: f64 = 1.0;
@@ -1883,7 +1882,7 @@ pub type HouseBox = Garage;
 
 /// The garage of the house (`h`: its wall box) on `plot` at the inner end of its driveway `d` (the street on its `front`
 /// side), when it has one (about seven in ten) and it fits clear of `blocked` (things on the lot, by `GARAGE_CLEAR`): wall
-/// centre lines. The town as it's made decides it (`game/town.ts`, the sim's `garages`), and so the menus and the game agree.
+/// centre lines. The town as it's made decides it (the sim's `garages`), and so the menus and the game agree.
 pub fn garage_for(
     plot: &Rect,
     h: &HouseBox,

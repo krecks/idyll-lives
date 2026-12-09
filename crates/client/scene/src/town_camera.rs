@@ -1,4 +1,4 @@
-//! The camera past the town view threshold: a port of web/src/render/shared/townCamera.ts (W0-066).
+//! The camera past the town view threshold.
 
 use std::sync::LazyLock;
 
@@ -484,7 +484,7 @@ mod tests {
         assert_eq!([o.target.x, o.target.z], [960.0, 40.0]);
     }
 
-    // (The TS test's canvas: its listeners' bodies are the orbit's own methods.)
+    // (The canvas's listeners' bodies are the orbit's own methods.)
     fn wheel(o: &mut OrbitControls, delta_y: f64) {
         o.wheel_event(delta_y, false);
     }

@@ -1,4 +1,4 @@
-//! Shade on the ground round things: a port of web/src/render/shared/groundShade.ts (W0-077).
+//! Shade on the ground round things.
 
 use std::sync::LazyLock;
 
@@ -16,8 +16,8 @@ use crate::tune::tuned;
 // lawn instead of lying on a picture of one.
 //
 // One byte a texel over the town's ground, as fine as the lawn's mask (`GRASS.townTexels` a metre), which it
-// shares a texture with (`pc/grass.ts`: the mask's second channel), so the blades and the ground under them
-// read it with the read they already make (`pc/shaders/grass.ts`): no draw, no pass, the same on every preset.
+// shares a texture with (the mask's second channel), so the blades and the ground under them
+// read it with the read they already make: no draw, no pass, the same on every preset.
 // Made again only round what changed (`update_ground_shade`): a big world's is millions of texels.
 // Paths, patios and floors don't read it (things there have their contact shadows, `contact_shadow`,
 // which the blades hide on a lawn).
@@ -199,7 +199,7 @@ pub fn ground_shade(world: &WorldStructure, n: f64, into: Option<Vec<u8>>) -> Ve
 /// `rects` (texels, last ones included: round what changed since, a thing bought, a fence built, `lawnChanges`): the
 /// same bytes as `ground_shade` makes, as long as nothing changed outside them and the things that stayed kept their
 /// order (as `lawnChanges` makes sure). `rects` None, or `out` of another size: all of it. The texels made again (None: all).
-/// (`out` is changed in place; the TS returns it as `shade`.)
+/// (`out` is changed in place.)
 pub fn update_ground_shade(
     world: &WorldStructure,
     n: f64,

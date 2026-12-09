@@ -1,11 +1,10 @@
-//! The viewed lot's placed things as logic, engine-free (S-02): the shared half of web/src/render/pc/lotContents.ts
-//! (which objects show, their templates' keys, their matrices, picking boxes, wall cutaway bits, things on tops, the
+//! The viewed lot's placed things as logic, engine-free (which objects show, their templates' keys, their matrices, picking boxes, wall cutaway bits, things on tops, the
 //! moving parts' buffers, glows of shades, screens and fires, contact shadows' copies, chairs pulled up, things hidden
-//! with their wall or ridden off, props at rest), pc/objectMotion.ts's `writeMoving`, and web/src/render/shared/
-//! tableTuck.ts (what is in front of a seat pulled up to a table).
+//! with their wall or ridden off, props at rest), the moving parts' poses (`write_moving`), and what is in front of a
+//! seat pulled up to a table.
 //!
-//! Rust shape: a "draw" of `object_motion` is a matrix buffer of `ObjectBuffers` (one a template's body, one a moving
-//! part, one the contact shadows): whoever draws (R-21) draws each template mesh from its buffer, and sends up the
+//! A "draw" of `object_motion` is a matrix buffer of `ObjectBuffers` (one a template's body, one a moving
+//! part, one the contact shadows): whoever draws each template mesh from its buffer, and sends up the
 //! buffers `ObjectBuffers::take_uploads` names. Templates are the renderer's: the build is in two steps, `plan` (which
 //! templates the shown things need) and `LotObjects::build` (given each template's `TemplateInfo`).
 
@@ -31,10 +30,10 @@ use crate::object_motion::{
     SlotPlaces, rest_poses,
 };
 
-/// The contact shadows' lift off the floor (m: `lotContents.ts` `CONTACT_LIFT`).
+/// The contact shadows' lift off the floor (m).
 pub const CONTACT_LIFT: f64 = 0.018;
 
-/// A light fitting's glass is lit this many times as bright as other glows (`lightUnits.ts` `LAMP_GLASS`).
+/// A light fitting's glass is lit this many times as bright as other glows.
 pub const LAMP_GLASS: f64 = 1.5;
 
 /// The lot as the renderer has it now: the storey in view, where each storey's rows are, and what's in view.
@@ -257,7 +256,7 @@ pub fn pick_box(
     b
 }
 
-/// The cutaway look bits that drop the wall a thing on a wall hangs on (`wallCutBits`, as house.ts `edgeMask`):
+/// The cutaway look bits that drop the wall a thing on a wall hangs on (`wallCutBits`, as the house's edge mask):
 /// looking towards a room on either side of it (along any tile it hangs across), and the way it faces.
 pub fn wall_cut_bits(world: &LotWorld, o: &ObjectPlacement, view: &dyn LotView) -> u32 {
     let w = world.width;
@@ -375,7 +374,7 @@ impl MotionHooks for ObjectBuffers {
         self.row(target.matrices, target.index)
     }
 
-    /// `pc/objectMotion.ts` `writeMoving`: each part's pose, then the instance's placement (posed in the part's own
+    /// Each part's pose, then the instance's placement (posed in the part's own
     /// frame, then placed), into the part's buffer.
     fn write_moving(&mut self, target: &MotionTarget, mut written: Option<&mut Vec<usize>>) {
         let Some(moving) = &target.moving else { return };
@@ -447,7 +446,7 @@ pub struct Glow {
     pub dirty: bool,
 }
 
-/// How lamps and rooms are lit now (`lamps.ts` drives it).
+/// How lamps and rooms are lit now.
 pub trait GlowLight {
     /// How far the shades glow (0 by day .. 1 at night).
     fn level(&self) -> f64;
@@ -1019,7 +1018,7 @@ impl LotObjects {
     }
 
     /// The tables the seats in the new world face, for the residents to pull their chairs up to; none pulled in yet.
-    /// `geometry`: template `n`'s meshes (model space positions and triangles; its CPU copy, R-04's flag).
+    /// `geometry`: template `n`'s meshes (model space positions and triangles; its CPU copy).
     fn pull_up_chairs(
         &mut self,
         world: &LotWorld,
@@ -1408,7 +1407,7 @@ impl LotObjects {
     }
 }
 
-// --- table tuck (shared/tableTuck.ts) -------------------------------------------------
+// --- table tuck -------------------------------------------------
 
 /// What a seat pulled up to a table has in front of it, in the seat's frame (from its middle, on its floor).
 #[derive(Clone, Debug, PartialEq)]
@@ -1623,7 +1622,7 @@ mod tests {
     use crate::object_motion::slot_place;
     use client_base::testing::merged_content;
 
-    /// Two storeys of 20 rows (`lotContents.ts`'s `LotView`), all in view.
+    /// Two storeys of 20 rows, all in view.
     struct Two;
     impl LotView for Two {
         fn storey(&self) -> f64 {
@@ -1663,8 +1662,8 @@ mod tests {
         motions_of(Some(&entry)).unwrap()
     }
 
-    // Goldens from the TS (`LotContents.pickBox`, `wallCutBits`, `slotPlace`, `tableRooms`, `nearestAhead`,
-    // `furthestAhead` on the shipped content, `bun -e`: S-02's notes).
+    // Recorded goldens (`pick_box`, `wall_cut_bits`, `slot_place`, `table_rooms`, `nearest_ahead`, `furthest_ahead`
+    // on the shipped content).
     #[test]
     fn picked_by_what_is_drawn_of_it_its_disc_on_a_top_or_its_tiles_held_open() {
         let c = content();
@@ -1771,7 +1770,7 @@ mod tests {
         );
     }
 
-    /// A box's 8 corners and 12 triangles (the TS golden's).
+    /// A box's 8 corners and 12 triangles (the golden's).
     fn cube(x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32) -> (Vec<f32>, Vec<u32>) {
         let p = vec![
             x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0,
@@ -1850,7 +1849,7 @@ mod tests {
         assert_eq!(nearest_ahead(room, 2.0, 0.1, 0.0, 1.0), f64::INFINITY);
     }
 
-    // Beyond the TS's cases: a build places each thing and its contact shadow; cutaway hides a wall thing and puts
+    // A build places each thing and its contact shadow; cutaway hides a wall thing and puts
     // it back; a ridden bike is hidden, shadow too.
     #[test]
     fn a_build_places_hides_with_walls_and_hides_what_is_ridden() {

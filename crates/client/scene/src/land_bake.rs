@@ -1,6 +1,6 @@
-//! Surveying land, pond quads, ray to ground: a port of web/src/render/shared/landBake.ts (W0-079).
+//! Surveying land, pond quads, ray to ground.
 //!
-//! The land as a height field (`game/land.ts`) on the renderer's side: surveyed from the land as it is drawn
+//! The land as a height field on the renderer's side: surveyed from the land as it is drawn
 //! (`bake_land`, in the render data worker), and what the drawing reads of it besides its heights: how far each
 //! point is from the water's edge (`wet_distance`), the water standing above the sea's level as quads
 //! (`pond_quads`), and where a ray from the eye meets the ground (`march_to_ground`, the brushes' picking).
@@ -497,7 +497,7 @@ pub const RIM_SAMPLES: u8 = 2;
 const RIM_TURN: u8 = 4;
 const RIM_ON: isize = 8;
 /// Past where the sea behind a rim turns away, the rim runs on while the sea is no more than this many samples in
-/// (`sea_rims`): the far shore bending into the edge, to where it leaves the edge's blend (`nature.ts` `BLEND_IN`, 8 m).
+/// (`sea_rims`): the far shore bending into the edge, to where it leaves the edge's blend (`nature::layout` `BLEND_IN`, 8 m).
 const RIM_BEND: u8 = 6;
 
 /// Where the sea's far shore meets the land's edge behind a rim of land (`carried_wet_edge_at`): for each edge sample, in
@@ -557,7 +557,7 @@ pub fn sea_rims(land: &Land, sd: Option<&[f32]>) -> Option<Vec<u16>> {
         let on = at(p - 1) == 0 && turns(q + 1, 1);
         if on || (at(q + 1) == 0 && turns(p - 1, -1)) {
             // (And on where the sea behind it turns away, while it is no more than `RIM_BEND` in: its far shore bending into
-            // the edge, the land between drawn into the sea past it as within 8 m of the edge it is, `nature.ts` `BLEND_IN`.)
+            // the edge, the land between drawn into the sea past it as within 8 m of the edge it is, `BLEND_IN`.)
             let step = if on { 1 } else { -1 };
             let mut end = if on { q } else { p };
             let mut k = 0;
@@ -962,7 +962,7 @@ pub struct Xyz {
 /// Where a ray from `origin` along `dir` (unit length, game space) first meets the ground `height` gives: marched
 /// in `step` m steps until it is below the ground, then bisected between the last two. `None` if it starts under the
 /// ground, or doesn't meet it within `reach` m (or rises past `top`, the land's highest, without meeting it).
-/// The TS defaults are `reach` 6000, `step` 2 and `top` `Infinity`.
+/// Usual values: `reach` 6000, `step` 2 and `top` `Infinity`.
 pub fn march_to_ground(
     origin: Xyz,
     dir: Xyz,
@@ -1413,5 +1413,5 @@ mod tests {
         );
     }
 
-    // The landBake.test.ts cases that need the landscape (LandscapeLayout) are in nature/tests/bake.rs (S-07).
+    // The cases that need the landscape (LandscapeLayout) are in nature/tests/bake.rs.
 }

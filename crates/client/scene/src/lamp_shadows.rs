@@ -1,6 +1,6 @@
-//! Which lamps cast shadows: a port of web/src/render/shared/lampShadows.ts (W0-055).
+//! Which lamps cast shadows.
 
-/// Which lamps cast shadows (engine-neutral; `pc/lampShadows.ts` draws them): the few nearest what the camera
+/// Which lamps cast shadows (engine-neutral): the few nearest what the camera
 /// looks at, each keeping its place until another is clearly nearer, so the choice doesn't flip while the camera
 /// rests between two lamps.
 ///
@@ -97,6 +97,4 @@ mod tests {
             vec![false, true]
         );
     }
-
-    // not ported: lampShadows.test.ts "lamps that light the room cast; ..." needs `lampCasts` (shared/house.ts).
 }

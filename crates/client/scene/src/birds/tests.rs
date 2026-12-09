@@ -1,6 +1,6 @@
-//! The ported `web/tests/birds.test.ts`: a day and a night of birds through a recording view, as recorded; a bird's parts
-//! as recorded, number for number; seed thrown on the lawn. The record is the TS's snapshot
-//! (`__snapshots__/birds.test.ts.snap`) and the recorded parts (`tests/golden/recorded/birds.json`), read as they are.
+//! A day and a night of birds through a recording view, as recorded; a bird's parts
+//! as recorded, number for number; seed thrown on the lawn. The record is the snapshot
+//! (`tests/golden/birds.snap`) and the recorded parts (`tests/golden/recorded/birds.json`), read as they are.
 
 use super::*;
 use client_base::protocol_world::WorldStructure;
@@ -12,7 +12,7 @@ use std::collections::HashMap;
 const SNAPSHOT: &str = include_str!("../../tests/golden/birds.snap");
 const FIXTURE: &str = include_str!("../../tests/golden/recorded/birds.json");
 
-/// A fixed sequence of numbers in 0..1 (the same every run): `tests/support/numbers.ts`.
+/// A fixed sequence of numbers in 0..1 (the same every run).
 fn numbers(seed: u32) -> Box<dyn FnMut() -> f64> {
     let mut s = seed;
     Box::new(move || {
@@ -98,7 +98,7 @@ impl BirdAssets for Rc<Manifest> {
     }
 }
 
-/// The recording view of the TS test: each species' look with its parts' counts and uploads.
+/// The recording view: each species' look with its parts' counts and uploads.
 struct Recorder {
     assets: Rc<Manifest>,
     log: Vec<String>,
@@ -173,7 +173,7 @@ impl BirdView for Recorder {
     fn dispose(&mut self) {}
 }
 
-/// The lot of the TS test (as `bench-results/stage9c/equal.ts`).
+/// The recorded lot.
 struct Lot {
     world: Rc<WorldStructure>,
     view: ViewRect,
@@ -313,7 +313,7 @@ fn birds_with(
     (Birds::new(view, assets, debugging, dice), warbler)
 }
 
-/// The TS test's hash of a text: FNV over the bytes read as 32-bit floats.
+/// The snapshot's hash of a text: FNV over the bytes read as 32-bit floats.
 fn fnv(text: &str) -> String {
     let mut h: u32 = 2166136261;
     for b in text.bytes() {
@@ -458,8 +458,8 @@ fn a_day_and_a_night_of_birds_as_recorded() {
             groups[0].remove(0);
             birds.set_habitat(lot.habitat(groups, f.hour));
         }
-        // (The TS's `await setQuality` here is a habitat begun and made stale by the next one, before anything
-        // finishes it: the preset is set and nothing else changes.)
+        // (A habitat begun here is made stale by the next one before anything finishes it: the preset is set and
+        // nothing else changes.)
         if n == 1800 {
             let _ = birds.set_quality(BirdQuality {
                 count: 6.0,

@@ -1,4 +1,4 @@
-//! Ported from web/tests/grass.test.ts "a wall whose shade is tuned to reach further": made again as far, as grown
+//! A wall whose shade is tuned to reach further: made again as far, as grown
 //! afresh. Its own test binary: the tune (`?tune=shade.wall:0.65,3.5`, as the bench's look sheets ask) is read once per
 //! process, before anything reads the ground's shade.
 
@@ -27,7 +27,7 @@ impl GrassLand for Flat {
     }
 }
 
-/// The TS test's two-storey town (`grass.test.ts` `town()`), as far as its walls and rooms go.
+/// A two-storey town, as far as its walls and rooms go.
 fn town() -> WorldStructure {
     let (width, sd) = (40usize, 30usize);
     let mut rooms = vec![0; width * sd * 2];

@@ -1,4 +1,4 @@
-//! Build effects and the particle simulation: a port of web/src/render/shared/buildFx.ts (W0-069).
+//! Build effects and the particle simulation.
 //!
 //! `ParticleSim`: the sparkles' and dust's CPU particle system (clean-room/spec/particles.md).
 //!
@@ -297,8 +297,7 @@ impl<T: PopInstance, H: BuildEffectsHost<T>> BuildEffectsCore<T, H> {
 }
 
 /// Damped spring from 0 to 1: grows in, overshoots by ~20% and settles. Squash and stretch on y. The scale goes before
-/// the placement (`Scaling(xz, y, xz)` times `base`: its rows scaled, in single precision as the game's matrices are,
-/// `shared/math.ts`).
+/// the placement (`Scaling(xz, y, xz)` times `base`: its rows scaled, in single precision as the game's matrices are).
 fn write_pop<T: PopInstance, H: BuildEffectsHost<T>>(host: &mut H, p: &mut Pop<T>, age: f64) {
     let done = age >= POP_TIME;
     let xz = client_base::js::fround(if done {
