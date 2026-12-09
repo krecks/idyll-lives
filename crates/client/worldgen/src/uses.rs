@@ -299,6 +299,8 @@ mod tests {
     use super::*;
     use crate::open_draft::OpenWorldDraft;
     use client_base::protocol_town::{RoadEnd, RoadPlan};
+    use client_base::testing::check_golden;
+    use serde_json::json;
     use std::collections::BTreeMap;
 
     /// A layer's cells, `cols` x `rows`, painted with a few blocks of each use.
@@ -527,14 +529,8 @@ mod tests {
     #[test]
     fn goldens() {
         #[derive(serde::Deserialize)]
-        #[serde(rename_all = "camelCase")]
         struct G {
             codes: Vec<f64>,
-            uses: String,
-            empty: String,
-            layout: String,
-            no_centre: String,
-            no_open: String,
             roads: Vec<RoadPlan>,
             greens: Vec<Vec<[f64; 2]>>,
             areas: Vec<client_base::protocol_town::TownArea>,
@@ -542,17 +538,26 @@ mod tests {
         }
         let g: G = serde_json::from_str(include_str!("../goldens/uses.json")).unwrap();
         let uses = pack_uses(&g.codes, 100.0, 80.0);
-        assert_eq!(uses_hash(Some(&uses)), g.uses);
-        assert_eq!(uses_hash(Some(&uses_empty(13.0, 7.0))), g.empty);
+        let uses_h = uses_hash(Some(&uses));
+        let empty = uses_hash(Some(&uses_empty(13.0, 7.0)));
         let mut open = open_with(uses);
         open.areas = g.areas;
         let mut plan = plan_with(g.roads, open);
         plan.depth = 320.0;
         plan.greens = g.greens;
-        assert_eq!(layout_hash(&plan), g.no_centre);
+        let no_centre = layout_hash(&plan);
         plan.open.as_mut().unwrap().centre = Some(g.centre);
-        assert_eq!(layout_hash(&plan), g.layout);
+        let layout = layout_hash(&plan);
         plan.open = None;
-        assert_eq!(layout_hash(&plan), g.no_open);
+        check_golden(
+            "crates/client/worldgen/goldens/uses.json",
+            [
+                ("/uses", json!(uses_h)),
+                ("/empty", json!(empty)),
+                ("/noCentre", json!(no_centre)),
+                ("/layout", json!(layout)),
+                ("/noOpen", json!(layout_hash(&plan))),
+            ],
+        );
     }
 }

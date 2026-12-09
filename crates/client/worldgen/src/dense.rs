@@ -1207,8 +1207,8 @@ mod tests {
             });
             check.same(
                 &format!("{label} flats"),
-                pass.centre_flats(rand, 3, 0) as f64,
-                g["flats"].as_f64().unwrap(),
+                pass.centre_flats(rand, 3, 0),
+                &g["flats"],
             );
             pass.lay(rand, None, None);
             let country: Vec<usize> = town
@@ -1221,11 +1221,7 @@ mod tests {
             pass.approaches(rand, &country, &|_, _| true);
             let (slots, places) = pass.result();
             check.canon(&format!("{label} slots"), &slots, &g["slots"]);
-            check.same(
-                &format!("{label} count"),
-                slots.len() as f64,
-                g["count"].as_f64().unwrap(),
-            );
+            check.same(&format!("{label} count"), slots.len(), &g["count"]);
             check.canon(&format!("{label} places"), &places, &g["places"]);
             let mut raised = slots.clone();
             let outlines: Vec<Vec<Pt>> = open
@@ -1318,11 +1314,7 @@ mod tests {
                 })
                 .collect();
             let filled = dpass.fill_points(0, &points, rand, &kinds_at);
-            check.same(
-                &format!("{label} filled"),
-                filled.iter().map(|&i| i as f64).collect::<Vec<_>>(),
-                serde_json::from_value::<Vec<f64>>(g["filled"].clone()).unwrap(),
-            );
+            check.same(&format!("{label} filled"), &filled, &g["filled"]);
             let (slots, places) = dpass.result();
             check.canon(&format!("{label} draft slots"), &slots, &g["draftSlots"]);
             check.canon(&format!("{label} draft places"), &places, &g["draftPlaces"]);
@@ -1330,7 +1322,7 @@ mod tests {
             check.same(
                 &format!("{label} designs"),
                 designs(&mut || r.next()),
-                serde_json::from_value::<Vec<f64>>(g["designs"].clone()).unwrap(),
+                &g["designs"],
             );
         }
         check.done("dense");

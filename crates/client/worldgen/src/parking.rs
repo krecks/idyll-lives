@@ -542,7 +542,6 @@ mod golden {
     use crate::centre::tests::{from, goldens as centres, mask_hash};
     use crate::world::tests::same;
     use serde::Serialize;
-    use serde_json::Value;
 
     #[derive(Serialize)]
     struct Laid<'a> {
@@ -563,7 +562,7 @@ mod golden {
     /// against `goldens/parking.json` (the frontage is `town::frontage_of`'s).
     #[test]
     fn car_parks_match_the_goldens() {
-        let g: Value = serde_json::from_str(include_str!("../goldens/parking.json")).unwrap();
+        let g = crate::bless::file("parking.json", include_str!("../goldens/parking.json"));
         for (c, p) in centres()
             .as_array()
             .unwrap()
@@ -655,10 +654,11 @@ mod golden {
             let (bays, car_parks) = clear_of_drives(&all, &drives);
             same("cleared bays", &bays, &p["cleared"]["bays"]);
             same("cleared parks", &car_parks, &p["cleared"]["carParks"]);
-            assert_eq!(mask_hash(&ground.mask()), p["mask"].as_f64().unwrap());
-            assert_eq!(
-                by_square(&roads, &front, from(&c["middle"])).len() as u64,
-                p["square"].as_u64().unwrap()
+            same("mask", &mask_hash(&ground.mask()), &p["mask"]);
+            same(
+                "square",
+                &by_square(&roads, &front, from(&c["middle"])).len(),
+                &p["square"],
             );
             let r = Rect {
                 x: 0.0,
@@ -667,10 +667,7 @@ mod golden {
                 d: 20.0,
                 look: None,
             };
-            assert_eq!(
-                beside_place(&front, 1, &r).len() as u64,
-                p["beside"].as_u64().unwrap()
-            );
+            same("beside", &beside_place(&front, 1, &r).len(), &p["beside"]);
             let rects: Vec<Rect> = all
                 .iter()
                 .flat_map(|l| l.bays.iter().map(|b| bay_rect(b.x, b.z, b.yaw)))
@@ -684,5 +681,6 @@ mod golden {
                 &p["parkRects"],
             );
         }
+        crate::bless::done();
     }
 }

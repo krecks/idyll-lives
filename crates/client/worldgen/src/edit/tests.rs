@@ -21,8 +21,7 @@ use client_base::content_index::Content;
 use client_base::protocol_town::{TownSize, Villages};
 
 pub(crate) fn goldens() -> &'static Value {
-    static G: OnceLock<Value> = OnceLock::new();
-    G.get_or_init(|| serde_json::from_str(include_str!("../../goldens/editor.json")).unwrap())
+    crate::bless::file("editor.json", include_str!("../../goldens/editor.json"))
 }
 
 pub(crate) fn opts(town: Option<TownSize>, villages: Option<Villages>) -> PartialWorldOptions {
@@ -62,7 +61,7 @@ impl Check {
             std::fs::write(format!("{dir}.{file}.json"), canon(&draft_value(d))).unwrap();
         }
         let w = self.want(label);
-        if w.as_str() != Some(hash(d).as_str()) {
+        if crate::bless::held(hash(d).into(), w).is_err() {
             self.bad.push(label.into());
         }
     }
@@ -92,20 +91,21 @@ impl Check {
             }
         };
         let w = self.want(label);
-        if canon(w) != canon(&got) {
+        if let Err(got) = crate::bless::held(got, w) {
             self.bad
                 .push(format!("{label}: {} ≠ {}", canon(&got), canon(w)));
         }
     }
     pub fn value(&mut self, label: &str, v: Value) {
         let w = self.want(label);
-        if canon(w) != canon(&v) {
+        if let Err(v) = crate::bless::held(v, w) {
             let (a, b) = (canon(&v), canon(w));
             let cut = |s: &str| s.chars().take(400).collect::<String>();
             self.bad.push(format!("{label}: {} ≠ {}", cut(&a), cut(&b)));
         }
     }
     pub fn done(self) {
+        crate::bless::done();
         assert!(
             self.bad.is_empty(),
             "{} differ from the golden:\n{}",

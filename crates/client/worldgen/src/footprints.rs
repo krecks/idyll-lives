@@ -247,6 +247,8 @@ pub fn rect_poly(r: &Rect) -> Vec<Pt> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use client_base::testing::check_golden;
+    use serde_json::json;
 
     // Values below are worked by hand.
     fn rect(x: f64, z: f64, w: f64, d: f64) -> Rect {
@@ -314,50 +316,16 @@ mod tests {
     #[test]
     fn goldens() {
         #[derive(serde::Deserialize)]
-        #[serde(rename_all = "camelCase")]
         struct G {
             t: Pt,
             n: Pt,
-            rect: Vec<Pt>,
             penta: Vec<Pt>,
             lots: Vec<Vec<Pt>>,
-            area: [f64; 3],
-            ccw: Vec<Pt>,
-            overlaps: [bool; 3],
-            to_outline: [f64; 3],
-            tiles: [Vec<f64>; 2],
-            fill: [Vec<usize>; 2],
-            faces: [bool; 4],
         }
         let g: G = serde_json::from_str(include_str!("../goldens/footprints.json")).unwrap();
-        assert_eq!(rect_from([20.3, 14.1], g.t, g.n, 9.4, 6.2), g.rect);
+        let rect = rect_from([20.3, 14.1], g.t, g.n, 9.4, 6.2);
         let cw: Vec<Pt> = g.penta.iter().rev().copied().collect();
-        assert_eq!(
-            [
-                signed_area2(&g.rect),
-                signed_area2(&g.penta),
-                signed_area2(&cw)
-            ],
-            g.area
-        );
-        assert_eq!(*ccw(&mut cw.clone()), g.ccw);
         let sq = rect_from([13.0, 5.0], [1.0, 0.0], [0.0, 1.0], 4.0, 4.0);
-        assert_eq!(
-            [
-                overlaps(&g.rect, &g.penta, 0.05),
-                overlaps(&g.penta, &sq, 0.05),
-                overlaps(&g.penta, &sq, 3.0)
-            ],
-            g.overlaps
-        );
-        assert_eq!(
-            [
-                to_outline(&g.rect, 21.0, 15.0),
-                to_outline(&g.penta, 30.0, -2.0),
-                to_outline(&g.penta, 7.0, 7.0)
-            ],
-            g.to_outline
-        );
         let tiles = |p: &[Pt], grow: f64| {
             let mut o = Vec::new();
             tiles_of(p, grow, &mut |x, z| {
@@ -366,16 +334,12 @@ mod tests {
             });
             o
         };
-        assert_eq!(tiles(&g.rect, 0.0), g.tiles[0]);
-        assert_eq!(tiles(&g.penta, 0.5), g.tiles[1]);
         let fill = |p: &[Pt], w: usize, d: usize| {
             let mut o = Vec::new();
             fill_poly(p, w, d, &mut |i| o.push(i));
             o
         };
-        assert_eq!(fill(&g.rect, 40, 30), g.fill[0]);
-        assert_eq!(fill(&g.penta, 12, 12), g.fill[1]);
-        let roads: Vec<RoadPlan> = serde_json::from_value(serde_json::json!([
+        let roads: Vec<RoadPlan> = serde_json::from_value(json!([
             { "points": [[0, 30], [10, 30.5], [20, 32], [30, 35], [40, 40], [48, 47]], "width": 7, "ends": ["out", "out"] },
             { "points": [[0, 5], [50, 5]], "width": 2, "ends": ["out", "out"], "kind": "trail" },
         ]))
@@ -385,6 +349,42 @@ mod tests {
         let faces: Vec<bool> = (0..4)
             .map(|k| faces_road(&g.lots[k], &roads, &index, slack[k]))
             .collect();
-        assert_eq!(faces, g.faces);
+        check_golden(
+            "crates/client/worldgen/goldens/footprints.json",
+            vec![
+                (
+                    "/area",
+                    json!([
+                        signed_area2(&rect),
+                        signed_area2(&g.penta),
+                        signed_area2(&cw)
+                    ]),
+                ),
+                ("/ccw", json!(*ccw(&mut cw.clone()))),
+                (
+                    "/overlaps",
+                    json!([
+                        overlaps(&rect, &g.penta, 0.05),
+                        overlaps(&g.penta, &sq, 0.05),
+                        overlaps(&g.penta, &sq, 3.0)
+                    ]),
+                ),
+                (
+                    "/toOutline",
+                    json!([
+                        to_outline(&rect, 21.0, 15.0),
+                        to_outline(&g.penta, 30.0, -2.0),
+                        to_outline(&g.penta, 7.0, 7.0)
+                    ]),
+                ),
+                ("/tiles", json!([tiles(&rect, 0.0), tiles(&g.penta, 0.5)])),
+                (
+                    "/fill",
+                    json!([fill(&rect, 40, 30), fill(&g.penta, 12, 12)]),
+                ),
+                ("/faces", json!(faces)),
+                ("/rect", json!(rect)),
+            ],
+        );
     }
 }

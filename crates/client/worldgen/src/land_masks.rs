@@ -318,6 +318,8 @@ pub fn unrle(runs: &[f64], size: usize) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use client_base::testing::check_golden;
+    use serde_json::json;
 
     #[test]
     fn simplify_drops_collinear_points() {
@@ -382,39 +384,47 @@ mod tests {
     #[test]
     fn goldens() {
         #[derive(serde::Deserialize)]
-        #[serde(rename_all = "camelCase")]
         struct G {
             wiggle: Vec<Pt>,
             ring: Vec<Pt>,
             mask: Vec<u8>,
-            simplify: [Vec<Pt>; 2],
-            simplify_ring: [Vec<Pt>; 2],
-            chaikin: [Vec<Pt>; 2],
-            outlines: [Vec<Vec<Pt>>; 2],
-            rasterize: [Vec<u8>; 2],
-            rle: [Vec<f64>; 2],
         }
         let g: G = serde_json::from_str(include_str!("../goldens/land_masks.json")).unwrap();
-        assert_eq!(simplify(&g.wiggle, 0.5), g.simplify[0]);
-        assert_eq!(simplify(&g.wiggle, 1.5), g.simplify[1]);
-        assert_eq!(simplify_ring(&g.ring, 0.3), g.simplify_ring[0]);
-        assert_eq!(simplify_ring(&g.ring, 1.0), g.simplify_ring[1]);
-        assert_eq!(chaikin(&g.wiggle[..6]), g.chaikin[0]);
-        assert_eq!(chaikin(&g.ring[..5]), g.chaikin[1]);
-        assert_eq!(
-            outlines(&g.mask, 14, 12, 6.0, MACRO_CELL, f64::INFINITY),
-            g.outlines[0]
-        );
-        assert_eq!(outlines(&g.mask, 14, 12, 3.0, 8.0, 5.0), g.outlines[1]);
         let moved: Vec<Pt> = g.ring.iter().map(|[x, z]| [x + 12.0, z + 12.0]).collect();
-        assert_eq!(rasterize(&[moved], 24, 24), g.rasterize[0]);
         let polys = vec![
             vec![[1.5, 0.5], [9.2, 2.0], [4.0, 7.7]],
             vec![[5.0, 5.0], [7.0, 5.0], [7.0, 7.0], [5.0, 7.0]],
         ];
-        assert_eq!(rasterize(&polys, 10, 8), g.rasterize[1]);
-        assert_eq!(rle(&g.mask), g.rle[0]);
-        assert_eq!(unrle(&g.rle[0], g.mask.len()), g.mask);
-        assert_eq!(rle(&[1, 1, 0, 2, 2, 2]), g.rle[1]);
+        let runs = rle(&g.mask);
+        assert_eq!(unrle(&runs, g.mask.len()), g.mask);
+        check_golden(
+            "crates/client/worldgen/goldens/land_masks.json",
+            [
+                (
+                    "/simplify",
+                    json!([simplify(&g.wiggle, 0.5), simplify(&g.wiggle, 1.5)]),
+                ),
+                (
+                    "/simplifyRing",
+                    json!([simplify_ring(&g.ring, 0.3), simplify_ring(&g.ring, 1.0)]),
+                ),
+                (
+                    "/chaikin",
+                    json!([chaikin(&g.wiggle[..6]), chaikin(&g.ring[..5])]),
+                ),
+                (
+                    "/outlines",
+                    json!([
+                        outlines(&g.mask, 14, 12, 6.0, MACRO_CELL, f64::INFINITY),
+                        outlines(&g.mask, 14, 12, 3.0, 8.0, 5.0)
+                    ]),
+                ),
+                (
+                    "/rasterize",
+                    json!([rasterize(&[moved], 24, 24), rasterize(&polys, 10, 8)]),
+                ),
+                ("/rle", json!([runs, rle(&[1, 1, 0, 2, 2, 2])])),
+            ],
+        );
     }
 }

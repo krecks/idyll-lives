@@ -2794,14 +2794,14 @@ mod tests {
         if let Ok(dir) = std::env::var("G05_FULL") {
             std::fs::write(format!("{dir}.sample"), &got).unwrap();
         }
-        assert_eq!(
-            got.encode_utf16().count() as u64,
-            want["length"].as_u64().unwrap()
+        let length = got.encode_utf16().count();
+        crate::bless::check("length", length.into(), &want["length"]);
+        crate::bless::check(
+            "hash",
+            crate::housegen::tests::fnv(&got).into(),
+            &want["hash"],
         );
-        assert_eq!(
-            crate::housegen::tests::fnv(&got),
-            want["hash"].as_str().unwrap()
-        );
+        crate::bless::done();
     }
 
     // How long a building of flats and a house take to make (`cargo test -p client-worldgen measure -- --ignored

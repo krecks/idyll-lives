@@ -865,7 +865,7 @@ mod tests {
     // `fence_runs` over seeded fences (`rides.json` `runs`): runs of one style along both axes, gates on their own.
     #[test]
     fn fence_runs_match_the_goldens() {
-        let g: Value = serde_json::from_str(include_str!("../goldens/rides.json")).unwrap();
+        let g = crate::bless::file("rides.json", include_str!("../goldens/rides.json"));
         for case in g["runs"].as_array().unwrap() {
             let style = |s: &str| if s == "picket" { PICKET } else { HEDGE };
             let fences: Vec<TownFence> = case["fences"]
@@ -880,17 +880,18 @@ mod tests {
                     style: style(f["style"].as_str().unwrap()),
                 })
                 .collect();
-            let want: Vec<FenceRun> = case["runs"]
-                .as_array()
-                .unwrap()
+            let got: Vec<Value> = fence_runs(&fences)
                 .iter()
-                .map(|r| FenceRun {
-                    line: serde_json::from_value(r["line"].clone()).unwrap(),
-                    style: style(r["style"].as_str().unwrap()),
-                    gate: r["gate"] == true,
+                .map(|r| {
+                    let mut o = serde_json::json!({ "line": r.line, "style": r.style });
+                    if r.gate {
+                        o["gate"] = true.into();
+                    }
+                    o
                 })
                 .collect();
-            assert_eq!(fence_runs(&fences), want);
+            crate::bless::check("runs", got.into(), &case["runs"]);
         }
+        crate::bless::done();
     }
 }

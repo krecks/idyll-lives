@@ -393,8 +393,8 @@ mod tests {
     use crate::housegen_types::GardenSize;
     use serde_json::Value;
 
-    fn goldens() -> Value {
-        serde_json::from_str(include_str!("../goldens/rides.json")).unwrap()
+    fn goldens() -> &'static Value {
+        crate::bless::file("rides.json", include_str!("../goldens/rides.json"))
     }
     fn from<T: serde::de::DeserializeOwned>(v: &Value) -> T {
         serde_json::from_value(v.clone()).unwrap()
@@ -414,13 +414,10 @@ mod tests {
                 case["at"]["x"].as_f64().unwrap(),
                 case["at"]["z"].as_f64().unwrap(),
             ];
-            let want: Vec<String> = from(&case["rides"]);
-            assert_eq!(
-                rides_for(content(), &h, case["car"].as_bool().unwrap(), at),
-                want,
-                "{case}"
-            );
+            let got = rides_for(content(), &h, case["car"].as_bool().unwrap(), at);
+            crate::bless::check("rides", got.into(), &case["rides"]);
         }
+        crate::bless::done();
     }
 
     #[test]
@@ -466,8 +463,9 @@ mod tests {
                 case["at"]["z"].as_f64().unwrap(),
             );
             let got = place_rides(content(), &ride_lot, &defs, &|k| hash(ax, az, 90.0 + k));
-            let want: Vec<Placement> = from(&case["placed"]);
-            assert_eq!(got, want, "seed {}", case["seed"]);
+            let got = serde_json::to_value(got).unwrap();
+            crate::bless::check(&format!("seed {}", case["seed"]), got, &case["placed"]);
         }
+        crate::bless::done();
     }
 }

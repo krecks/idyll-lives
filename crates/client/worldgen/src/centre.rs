@@ -615,8 +615,8 @@ pub(crate) mod tests {
     use crate::world::tests::same;
     use serde_json::Value;
 
-    pub(crate) fn goldens() -> Value {
-        serde_json::from_str(include_str!("../goldens/centre.json")).unwrap()
+    pub(crate) fn goldens() -> &'static Value {
+        crate::bless::file("centre.json", include_str!("../goldens/centre.json"))
     }
     pub(crate) fn from<T: serde::de::DeserializeOwned>(v: &Value) -> T {
         serde_json::from_value(v.clone()).unwrap()
@@ -644,7 +644,7 @@ pub(crate) mod tests {
             let all: Vec<usize> = (0..roads.len()).collect();
             let got = choose_centre(&roads, &all, from(&c["middle"]), &mut ground, 0.0, &steep);
             same(&format!("centre {}", c["seed"]), &got, &c["centre"]);
-            assert_eq!(mask_hash(&ground.mask()), c["maskTaken"].as_f64().unwrap());
+            same("maskTaken", &mask_hash(&ground.mask()), &c["maskTaken"]);
             let centre = got.unwrap();
             let lots: Vec<(Rect, bool)> = c["lots"]
                 .as_array()
@@ -687,5 +687,6 @@ pub(crate) mod tests {
                 &c["crossing"],
             );
         }
+        crate::bless::done();
     }
 }

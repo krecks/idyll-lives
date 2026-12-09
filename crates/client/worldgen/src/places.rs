@@ -963,8 +963,8 @@ mod tests {
     use serde_json::Value;
     use std::collections::BTreeMap;
 
-    fn goldens() -> Value {
-        serde_json::from_str(include_str!("../goldens/places.json")).unwrap()
+    fn goldens() -> &'static Value {
+        crate::bless::file("places.json", include_str!("../goldens/places.json"))
     }
     fn from<T: serde::de::DeserializeOwned>(v: &Value) -> T {
         serde_json::from_value(v.clone()).unwrap()
@@ -1229,12 +1229,7 @@ mod tests {
                 );
             }
             for (i, p) in places.iter().enumerate() {
-                assert_eq!(
-                    civic_of(Some(p)) as i64,
-                    d["civicOf"][i].as_i64().unwrap(),
-                    "{}",
-                    p.name
-                );
+                same(&p.name, &(civic_of(Some(p)) as i64), &d["civicOf"][i]);
             }
             same("size", &draft_size(&dr), &d["size"]);
         }
@@ -1248,6 +1243,8 @@ mod tests {
             hours,
             hours_for(&LOT_HOURS, &["education"], &c.career_categories)
         );
+
+        crate::bless::done();
     }
 
     /// Layouts, units, names, hours, `by_need`, `area_size` against `goldens/places.json`.
@@ -1276,7 +1273,7 @@ mod tests {
                     )
                 }
             };
-            assert_eq!(id, e["id"], "{e}");
+            same(&e.to_string(), &id, &e["id"]);
         }
         for e in g["ofTemplate"].as_array().unwrap() {
             same(
@@ -1317,7 +1314,7 @@ mod tests {
                 );
             }
             for (k, n) in PLACE_KINDS.iter().zip(e["kinds"].as_array().unwrap()) {
-                assert_eq!(place_name(*k, &mut namer), n[1], "{k:?}");
+                same(&format!("{k:?}"), &place_name(*k, &mut namer), &n[1]);
             }
             let mut want: Vec<String> = strings(&e["taken"]);
             let mut got: Vec<String> = taken.into_iter().collect();
@@ -1361,5 +1358,6 @@ mod tests {
                 &e[2],
             );
         }
+        crate::bless::done();
     }
 }

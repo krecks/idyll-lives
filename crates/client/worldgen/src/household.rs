@@ -1165,8 +1165,9 @@ mod golden {
     fn a_numbers_base_36_matches_the_golden() {
         for pair in goldens()["radix"].as_array().unwrap() {
             let v = pair[0].as_f64().unwrap();
-            assert_eq!(fraction_radix36(v), pair[1].as_str().unwrap(), "{v}");
+            crate::bless::check(&v.to_string(), fraction_radix36(v).into(), &pair[1]);
         }
+        crate::bless::done();
         assert_eq!(fraction_radix36(0.0), "0");
         assert_eq!(fraction_radix36(0.5), "0.i");
     }
@@ -1192,7 +1193,7 @@ mod golden {
             check.same(
                 &format!("household {seed} name"),
                 h.name.as_str(),
-                g["name"].as_str().unwrap(),
+                &g["name"],
             );
         }
         let mut parents: Vec<Appearance> = Vec::new();
@@ -1231,12 +1232,9 @@ mod golden {
     fn grey_hair_matches_the_golden() {
         for g in goldens()["greyed"].as_array().unwrap() {
             let (hex, amount) = (g[0].as_str().unwrap(), g[1].as_f64().unwrap());
-            assert_eq!(
-                greyed(hex, amount),
-                g[2].as_str().unwrap(),
-                "{hex} {amount}"
-            );
-            assert_eq!(is_grey_hair(hex), g[3].as_bool().unwrap(), "{hex}");
+            crate::bless::check(hex, greyed(hex, amount).into(), &g[2]);
+            crate::bless::check(hex, is_grey_hair(hex).into(), &g[3]);
         }
+        crate::bless::done();
     }
 }

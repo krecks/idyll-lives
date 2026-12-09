@@ -2217,18 +2217,22 @@ mod tests {
     //! ground, the land graded and eased, the limits measured, the last resort (lots and a dead end given up, a road
     //! eased), step 2's settle and its refusals, and the lots removed.
     use super::*;
-    use crate::built_surface::tests::{nums, same_all};
+    use crate::built_surface::tests::{nums, same_nums};
     use crate::open_draft::OpenWorldDraft;
-    use crate::town_types::{Diagnostics, Shell, WorldInfo};
-    use client_base::protocol_town::{CarPark, TownArea, WorldLook};
+    use crate::town_types::WorldInfo;
+    use client_base::protocol_town::WorldLook;
     use serde_json::{Value, json};
     use std::collections::BTreeMap;
 
     fn from<T: serde::de::DeserializeOwned>(v: &Value) -> T {
         serde_json::from_value(v.clone()).unwrap()
     }
-    fn golden() -> Value {
-        serde_json::from_str(include_str!("../goldens/follow.json")).unwrap()
+    fn golden() -> &'static Value {
+        crate::bless::file("follow.json", include_str!("../goldens/follow.json"))
+    }
+    /// `got` against the golden's part `want`, to the bit (re-recorded with `BLESS=1`).
+    fn check<T: serde::Serialize>(what: &str, got: T, want: &Value) {
+        crate::bless::check(what, serde_json::to_value(got).unwrap(), want);
     }
     fn ints<T: Copy + Into<f64>>(v: &[T]) -> Vec<f64> {
         v.iter().map(|&x| x.into()).collect()
@@ -2309,16 +2313,12 @@ mod tests {
     }
 
     fn check_land(what: &str, land: &Land, want: &Value) {
-        same_all(&format!("{what}.h"), &ints(&land.h), &nums(&want["h"]));
+        same_nums(&format!("{what}.h"), &ints(&land.h), &want["h"]);
         if !want["wl"].is_null() {
-            same_all(&format!("{what}.wl"), &ints(&land.wl), &nums(&want["wl"]));
+            same_nums(&format!("{what}.wl"), &ints(&land.wl), &want["wl"]);
         }
         if !want["cover"].is_null() {
-            same_all(
-                &format!("{what}.cover"),
-                &ints(&land.cover),
-                &nums(&want["cover"]),
-            );
+            same_nums(&format!("{what}.cover"), &ints(&land.cover), &want["cover"]);
         }
     }
 
@@ -2335,62 +2335,35 @@ mod tests {
             let e = [
                 &a["x"], &a["z"], &a["w"], &a["d"], &b["x0"], &b["z0"], &b["x1"], &b["z1"],
                 &w["a"], &w["bx"], &w["bz"], &w["cx"], &w["cz"],
-            ]
-            .map(crate::built_surface::tests::num);
-            same_all(what, &v, &e);
+            ];
+            for (v, e) in v.iter().zip(e) {
+                check(what, v, e);
+            }
         }
     }
 
     fn check_draft(what: &str, got: &NeighbourhoodDraft, want: &Value) {
-        assert_eq!(
-            got.slots,
-            from::<Vec<PlotSlot>>(&want["slots"]),
-            "{what}.slots"
-        );
-        assert_eq!(
-            got.roads,
-            from::<Vec<RoadPlan>>(&want["roads"]),
-            "{what}.roads"
-        );
-        assert_eq!(
-            got.shells,
-            Some(from::<Vec<Shell>>(&want["shells"])),
-            "{what}.shells"
-        );
-        assert_eq!(
-            got.diagnostics,
-            if want["diagnostics"].is_null() {
-                None
-            } else {
-                Some(from::<Diagnostics>(&want["diagnostics"]))
-            },
-            "{what}.diagnostics"
+        check(&format!("{what}.slots"), &got.slots, &want["slots"]);
+        check(&format!("{what}.roads"), &got.roads, &want["roads"]);
+        check(&format!("{what}.shells"), &got.shells, &want["shells"]);
+        check(
+            &format!("{what}.diagnostics"),
+            &got.diagnostics,
+            &want["diagnostics"],
         );
         let (o, w) = (got.open.as_ref().unwrap(), &want["open"]);
-        assert_eq!(
-            o.places,
-            Some(from::<Vec<TownPlace>>(&w["places"])),
-            "{what}.places"
+        check(&format!("{what}.places"), &o.places, &w["places"]);
+        check(&format!("{what}.pads"), &o.pads, &w["pads"]);
+        check(&format!("{what}.carParks"), &o.car_parks, &w["carParks"]);
+        check(&format!("{what}.areas"), &o.areas, &w["areas"]);
+        check(&format!("{what}.centre"), &o.centre, &w["centre"]);
+        check(
+            &format!("{what}.highStreets"),
+            &o.high_streets,
+            &w["highStreets"],
         );
-        assert_eq!(
-            o.pads,
-            from::<BTreeMap<u32, f64>>(&w["pads"]),
-            "{what}.pads"
-        );
-        assert_eq!(
-            o.car_parks,
-            Some(from::<Vec<CarPark>>(&w["carParks"])),
-            "{what}.carParks"
-        );
-        assert_eq!(o.areas, from::<Vec<TownArea>>(&w["areas"]), "{what}.areas");
-        assert_eq!(o.centre, Some(from(&w["centre"])), "{what}.centre");
-        assert_eq!(
-            o.high_streets,
-            Some(from(&w["highStreets"])),
-            "{what}.highStreets"
-        );
-        assert_eq!(o.zones, from::<Vec<WorldZone>>(&w["zones"]), "{what}.zones");
-        same_all(&format!("{what}.water"), &o.water, &nums(&w["water"]));
+        check(&format!("{what}.zones"), &o.zones, &w["zones"]);
+        same_nums(&format!("{what}.water"), &o.water, &w["water"]);
         match &o.land {
             Some(l) => check_land(&format!("{what}.land"), l, &w["land"]),
             None => assert!(w["land"].is_null(), "{what}.land"),
@@ -2399,10 +2372,6 @@ mod tests {
             Some(g) => check_planes(&format!("{what}.gentle"), g, &w["gentle"]),
             None => assert!(w["gentle"].is_null(), "{what}.gentle"),
         }
-    }
-
-    fn strings(v: &Value) -> Vec<String> {
-        from(v)
     }
 
     #[test]
@@ -2414,50 +2383,44 @@ mod tests {
 
         let bare = seed_bare(&draft);
         check_land("bare", &bare, &g["bare"]);
-        same_all(
+        same_nums(
             "smooth",
             &smooth_heights(&bare)
                 .iter()
                 .map(|&v| v as f64)
                 .collect::<Vec<_>>(),
-            &nums(&g["smooth"]),
+            &g["smooth"],
         );
         let world = preview(&draft);
         let mut gentle = bare.clone();
         let areas: Vec<f64> = draft.slots.iter().map(|s| s.area.unwrap_or(0.0)).collect();
         let planes = gentle_under(&mut gentle, &world, &areas, None, None, None);
         check_planes("planes", &planes, &g["planes"]);
-        same_all("gentle", &ints(&gentle.h), &nums(&g["gentle"]));
+        same_nums("gentle", &ints(&gentle.h), &g["gentle"]);
 
         let mut seeded: Option<Land> = None;
         let laid = with_land(&draft, &world, Some(&mut |l| seeded = Some(l)), &[]);
         check_draft("laid", &laid, &g["laid"]);
         let seeded = seeded.unwrap();
-        same_all("seeded", &ints(&seeded.h), &nums(&g["seeded"]));
+        same_nums("seeded", &ints(&seeded.h), &g["seeded"]);
         let eased = with_land(
             &draft,
             &world,
             None,
             &[draft.roads[2].clone(), draft.roads[5].clone()],
         );
-        same_all(
+        same_nums(
             "eased",
             &ints(&eased.open.unwrap().land.unwrap().h),
-            &nums(&g["eased"]),
+            &g["eased"],
         );
 
         let graded = laid.open.as_ref().unwrap().land.as_ref().unwrap();
         let m = measure_land(&world, graded, &seeded, 0.0, true);
         let want = &g["measured"];
-        assert_eq!(m.problems, strings(&want["problems"]));
-        assert_eq!(
-            m.pads.iter().map(|&n| n as f64).collect::<Vec<_>>(),
-            nums(&want["pads"])
-        );
-        assert_eq!(
-            m.roads.iter().map(|&n| n as f64).collect::<Vec<_>>(),
-            nums(&want["roads"])
-        );
+        check("problems", &m.problems, &want["problems"]);
+        check("pads", &m.pads, &want["pads"]);
+        check("roads", &m.roads, &want["roads"]);
         let s = &want["slopes"];
         let got = [
             m.slopes.retain_land,
@@ -2476,24 +2439,23 @@ mod tests {
             &s["cut"]["lot"],
             &s["clear"],
             &s["drift"],
-        ]
-        .map(crate::built_surface::tests::num);
-        same_all("slopes", &got, &exp);
-        let grades: Vec<(String, f64)> = s["grade"]
-            .as_object()
-            .unwrap()
-            .iter()
-            .map(|(k, v)| (k.clone(), v.as_f64().unwrap()))
-            .collect();
-        // (The golden's object comes back with its keys sorted.)
-        let mut ours: Vec<(String, f64)> = m
+        ];
+        for (&got, exp) in got.iter().zip(exp) {
+            // (The golden writes an endless slope as "Infinity".)
+            let got = match got {
+                f64::INFINITY => json!("Infinity"),
+                f64::NEG_INFINITY => json!("-Infinity"),
+                _ => json!(got),
+            };
+            check("slopes", got, exp);
+        }
+        let ours: BTreeMap<&str, f64> = m
             .slopes
             .grade
             .iter()
-            .map(|(k, v)| (kind_name(*k).to_string(), *v))
+            .map(|(k, v)| (kind_name(*k), *v))
             .collect();
-        ours.sort_by(|a, b| a.0.cmp(&b.0));
-        assert_eq!(ours, grades);
+        check("grade", ours, &s["grade"]);
         let overs = |list: &[(usize, Over)], want: &Value| {
             let w = want.as_array().unwrap();
             assert_eq!(list.len(), w.len());
@@ -2504,14 +2466,10 @@ mod tests {
                     OverWhat::Edge => "edge",
                     OverWhat::EdgePad => "edgePad",
                 };
-                assert_eq!(
-                    (*n as f64, what, o.by, o.most),
-                    (
-                        e[0].as_f64().unwrap(),
-                        e[1]["what"].as_str().unwrap(),
-                        e[1]["by"].as_f64().unwrap(),
-                        e[1]["most"].as_f64().unwrap()
-                    )
+                check(
+                    "over",
+                    json!([n, { "what": what, "by": o.by, "most": o.most }]),
+                    e,
                 );
             }
         };
@@ -2521,15 +2479,15 @@ mod tests {
         let mut opened = bare.clone();
         let zones = draft.open.as_ref().unwrap().zones.clone();
         let (_, open_zones) = open_under_built(&mut opened, &world, &zones);
-        assert_eq!(open_zones, from::<Vec<WorldZone>>(&g["openZones"]));
-        same_all("opened", &ints(&opened.cover), &nums(&g["opened"]));
+        check("openZones", &open_zones, &g["openZones"]);
+        same_nums("opened", &ints(&opened.cover), &g["opened"]);
 
         let settled = settle_land(&draft, preview, None, careers, false);
         check_draft("settled", &settled.draft, &g["settled"]["draft"]);
-        assert_eq!(settled.marks, strings(&g["settled"]["marks"]));
+        check("settled.marks", &settled.marks, &g["settled"]["marks"]);
         let kept = settle_land(&draft, preview, None, careers, true);
         check_draft("kept", &kept.draft, &g["kept"]["draft"]);
-        assert_eq!(kept.marks, strings(&g["kept"]["marks"]));
+        check("kept.marks", &kept.marks, &g["kept"]["marks"]);
 
         // Step 2.
         let mut plan = settled.draft.clone();
@@ -2540,8 +2498,8 @@ mod tests {
         s2.roads.push(from(&g["edit"]["s2"]));
         let steps = [plan, s1, s2.clone()];
         let check_edit = |what: &str, e: &EditSettled<FollowParts>, want: &Value| {
-            assert_eq!(e.marks, strings(&want["marks"]), "{what}.marks");
-            assert_eq!(e.step as f64, want["step"].as_f64().unwrap(), "{what}.step");
+            check(&format!("{what}.marks"), &e.marks, &want["marks"]);
+            check(&format!("{what}.step"), e.step, &want["step"]);
             let refused: Vec<EditRefusal> = want["refused"]
                 .as_array()
                 .unwrap()
@@ -2580,9 +2538,10 @@ mod tests {
             )
         })
         .collect();
-        assert_eq!(words, strings(&g["words"]));
+        check("words", &words, &g["words"]);
 
         let removed = remove_lots(&draft, &BTreeSet::from([0, 3, 9]));
         check_draft("removed", &removed, &g["removed"]);
+        crate::bless::done();
     }
 }

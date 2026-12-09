@@ -1113,7 +1113,7 @@ mod tests {
             check.same(
                 &format!("{label} streams"),
                 json!({ "seed": w.streams.seed, "bonds": w.streams.bonds, "sim": w.streams.sim }),
-                g["streams"].clone(),
+                &g["streams"],
             );
             check.text(
                 &format!("{label} first"),
@@ -1122,24 +1122,11 @@ mod tests {
             );
             check.same(
                 &format!("{label} first count"),
-                w.first.households.len() as f64,
-                g["firstCount"].as_f64().unwrap(),
+                w.first.households.len(),
+                &g["firstCount"],
             );
-            check.same(
-                &format!("{label} offer"),
-                w.offer.clone(),
-                g["offer"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|v| v.as_f64().unwrap())
-                    .collect::<Vec<_>>(),
-            );
-            check.same(
-                &format!("{label} home"),
-                w.home as f64,
-                g["home"].as_f64().unwrap(),
-            );
+            check.same(&format!("{label} offer"), &w.offer, &g["offer"]);
+            check.same(&format!("{label} home"), w.home, &g["home"]);
             check.text(
                 &format!("{label} filled"),
                 households_text(&w.filled.households, w.first.households.len()),
@@ -1147,8 +1134,8 @@ mod tests {
             );
             check.same(
                 &format!("{label} filled count"),
-                w.filled.households.len() as f64,
-                g["filledCount"].as_f64().unwrap(),
+                w.filled.households.len(),
+                &g["filledCount"],
             );
             check.canon(
                 &format!("{label} shells"),
@@ -1158,7 +1145,7 @@ mod tests {
             check.same(
                 &format!("{label} most"),
                 w.filled.residents_most,
-                g["residentsMost"].as_f64(),
+                &g["residentsMost"],
             );
             check.canon(&format!("{label} homes"), &homes_json(&town), &g["homes"]);
             for (k, tier) in [FillTier::Half, FillTier::Near].into_iter().enumerate() {
