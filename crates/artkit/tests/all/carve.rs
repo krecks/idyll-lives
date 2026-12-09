@@ -4,7 +4,7 @@
 use crate::common::closed;
 use artkit::kit::{Cut, cut};
 use artkit::math::V3;
-use artkit::mesh::Mesh;
+use artkit::mesh::{Mesh, edge};
 use artkit::scene;
 use artkit::shapes::{Cube, cube};
 
@@ -37,7 +37,7 @@ fn block(lo: [f32; 3], hi: [f32; 3], tilt: f32, inward: bool) -> (Vec<V3>, Vec<V
     (verts, faces.to_vec())
 }
 
-/// A body of `shells` (each a `block`), with its faces' normals as its corners' own.
+/// A body of `shells` (each a `block`), with its faces' normals as its corners' own and every edge sharp.
 fn body(shells: &[(Vec<V3>, Vec<Vec<u32>>)]) -> Mesh {
     let (mut verts, mut faces) = (Vec::new(), Vec::new());
     for (v, f) in shells {
@@ -49,6 +49,12 @@ fn body(shells: &[(Vec<V3>, Vec<Vec<u32>>)]) -> Mesh {
         );
     }
     let mut mesh = Mesh::from_pydata(verts, &faces);
+    for f in 0..mesh.faces.len() {
+        let c = mesh.corners(f).to_vec();
+        for i in 0..c.len() {
+            mesh.sharp.insert(edge(c[i], c[(i + 1) % c.len()]));
+        }
+    }
     mesh.normals = Some(
         (0..mesh.faces.len())
             .flat_map(|f| vec![mesh.face_normal(f); mesh.faces[f].len as usize])
@@ -57,9 +63,18 @@ fn body(shells: &[(Vec<V3>, Vec<Vec<u32>>)]) -> Mesh {
     mesh
 }
 
-/// The mesh is closed, validates unchanged, and every point it has that `before` had not is within `inside`.
+/// The mesh is closed, validates unchanged, keeps the body's sharp edges (the cut leaves them whole), and every point
+/// it has that `before` had not is within `inside`.
 fn check(cut: &Mesh, before: &Mesh, inside: impl Fn(V3) -> bool) {
     assert!(closed(cut));
+    let sharp = |m: &Mesh, (a, b): (u32, u32)| [m.verts[a as usize], m.verts[b as usize]];
+    for &e in &before.sharp {
+        let want = sharp(before, e);
+        assert!(cut.sharp.iter().any(|&f| {
+            let got = sharp(cut, f);
+            got == want || got == [want[1], want[0]]
+        }));
+    }
     assert!(!artkit::validate::validate(&mut cut.clone()));
     assert_eq!(cut.normals.as_ref().map(Vec::len), Some(cut.loops.len()));
     for &p in &cut.verts {

@@ -884,6 +884,18 @@ mod tests {
         );
         let out = [(o[0] - 2.0) / n[0], o[1] - 1.0, o[2] - 3.0];
         assert!(near(out, [0.022, 0.0, 0.0]), "{o:?}");
+        // a round mirror's disc lies across its axis (y), on its top
+        let disc: PrimitivePart = serde_json::from_value(serde_json::json!({
+            "shape": "cylinder", "size": [0.6, 0.02, 0.6], "at": [0.0, 1.0, 0.0], "color": "#ffffff"
+        }))
+        .unwrap();
+        let face = mirror_surface(&disc);
+        let o = crate::math::transform_point(&face.matrix, 0.0, 0.0, 0.0);
+        let n = crate::math::transform_point(&face.matrix, 0.0, 0.0, 1.0);
+        assert!(
+            face.round && near(o, [0.0, 1.012, 0.0]) && near(n, [0.0, 2.012, 0.0]),
+            "{o:?} {n:?}"
+        );
     }
 
     #[test]
