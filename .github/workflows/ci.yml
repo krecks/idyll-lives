@@ -280,7 +280,7 @@ jobs:
   # (tools/ci-wasm-size.sh: client.wasm 10 MB gzip and 30 MB raw, shell 90 KB, ...; a module that grows more than 2 % over
   # tools/wasm-size-baseline.txt fails until the baseline moves in the same pull request, with its `twiggy top`). The
   # optimiser is binaryen's native wasm-opt (tools/ci-binaryen.sh), the one pages.yml uses. The crates' tests are the rust
-  # job's. A GPU smoke job is not here: the runner has none (render-plan/notes/T-05.md).
+  # job's. A GPU smoke job is not here: the runner has none.
   client:
     name: Rust client wasm and size budgets
     needs: changes

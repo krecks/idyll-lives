@@ -37,7 +37,7 @@
  *   --shots <dir>              fixed poses, paused (`diag=freeze`, `hud=0`): one PNG per preset × backend × pose
  *     --poses orbit-day-0,…    which (`POSES`; `play`: the play set, the pictures a change to the look is judged by;
  *                              `day`: the day set, the play camera over three homes at three hours of the day;
- *                              `ref`: the reference set, the home lot at 8 hours (render-plan/reference.md);
+ *                              `ref`: the reference set, the home lot at 8 hours;
  *                              `close`: the close set, the play camera zoomed all the way in (6 m) by day, at dusk
  *                              and by night, and the garden by night;
  *                              `town`: the town view, over the main town's centre and over the home from 150, 400
@@ -161,7 +161,7 @@ const POSES = {
   'close-east-day': 'cam=orbit&hour=13&at=0&beta=0.86&radius=6&tx=34',
   'close-east-night': 'cam=orbit&hour=21&at=0&beta=0.86&radius=6&tx=34',
   'garden-night': 'cam=orbit&hour=21&at=0&beta=0.86&radius=14&tz=5',
-  // The reference set (`--poses ref`, render-plan/reference.md): the home lot at 8 hours from the play camera, the sun
+  // The reference set (`--poses ref`): the home lot at 8 hours from the play camera, the sun
   // behind it and ahead of it, and with the walls up: what the Rust client's lit core is matched to.
   'ref-8': 'cam=orbit&hour=8&at=0&beta=0.86',
   'ref-8-b': 'cam=orbit&hour=8&at=20&beta=0.86',
