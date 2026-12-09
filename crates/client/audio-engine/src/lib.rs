@@ -1,4 +1,4 @@
-//! The mixer in the audio worklet (RUST-PLAN.md 1.1, 1.2, 5; `media.md` 1.1, 1.2): plain `extern "C"` exports,
+//! The mixer in the audio worklet: plain `extern "C"` exports,
 //! no wasm-bindgen (the worklet scope has no `TextDecoder`), memory fixed at 64 MB (`build.rs`), nothing
 //! allocated: every buffer is in the one `Engine`, a zeroed static.
 //!
@@ -7,7 +7,7 @@
 //! `copy_ptr` asks for (a slice of a sound from the stage into the arena, under `BUDGET`), and the stats out of
 //! `stats_ptr` into the ring's header.
 //!
-//! The graph is today's (`mixer.ts`, `space.ts`):
+//! The graph:
 //!
 //! ```text
 //! voice: resample → level → [wall: gain, low-pass] → pan ─┬─→ space ──────────────────────┐ (PLACED)
@@ -21,7 +21,7 @@
 //! The low-passes are the `BiquadFilterNode`'s maths; the pan the `StereoPannerNode`'s; the rooms the
 //! `ConvolverNode`'s (mono in, stereo out, `normalize = false`). The limiter stands for the
 //! `DynamicsCompressorNode` (`LIMIT`): the same threshold, ratio, attack, release and make-up gain, not its
-//! exact detector (RUST-PLAN.md 1.2: not matched bit for bit).
+//! exact detector (not matched bit for bit).
 
 mod conv;
 pub mod fft;
@@ -51,10 +51,10 @@ pub const PREPARE: u32 = 16;
 /// A refused upload's place in the copy queue.
 const REFUSED: u16 = u16::MAX;
 
-/// The world under a voice (`mixer.ts` `DUCK`): its share while any voice plays on the voices' bus, and the
+/// The world under a voice: its share while any voice plays on the voices' bus, and the
 /// seconds to give way and to come back (a third of each is the time constant).
 pub const DUCK: (f32, f32, f32) = (0.5, 0.08, 0.5);
-/// The limiter over everything (`mixer.ts` `LIMIT`): threshold dBFS, ratio, attack and release in seconds.
+/// The limiter over everything: threshold dBFS, ratio, attack and release in seconds.
 pub const LIMIT: (f32, f32, f32, f32) = (-3.0, 20.0, 0.003, 0.25);
 
 /// The stats (i32 words, copied to the ring's header each quantum).
@@ -860,7 +860,7 @@ fn pan_matrix(pan: f32, stereo: bool) -> [f32; 4] {
     }
 }
 
-/// The low-pass's coefficients as a `BiquadFilterNode` computes them, `Q` -3.01 dB (flat; `space.ts`), as
+/// The low-pass's coefficients as a `BiquadFilterNode` computes them, `Q` -3.01 dB (flat), as
 /// `sound::node_filter` does: b0, b1, b2, a1, a2 over a0.
 fn lowpass(frequency: f64, rate: f64) -> [f32; 5] {
     let w = 2.0 * std::f64::consts::PI * frequency.min(rate / 2.0) / rate;

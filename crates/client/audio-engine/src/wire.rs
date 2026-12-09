@@ -1,4 +1,4 @@
-//! The mixer's commands as they cross the ring (RUST-PLAN.md 1.2): fixed 16-byte records, four little-endian
+//! The mixer's commands as they cross the ring: fixed 16-byte records, four little-endian
 //! words. Word 0 holds the op in its low byte, a few small fields in bits 8 to 15 (`UPLOAD`'s channels, `PLAY`'s
 //! bus and route) and a voice, buffer or room number in its high 16 bits. No dependencies, so a producer (the
 //! client, a job worker) takes this file in by `#[path]` and the two sides cannot drift apart.
@@ -26,12 +26,12 @@ pub const ROOM: u32 = 6;
 /// Buffer `a` is freed (its voices stop, rooms using it go quiet); its room in the arena is reused.
 pub const FREE: u32 = 7;
 
-/// The buses (`mixer.ts` `Bus`): interface sounds, residents' voices (the world gives way to them), the world.
+/// The buses: interface sounds, residents' voices (the world gives way to them), the world.
 pub const EFFECTS: u32 = 0;
 pub const VOICES: u32 = 1;
 pub const WORLD: u32 = 2;
 
-/// How a voice joins its bus: through the bus's space (`space.ts` `Placed`: wall, pan, rooms, then for the world
+/// How a voice joins its bus: through the bus's space (wall, pan, rooms, then for the world
 /// the camera's distance)…
 pub const PLACED: u32 = 0;
 /// …only panned, straight into the bus (an ambience's `gain → panner → bus`)…
@@ -56,7 +56,7 @@ pub const LEVEL: u32 = 7;
 pub const MASTER: u32 = 0;
 /// The volume of bus 0; buses 1 and 2 follow.
 pub const BUS_GAIN: u32 = 1;
-/// The world's space at the camera's distance (`acoustics.ts`): its level and its low-pass's corner in Hz.
+/// The world's space at the camera's distance: its level and its low-pass's corner in Hz.
 pub const DISTANCE_GAIN: u32 = 4;
 pub const DISTANCE_CUTOFF: u32 = 5;
 
