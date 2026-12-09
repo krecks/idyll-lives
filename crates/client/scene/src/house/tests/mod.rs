@@ -16,22 +16,7 @@ use serde_json::{Value, json};
 use super::*;
 use crate::geometry::Geo;
 
-/// A world from the fields a test gives : the rest empty.
-pub(super) fn world(fields: Value) -> WorldStructure {
-    let mut base = json!({
-        "version": 0, "lotVersion": 0, "mode": "living", "width": 0, "depth": 0, "objects": [], "sims": [],
-        "households": [], "plots": [], "exits": [], "rooms": [], "walls": [], "openings": [], "meta": null,
-        "meshes": {
-            "walls": { "positions": [], "normals": [], "uvs": [], "indices": [] },
-            "wallsLow": { "positions": [], "normals": [], "uvs": [], "indices": [] },
-            "floors": { "positions": [], "normals": [], "uvs": [], "indices": [] }
-        }
-    });
-    for (k, v) in fields.as_object().expect("an object") {
-        base[k] = v.clone();
-    }
-    serde_json::from_value(base).expect("a world structure")
-}
+pub(super) use client_base::testing::world;
 
 pub(super) fn wall(axis: Axis, x: f64, z: f64) -> WallEdge {
     WallEdge {

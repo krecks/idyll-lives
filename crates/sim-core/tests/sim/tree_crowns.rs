@@ -2,6 +2,8 @@
 //! one where a wall stands closer is refused (`World::place_at_home`, `crown_meets_wall`), further
 //! off it goes in, and a garden fence close by doesn't matter.
 
+use crate::common;
+
 use sim_core::command::{EdgeAxis, EdgeEdit, EdgeKind};
 use sim_core::{Command, World};
 
@@ -22,11 +24,7 @@ const TOWN: &str = r#"{"width":24,"depth":24,
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 

@@ -33,15 +33,11 @@ const FOLD_UP: usize = 2;
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 
-fn using(w: &World, sim: usize) -> Option<usize> {
+pub(crate) fn using(w: &World, sim: usize) -> Option<usize> {
     match w.sims[sim].current()?.task.kind {
         TaskKind::Use { interaction, .. } => Some(interaction),
         _ => None,
@@ -71,12 +67,7 @@ fn folding_down_and_up_when_told() {
     );
 
     let version = w.structure_version();
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: FOLD_DOWN,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, FOLD_DOWN);
     assert!(until(&mut w, 30, |w| w.objects[0].open), "folded down");
     assert_ne!(w.structure_version(), version, "the house looks different");
     assert_eq!(
@@ -103,12 +94,7 @@ fn folding_down_and_up_when_told() {
     assert!(w.objects[0].open, "still down after loading");
 
     let mut w = w;
-    w.apply(Command::Use {
-        sim: 1,
-        object: 0,
-        interaction: FOLD_UP,
-    })
-    .unwrap();
+    common::use_(&mut w, 1, 0, FOLD_UP);
     assert!(
         until(&mut w, 30, |w| !w.objects[0].open
             && w.sims[1].current().is_none()),
@@ -123,12 +109,7 @@ fn going_to_bed_folds_it_down_and_the_last_one_up_folds_it_up() {
     w.sims[0].needs[0] = 0.5;
     w.sims[1].needs[0] = 0.0;
     for sim in 0..2 {
-        w.apply(Command::Use {
-            sim,
-            object: 0,
-            interaction: SLEEP,
-        })
-        .unwrap();
+        common::use_(&mut w, sim, 0, SLEEP);
     }
     assert!(
         until(&mut w, 30, |w| w.objects[0].open),
@@ -164,12 +145,7 @@ fn going_to_bed_folds_it_down_and_the_last_one_up_folds_it_up() {
 fn nobody_folds_it_up_over_someone_in_it() {
     let mut w = world();
     w.sims[0].needs[0] = 0.0;
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: SLEEP,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, SLEEP);
     assert!(
         until(&mut w, 30, |w| w.sims[0].asleep(&w.content)),
         "Ada is asleep"
@@ -203,11 +179,7 @@ const HOT_TUB: u32 = 3;
 fn shipped() -> (World, String) {
     let content = common::content();
     let mut w = World::from_json(&content, SHIPPED_TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     common::run_to(&mut w, 1, 9.0);
     let n = w.content.needs.len();
     for s in &mut w.sims {
@@ -291,12 +263,7 @@ fn the_shipped_things_open_and_close_when_told() {
         );
 
         let opens = interaction(&w, t.object, t.opens);
-        w.apply(Command::Use {
-            sim: 0,
-            object: t.object,
-            interaction: opens,
-        })
-        .unwrap();
+        common::use_(&mut w, 0, t.object, opens);
         if t.gradual {
             // Closed while the hands are at it, open once they're done.
             let mut shut_while_used = false;
@@ -362,12 +329,7 @@ fn the_shipped_things_open_and_close_when_told() {
             !w.objects[o].running() || until(&mut w, 200, |w| w.objects[o].done()),
             "{name}: done"
         );
-        w.apply(Command::Use {
-            sim: 1,
-            object: t.object,
-            interaction: closes,
-        })
-        .unwrap();
+        common::use_(&mut w, 1, t.object, closes);
         let mut open_while_used = false;
         assert!(
             until(&mut w, 30, |w| {
@@ -398,12 +360,7 @@ fn nobody_closes_the_shipped_things_over_someone_using_them() {
         let e = energy(&w);
         w.sims[0].needs[e] = 0.3;
         let i = interaction(&w, object, uses);
-        w.apply(Command::Use {
-            sim: 0,
-            object,
-            interaction: i,
-        })
-        .unwrap();
+        common::use_(&mut w, 0, object, i);
         assert!(
             until(&mut w, 30, |w| w.objects[object as usize].open
                 && using(w, 0) == Some(i)),
@@ -427,12 +384,7 @@ fn nobody_opens_the_sofa_bed_under_someone_relaxing() {
     let (mut w, _) = shipped();
     let o = SOFA_BED as usize;
     let relax = interaction(&w, SOFA_BED, "relax");
-    w.apply(Command::Use {
-        sim: 0,
-        object: SOFA_BED,
-        interaction: relax,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, SOFA_BED, relax);
     assert!(
         until(&mut w, 30, |w| using(w, 0) == Some(relax)
             && !w.objects[o].open),
@@ -463,11 +415,7 @@ fn sofa_bed_only() -> World {
         "objects":[{"def":"sofaBed","x":5,"z":1}],
         "sims":[{"name":"Ada","traits":["bookworm"],"x":4.5,"z":4.5},{"name":"Bea","traits":["bookworm"],"x":7.5,"z":4.5}]}"#;
     let mut w = World::from_json(&common::content(), TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 
@@ -536,12 +484,7 @@ fn nobody_opens_the_sofa_bed_under_someone_sitting_on_it_for_something_else() {
 fn a_pulled_out_sofa_bed_is_no_seat() {
     let mut w = sofa_bed_only();
     let pull = interaction(&w, 0, "pullOut");
-    w.apply(Command::Use {
-        sim: 1,
-        object: 0,
-        interaction: pull,
-    })
-    .unwrap();
+    common::use_(&mut w, 1, 0, pull);
     assert!(
         until(&mut w, 30, |w| w.objects[0].open
             && w.sims[1].current().is_none()),
@@ -568,12 +511,7 @@ fn a_couple_can_still_open_a_futon_together() {
     w.sims[1].needs[e] = 0.4;
     let sleep = interaction(&w, FUTON, "sleep");
     for sim in 0..2 {
-        w.apply(Command::Use {
-            sim,
-            object: FUTON,
-            interaction: sleep,
-        })
-        .unwrap();
+        common::use_(&mut w, sim, FUTON, sleep);
     }
     assert!(
         until(&mut w, 30, |w| w.objects[FUTON as usize].open
@@ -591,12 +529,7 @@ fn a_nap_pulls_out_the_bed_and_the_napper_puts_it_away() {
         w.sims[0].needs[e] = 0.4;
         let nap = interaction(&w, object, nap);
         let puts_away = interaction(&w, object, puts_away);
-        w.apply(Command::Use {
-            sim: 0,
-            object,
-            interaction: nap,
-        })
-        .unwrap();
+        common::use_(&mut w, 0, object, nap);
         assert!(
             until(&mut w, 30, |w| w.objects[o].open
                 && using(w, 0) == Some(nap)),
@@ -636,12 +569,7 @@ fn the_last_one_up_folds_the_futon_away() {
     let sleep = interaction(&w, FUTON, "sleep");
     let fold = interaction(&w, FUTON, "foldAway");
     for sim in 0..2 {
-        w.apply(Command::Use {
-            sim,
-            object: FUTON,
-            interaction: sleep,
-        })
-        .unwrap();
+        common::use_(&mut w, sim, FUTON, sleep);
     }
     assert!(
         until(&mut w, 30, |w| w.objects[0].open),
@@ -677,12 +605,7 @@ fn the_last_one_up_folds_the_futon_away() {
 fn the_washing_stays_out_as_it_was_left() {
     let (mut w, _) = shipped();
     let i = interaction(&w, WASHING_LINE, "washing");
-    w.apply(Command::Use {
-        sim: 0,
-        object: WASHING_LINE,
-        interaction: i,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, WASHING_LINE, i);
     assert!(
         until(&mut w, 30, |w| w.objects[2].open),
         "out once it's hung"
@@ -710,11 +633,7 @@ fn the_washing_stays_out_as_it_was_left() {
 fn the_last_one_out_of_the_hot_tub_puts_the_cover_on() {
     for free_will in [false, true] {
         let (mut w, _) = shipped();
-        w.apply(Command::SetAutonomy {
-            enabled: free_will,
-            household: None,
-        })
-        .unwrap();
+        common::autonomy(&mut w, free_will);
         let soak = interaction(&w, HOT_TUB, "soak");
         let cover = interaction(&w, HOT_TUB, "coverOn");
         // Ada soaks a little, Bea a long while.
@@ -725,12 +644,7 @@ fn the_last_one_out_of_the_hot_tub_puts_the_cover_on() {
             w.sims[1].needs[i] = 0.2;
         }
         for sim in 0..2 {
-            w.apply(Command::Use {
-                sim,
-                object: HOT_TUB,
-                interaction: soak,
-            })
-            .unwrap();
+            common::use_(&mut w, sim, HOT_TUB, soak);
         }
         assert!(
             until(&mut w, 30, |w| w.objects[3].open
@@ -785,18 +699,8 @@ fn told_to_cover_the_hot_tub_as_someone_gets_in_first_the_player_hears_of_it() {
             })
             .unwrap();
         }
-        w.apply(Command::Use {
-            sim: 0,
-            object: HOT_TUB,
-            interaction: cover,
-        })
-        .unwrap();
-        w.apply(Command::Use {
-            sim: 1,
-            object: HOT_TUB,
-            interaction: soak,
-        })
-        .unwrap();
+        common::use_(&mut w, 0, HOT_TUB, cover);
+        common::use_(&mut w, 1, HOT_TUB, soak);
         let told = |w: &World| {
             w.events
                 .iter()
@@ -842,12 +746,7 @@ fn told_to_cover_the_hot_tub_as_someone_gets_in_first_the_player_hears_of_it() {
 fn the_snapshot_says_how_far_the_washing_is_hung() {
     let (mut w, _) = shipped();
     let i = interaction(&w, WASHING_LINE, "washing");
-    w.apply(Command::Use {
-        sim: 0,
-        object: WASHING_LINE,
-        interaction: i,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, WASHING_LINE, i);
     let mut buf = vec![0.0; sim_core::snapshot::CAPACITY];
     let mut seen = Vec::new();
     until(&mut w, 40, |w| {

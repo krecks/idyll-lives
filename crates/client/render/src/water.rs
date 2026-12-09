@@ -640,10 +640,10 @@ fn flow_texture(gpu: &Gpu, (width, height): (u32, u32)) -> wgpu::Texture {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ground::tests::fixtures::{SIDE, plain};
     use crate::ground::tests::on_gpu::grounded;
     use crate::lot::{Camera, Light, look_at, mul, perspective};
     use client_base::render_types::{Shading, WallMode};
+    use client_base::testing::lands::{SIDE, plain};
     use client_scene::land_bake::bake_land;
     use client_scene::nature::Growth;
 
@@ -815,37 +815,6 @@ mod tests {
         assert_eq!(lot.block.outdoor.clouds[3], 1.0, "the band shown");
         assert!(w.in_view(&lot.main_view()));
         assert!(!w.sync(&mut lot, &renderer.gpu), "nothing more to write");
-    }
-
-    /// What the water and the sky make once a lot (`cargo test -p client-render --release --lib -- --ignored
-    /// made_once --nocapture`): the band's picture, the shadows' map, the ripples, the plain fixture's water.
-    #[test]
-    #[ignore]
-    fn made_once_timing() {
-        let ms = |f: &mut dyn FnMut()| {
-            let t = std::time::Instant::now();
-            f();
-            t.elapsed().as_secs_f64() * 1000.0
-        };
-        let world = plain();
-        let layout = land(&world);
-        let frame = TileFrame::of(&layout);
-        eprintln!(
-            "clouds_rgba {:.1} ms",
-            ms(&mut || drop(crate::sky::clouds_rgba()))
-        );
-        eprintln!(
-            "cloud_cover {:.1} ms",
-            ms(&mut || drop(crate::sky::cloud_cover(256)))
-        );
-        eprintln!(
-            "ripple_texels {:.1} ms",
-            ms(&mut || drop(ripple_texels(RIPPLE_SIZE)))
-        );
-        eprintln!(
-            "Water::new {:.1} ms",
-            ms(&mut || drop(Water::new(&layout, frame, 0.0)))
-        );
     }
 
     #[test]

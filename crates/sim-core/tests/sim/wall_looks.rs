@@ -1,6 +1,8 @@
 //! Wall looks in build mode: coverings on each face, half walls, door and window styles, their
 //! prices, painting, and saving them by content id.
 
+use crate::common;
+
 use sim_core::command::{EdgeAxis, EdgeEdit, EdgeKind, FacePaint};
 use sim_core::lot::{EdgeLook, EdgeRef, FORM_HALF};
 use sim_core::{Command, World};
@@ -22,11 +24,7 @@ const TOWN: &str = r#"{"width":12,"depth":12,
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 

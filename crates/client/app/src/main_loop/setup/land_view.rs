@@ -1170,14 +1170,9 @@ mod tests {
     use serde_json::json;
 
     fn world(roads: serde_json::Value, zones: serde_json::Value) -> WorldStructure {
-        let m = json!({ "positions": [], "normals": [], "uvs": [], "indices": [] });
-        serde_json::from_value(json!({
-            "version": 0, "lotVersion": 0, "mode": "living", "width": 400, "depth": 300, "objects": [], "sims": [],
-            "households": [], "plots": [], "exits": [], "rooms": [], "walls": [], "openings": [],
-            "meta": { "roads": roads, "zones": zones },
-            "meshes": { "walls": m, "wallsLow": m, "floors": m }
-        }))
-        .expect("a world")
+        client_base::testing::world(
+            json!({ "width": 400, "depth": 300, "meta": { "roads": roads, "zones": zones } }),
+        )
     }
 
     #[test]

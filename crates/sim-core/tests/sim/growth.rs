@@ -26,11 +26,7 @@ const HARVEST: usize = 1;
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 
@@ -55,12 +51,7 @@ fn picked_it_lies_fallow_then_grows_back_ripe() {
     );
 
     let version = w.structure_version();
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: HARVEST,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, HARVEST);
     // Picked as the hands go: ripe through the harvest, picked once it's done.
     let mut ripe_while_picking = false;
     let took = until(&mut w, 40, |w| {
@@ -128,11 +119,7 @@ fn picked_it_lies_fallow_then_grows_back_ripe() {
 fn nobody_picks_it_unripe_of_their_own_accord() {
     let mut w = world();
     w.objects[0].growth = 0.5;
-    w.apply(Command::SetAutonomy {
-        enabled: true,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, true);
     w.sims[0].needs[0] = 0.05;
     for _ in 0..3 * 60 * TICKS_PER_MINUTE {
         w.tick_once();

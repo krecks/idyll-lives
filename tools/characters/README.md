@@ -36,7 +36,7 @@ cargo check-clips --body all --stage all    # both bodies at every life stage, a
   (and of every face of its own: each identity channel at its two ends), bounded morphs.
 - `cargo check-clips` fails on NaNs, seams in loops, sliding feet, a foot on the floor that travels more
   than 70 mm while a resident sets off or 60 mm while they stop (`transitions.rs`: the residents' own
-  runtime posing a scripted walk; `cargo blend-analysis` prints the table), lengths more than 15% off the
+  runtime posing a scripted walk), lengths more than 15% off the
   runtime's, seated clips that leave the seat or feet off the floor, and a crooked `lie`, on the
   bodies (`--body`, default `male`) and life stages (`--stage`, default `youngAdult,baby`) asked
   for; what a stage reproduces is in its header and in docs/characters-format.md (Checking clips).

@@ -1,6 +1,6 @@
 [package]
 name = "ll-tools"
-description = "The repo's command-line tools that run the simulation's or the client's code: the resident generator, the object gate, the models' and the ML packs, the content editor, the texture scripts, the authenticity review. The light commands (serve, site, assets, pins, the release work) are ll-dev. Never shipped."
+description = "The repo's command-line tools that run the simulation's or the client's code: the resident generator, the object gate, the models' and the ML packs, the texture scripts, the authenticity review. The light commands (serve, site, assets, pins, the release work) are ll-dev. Never shipped."
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -31,7 +31,6 @@ libc = "0.2"
 nalgebra = "0.35"
 regex = "1"
 sha2 = "0.10"
-similar = "3"
 sim-core = { path = "../sim-core" }
 
 [features]

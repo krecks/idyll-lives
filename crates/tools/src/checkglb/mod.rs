@@ -1,4 +1,4 @@
-//! `cargo check-glb [keys…] [--keys] [--preview] [--against <rev|dir>] [--built <dir>]`: the gate for the game's
+//! `cargo check-glb [keys…] [--keys] [--preview] [--built <dir>]`: the gate for the game's
 //! glTF models (docs/design/objects.md, "Validation").
 //!
 //! It reads every `.glb` a model entry of the manifests uses (the base manifest and its packs, later ones
@@ -15,7 +15,6 @@
 //!                                          version (`validate`: Bun and web/'s `gltf-validator`)
 //!   cargo check-glb --update-baseline      first lowers tools/art/gate-baseline.json to what the counted checks
 //!                                          find (`COUNTED`; it only lowers counts and takes keys out)
-//!   cargo check-glb --against <rev|dir>    not the gate: whether this build of the models is that one (`against`)
 //!   cargo check-glb --built <dir>          the same rules over what the game builds as it runs, dumped there by
 //!                                          `cargo built-dump` (`built`)
 //!
@@ -24,16 +23,14 @@
 //! since, the functional heights' warnings (`heights`: seats, tops, mattresses and lamps against the model).
 //! `measures` gives `cargo review` the same numbers.
 
-pub mod against;
 pub mod baseline;
 pub mod built;
-mod digest;
 pub(crate) mod glb;
 pub(crate) mod json;
 pub mod meshes;
-mod near;
 pub mod preview;
 pub(crate) mod py;
+mod raw;
 pub mod validate;
 
 use baseline::{Baseline, Counts, Found, Verdict};

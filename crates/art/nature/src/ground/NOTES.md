@@ -90,7 +90,7 @@ anything that draws them far off. `check-glb`: 4 models, 0 failed, no warnings. 
 The spare `model.stove`, `model.plantSmall` and `model.ceilingLamp` went at the same time: nothing in
 the game, its content, the crates or the tools drew them.
 
-Built in Rust since 2026-11-18, proved against the last Blender build (`cargo check-glb --against ref/blender`). A
+Built in Rust since 2026-11-18, proved against the last Blender build (`ref/blender`). A
 stone's cut is `rock::cut` (artkit's `edit::bisect_plane`, `holes_fill` and `triangulate`), and a stone's fractures
 are cut where it was made, at the origin. The blades' and heads' sky normals are kept a corner at a time
 (`common::sky_normals`).

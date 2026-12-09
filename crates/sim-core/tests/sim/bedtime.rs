@@ -7,6 +7,7 @@
 //! one broken off for the other until they fall asleep on the floor.
 
 use crate::common;
+use common::need;
 
 use sim_core::social::EventKind;
 use sim_core::world::TaskKind;
@@ -30,10 +31,6 @@ const HOUSE: &str = r#"{"width":16,"depth":15,
 const SOFA: u32 = 0;
 const BED: u32 = 1;
 const CAR_BED: u32 = 2;
-
-fn need(w: &World, id: &str) -> usize {
-    w.content.needs.iter().position(|n| n.id == id).unwrap()
-}
 
 fn fell_asleep(w: &World) -> usize {
     w.content

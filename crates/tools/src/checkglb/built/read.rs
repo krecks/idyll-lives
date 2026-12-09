@@ -222,7 +222,7 @@ pub fn read(g: &Glb) -> R<Vec<Part>> {
                     .to_string(),
                 None => String::new(),
             };
-            let triangles = crate::checkglb::digest::indices(g, prim, positions.len())?
+            let triangles = crate::checkglb::raw::indices(g, prim, positions.len())?
                 .as_chunks::<3>()
                 .0
                 .to_vec();

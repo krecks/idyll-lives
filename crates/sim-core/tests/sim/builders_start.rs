@@ -34,11 +34,7 @@ fn town(mode: &str) -> String {
 
 fn world(mode: &str) -> World {
     let mut w = World::from_json(CONTENT, &town(mode), 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 
@@ -125,11 +121,7 @@ fn an_empty_home_can_be_built_and_furnished() {
         "nothing to pay while nobody lives there"
     );
     let funds = w.households[0].funds;
-    w.apply(Command::SetAutonomy {
-        enabled: true,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, true);
     run_to(&mut w, 8, 13.0);
     assert_eq!(w.households[0].funds, funds);
     assert!(

@@ -1049,7 +1049,7 @@ impl Fetched {
 }
 
 /// The sky file: the manifest's `environment.sky` beside it as `.sky`
-/// (`cargo envconv` writes both).
+/// (both committed).
 pub(super) fn sky_url(assets: &Assets) -> Option<String> {
     Some(sky_file(
         assets.entries.get("environment.sky")?["url"].as_str()?,

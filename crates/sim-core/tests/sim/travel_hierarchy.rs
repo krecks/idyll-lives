@@ -1940,42 +1940,6 @@ fn traffic_keeps_to_the_right_as_the_game_draws_it() {
     assert!(poles >= 4, "{poles} poles");
 }
 
-/// Whether two cars' bodies (`shown` poses, `[len, wid]`) overlap, seen from above.
-fn bodies_overlap(a: ([f32; 2], f32), sa: [f32; 2], b: ([f32; 2], f32), sb: [f32; 2]) -> bool {
-    let corners = |(p, yaw): ([f32; 2], f32), [len, wid]: [f32; 2]| {
-        let (f, r) = (
-            [yaw.sin(), yaw.cos()],
-            sim_core::cars::right_of([yaw.sin(), yaw.cos()]),
-        );
-        [(1.0, 1.0), (1.0, -1.0), (-1.0, -1.0), (-1.0, 1.0)].map(|(i, j)| {
-            [
-                p[0] + f[0] * i * len / 2.0 + r[0] * j * wid / 2.0,
-                p[1] + f[1] * i * len / 2.0 + r[1] * j * wid / 2.0,
-            ]
-        })
-    };
-    let (ca, cb) = (corners(a, sa), corners(b, sb));
-    // (Apart along some side's normal: they don't overlap.)
-    let apart = |c: &[[f32; 2]; 4]| {
-        (0..4).any(|i| {
-            let (p, q) = (c[i], c[(i + 1) % 4]);
-            let n = [p[1] - q[1], q[0] - p[0]];
-            let on = |k: &[[f32; 2]; 4]| k.map(|v| v[0] * n[0] + v[1] * n[1]);
-            let (x, y) = (on(&ca), on(&cb));
-            let (x0, x1) = (
-                x.iter().copied().fold(f32::MAX, f32::min),
-                x.iter().copied().fold(f32::MIN, f32::max),
-            );
-            let (y0, y1) = (
-                y.iter().copied().fold(f32::MAX, f32::min),
-                y.iter().copied().fold(f32::MIN, f32::max),
-            );
-            x1 < y0 || y1 < x0
-        })
-    };
-    !apart(&ca) && !apart(&cb)
-}
-
 /// Traffic through the half-diamond with the camera on it (`World::set_watch`, the watch `watch`):
 /// off the eastbound by the off-ramp and either way along Bridge Street from its T, up and down
 /// the street to the on-ramp and onto the westbound, and along the street past both ramps' Ts
@@ -2026,12 +1990,10 @@ fn half_diamond_on_camera(watch: [i32; 4]) -> (Vec<String>, Vec<String>, usize, 
             for &b in &drawn[i + 1..] {
                 let (sb, cb) = (w.cars[b].shown.unwrap(), &w.cars[b]);
                 if drill::on_deck(&w, a) == drill::on_deck(&w, b)
-                    && bodies_overlap(
-                        (sa.0, sa.1),
-                        [ca.len, ca.wid],
-                        (sb.0, sb.1),
-                        [cb.len, cb.wid],
-                    )
+                    && common::cars::depth(
+                        &common::cars::body(sa.0, sa.1, ca.len, ca.wid),
+                        &common::cars::body(sb.0, sb.1, cb.len, cb.wid),
+                    ) >= 0.0
                 {
                     overlaps.push(format!(
                         "tick {tick}: cars {a} at {:?} and {b} at {:?}",

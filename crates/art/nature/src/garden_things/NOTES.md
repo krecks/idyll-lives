@@ -87,7 +87,7 @@ watching the fish (`surface` repeating, ripples ambient) and watching the birds 
 and at 22:00 (the lamp's panes and the bulbs lit). After the detail pass (2026-10-22): the gallery (WebGPU and WebGL2)
 and the clips bench at 0, 0.5 s and open, no errors; not played in a house again.
 
-Built in Rust since 2026-11-18, proved against the last Blender build (`cargo check-glb --against ref/blender`). Each model names its
+Built in Rust since 2026-11-18, proved against the last Blender build (`ref/blender`). Each model names its
 materials in a palette of its own (the family's colours and its own `body`: `common::palette_of`); the lamp post's
 far version is artkit's decimation of it (`far_ratio`), held to the decimated far versions' rule. The bulbs are held
 to the content's `light.height` as the build runs (`near_light`, the content read when the tool is compiled). The

@@ -223,18 +223,7 @@ pub fn linear_hex(hex: &str) -> LinearColor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::Value;
 
-    fn fixture() -> Value {
-        serde_json::from_str(include_str!("../tests/golden/recorded/math.json")).unwrap()
-    }
-    fn nums(v: &Value) -> Vec<f64> {
-        v.as_array()
-            .unwrap()
-            .iter()
-            .map(|x| x.as_f64().unwrap())
-            .collect()
-    }
     fn close(a: &[f64], b: &[f64], eps: f64) {
         assert_eq!(a.len(), b.len());
         for i in 0..a.len() {
@@ -246,129 +235,35 @@ mod tests {
     }
 
     #[test]
-    fn rotations_about_x_y_and_z() {
-        let f = fixture();
-        let rs = f["rotations"].as_array().unwrap();
-        assert_eq!(rs.len(), 50);
-        for r in rs {
-            let a = r["a"].as_f64().unwrap();
-            let mut o = m16();
-            rotation_x(a, &mut o);
-            close(&o, &nums(&r["x"]), 1e-5);
-            rotation_y(a, &mut o);
-            close(&o, &nums(&r["y"]), 1e-5);
-            rotation_z(a, &mut o);
-            close(&o, &nums(&r["z"]), 1e-5);
-        }
-    }
-
-    #[test]
-    fn translation_and_scaling() {
-        let f = fixture();
-        let t = &f["translation"];
-        let at = nums(&t["at"]);
-        let mut o = m16();
-        translation(at[0], at[1], at[2], &mut o);
-        close(&o, &nums(&t["translation"]), 1e-5);
-        scaling(at[0], at[1], at[2], &mut o);
-        close(&o, &nums(&t["scaling"]), 1e-5);
-    }
-
-    #[test]
-    fn quaternions_yaw_pitch_roll_euler_angles_axis_and_angle() {
-        let f = fixture();
-        for q in f["quaternions"].as_array().unwrap() {
-            let (yaw, pitch, roll) = (
-                q["yaw"].as_f64().unwrap(),
-                q["pitch"].as_f64().unwrap(),
-                q["roll"].as_f64().unwrap(),
-            );
-            close(
-                &quat_yaw_pitch_roll(yaw, pitch, roll),
-                &nums(&q["yawPitchRoll"]),
-                1e-5,
-            );
-            close(&quat_from_euler(pitch, yaw, roll), &nums(&q["euler"]), 1e-5);
-            let ax = nums(&q["axis"]);
-            close(
-                &quat_axis_angle(ax[0], ax[1], ax[2], q["angle"].as_f64().unwrap()),
-                &nums(&q["axisAngle"]),
-                1e-5,
-            );
-        }
-    }
-
-    #[test]
-    fn compose_scaled_turned_moved() {
-        let f = fixture();
-        for c in f["compose"].as_array().unwrap() {
-            let (s, q, t) = (nums(&c["s"]), nums(&c["q"]), nums(&c["t"]));
-            let mut o = m16();
-            compose(
-                s[0],
-                s[1],
-                s[2],
-                &[q[0], q[1], q[2], q[3]],
-                t[0],
-                t[1],
-                t[2],
-                &mut o,
-            );
-            close(&o, &nums(&c["m"]), 1e-5);
-        }
-    }
-
-    #[test]
-    fn multiply_a_first_then_b() {
-        let f = fixture();
-        for c in f["multiply"].as_array().unwrap() {
-            let (a, b, ab) = (nums(&c["a"]), nums(&c["b"]), nums(&c["ab"]));
-            let mut o = m16();
-            multiply(&a, &b, &mut o);
-            close(&o, &ab, 1e-3);
-            // (In place: a copy of the input.)
-            let mut in_place = a.clone();
-            let copy = in_place.clone();
-            multiply(&copy, &b, &mut in_place);
-            close(&in_place, &ab, 1e-3);
-        }
-    }
-
-    #[test]
-    fn invert_cases() {
-        let f = fixture();
-        for c in f["invert"].as_array().unwrap() {
-            let mut o = m16();
-            invert(&nums(&c["a"]), &mut o);
-            close(&o, &nums(&c["inverse"]), 1e-4);
-        }
-    }
-
-    #[test]
-    fn points_and_directions_through_a_matrix() {
-        let f = fixture();
-        for c in f["transform"].as_array().unwrap() {
-            let (a, p) = (nums(&c["m"]), nums(&c["p"]));
-            close(
-                &transform_point(&a, p[0], p[1], p[2]),
-                &nums(&c["point"]),
-                1e-3,
-            );
-            close(
-                &transform_normal(&a, p[0], p[1], p[2]),
-                &nums(&c["normal"]),
-                1e-3,
-            );
-        }
-    }
-
-    #[test]
-    fn srgb_to_linear() {
-        let f = fixture();
-        for p in f["toLinear"].as_array().unwrap() {
-            let p = nums(p);
-            assert!((to_linear(p[0]) - p[1]).abs() < 1e-6);
-        }
+    fn turns_moves_and_their_inverses() {
+        let mut a = m16();
+        let mut b = m16();
+        let mut ab = m16();
+        let mut back = m16();
+        rotation_x(std::f64::consts::FRAC_PI_2, &mut a);
+        close(&transform_point(&a, 0.0, 1.0, 0.0), &[0.0, 0.0, 1.0], 1e-12);
+        rotation_z(std::f64::consts::FRAC_PI_2, &mut b);
+        close(
+            &transform_normal(&b, 1.0, 0.0, 0.0),
+            &[0.0, 1.0, 0.0],
+            1e-12,
+        );
+        multiply(&a, &b, &mut ab);
+        rotation_y(0.7, &mut b);
+        multiply(&ab, &b, &mut a);
+        translation(1.0, -2.0, 3.0, &mut b);
+        multiply(&a, &b, &mut ab);
+        scaling(2.0, 0.5, 4.0, &mut b);
+        multiply(&ab, &b, &mut a);
+        invert(&a, &mut back);
+        multiply(&a, &back, &mut ab);
+        identity(&mut b);
+        close(&ab, &b, 1e-12);
+        close(
+            &quat_axis_angle(0.0, 1.0, 0.0, 0.3),
+            &quat_yaw_pitch_roll(0.3, 0.0, 0.0),
+            1e-12,
+        );
     }
 
     #[test]

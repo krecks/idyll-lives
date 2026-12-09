@@ -28,11 +28,7 @@ const TOWN: &str = r#"{"width":12,"depth":12,
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w.apply(Command::SetSpeed { speed: 0 }).unwrap();
     w
 }
@@ -191,12 +187,7 @@ fn history_ends_when_time_moves_on_or_residents_get_orders() {
 
     let mut w = world();
     buy(&mut w, "chair", 1, 1);
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, 0);
     assert_eq!(w.undo_steps(0), 0, "an order for a resident");
     assert!(w.apply(Command::Undo { household: 0 }).is_err());
 }

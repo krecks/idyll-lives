@@ -611,31 +611,3 @@ fn the_colour_studio_colours_the_thing_in_hand_on_done() {
     );
     assert!(page.rec.game.build.customising.is_none());
 }
-
-/// How long a build of the catalog takes (`cargo test -p client-ui --lib build::tests::time -- --ignored --nocapture`).
-#[test]
-#[ignore]
-fn time() {
-    let mut page = Page::new();
-    page.rec.game.people.roster = (0..3)
-        .map(|i| client_base::protocol_build::SimInfo {
-            id: f64::from(i),
-            name: format!("Ann {i}"),
-            household: 0.0,
-            traits: vec!["bookworm".into(), "foodie".into()],
-            ..serde_json::from_value(serde_json::json!({"id":0,"name":"","household":0,"gender":"female","attractedTo":[],"appearance":null,"traits":[],"perks":[]})).unwrap()
-        })
-        .collect();
-    for _ in 0..5 {
-        page.step(16.0);
-    }
-    let t = std::time::Instant::now();
-    for _ in 0..50 {
-        page.step(16.0);
-    }
-    let ms = t.elapsed().as_secs_f64() * 1000.0 / 50.0;
-    println!(
-        "a frame with the catalog built: {ms:.3} ms; work {:?}",
-        page.ui.work
-    );
-}

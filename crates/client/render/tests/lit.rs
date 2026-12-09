@@ -10,104 +10,18 @@
 use client_base::render_types::Shading;
 use client_render::device::{Gpu, Hooks, wgpu};
 use client_render::pipelines::{self, DEPTH, How, Key, Layouts, Pass, Set};
-use client_render::units::{self, FrameBlock, Mat4, Output, PostBlock};
+use client_render::units::{self, FrameBlock, Output, PostBlock};
 use client_scene::environment::{Lighting, lighting_at};
 use client_scene::look::LOOK;
 use wgpu::util::DeviceExt;
+
+mod common;
+use common::*;
 
 const W: u32 = 1024;
 const H: u32 = 576;
 const SUN_TEXELS: u32 = 2048;
 const SUN_HALF: f32 = 30.0;
-/// The sky file's harmonics (`web/public/assets/env/belfast_open_field.pcenv`, its header's `sh`).
-const SKY_SH: [f32; 27] = [
-    0.652261, 0.6652939, 0.6840204, -0.0002548, 0.00024, -0.0068002, 0.5658714, 0.6226198,
-    0.7432353, -0.1016733, -0.1066037, -0.1130404, 0.0417731, 0.0410094, 0.0479896, -0.0790211,
-    -0.0749315, -0.0720723, 0.0290797, 0.0206776, 0.0115093, -0.0270804, -0.0291205, -0.0356221,
-    -0.0578669, -0.0628883, -0.0764026,
-];
-
-type V3 = [f32; 3];
-
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn dot(a: V3, b: V3) -> f32 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-fn unit(a: V3) -> V3 {
-    let l = dot(a, a).sqrt();
-    [a[0] / l, a[1] / l, a[2] / l]
-}
-
-/// a · b (column-major).
-fn mul(a: &Mat4, b: &Mat4) -> Mat4 {
-    let mut m = [[0.0; 4]; 4];
-    for (c, col) in m.iter_mut().enumerate() {
-        for (r, x) in col.iter_mut().enumerate() {
-            *x = (0..4).map(|k| a[k][r] * b[c][k]).sum();
-        }
-    }
-    m
-}
-
-/// The game's left-handed view: x right, y up, z forward.
-fn look_at(eye: V3, target: V3) -> Mat4 {
-    let f = unit(sub(target, eye));
-    let r = unit(cross([0.0, 1.0, 0.0], f));
-    let u = cross(f, r);
-    [
-        [r[0], u[0], f[0], 0.0],
-        [r[1], u[1], f[1], 0.0],
-        [r[2], u[2], f[2], 0.0],
-        [-dot(r, eye), -dot(u, eye), -dot(f, eye), 1.0],
-    ]
-}
-
-/// Reversed-Z: 1 at `near`, 0 at `far`.
-fn perspective(fov: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
-    let f = 1.0 / (fov * 0.5).tan();
-    [
-        [f / aspect, 0.0, 0.0, 0.0],
-        [0.0, f, 0.0, 0.0],
-        [0.0, 0.0, -near / (far - near), 1.0],
-        [0.0, 0.0, near * far / (far - near), 0.0],
-    ]
-}
-
-fn ortho(half: f32, near: f32, far: f32) -> Mat4 {
-    [
-        [1.0 / half, 0.0, 0.0, 0.0],
-        [0.0, 1.0 / half, 0.0, 0.0],
-        [0.0, 0.0, -1.0 / (far - near), 0.0],
-        [0.0, 0.0, far / (far - near), 1.0],
-    ]
-}
-
-/// Where `p` lands in the picture (pixels).
-fn pixel(view_proj: &Mat4, p: V3) -> (u32, u32) {
-    let c: Vec<f32> = (0..4)
-        .map(|r| {
-            view_proj[0][r] * p[0]
-                + view_proj[1][r] * p[1]
-                + view_proj[2][r] * p[2]
-                + view_proj[3][r]
-        })
-        .collect();
-    let (x, y) = (c[0] / c[3], c[1] / c[3]);
-    (
-        ((x * 0.5 + 0.5) * W as f32) as u32,
-        ((0.5 - y * 0.5) * H as f32) as u32,
-    )
-}
-
 /// Static-format vertices (32 B) and their indices; fronts wind counter-clockwise on screen.
 #[derive(Default)]
 struct Mesh {
@@ -387,26 +301,6 @@ fn storage(gpu: &Gpu, bytes: &[u8]) -> wgpu::Buffer {
                 | wgpu::BufferUsages::VERTEX
                 | wgpu::BufferUsages::INDEX,
         })
-}
-
-fn group(
-    gpu: &Gpu,
-    layout: &wgpu::BindGroupLayout,
-    resources: &[wgpu::BindingResource],
-) -> wgpu::BindGroup {
-    let entries: Vec<_> = resources
-        .iter()
-        .enumerate()
-        .map(|(i, r)| wgpu::BindGroupEntry {
-            binding: i as u32,
-            resource: r.clone(),
-        })
-        .collect();
-    gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: None,
-        layout,
-        entries: &entries,
-    })
 }
 
 fn save(name: &str, rgba: &[u8]) {
@@ -700,12 +594,6 @@ fn the_stand_in_lot_is_lit() {
             wgpu::BindingResource::TextureView(&resolved),
         ],
     );
-    let read = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: (W * H * 4) as u64,
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
 
     // The light at 8 hours, the play camera's lens from the south-west, the sun map over the lot.
     let mut light = Lighting::default();
@@ -727,7 +615,10 @@ fn the_stand_in_lot_is_lit() {
     let sun: V3 = [frame.sun_dir[0], frame.sun_dir[1], frame.sun_dir[2]];
     let sun_eye = sun.map(|x| x * 60.0);
     frame.set_sun_map(
-        mul(&ortho(SUN_HALF, 1.0, 120.0), &look_at(sun_eye, [0.0; 3])),
+        mul(
+            &ortho(SUN_HALF, SUN_HALF, 1.0, 120.0),
+            &look_at(sun_eye, [0.0; 3]),
+        ),
         SUN_TEXELS,
         SUN_HALF,
         1.0,
@@ -817,31 +708,8 @@ fn the_stand_in_lot_is_lit() {
             pass.set_bind_group(0, &post_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        encoder.copy_texture_to_buffer(
-            shown.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &read,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(W * 4),
-                    rows_per_image: None,
-                },
-            },
-            wgpu::Extent3d {
-                width: W,
-                height: H,
-                depth_or_array_layers: 1,
-            },
-        );
         gpu.queue.submit([encoder.finish()]);
-        read.slice(..)
-            .map_async(wgpu::MapMode::Read, |r| r.unwrap());
-        gpu.device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .unwrap();
-        let out = read.slice(..).get_mapped_range().unwrap().to_vec();
-        read.unmap();
-        out
+        gpu.read_texture(&shown, 4)
     };
 
     let soft = draw(&frame, &post);
@@ -867,7 +735,7 @@ fn the_stand_in_lot_is_lit() {
     assert_eq!(pipelines::made_in_play(), 0);
 
     // An open patch of ground in the sun, and the ground behind the pillar's middle (1 m up) as the sun sees it.
-    let open = pixel(&frame.view_proj, [-12.0, 0.0, -8.0]);
+    let open = pixel(&frame.view_proj, [-12.0, 0.0, -8.0], W, H);
     let behind = pixel(
         &frame.view_proj,
         [
@@ -875,6 +743,8 @@ fn the_stand_in_lot_is_lit() {
             0.0,
             pillar[2] - sun[2] / sun[1],
         ],
+        W,
+        H,
     );
     let near = |a: [f32; 3], b: [f32; 3], by: f32| (0..3).all(|k| (a[k] - b[k]).abs() <= by);
 

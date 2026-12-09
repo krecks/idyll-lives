@@ -42,18 +42,12 @@ fn town(sims: &[&str]) -> String {
 
 fn world(sims: &[&str]) -> World {
     let mut w = World::from_json(CONTENT, &town(sims), 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 
 fn days(w: &mut World, d: u32) {
-    for _ in 0..u64::from(d) * sim_core::clock::TICKS_PER_DAY {
-        w.tick_once();
-    }
+    common::ticks(w, u64::from(d) * sim_core::clock::TICKS_PER_DAY);
 }
 
 fn feels_retired(w: &World, i: usize) -> bool {
@@ -220,11 +214,7 @@ fn the_basic_pension_pays_for_a_home_of_one() {
     town["sims"][0]["age"] = 70.into();
     let mut w = World::from_json(&content, &town.to_string(), 7).unwrap();
     // (Nobody spends on anything else.)
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     assert!(w.sims[0].retired);
     common::dump_state(&w, "retired-alone");
     let pension = w.sims[0].pension;

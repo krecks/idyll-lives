@@ -1,10 +1,7 @@
 //! The plants laid out from a big world's land (its woods and lawns), placed in a lot on this machine's GPU, and their
 //! squares hidden and shown by the camera's target.
 
-// (The ground's fixtures, its test module being private to it: the same file, compiled here too.)
-#[path = "../ground/tests/fixtures.rs"]
-#[allow(dead_code, clippy::duplicate_mod)]
-mod fixtures;
+use client_base::testing::lands as fixtures;
 
 use super::{Part, Plants, cards};
 use crate::frame::Diag;

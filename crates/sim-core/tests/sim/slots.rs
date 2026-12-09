@@ -6,8 +6,8 @@
 use crate::common;
 
 use common::until;
+use sim_core::World;
 use sim_core::content::Pose;
-use sim_core::{Command, World};
 use std::f32::consts::{FRAC_PI_2, PI};
 
 const CONTENT: &str = r#"{
@@ -137,12 +137,7 @@ fn two_at_a_picnic_table_sit_across_it_facing_each_other() {
         r#"{"name":"Ada","x":5.5,"z":9.5},{"name":"Bea","x":5.5,"z":1.5}"#,
     );
     for sim in 0..2 {
-        w.apply(Command::Use {
-            sim,
-            object: 0,
-            interaction: 0,
-        })
-        .unwrap();
+        common::use_(&mut w, sim, 0, 0);
     }
     // (Where Bea stood last before she sat down.)
     let mut from = (0, 0);
@@ -183,12 +178,7 @@ fn ping_pong_players_stand_at_the_two_ends_facing_each_other() {
         r#"{"name":"Ada","x":2.5,"z":7.5},{"name":"Bea","x":11.5,"z":7.5}"#,
     );
     for sim in 0..2 {
-        w.apply(Command::Use {
-            sim,
-            object: 0,
-            interaction: 0,
-        })
-        .unwrap();
+        common::use_(&mut w, sim, 0, 0);
     }
     let playing = |w: &World| {
         w.sims.iter().all(|s| {
@@ -215,12 +205,7 @@ fn a_blocked_end_is_played_from_the_front() {
         r#"{"def":"pingPong","x":6,"z":6,"rot":0},{"def":"bench","x":4,"z":6,"rot":0}"#,
         r#"{"name":"Ada","x":2.5,"z":7.5}"#,
     );
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, 0);
     assert!(until(&mut w, 10, |w| w.sims[0].current().is_some_and(
         |a| matches!(a.phase, sim_core::world::Phase::Using { .. })
     )));
@@ -235,12 +220,7 @@ fn watching_tv_takes_the_seat_that_faces_the_screen() {
     // screen); further off, one facing it.
     let objects = r#"{"def":"tv","x":7,"z":7,"rot":0},{"def":"sofa","x":7,"z":9,"rot":0},{"def":"sofa","x":7,"z":12,"rot":2}"#;
     let mut w = world(objects, r#"{"name":"Ada","x":3.5,"z":9.5}"#);
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, 0);
     assert!(
         until(&mut w, 10, |w| w.sims[0].pose == Pose::Sit),
         "sits down"
@@ -257,12 +237,7 @@ fn with_no_seat_facing_it_the_tv_is_watched_standing() {
     // Only the sofa with its back to the screen, and one behind the TV looking at its back.
     let objects = r#"{"def":"tv","x":7,"z":7,"rot":0},{"def":"sofa","x":7,"z":9,"rot":0},{"def":"sofa","x":7,"z":4,"rot":0}"#;
     let mut w = world(objects, r#"{"name":"Ada","x":8.5,"z":12.5}"#);
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, 0);
     assert!(until(&mut w, 10, |w| w.sims[0].current().is_some_and(
         |a| matches!(a.phase, sim_core::world::Phase::Using { .. })
     )));
@@ -279,12 +254,7 @@ fn round_the_fire_pit_from_a_chair_facing_it_or_standing_facing_in() {
         objects,
         r#"{"name":"Ada","x":10.5,"z":5.5},{"name":"Bea","x":7.5,"z":12.5}"#,
     );
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, 0);
     assert!(
         until(&mut w, 10, |w| w.sims[0].pose == Pose::Sit),
         "Ada sits"
@@ -295,12 +265,7 @@ fn round_the_fire_pit_from_a_chair_facing_it_or_standing_facing_in() {
         "on the chair that faces the fire, not the one turned away"
     );
     // No other chair faces it: Bea stands at the place round it nearest her, facing the fire.
-    w.apply(Command::Use {
-        sim: 1,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 1, 0, 0);
     assert!(until(&mut w, 10, |w| w.sims[1].current().is_some_and(
         |a| matches!(a.phase, sim_core::world::Phase::Using { .. })
     )));

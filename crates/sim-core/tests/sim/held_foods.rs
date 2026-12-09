@@ -11,8 +11,8 @@
 use crate::common;
 
 use common::shown_held;
+use sim_core::World;
 use sim_core::items::ItemAt;
-use sim_core::{Command, World};
 
 /// A one-room house with the shipped appliances each recipe asks for, and a yard for the two that are
 /// cooked outdoors.
@@ -100,12 +100,7 @@ fn on_the_picnic(w: &World, dish: &str) -> bool {
 /// Cook a recipe and give back every item the resident held on the way, in order.
 fn cook(w: &mut World, recipe: &str, minutes: u32) -> Vec<String> {
     let (object, interaction) = offers(w, recipe);
-    w.apply(Command::Use {
-        sim: 0,
-        object,
-        interaction,
-    })
-    .unwrap();
+    common::use_(w, 0, object, interaction);
     let mut carried: Vec<String> = Vec::new();
     for _ in 0..(u64::from(minutes) * sim_core::TICKS_PER_MINUTE) {
         w.tick_once();

@@ -11,16 +11,12 @@ pub fn repo_root() -> std::path::PathBuf {
 pub use ll_dev::{download, fp16};
 
 pub mod art;
-pub mod blendanalysis;
 pub mod built;
 pub mod characters;
 pub mod checkglb;
 pub mod clipcheck;
 pub mod colours;
-pub mod content;
 pub mod edges;
-pub mod envconv;
-pub mod facets;
 pub mod housesample;
 pub mod mlpack;
 pub mod mltts;
@@ -29,7 +25,6 @@ pub mod pbr;
 pub mod pcg64;
 pub mod review;
 pub mod shots;
-pub mod simtick;
 pub mod sounds;
 pub mod species;
 #[cfg(feature = "game")]

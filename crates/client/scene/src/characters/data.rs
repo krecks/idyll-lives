@@ -1066,19 +1066,13 @@ pub mod golden {
     use super::testing::{public_bytes, set};
     use super::*;
 
-    /// The shipped set with the male child's stage loaded (`misc.json` was recorded with it).
+    /// The shipped set with the male child's stage loaded.
     pub fn set_with_child() -> CharacterSet {
         let mut s = set();
         let mesh = s.bodies.get("male").unwrap().stages["child"].mesh.clone();
         let buf = public_bytes(&format!("assets/characters/{mesh}"));
         s.add_stage("male", "child", &buf).expect("child stage");
         s
-    }
-
-    /// `tests/golden/misc.json`.
-    pub fn misc() -> serde_json::Value {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/misc.json");
-        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
     }
 
     /// Bytes as the recorded fixtures keep them (base64 with padding), for blessing them.

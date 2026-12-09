@@ -3,8 +3,7 @@
 //! stand in for bed or come one after another.
 
 use crate::common;
-
-use common::{interaction, run_to};
+use common::{interaction, need, run_to};
 
 use sim_core::social::EventKind;
 use sim_core::world::TaskKind;
@@ -23,10 +22,6 @@ const FUTON: u32 = 1;
 
 fn world() -> World {
     World::from_json(&common::content(), TOWN, 7).unwrap()
-}
-
-fn need(w: &World, id: &str) -> usize {
-    w.content.needs.iter().position(|n| n.id == id).unwrap()
 }
 
 /// Everything full but energy (nothing else to do, nothing to wake them).
@@ -63,12 +58,7 @@ fn night(object: u32, quality: u8, energy: f32, bedtime: f32) -> f32 {
     run_to(&mut w, 1, bedtime);
     rested_but(&mut w, energy);
     let sleep = interaction(&w, object, "sleep");
-    w.apply(Command::Use {
-        sim: 0,
-        object,
-        interaction: sleep,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, object, sleep);
     let mut slept = false;
     let end = clock::tick_at(2, 14.0 * 60.0).unwrap();
     while w.tick < end {
@@ -147,12 +137,7 @@ fn a_nap_is_not_followed_by_another() {
     run_to(&mut w, 1, 13.0);
     rested_but(&mut w, 0.35);
     let nap = interaction(&w, BED, "nap");
-    w.apply(Command::Use {
-        sim: 0,
-        object: BED,
-        interaction: nap,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, BED, nap);
     let naps = w.content.day_rhythm.nap_tags;
     let napping = |w: &World| {
         w.sims[0]
@@ -198,12 +183,7 @@ fn a_late_night_doesnt_make_them_miss_work() {
     run_to(&mut w, 2, 1.0);
     rested_but(&mut w, 0.0);
     let sleep = interaction(&w, BED, "sleep");
-    w.apply(Command::Use {
-        sim: 0,
-        object: BED,
-        interaction: sleep,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, BED, sleep);
     let job = w.sims[0].job.clone().unwrap();
     let (leave, start, _) =
         life::shift_today(&w.content, &job, &w.sims[0].skills, w.tick).expect("a workday");

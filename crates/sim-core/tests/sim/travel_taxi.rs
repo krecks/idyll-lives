@@ -177,57 +177,14 @@ fn run_to(w: &mut World, day: u32, hour: f32) {
     }
 }
 
-fn corners(p: [f32; 2], yaw: f32, len: f32, wid: f32) -> [[f32; 2]; 4] {
-    let (s, c) = yaw.sin_cos();
-    let f = [s * len / 2.0, c * len / 2.0];
-    let r = [c * wid / 2.0, -s * wid / 2.0];
-    [
-        [p[0] + f[0] + r[0], p[1] + f[1] + r[1]],
-        [p[0] + f[0] - r[0], p[1] + f[1] - r[1]],
-        [p[0] - f[0] - r[0], p[1] - f[1] - r[1]],
-        [p[0] - f[0] + r[0], p[1] - f[1] + r[1]],
-    ]
-}
-
-/// How deep two bodies overlap (m; below 0 apart).
-fn depth(a: &[[f32; 2]; 4], b: &[[f32; 2]; 4]) -> f32 {
-    let mut best = f32::INFINITY;
-    for poly in [a, b] {
-        for k in 0..2 {
-            let (p, q) = (poly[k], poly[k + 1]);
-            let n = [q[1] - p[1], p[0] - q[0]];
-            let l = n[0].hypot(n[1]);
-            let n = [n[0] / l, n[1] / l];
-            let proj = |r: &[[f32; 2]; 4]| {
-                r.iter()
-                    .map(|v| v[0] * n[0] + v[1] * n[1])
-                    .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), x| {
-                        (lo.min(x), hi.max(x))
-                    })
-            };
-            let (a0, a1) = proj(a);
-            let (b0, b1) = proj(b);
-            best = best.min(a1.min(b1) - a0.max(b0));
-        }
-    }
-    best
-}
-
 /// No car (a taxi too) overlaps another, one of them on the move, by more than 5 cm.
 fn no_overlaps(w: &World) {
-    let bodies: Vec<_> = w
-        .cars
-        .iter()
-        .filter_map(|c| c.shown.map(|s| (corners(s.0, s.1, c.len, c.wid), s.2)))
-        .collect();
-    for i in 0..bodies.len() {
-        for j in i + 1..bodies.len() {
-            if bodies[i].1 || bodies[j].1 {
-                let d = depth(&bodies[i].0, &bodies[j].0);
-                assert!(d <= 0.05, "two cars overlap by {d:.2} m at tick {}", w.tick);
-            }
-        }
-    }
+    let (d, a, b) = common::cars::cars_overlap(w);
+    assert!(
+        d <= 0.05,
+        "cars {a} and {b} overlap by {d:.2} m at tick {}",
+        w.tick
+    );
 }
 
 /// How many have come to work by taxi so far (in time, or by a late run).
@@ -602,9 +559,9 @@ fn street_with_standing_taxi(taxi_x: i32, more: &[i32]) -> (World, usize, Vec<us
 fn gap_between(w: &World, a: usize, b: usize) -> f32 {
     let body = |c: &sim_core::cars::Car| {
         let s = c.shown.expect("shown");
-        corners(s.0, s.1, c.len, c.wid)
+        common::cars::body(s.0, s.1, c.len, c.wid)
     };
-    -depth(&body(&w.cars[a]), &body(&w.cars[b]))
+    -common::cars::depth(&body(&w.cars[a]), &body(&w.cars[b]))
 }
 
 #[test]

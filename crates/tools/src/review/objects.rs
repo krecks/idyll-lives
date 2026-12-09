@@ -63,11 +63,24 @@ pub struct Use {
 
 /// The buyable objects of the content in `dir` (web/public/content), in the content's order.
 pub fn objects(dir: &Path) -> Result<Vec<Object>, String> {
-    let files = crate::content::load(dir)?;
-    let (base, includes) = files.split_first().ok_or("no base.json")?;
+    let read = |name: &str| {
+        std::fs::read_to_string(dir.join(name))
+            .map_err(|e| format!("{}: {e}", dir.join(name).display()))
+    };
+    let base = read("base.json")?;
+    let base_json: Value = serde_json::from_str(&base).map_err(|e| format!("base.json: {e}"))?;
+    let includes = base_json["include"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|name| {
+            let name = name.as_str().unwrap_or_default();
+            Ok::<_, String>((name, read(name)?))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let merged = sim_core::merge_content(
-        &base.text,
-        &includes.iter().map(|f| f.text.as_str()).collect::<Vec<_>>(),
+        &base,
+        &includes.iter().map(|(_, t)| t.as_str()).collect::<Vec<_>>(),
     )
     .map_err(|e| e.to_string())?;
     let content = sim_core::Content::from_json(&merged).map_err(|e| e.to_string())?;
@@ -80,12 +93,11 @@ pub fn objects(dir: &Path) -> Result<Vec<Object>, String> {
         .collect();
     // A personality pack's objects are in `packs`, whatever their category.
     let mut packed = HashSet::new();
-    for f in includes
+    for (name, text) in includes
         .iter()
-        .filter(|f| f.path.starts_with(dir.join("packs")))
+        .filter(|(name, _)| name.starts_with("packs/"))
     {
-        let file: Value =
-            serde_json::from_str(&f.text).map_err(|e| format!("{}: {e}", f.path.display()))?;
+        let file: Value = serde_json::from_str(text).map_err(|e| format!("{name}: {e}"))?;
         packed.extend(
             file["objects"]
                 .as_array()

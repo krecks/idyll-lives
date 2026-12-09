@@ -62,9 +62,8 @@ const SIDES: f64 = -0.9;
 /// those across its open edges and lines between materials, and those of every vertex merged into it): a part
 /// thicker than this is not squashed, a sheet's corner not cut off, a rod not shortened. The first is tried: a
 /// post, a rail or a table's leg, 5 cm and more across, keeps its shape. If the count cannot be met within it,
-/// the second, which is what the comparison lets two far versions differ by (`cargo check-glb --against`,
-/// 60 mm); and if not within that either, the mesh is left as the first leaves it: more would spoil its posts
-/// and panels for a few triangles.
+/// the second (60 mm); and if not within that either, the mesh is left as the first leaves it: more would spoil
+/// its posts and panels for a few triangles.
 pub const REACH: [f64; 2] = [0.045, 0.06];
 const FLAT: f64 = 1e-5;
 

@@ -7,8 +7,8 @@ use crate::common;
 use common::interaction;
 
 use common::buy;
+use sim_core::World;
 use sim_core::world::{Phase, TaskKind};
-use sim_core::{Command, World};
 
 /// An open 16×14 plot with five residents.
 const TOWN: &str = r#"{"width":16,"depth":16,
@@ -50,12 +50,7 @@ fn showering_bathing_washing_up_and_laundry_at_once() {
     for (i, (def, x, z, id, anim)) in uses.into_iter().enumerate() {
         let object = buy(&mut w, def, x, z);
         let interaction = interaction(&w, object, id);
-        w.apply(Command::Use {
-            sim: i as u32,
-            object,
-            interaction,
-        })
-        .unwrap();
+        common::use_(&mut w, i as u32, object, interaction);
         wanted.push((object, interaction, anim));
     }
     common::dump_state(&w, "water-sounds");

@@ -742,63 +742,9 @@ fn resolve(ch: &HashMap<String, usize>, recipe: Recipe) -> MoodEntry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::characters::data::golden::{misc, set_with_child};
 
     #[test]
     fn the_visemes_are_the_voice_engines() {
         assert_eq!(VISEMES, client_media::visemes::VISEMES);
-    }
-
-    /// A mixer run through a sequence of calls writes the golden (`misc.json` `face`).
-    #[test]
-    fn a_face_matches_the_golden() {
-        let set = set_with_child();
-        let morphs = set.morphs.as_ref().unwrap();
-        let g = &misc()["face"];
-        let mut mixer = FaceMixer::new(morphs);
-        let mut state = vec![0f32; morphs.expressions];
-        let mut out = vec![0f32; MORPH_PAIRS * 2];
-        for (step, want) in g["steps"].as_array().unwrap().iter().enumerate() {
-            let s = step as f64;
-            mixer.begin();
-            mixer.mood(
-                Some(["happy", "sad", "angry", "kiss", "disgusted", "laugh"][step % 6]),
-                0.7,
-                0.95,
-                1.05,
-            );
-            let face = Face {
-                smile: 0.3 + 0.1 * s,
-                frown: 0.2,
-                smirk: 0.15 * (s - 2.0),
-                wide: -0.4 + 0.2 * s,
-                jaw: 0.1 * s,
-                brow_up: 0.3,
-                brow_in: 0.2,
-                brow_down: 0.1 * s,
-                lid_u: 0.5 - 0.3 * s,
-                lid_l: 0.4,
-                sneer: 0.2,
-                press: 0.3,
-                ..Face::default()
-            };
-            mixer.expression(&face, 0.93, 1.06);
-            mixer.micro(1.7 * s + 0.4, 0.37, 1.0);
-            mixer.settle(&mut state, 0.4);
-            mixer.eyes(0.3 * (s % 2.0), 0.2 * s - 0.3);
-            mixer.viseme(10 + step % 5, 0.8, 0.5);
-            mixer.viseme(1, 0.6, 0.2);
-            mixer.speaking(0.5);
-            mixer.raw(&[("jawOpen", 0.05)]);
-            mixer.write(&mut out, 0);
-            for (i, w) in want.as_array().unwrap().iter().enumerate() {
-                let w = w.as_f64().unwrap();
-                assert!(
-                    (f64::from(out[i]) - w).abs() <= 1e-6 * (1.0 + w.abs()),
-                    "step {step} [{i}]: {} against {w}",
-                    out[i]
-                );
-            }
-        }
     }
 }

@@ -25,11 +25,7 @@ const TOWN: &str = r#"{"width":14,"depth":14,
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 
@@ -101,21 +97,9 @@ fn a_queued_order_still_names_the_same_object_after_an_edit_and_a_reload() {
     let extra = buy(&mut w, "table", 1, 1);
     let a = buy(&mut w, "chair", 2, 2);
     let b = buy(&mut w, "chair", 4, 2);
-    w.apply(Command::Use {
-        sim: 0,
-        object: a,
-        interaction: 0,
-    })
-    .unwrap();
-    w.apply(Command::Use {
-        sim: 0,
-        object: b,
-        interaction: 0,
-    })
-    .unwrap();
-    for _ in 0..5 {
-        w.tick_once();
-    }
+    common::use_(&mut w, 0, a, 0);
+    common::use_(&mut w, 0, b, 0);
+    common::ticks(&mut w, 5);
 
     // Selling something listed before them shifts their places in the list.
     w.apply(Command::Sell {
@@ -139,9 +123,7 @@ fn a_queued_order_still_names_the_same_object_after_an_edit_and_a_reload() {
 
     // Saved and loaded, both still point at the same chairs.
     let mut loaded = World::from_save_json(CONTENT, &w.save_json()).unwrap();
-    for _ in 0..5 {
-        loaded.tick_once();
-    }
+    common::ticks(&mut loaded, 5);
     let current = loaded.sims[0]
         .current()
         .expect("walking to the first chair");

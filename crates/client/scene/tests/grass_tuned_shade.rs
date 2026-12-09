@@ -47,13 +47,10 @@ fn town() -> WorldStructure {
         walls.push(json!({ "axis": "v", "x": 5, "z": z }));
         walls.push(json!({ "axis": "v", "x": 10, "z": z }));
     }
-    let m = json!({ "positions": [], "normals": [], "uvs": [], "indices": [] });
-    serde_json::from_value(json!({
-        "version": 1, "lotVersion": 1, "mode": "living", "width": width, "depth": sd * 2, "storeys": 2, "storeyDepth": sd,
-        "objects": [], "sims": [], "households": [], "plots": [], "exits": [], "rooms": rooms, "walls": walls, "openings": [],
-        "meta": { "seed": 3 }, "meshes": { "walls": m, "wallsLow": m, "floors": m },
+    client_base::testing::world(json!({
+        "version": 1, "lotVersion": 1, "width": width, "depth": sd * 2, "storeys": 2, "storeyDepth": sd,
+        "rooms": rooms, "walls": walls, "meta": { "seed": 3 },
     }))
-    .expect("a world")
 }
 
 #[test]

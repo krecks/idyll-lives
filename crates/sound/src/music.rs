@@ -413,7 +413,7 @@ fn exp2(y: f64) -> f64 {
 }
 
 /// Each voice's level (its notes' own levels are the score's): set so each voice alone, in each piece, is within
-/// 1.5 dB of its RMS on the old voices (sines dying away; `voices_alone` measures it), so the pieces' mix is
+/// 1.5 dB of its RMS on the old voices (sines dying away), so the pieces' mix is
 /// what it was. The bass a dB up and the hat a dB down of that: the strings are brighter than the sines were, and
 /// this keeps the pieces' loudness to the ear and their centroid where they were.
 const PLUCK: f64 = 4.07;
@@ -952,41 +952,6 @@ mod tests {
                     "{kind} at {rate}: {c:.0} Hz, at 48 kHz {at48:.0}"
                 );
             }
-        }
-    }
-
-    /// Each voice alone (its RMS over the loop in dBFS, before the loudspeaker and the level), in each piece: what
-    /// the voices' levels are tuned by (`cargo test -p sound --release voices_alone -- --ignored --nocapture`).
-    #[test]
-    #[ignore]
-    fn voices_alone() {
-        let voices = [
-            Voice::Pluck,
-            Voice::Strum,
-            Voice::Bass,
-            Voice::Pad,
-            Voice::Kick,
-            Voice::Clap,
-            Voice::Hat,
-        ];
-        for (kind, style, seed) in PIECES {
-            let piece = score(style, seed);
-            let mut line = kind.to_string();
-            for v in voices {
-                if !piece.notes.iter().any(|n| n.voice == v) {
-                    continue;
-                }
-                let o = play(&piece, RATE, Some(v));
-                let sum: f64 = o
-                    .left
-                    .iter()
-                    .chain(&o.right)
-                    .map(|&x| (x as f64).powi(2))
-                    .sum();
-                let rms = sqrt(sum / (2.0 * o.left.len() as f64));
-                line += &format!(" {v:?} {:.2}", 20.0 * log10(rms));
-            }
-            println!("{line}");
         }
     }
 }

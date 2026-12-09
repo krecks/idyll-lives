@@ -21,6 +21,7 @@
 
 use crate::common;
 use common::TICKS_PER_HOUR;
+use common::cars::{body, depth};
 
 use sim_core::World;
 use sim_core::lot::{Edge, OUTDOORS};
@@ -207,13 +208,7 @@ fn livable_at_start(
     }
     let mut cellars = 0;
     {
-        let nav = NavGrid {
-            lot: &w.lot,
-            blocked: w.blocked(),
-            stairs: w.stair_map(),
-            kept_off: &[],
-            steps: None,
-        };
+        let nav = common::nav(w);
         let mut walks = Walks::new(&nav);
         let tile = |p: [f32; 2]| (p[0].floor() as i32, p[1].floor() as i32);
         // (The ways into town on foot: not a motorway's carriageway's end, which nobody walks.)
@@ -791,42 +786,6 @@ struct Taxis {
     was: Vec<Option<[f32; 2]>>,
 }
 
-/// A body's corners (`at` its middle, facing `yaw`).
-fn body(at: [f32; 2], yaw: f32, len: f32, wid: f32) -> [[f32; 2]; 4] {
-    let (s, c) = yaw.sin_cos();
-    let f = [s * len / 2.0, c * len / 2.0];
-    let r = [c * wid / 2.0, -s * wid / 2.0];
-    [
-        [at[0] + f[0] + r[0], at[1] + f[1] + r[1]],
-        [at[0] + f[0] - r[0], at[1] + f[1] - r[1]],
-        [at[0] - f[0] - r[0], at[1] - f[1] - r[1]],
-        [at[0] - f[0] + r[0], at[1] - f[1] + r[1]],
-    ]
-}
-
-/// The gap between two bodies (m; less than none, they overlap), by the separating axes.
-fn gap(a: &[[f32; 2]; 4], b: &[[f32; 2]; 4]) -> f32 {
-    let mut best = f32::NEG_INFINITY;
-    for poly in [a, b] {
-        for k in 0..2 {
-            let (p, q) = (poly[k], poly[k + 1]);
-            let n = [q[1] - p[1], p[0] - q[0]];
-            let l = n[0].hypot(n[1]);
-            let n = [n[0] / l, n[1] / l];
-            let span = |r: &[[f32; 2]; 4]| {
-                r.iter()
-                    .map(|v| v[0] * n[0] + v[1] * n[1])
-                    .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), x| {
-                        (lo.min(x), hi.max(x))
-                    })
-            };
-            let ((a0, a1), (b0, b1)) = (span(a), span(b));
-            best = best.max(a0.max(b0) - a1.min(b1));
-        }
-    }
-    best
-}
-
 /// A car on its way, as `check_taxis` sees it: its index, its body, its middle, which way it
 /// faces, its length and whether it's a taxi.
 type Going = (usize, [[f32; 2]; 4], [f32; 2], f32, f32, bool);
@@ -941,7 +900,7 @@ fn check_taxis(
             if (a.3 - b.3).cos() > -0.85 || along.abs() > (a.4 + b.4) / 2.0 - 0.3 {
                 continue;
             }
-            let d = gap(&a.1, &b.1);
+            let d = -depth(&a.1, &b.1);
             now.insert((a.0, b.0));
             if d < PASS_GAP && !seen.passing.contains(&(a.0, b.0)) {
                 failures.insert(format!(
@@ -1318,13 +1277,7 @@ fn generated_worlds_cars_keep_to_the_roads() {
             // the driver's own or another (`Car::door`). A town's fences keep clear of every
             // driveway's sides (`worldgen::garden_fences`), so only a house on one side and a tree or a
             // thing next door on the other leave a car none (it stays parked: they walk).
-            let nav = NavGrid {
-                lot: &w.lot,
-                blocked: w.blocked(),
-                stairs: w.stair_map(),
-                kept_off: &[],
-                steps: None,
-            };
+            let nav = common::nav(&w);
             let shut = car.door(&nav, 0).is_none();
             if shut && fenced_in(&w, car) {
                 failures.push(format!(

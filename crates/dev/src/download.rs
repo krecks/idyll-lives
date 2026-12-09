@@ -1,5 +1,5 @@
-//! What the tools that fetch pinned files share (`cargo fetch-voice`, `cargo fetch-llm`,
-//! `cargo decoders`, `cargo envconv`): SHA-256 of what came down, gzip, and writes that only land whole.
+//! What the tools that fetch pinned files share (`cargo fetch-voice`, `cargo fetch-llm`): SHA-256 of what came
+//! down, gzip, and writes that only land whole.
 
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};

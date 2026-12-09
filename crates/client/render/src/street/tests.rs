@@ -133,7 +133,6 @@ fn town() -> WorldStructure {
         }
     }
     let (w, d) = (LOTS as f64 * LOT_W, 46.0);
-    let m = json!({ "positions": [], "normals": [], "uvs": [], "indices": [] });
     let objects: Vec<Value> = [(1.0, 44.0, 2.0), (2.0, 61.0, 30.0), (3.0, 141.0, 3.0)]
         .iter()
         .map(|(id, x, z)| {
@@ -141,13 +140,10 @@ fn town() -> WorldStructure {
                 "sellValue": null })
         })
         .collect();
-    serde_json::from_value(json!({ "version": 0, "lotVersion": 0, "mode": "living", "exits": [], "sims": [],
-        "households": [], "walls": [], "openings": openings, "objects": objects,
-        "meshes": { "walls": m, "wallsLow": m, "floors": m },
+    client_base::testing::world(json!({ "openings": openings, "objects": objects,
         "width": w, "depth": d, "plots": plots, "rooms": vec![0; (w * d) as usize],
         "meta": { "kind": "town", "name": "Test", "streets": [], "paths": paths, "facing": facing, "seed": 1,
             "roads": [{ "points": [[-10, 23], [w + 10.0, 23]], "width": 6, "ends": ["out", "out"] }] } }))
-    .expect("a world")
 }
 
 fn source() -> Source {
@@ -477,43 +473,6 @@ fn an_edited_town_taken_on_keeping_plans_plans_only_what_the_edit_changed() {
         street.stats().planned,
         street.stats().chunks,
         "not kept: all of them"
-    );
-}
-
-/// What the street adds to a frame on this GPU (`--ignored --nocapture`): the town drawn with and without it, frames
-/// back to back at the full clock (as `gpu-budget.md` asks), median of 5 runs of 200.
-#[test]
-#[ignore]
-fn what_the_street_costs_a_frame() {
-    let world = Rc::new(town());
-    let Some(mut s) = shot() else {
-        return;
-    };
-    let time = |street: &mut Street, s: &mut Shot| -> f64 {
-        let mut lot = lot_with(s, street);
-        let mut runs = Vec::new();
-        for r in 0..5 {
-            let t0 = std::time::Instant::now();
-            for i in 0..200 {
-                draw(s, &mut lot, 13.0 * 60.0, f64::from(r * 200 + i) * 16.0);
-            }
-            let _ = s
-                .renderer
-                .gpu
-                .device
-                .poll(wgpu::PollType::wait_indefinitely());
-            runs.push(t0.elapsed().as_secs_f64() * 1000.0 / 200.0);
-        }
-        runs.sort_by(f64::total_cmp);
-        runs[2]
-    };
-    let without = time(&mut Street::new(Options::default()), &mut s);
-    let mut street = Street::new(Options::default());
-    planned(&mut street, &world, 0.0);
-    let with = time(&mut street, &mut s);
-    println!(
-        "street: {:.3} ms a frame ({with:.3} with, {without:.3} without)",
-        with - without
     );
 }
 

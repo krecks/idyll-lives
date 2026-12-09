@@ -244,6 +244,68 @@ impl Gpu {
     pub fn lose(&self) {
         self.device.destroy();
     }
+
+    /// `bytes` bytes of `buffer` from `offset`, read back. Waits for the device: for native tests and tools only.
+    pub fn read_buffer(&self, buffer: &wgpu::Buffer, offset: u64, bytes: u64) -> Vec<u8> {
+        let staging = self.staging(bytes);
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        encoder.copy_buffer_to_buffer(buffer, offset, &staging, 0, bytes);
+        self.queue.submit([encoder.finish()]);
+        self.mapped(&staging)
+    }
+
+    /// The first level of `texture` (`bpp` bytes a texel), read back row after row. Waits for the device: for native
+    /// tests and tools only.
+    pub fn read_texture(&self, texture: &wgpu::Texture, bpp: u32) -> Vec<u8> {
+        let (w, h) = (texture.width(), texture.height());
+        let stride = (w * bpp).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let staging = self.staging(u64::from(stride * h));
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &staging,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(stride),
+                    rows_per_image: None,
+                },
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.queue.submit([encoder.finish()]);
+        self.mapped(&staging)
+            .chunks(stride as usize)
+            .flat_map(|row| row[..(w * bpp) as usize].to_vec())
+            .collect()
+    }
+
+    fn staging(&self, size: u64) -> wgpu::Buffer {
+        self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        })
+    }
+
+    fn mapped(&self, staging: &wgpu::Buffer) -> Vec<u8> {
+        staging
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, |r| r.expect("mapped"));
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .expect("the device answers");
+        staging
+            .slice(..)
+            .get_mapped_range()
+            .expect("mapped")
+            .to_vec()
+    }
 }
 
 impl Drop for Gpu {

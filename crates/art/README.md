@@ -237,8 +237,7 @@ rewrites the models, the pack and centres.json in the tree.
 
    **Round things** take as many sides as keep their outline within a millimetre of the circle when the build gives
    no count (`shapes::sides`): a lathe 24 up to 12 cm in radius and more above (64 at most), a swept tube 12 up to
-   3 cm, `kit::tube!` 8 up to 13 mm. A count the build gives is kept: `cargo review facets` lists what shows its
-   flat sides.
+   3 cm, `kit::tube!` 8 up to 13 mm. A count the build gives is kept.
 
    Spend the triangles where they show (silhouettes, edges, what a hand touches) and keep hidden parts plain. End
    with `join_all("<id>")` for a model with no moving parts, or one `join` per part (below), then `settle_all()`,
