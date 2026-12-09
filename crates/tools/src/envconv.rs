@@ -1,12 +1,11 @@
-//! `cargo envconv`: the sky's image-based lighting for PlayCanvas, made from Poly Haven's CC0 HDRI
+//! `cargo envconv`: the sky's image-based lighting, made from Poly Haven's CC0 HDRI
 //! "Belfast Open Field" (1k, Radiance `.hdr`; https://polyhaven.com/a/belfast_open_field). Writes
-//! `web/public/assets/env/belfast_open_field.pcenv`, which `web/src/render/pc/env.ts` loads:
-//! PlayCanvas builds its environment atlas (reflections) from the cube faces at run time, once per
-//! device, and takes the ambient light from the spherical harmonics. The output is committed; the
+//! `web/public/assets/env/belfast_open_field.pcenv`: a cube of the sky and its ambient light as spherical
+//! harmonics. The output is committed; the
 //! HDRI is downloaded (pinned by its SHA-256) into `web/.assets/env/`, which git ignores.
 //!
 //! `cargo envconv [in.hdr] [out.pcenv]` (an `in.hdr` of your own isn't downloaded or hash-checked). It then
-//! writes the Rust client's sky file beside the `.pcenv` (`atlas`: the reflections pre-filtered offline, in game
+//! writes the client's sky file beside the `.pcenv` (`atlas`: the reflections pre-filtered offline, in game
 //! space); `cargo envconv --atlas [in.pcenv] [out.sky]` makes that file alone, from the committed `.pcenv`.
 //!
 //! The game's look was calibrated on the light of its first renderer, so the conversion makes that light from
@@ -18,21 +17,21 @@
 //!   harmonics of the sky (for this one about a quarter brighter straight up and half as bright straight down),
 //!   but what the game's look was tuned on.
 //!
-//! The game's world is left-handed, drawn by PlayCanvas under a root mirrored in z (`render/pc/space.ts`), and the
-//! first renderer turned the sky round the vertical (`ROTATION_Y`, 0.35π). Both are baked in here, so PlayCanvas
-//! samples the sky as it is without a rotation of its own:
+//! The game's world is left-handed, and the `.pcenv`'s space is the game's mirrored in z; the first renderer turned
+//! the sky round the vertical (`ROTATION_Y`, 0.35π). Both are baked in here, so the sky is sampled as it is
+//! without a rotation of its own:
 //!
 //! - The source cube was looked up at `R·g`, `g` the game-space direction and `R` the turn.
-//! - PlayCanvas looks up its environment at `(-d.x, d.y, d.z)` of its world direction `d` (its
-//!   cubemaps are mirrored in x), and `g = (d.x, d.y, -d.z)`. So face texel direction `e` of the
-//!   PlayCanvas cube shows the source's `R·(-e.x, e.y, -e.z)`: a half turn round y, then `R`.
+//! - The cube is looked up at `(-d.x, d.y, d.z)` of a direction `d` in its space (cubemaps are
+//!   mirrored in x), and `g = (d.x, d.y, -d.z)`. So face texel direction `e` of the
+//!   `.pcenv`'s cube shows the source's `R·(-e.x, e.y, -e.z)`: a half turn round y, then `R`.
 //! - Its ambient harmonics are evaluated at `d` itself (no mirror), so they are the source's
-//!   irradiance at `R·(d.x, d.y, -d.z)`, re-expressed in PlayCanvas's basis.
+//!   irradiance at `R·(d.x, d.y, -d.z)`, re-expressed in the `.pcenv`'s basis.
 //!
 //! The `.pcenv`: gzip of an 8-byte magic `IDLLENV1`, the header's length (u32, little endian), the
 //! header (JSON: `version`, `size`, `encoding`, `sh`, `source`), then the six faces (+x, -x, +y,
-//! -y, +z, -z), `size`² RGBA texels each, row 0 at the face's t = -1, RGBE encoded (PlayCanvas's
-//! `decodeRGBE`: `rgb · 2^(a·255 − 128)`).
+//! -y, +z, -z), `size`² RGBA texels each, row 0 at the face's t = -1, RGBE encoded
+//! (`rgb · 2^(a·255 − 128)`).
 
 use crate::download;
 
@@ -50,7 +49,7 @@ pub const HDRI_SHA256: &str = "8acb87e692dc0176f22047a5a12859a83277e183bc91ffaae
 pub const HDRI_BYTES: u64 = 1_647_689;
 /// The source cube's face size.
 pub const SOURCE_SIZE: usize = 256;
-/// The faces written (PlayCanvas reprojects them into its 128 lighting source anyway).
+/// The faces written (`atlas` reprojects them into its 128² lighting source anyway).
 pub const OUT_SIZE: usize = 128;
 /// The sky's turn round the vertical the look was tuned with.
 pub const ROTATION_Y: f64 = PI * 0.35;
@@ -166,7 +165,7 @@ pub struct SourceSky {
     pub polynomial: [[f64; 3]; 9],
 }
 
-/// The converted environment: PlayCanvas's cube and its ambient harmonics (`ambientSH`, 9 × RGB).
+/// The converted environment: the cube and its ambient harmonics (9 × RGB).
 pub struct PcEnv {
     pub cube: Cube,
     pub sh: [[f64; 3]; 9],
@@ -209,7 +208,7 @@ pub fn read_hdr(bytes: &[u8]) -> Result<Panorama, String> {
     })
 }
 
-/// PlayCanvas's RGBE (`encodeRGBE`), as bytes.
+/// RGBE, as bytes.
 pub fn to_rgbe(c: [f32; 3]) -> [u8; 4] {
     let max = c[0].max(c[1]).max(c[2]);
     if max < 1e-32 {
@@ -221,7 +220,7 @@ pub fn to_rgbe(c: [f32; 3]) -> [u8; 4] {
     [q(c[0]), q(c[1]), q(c[2]), (e + 128.0) as u8]
 }
 
-/// PlayCanvas's `decodeRGBE`.
+/// RGBE back to linear.
 pub fn from_rgbe(p: [u8; 4]) -> [f32; 3] {
     if p[3] == 0 {
         return [0.0; 3];
@@ -421,12 +420,12 @@ pub fn rotate_y(angle: f64, v: [f64; 3]) -> [f64; 3] {
     [c * v[0] + s * v[2], v[1], -s * v[0] + c * v[2]]
 }
 
-/// Where the source cube is looked up for the PlayCanvas cube's direction `e` (see the module docs).
+/// Where the source cube is looked up for the `.pcenv` cube's direction `e` (see the module docs).
 pub fn source_dir_for_cube(e: [f64; 3]) -> [f64; 3] {
     rotate_y(ROTATION_Y, [-e[0], e[1], -e[2]])
 }
 
-/// Where the source irradiance is looked up for the PlayCanvas world normal `n`.
+/// Where the source irradiance is looked up for the normal `n` in the `.pcenv`'s space.
 pub fn source_dir_for_normal(n: [f64; 3]) -> [f64; 3] {
     rotate_y(ROTATION_Y, [n[0], n[1], -n[2]])
 }
@@ -497,7 +496,7 @@ pub fn eval_polynomial(p: &[[f64; 3]; 9], m: [f64; 3], ch: usize) -> f64 {
         + p[8][ch] * x * y
 }
 
-/// PlayCanvas's ambient harmonics at `n` (`addAmbient`, `AMBIENTSH`).
+/// The ambient harmonics at `n`, as the renderer evaluates them.
 pub fn eval_sh(sh: &[[f64; 3]; 9], n: [f64; 3], ch: usize) -> f64 {
     let [x, y, z] = n;
     sh[0][ch]
@@ -511,11 +510,11 @@ pub fn eval_sh(sh: &[[f64; 3]; 9], n: [f64; 3], ch: usize) -> f64 {
         + sh[8][ch] * (x * x - y * y)
 }
 
-/// The polynomial, evaluated at `source_dir_for_normal(n)`, as PlayCanvas's harmonics of `n`.
+/// The polynomial, evaluated at `source_dir_for_normal(n)`, as the `.pcenv`'s harmonics of `n`.
 ///
 /// It is a quadratic form `b·m + mᵀAm` with `m = M n` (`M` linear), so in `n` it is
 /// `(Mᵀb)·n + nᵀ(MᵀAM)n`, and on the unit sphere (x² + y² + z² = 1) that is exactly the nine
-/// functions PlayCanvas evaluates.
+/// functions the renderer evaluates.
 #[allow(clippy::needless_range_loop)] // (Matrix arithmetic by index.)
 pub fn sh_from_polynomial(p: &[[f64; 3]; 9]) -> [[f64; 3]; 9] {
     // M's columns: where the axes go.

@@ -2,19 +2,18 @@
 // (`EnvLighting.generateLightingSource` and `generateAtlas`, `reprojectTexture` and its `reprojectPS` shader,
 // `random.radicalInverse`), moved from the GPU to the CPU. PlayCanvas: Copyright 2011-2026 PlayCanvas Ltd., MIT
 // licence (in a build's THIRD-PARTY-LICENSES.txt).
-//! The Rust client's sky file (T-04): the sky's reflections pre-filtered offline, in game space.
+//! The client's sky file: the sky's reflections pre-filtered offline, in game space.
 //!
-//! The TS client hands the `.pcenv`'s faces to PlayCanvas, which makes its environment atlas from them on the GPU
-//! at every start (`render/pc/env.ts`): a 128² lighting source of 16-bit floats with mipmaps (each texel the mean
+//! The environment atlas made of the `.pcenv`'s faces: a 128² lighting source of 16-bit floats with mipmaps (each texel the mean
 //! of 32 × 32 nearest reads of the faces over its footprint), then a 512² RGBP atlas of equirect pictures: six
 //! "shiny" levels (the source read once a texel, its mipmap by the footprint) along the diagonal, and six rough
 //! levels (GGX of specular powers 512, 128, 32, 8, 2 and 1, 1024 importance samples each, weighted by n·l) down the
-//! left. A surface reads them by its gloss (`reflectionEnvPS`). This is the same atlas, made here once:
+//! left. A surface reads them by its gloss. Made here once:
 //!
-//! - in game space: PlayCanvas looks its atlas up at `(-d.x, d.y, d.z)` of its world direction `d`, and its world
-//!   is the game's mirrored in z, so texel direction `g` (game space) shows what PlayCanvas's atlas shows at
-//!   `(-g.x, g.y, -g.z)`: the client looks up `g` itself (`lit.wgsl` `reflected_sky`);
-//! - its texels RGBP as PlayCanvas writes them (`encodeRGBP`), read and filtered encoded, as it reads them;
+//! - in game space: the atlas made in the `.pcenv`'s space is looked up at `(-d.x, d.y, d.z)` of a direction `d`
+//!   there, and that space is the game's mirrored in z, so texel direction `g` (game space) shows what that atlas
+//!   shows at `(-g.x, g.y, -g.z)`: the client looks up `g` itself (`lit.wgsl` `reflected_sky`);
+//! - its texels RGBP (`encodeRGBP`), read and filtered encoded;
 //! - without the atlas' ambient rectangle, which the game never reads (its ambient is the harmonics).
 //!
 //! The file (`.sky`): gzip of an 8-byte magic `IDLLSKY1`, the header's length (u32, little endian), the header
@@ -27,7 +26,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub const SKY_MAGIC: &[u8; 8] = b"IDLLSKY1";
-/// The atlas' side (PlayCanvas's `generateAtlas` default, and `envAtlasPS`'s `atlasSize`).
+/// The atlas' side (`generateAtlas`'s default).
 pub const ATLAS: usize = 512;
 /// The lighting source's face side (`generateLightingSource`'s default).
 pub const SOURCE: usize = 128;
@@ -42,7 +41,7 @@ pub fn sky_path() -> PathBuf {
     crate::repo_root().join("web/public/assets/env/belfast_open_field.sky")
 }
 
-/// The sky file made from a `.pcenv`'s bytes (its faces decoded as PlayCanvas decodes them).
+/// The sky file made from a `.pcenv`'s bytes (its faces decoded from RGBE).
 pub fn sky_file_from_pcenv(pcenv: &[u8], source: &str) -> Result<Vec<u8>, String> {
     let env = read_pcenv(pcenv)?;
     write_sky(&atlas(&env.cube), &env, source)
@@ -416,7 +415,7 @@ pub fn uv_dir(u: f64, v: f64) -> V3 {
     [lat.cos() * ang.sin(), lat.sin(), lat.cos() * ang.cos()]
 }
 
-/// What PlayCanvas's atlas shows at game direction `g`: its source read at `(-g.x, g.y, -g.z)` (see the module docs).
+/// What the `.pcenv`-space atlas shows at game direction `g`: its source read at `(-g.x, g.y, -g.z)` (see the module docs).
 fn source_dir(g: V3) -> V3 {
     [-g[0], g[1], -g[2]]
 }
