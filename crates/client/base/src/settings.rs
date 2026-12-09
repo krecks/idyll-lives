@@ -424,9 +424,8 @@ pub fn load(text: Option<&str>) -> Settings {
     sanitize(&stored)
 }
 
-/// Renderer quality: the graphics preset's; `?quality=low|medium|high` overrides it for testing, `?snapshot=0` turns snapshot rendering off, `?shadowrate=<Hz>` sets the shadow rate, `?woodscell=<m>` the woods' squares, `?lampshadows=<n>` how many lamps cast shadows, `?msaa=1|2|4` the multisampling (1: FXAA; 2 on WebGL2 only).
+/// Renderer quality: the graphics preset's; `?quality=low|medium|high` overrides it for testing, `?snapshot=0` turns snapshot rendering off, `?shadowrate=<Hz>` sets the shadow rate, `?woodscell=<m>` the woods' squares, `?lampshadows=<n>` how many lamps cast shadows, `?msaa=1|2|4` the multisampling (1: FXAA; 2 is taken as 4: WebGPU multisamples 1 or 4 only).
 /// `query` is the address's query pairs; the first pair of a name wins (`URLSearchParams.get`).
-/// (`webglMsaaSamples` is not in `QualitySettings`, so `msaa=2` sets only `msaa_samples`, to 4.)
 pub fn quality_from_settings(s: &Settings, query: &[(String, String)]) -> RenderQuality {
     let get = |name: &str| {
         query
