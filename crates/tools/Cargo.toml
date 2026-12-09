@@ -1,6 +1,6 @@
 [package]
 name = "ll-tools"
-description = "The repo's command-line tools: the resident generator, the object gate and the models' pack writer, the content editor, the texture scripts, the authenticity review, and the release work (version, licences, the model fetches). Never shipped."
+description = "The repo's command-line tools that run the simulation's or the client's code: the resident generator, the object gate, the models' and the ML packs, the content editor, the texture scripts, the authenticity review. The light commands (serve, site, assets, pins, the release work) are ll-dev. Never shipped."
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -22,22 +22,17 @@ client-media = { path = "../client/media" }
 # `cargo check-clips`: the residents' clips and the runtime that poses them (`client_scene::characters`).
 client-scene = { path = "../client/scene" }
 sound = { path = "../sound" }
-# `cargo assets`' two encoders, C++ underneath: the Basis Universal encoder (KTX2 textures) and transcoder, which
-# `cc` builds and `bindgen` makes bindings for (it needs libclang), and meshoptimizer (EXT_meshopt_compression).
-basisu_c_sys = { version = "0.9.1", features = ["encoder", "extra"] }
+# The light commands' crate: its download, fp16 and JPEG modules are used here too.
+ll-dev = { path = "../dev" }
 bytemuck = "1"
 flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "hdr"] }
 libc = "0.2"
-meshopt = "0.7"
 nalgebra = "0.35"
 regex = "1"
 sha2 = "0.10"
 similar = "3"
 sim-core = { path = "../sim-core" }
-ureq = "3"
-# The GPU-ready texture copies (BC7 in KTX2) are zstd-supercompressed; the client reads them with `ruzstd` (OD-10).
-zstd = { version = "0.13", default-features = false }
 
 [features]
 # `cargo state` (the bench state maker): the new game as the screens run it, then the simulation to an exact tick.

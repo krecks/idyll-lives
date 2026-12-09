@@ -1,5 +1,5 @@
 //! KTX2 textures (OD-10 (a)): GPU-ready blocks, each level zstd-supercompressed (`cargo assets` writes them,
-//! `crates/tools/src/assets/texture.rs` `gpu_ready`), read here and uploaded as they are. No transcoder: a file
+//! `crates/dev/src/assets/texture.rs` `gpu_ready`), read here and uploaded as they are. No transcoder: a file
 //! of Basis Universal ETC1S (scheme 1) is refused.
 
 /// A texture's levels, the largest first, each as the GPU takes it.

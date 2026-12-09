@@ -29,7 +29,7 @@ Run the checker after every change (see [Checking a pack](#checking-a-pack)).
 
 ## Merge rules
 
-Applied file by file (`sim_core::pack::merge_content` in `crates/sim-core/src/pack.rs`; the client
+Applied file by file (`sim_core::pack::merge_content`, the `content-pack` crate in `crates/content-pack/src/lib.rs`; the client
 merges with the same code, `merge_named`):
 
 | Top-level value | Rule |

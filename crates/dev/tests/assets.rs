@@ -1,7 +1,7 @@
 //! `cargo assets` over every shipped model: each is made smaller (none is left as it is), and read back
 //! it is its source, every triangle within the quantisation's steps, its shading and animations exact.
 
-use ll_tools::assets::{model, models};
+use ll_dev::assets::{model, models};
 
 #[test]
 fn every_shipped_model_is_made_smaller_and_comes_back_as_it_was() {

@@ -7,8 +7,10 @@ pub fn repo_root() -> std::path::PathBuf {
     std::fs::canonicalize(&root).unwrap_or(root)
 }
 
+// The light commands' modules the tools here use too (`crates/dev`).
+pub use ll_dev::{download, fp16};
+
 pub mod art;
-pub mod assets;
 pub mod blendanalysis;
 pub mod built;
 pub mod characters;
@@ -16,28 +18,18 @@ pub mod checkglb;
 pub mod clipcheck;
 pub mod colours;
 pub mod content;
-pub mod download;
 pub mod edges;
 pub mod envconv;
 pub mod facets;
-pub mod fp16;
 pub mod housesample;
-pub mod int8;
-pub mod licenses;
-pub mod llmfetch;
-pub mod llmslim;
 pub mod mlpack;
 pub mod mltts;
-pub mod nbits;
 pub mod ordered;
 pub mod pbr;
 pub mod pcg64;
-pub mod pins;
 pub mod review;
-pub mod serve;
 pub mod shots;
 pub mod simtick;
-pub mod site;
 pub mod sounds;
 pub mod species;
 #[cfg(feature = "game")]
@@ -46,7 +38,5 @@ pub mod tex;
 pub mod texels;
 pub mod transitions;
 pub(crate) mod vec3;
-pub mod version;
-pub mod voicefetch;
 pub mod worldmap;
 pub mod worldsample;

@@ -1,6 +1,6 @@
 //! The client's debugging aids that are not hooks: the recent warnings and errors (`log`), debug reports (F8,
 //! `report`), what each thread does (`threads`, `__threads()`) and, in a `dev` build, the dev play log (`devlog`). All of them write through the dev server's
-//! `/__debug/*` endpoints (`cargo serve`, `crates/tools/src/serve.rs`).
+//! `/__debug/*` endpoints (`cargo serve`, `crates/dev/src/serve.rs`).
 
 #[cfg(feature = "dev")]
 pub mod devlog;

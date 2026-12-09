@@ -96,7 +96,7 @@ const NOTICE: &str =
 export by onnx-community, https://huggingface.co/onnx-community/LFM2.5-350M-ONNX, revision 7dd49995.
 Licensed under the LFM Open License v1.0 (LICENSE.txt).
 
-Modified by Idyll Lives (cargo fetch-llm, crates/tools/src/llmslim.rs): model_q4.onnx and
+Modified by Idyll Lives (cargo fetch-llm, crates/dev/src/llmslim.rs): model_q4.onnx and
 model_q4.onnx_data are repacked without changing what the model computes. The tied 4-bit
 embedding, which the export stores twice (for reading the tokens and for the output layer), is
 stored once, both pointing at the same bytes; and the rotary tables (cos_cache and sin_cache) keep
