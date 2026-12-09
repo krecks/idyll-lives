@@ -76,8 +76,6 @@ opt-level = 0
 opt-level = 0
 [profile.dev.package.read-fonts]
 opt-level = 0
-[profile.dev.package.similar]
-opt-level = 0
 
 [profile.release]
 opt-level = 3
