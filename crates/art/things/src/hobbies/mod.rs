@@ -204,7 +204,7 @@ palette! { M:
     cup = ("#4E7A7F", gloss),
 }
 
-// The seated hobbies' parts wait while the resident sits down (characters.ts: the `sitDown` clip, about 1 s), so
+// The seated hobbies' parts wait while the resident sits down (the `sitDown` clip, about 1 s), so
 // the board, the keys, the presser and the wheel move once the hands are there, as the weight bench's bar does
 // (fitness `BAR_DELAY`). A part that goes round while used does so from then too: `every` a hair under its
 // round (its clip, 1.0 s), so the rounds run on without a pause.

@@ -25,7 +25,7 @@ creases move its vertices up and down only (`rumple`): `jitter` sideways moved i
 - **Crib** (2 × 1): an oblong cot, a 1.18 × 0.58 m mattress (a 60 × 120 cot's) running across the left of its tiles,
   its back on the wall's face, and a 0.62 m changing chest on the right (2026-10-21, review M-kids-01: the cot was
   0.80 m square). The baby lies along it (`beds.crib` `across`) at slot 0, its head to the left, the blanket folded
-  at its feet; the carers reach in over the front rail, 0.25 m from the baby (`characters.ts` `CUDDLE.rail`). Two moving
+  at its feet; the carers reach in over the front rail, 0.25 m from the baby (`characters::actions::CUDDLE` `rail`). Two moving
   parts: the front rail (`side_down`, slides down 25 cm for feed, change and cuddle, `uses`) and the mobile over
   the baby (`mobile`, a turn every 6 s while a grown-up plays with the baby, `loops.play`: a toy for an awake
   baby, not turning all night; the crib's uses can't tell a sleeping baby from an awake one, and playing is the
@@ -37,7 +37,7 @@ creases move its vertices up and down only (`rumple`): `jitter` sideways moved i
   quilt over the sleeper. The car's body, wheels and spoiler are
   still.
 - **High chair**: its legs splay to 0.54 m each way at the floor, so it can't tip (2026-10-21, review M-kids-04:
-  0.44 × 0.47 m); the seat stays at 0.61 m. Babies sit in it since G-66 (*Sit in the high chair*, `sit`, put in by
+  0.44 × 0.47 m); the seat stays at 0.61 m. Babies sit in it (*Sit in the high chair*, `sit`, put in by
   a carer). Its tray is a part of its own: `tray_out` slides it 16 cm forward along the arms in 0.5 s as the baby is
   put in, holds it there 1 s and slides it back in front of them; it slides out again for 1.2 s as they are taken
   out (`out`) (2026-10-26, review I-kids-01). Its mat is a plain satin (`tray_mat`, the cushions' blue), not the

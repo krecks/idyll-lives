@@ -173,7 +173,7 @@ mod tests {
     use super::*;
     use artkit::py;
 
-    /// What the renderer (`render/shared/birds.ts`) reads of each bird: its five parts by name (`BIRD_PARTS`), its
+    /// What the renderer (scene `birds`) reads of each bird: its five parts by name (`BIRD_PARTS`), its
     /// length bill tip to tail tip and the body's middle over the feet (`perchHeight`), and every zone coloured.
     #[test]
     fn every_bird_is_its_length_on_its_perch_height_in_five_named_parts() {

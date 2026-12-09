@@ -38,7 +38,7 @@ fn _dessert_bowl() {
 
 /// A dessert bowl of ice cream from the freezer: three scoops (vanilla, strawberry, chocolate), each with the
 /// ragged lip a scoop leaves, chocolate sauce trickled over the vanilla and the strawberry, and a fan wafer. (No spoon:
-/// the one in the hand eats it, actions.ts `EATEN_WITH`.)
+/// the one in the hand eats it.)
 pub fn ice_cream() -> Vec<Obj> {
     _dessert_bowl();
     for (i, (x, z, m, s)) in [
@@ -371,7 +371,7 @@ pub fn smoothie() -> Vec<Obj> {
 }
 
 /// A takeaway noodle pail of white card with a red band: its four flaps standing open, a wire handle, noodles
-/// and spring onion heaped in its top. (No chopsticks: the pair in the hand eats them, actions.ts `EATEN_WITH`.)
+/// and spring onion heaped in its top. (No chopsticks: the pair in the hand eats them.)
 pub fn noodles() -> Vec<Obj> {
     let ring = |y: f64, hw: f64| -> Vec<(f64, f64, f64)> {
         rrect(hw, hw, 16, 9.0)

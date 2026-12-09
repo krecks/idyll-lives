@@ -13,7 +13,7 @@ except the bike, which is centred).
 ## The treadmill
 
 The belt runs along the depth, the console at the back, tilted 35° to face the runner. The runner jogs on the
-belt facing the console: `characters.ts` moves them forward from the tile in front onto its middle, at the belt's
+belt facing the console: the game moves them forward from the tile in front onto its middle, at the belt's
 top (content `stand.height`, 0.156 m), as it does for the trampoline.
 
 - **The slats** (`slats`): 6 strips across the belt, 30 cm apart (`SLAT`). `belt_run` moves them one slat back
@@ -37,7 +37,7 @@ handlebars and a console. **The cranks and pedals** (`pedals`) are joined round 
 once in 1.2 s (`spin`), a loop while cycled (`loops: {cycle: pedals_turn}`). The pedals are round, so they look
 the same at any angle. The rider pedals: content `"seat": {"height": 0.76, "forward": -0.12, "pedals": {"height":
 0.3, "forward": 0.04, "crank": 0.16}}` puts each foot on its pedal, in time with `pedals_turn` (the right one at
-the bottom at rest; `characters.ts` `pedal`).
+the bottom at rest; `pedal` in `characters::residents`).
 
 ## The yoga mat
 
@@ -54,12 +54,12 @@ use: `uses: {yoga: unroll}`, back when the yoga ends) moves two parts together:
 The mat is 1.6 cm thick: the house's floor is drawn 1 cm up, so a thinner one disappears. Rolled at rest, it
 stands off the middle of its footprint (its `Model`'s `centre`, which the gate checks it is centred on) and is
 shallower than it: picking follows the rolled mat as drawn, and the shadow the tiles. Yoga is a standing flow
-(`characters/clips/games.ts` `yoga`), the yogi stepped onto the mat 0.4 m in front of its middle (`YOGA_AT`), facing
+(`clips::games` `yoga`), the yogi stepped onto the mat 0.4 m in front of its middle (`YOGA_AT`), facing
 along it, so the dog's hands and the squat's heels stay on it.
 
 ## The weights
 
-Lifting holds the weight (content `held`, `characters.ts` `writeHeld`): the lifter presses the bench's bar lying
+Lifting holds the weight (content `held`, `write_held`): the lifter presses the bench's bar lying
 down, and curls a pair of dumbbells standing at the rack. The weight is a part of its own, hidden while it's in
 the hands (squashed to 0.001 in 0.2 s, `uses: {lift: …}`), and the game draws that part in the hands, so there
 is never two of it.
@@ -74,7 +74,7 @@ is never two of it.
   lies back (0.98 s in), so it leaves the hooks then rather than vanishing for the lie-down.
 - **Dumbbell rack**: two tilted shelves of two hex dumbbell pairs each on A-frames (the lower shelf's heavier),
   back on the wall's face (`RACK_SHIFT`), and a 0.7 × 0.48 m rubber mat filling the front of the tile, where the
-  lifter steps in to curl (`characters.ts` `STAND_BACK` -0.6; 2026-10-21, review I-fitness-02: they stood on the tile
+  lifter steps in to curl (0.6 m back; 2026-10-21, review I-fitness-02: they stood on the tile
   in front, the mat empty between them and the rack). The upper shelf's left pair (`LIFTED`) is two parts, `dumbbell_l` and `dumbbell_r`,
   each with its origin at its middle; `pair_off` hides both (`"held": {"part": ["dumbbell_l", "dumbbell_r"],
   "grip": "pair"}`).
@@ -103,7 +103,7 @@ was 42 %). Khronos validator: 0 errors, 0 warnings each.
   `check-glb` warns of no mattress under place 1: the masseur stands there (the check takes every place).
 - **Meditation cushion** (1 × 1): a pleated zafu (0.35 m across, a piped top seam, a covered button, a carrying loop)
   on an oat zabuton (0.7 × 0.045 m). Its top is the seat, 0.18 m (`seats.meditationCushion`): under 0.2 m, so it is
-  sat on cross-legged (seats.ts `floorSit`; at 0.2 the chair's clips would take it). All `fabric`: 1 draw. The
+  sat on cross-legged (`seats::floor_sit`; at 0.2 the chair's clips would take it). All `fabric`: 1 draw. The
   zabuton's tufts cost 580 triangles and did not show; it has none.
 - **Sauna cabin** (2 × 2, `fillsWall`): spruce boards (plain satin: a textured finish would be a fifth draw), the back
   on the wall's face, darker posts, plinth and frames. The lower bench (top 0.45 m, `seats.sauna`) runs along the

@@ -19,7 +19,7 @@ use artkit::{fbox, fcyl, fextrude, fsweep, settle, soft, squash, torus};
 const BAR: (i32, f64, f64) = (0, 1.02, -0.72);
 /// The pad's top (furniture.json `beds.weightBench`).
 const PAD_TOP: f64 = 0.44;
-/// `bar_off` waits while the lifter sits down on the bench (characters.ts: the `sitDown` clip but its last
+/// `bar_off` waits while the lifter sits down on the bench (the `sitDown` clip but its last
 /// 0.35 s, 0.98 s), so the bar leaves the hooks as the game starts drawing it in the hands, lying back.
 pub const BAR_DELAY: f64 = 0.8;
 
@@ -333,7 +333,7 @@ pub fn weight_bench() -> Vec<Obj> {
 
 // --- the dumbbell rack: two tilted shelves of hex dumbbell pairs on A-frames, a rubber mat in front ---------
 // The rack stands back on the wall's face and its rubber mat fills the front of the tile, where the lifter steps
-// in to stand (characters.ts `STAND_BACK`; review I-fitness-02: they stood on the tile in front, the mat empty
+// in to stand (review I-fitness-02: they stood on the tile in front, the mat empty
 // between them and the rack).
 const RACK_SHIFT: f64 = -0.1;
 /// The shelves' (height, depth): the lower, then the upper.

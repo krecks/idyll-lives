@@ -3,30 +3,30 @@
 The 83 things residents carry, cook with and hold while they use a thing. One pack, `packs/held/manifest.json`, models
 in `models/held/`. Built 2026-10-16. They aren't buyable: no content entry, no Validate group, no paint.
 
-- **Items** (`item.*`, content `items[].model`): drawn on the palms while carried (characters.ts `writeCarried`:
+- **Items** (`item.*`, content `items[].model`): drawn on the palms while carried (`write_carried`:
   one hand or both, content `hold`, level and facing the way the resident faces, base 2 cm under the palms), and set
-  down on tops, tables and the floor (items.ts, one thin-instanced template per model, turned by the item's `yaw`).
-- **Tools** (actions.ts `STATION_PROPS`): the chopping board (`chop`), the stew pot (`stir`: `item.mealPot` itself, the
+  down on tops, tables and the floor (scene `items`, one thin-instanced template per model, turned by the item's `yaw`).
+- **Tools**: the chopping board (`chop`), the stew pot (`stir`: `item.mealPot` itself, the
   pot they then carry away; it was the frying pan, `tool.pan`, removed 2026-11-25), the mixing bowl (`mix`,
   2026-10-21) and the food on the grill (`flip`), on the station's top while a resident works there (at its
   `STATION_SPOTS`, else 15 cm towards the cook), turned to face the way they face.
-- **The cook's tool in hand** (2026-11-03; actions.ts `PROPS.knife`, `woodenSpoon`, `spatula`, `whisk`, `ACTIONS[tag].prop`):
+- **The cook's tool in hand** (2026-11-03; `characters::actions::PROPS`, by `ACTIONS`):
   a chef's knife while chopping (the board's own knife is gone), a wooden spoon while stirring, a turner at the grill and a
   whisk while mixing (the mixing bowl's wooden spoon rests on its rim, not doubled in the hand). Each is built lying, its
   front (+depth) the working end, its origin at the middle of its grip, and turned into the fist by `turn` (grip `hand`).
-- **Bites** (2026-11-03; actions.ts `BITES`, `biteOf`): what is eaten by hand at the table goes to the mouth as the fork
+- **Bites** (2026-11-03; `characters::actions::BITES`, `bite_of`): what is eaten by hand at the table goes to the mouth as the fork
   does (`eatFork`, grip `bite`): half the sandwich, half a slice of toast, the pizza slice, a cookie (the treats), the
   takeaway's burger, the hot dog out of its boat, a cracker with cheese (the cheese board), the croissant, a few crisps,
   and the apple itself (`item.apple`, already the size of one). Each lies face up, the end bitten to the front, held at
   its back end, 4 cm along the bite's line from the palm. The plate stays on the table, or, carried (seated without a
   table, or standing with no free seat), on the left palm while the right hand takes the fork or the bite to the mouth
-  (residents.ts: standing, `eat` is played as `eatFork`, and between bites the plate is held in front, `holdPlate`, not
+  (standing, `eat` is played as `eatFork`, and between bites the plate is held in front, `holdPlate`, not
   at the hip); a drink served as a plate (the smoothie: `SIPPED`) is drunk from its glass, `item.smoothie` itself in
   the hand (`drink`, held between sips: `holdCup`); what is itself the food (the hot dog, the apple, the pastry,
   the crisps) carried in the hand goes to the mouth as it is, nothing more in the hand.
-- **Props in hand** (`tool.*`, 2026-10-26, review G-70; actions.ts `PROPS`, residents.ts `writeHand`): what a resident
+- **Props in hand** (`tool.*`, 2026-10-26; `characters::actions::PROPS`, `write_hand`): what a resident
   holds while they use a thing, chosen by the use's animation tag and the object (`ACTIONS[tag].prop`) and placed by
-  the hands as posed, by its grip (props.ts `placeHand`): a book open across both palms, its pages to the eyes
+  the hands as posed, by its grip (`characters::props::place_hand`): a book open across both palms, its pages to the eyes
   (`read`); a phone at the ear (`phone`) or in both hands before the chest (`phoneScreen`); a mug, a tumbler, a wine
   glass or a can upright beside the palm, tipped to the lips as the hand comes to the mouth (`drink`); a fork, a spoon
   or chopsticks from the palm to the mouth while a plate that wants them is eaten at the table (`eat`); the shaker

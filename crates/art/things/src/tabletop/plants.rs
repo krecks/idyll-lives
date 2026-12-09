@@ -195,7 +195,7 @@ fn _facing(x: f64, y: f64) -> f64 {
 }
 
 // The bunch of a vase (x, depth, height, petal colour, kind): the same heads in the vase of flowers and in the empty
-// vase once flowers are put in it, so a bunch cut in the garden looks like one bought arranged (G-10, Q-18).
+// vase once flowers are put in it, so a bunch cut in the garden looks like one bought arranged.
 const VASE_HEADS: [(f64, f64, f64, &str, &str); 10] = [
     (0.0, 0.0, 0.392, "white", "daisy"),
     (-0.066, 0.03, 0.345, "blush", "tulip"),

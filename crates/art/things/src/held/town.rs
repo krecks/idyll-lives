@@ -8,8 +8,7 @@ use artkit::scene::Obj;
 use artkit::{fsweep, jitter, soft};
 
 /// A paper cup of ice cream from the cart, 9 cm across at its top: pink-striped card, two scoops (strawberry on
-/// vanilla), each with a scoop's ragged lip. (Its flat wooden spoon is the one in the hand: `paddle`, actions.ts
-/// `EATEN_WITH`.)
+/// vanilla), each with a scoop's ragged lip. (Its flat wooden spoon is the one in the hand: `paddle`.)
 pub fn ice_cream_cup() -> Vec<Obj> {
     let cup = lathe!(
         "cup",
