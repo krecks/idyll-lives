@@ -24,9 +24,9 @@
     {
       "name": "sim-partners",
       "file": "crates/sim-core/src/partners.rs",
-      "sha256": "aa4ad8c8247ad49e289bf920731f9156727cb9038253ff5d2bc8b6759afa046d",
-      "by": "release/0.8.1",
-      "reason": "no behaviour change: free_now split so the tick's briefs ask available_for_social once (perf/sim-smaller, results bit-identical)"
+      "sha256": "4f588411d2c93545fbeefb074134c78402252e494646a42a0032819f9e77e1ce",
+      "by": "owner",
+      "reason": "comments: plan ids removed"
     },
     {
       "name": "sim-planner",
@@ -52,16 +52,16 @@
     {
       "name": "sim-carry",
       "file": "crates/sim-core/src/carry.rs",
-      "sha256": "e87b4e45314f19f3d183c170a38207d0434e80a027369aec80feeb33c609507c",
-      "by": "setup",
-      "reason": "household behaviour: not this run's to change"
+      "sha256": "108656651974ea7f27b3fdc8bf90972f35b5597eca018fbf7eb9c5a85707e962",
+      "by": "owner",
+      "reason": "comments: plan ids removed"
     },
     {
       "name": "sim-privacy",
       "file": "crates/sim-core/src/privacy.rs",
-      "sha256": "2d66e3ade184681739f01023a071f37882ebce2d2c1a83f813c6d7f638ef8c9b",
-      "by": "fix/walk-takeover + perf/generated-checks",
-      "reason": "walk mode: a walked resident isn't held outside a shut room and keeps a baby-try's bed task (directed while steered); perf/generated-checks: the per-call debug cross-checks moved to a whole-index check about once a game minute, behaviour unchanged"
+      "sha256": "361bd1d2b4c3c98ae2ddb5064c674ac6824228a5707228d8675a4c4b378b23e9",
+      "by": "owner",
+      "reason": "comments: plan ids removed"
     },
     {
       "name": "sim-planner-model",

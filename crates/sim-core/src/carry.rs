@@ -1,6 +1,6 @@
 //! Carrying something somewhere and putting it there (`world::TaskKind::Carry`).
 //!
-//! **A baby to the high chair and back (G-66).** An object with a place for a baby (`baby`) and a
+//! **A baby to the high chair and back.** An object with a place for a baby (`baby`) and a
 //! care of theirs to do there with the baby carried in (`Interaction::carried`: the high chair's
 //! *Feed the baby*) takes over the crib's care of the same id by day: the grown-up who sets off to
 //! do it at the crib goes over to the crib (stage 0), lifts the baby out (a moment, `LIFT_MINUTES`,
@@ -12,7 +12,7 @@
 //! left in the high chair when its time is up, a baby is back in their crib at once, as a baby with
 //! nowhere to be always is (`world::crib_for`).
 //!
-//! **A harvest to the fridge (G-68).** A harvest's produce (`Interaction::yields`) is carried in
+//! **A harvest to the fridge.** A harvest's produce (`Interaction::yields`) is carried in
 //! the hands (`Sim::held`) to the home's nearest fridge (stage 1) and put away there as an item
 //! (`ItemAt::Stored`), eaten later as leftovers are; a harvester hungry for it has some then and
 //! there. With no fridge at home they sit down and eat a serving (as `eat`); cut short on the way,
