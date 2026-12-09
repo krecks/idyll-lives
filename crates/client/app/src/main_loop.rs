@@ -1462,7 +1462,7 @@ mod probe {
     }
 }
 
-/// `?probe=device` in a bench build: the renderer's numbers for the browser check (`tools/bench/rs-device.mjs`), as
+/// `?probe=device` in a bench build: the renderer's numbers, as
 /// JSON in the page's title after each drawn frame (never on a held refresh: the report must not wake the loop).
 /// Keys: C changes the scene once, U the interface once, R moves the scene for 60 frames, L loses the device.
 #[cfg(feature = "bench")]
@@ -1616,7 +1616,7 @@ mod pipelines_probe {
     }
 }
 
-/// `?probe=sim` in a bench build: the sim link checked from a browser (`tools/bench/rs-sim.mjs`, A-03) before the
+/// `?probe=sim` in a bench build: the sim link checked from a browser before the
 /// session (G-10) drives it. Loads the content and a bench save (`&scene=`, default the village), starts the game at
 /// speed 1 in the sim worker, views the whole town (or `&view=x0,z0,x1,z1`), and says what the bridge has as JSON in
 /// the page's title: the newest snapshot's step and counts, the world's parts, the UI updates, the sim's own stats.

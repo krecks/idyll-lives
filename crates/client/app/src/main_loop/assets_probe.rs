@@ -2,8 +2,7 @@
 //! browser. `base` serves `cargo assets`' output (`optimized.json` and `opt/`), `list` a JSON file with the model
 //! files to read (`{"models": [source paths]}`, `crates/client/render/tests/m0-lot.json`; `all`: every model of the
 //! index). Every model is read from its copy and its pieces put into the mesh buffers, every texture's GPU-ready copy
-//! into its array; the page's title then says what loaded, how long each part took and what the GPU reported
-//! (`tools/bench/rs-assets.mjs`).
+//! into its array; the page's title then says what loaded, how long each part took and what the GPU reported.
 
 use super::Loop;
 use client_render::assets::{ktx2, model, textures};

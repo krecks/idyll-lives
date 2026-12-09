@@ -72,7 +72,7 @@ The game is **English only for now; other languages will follow, for text and fo
 - **Left open by 0.7.0** (for the owner): the money balance after faster promotions, the 30-minute late grace, only four idea toasts at once, nothing to drink for a host to serve, Big towns' rush-hour traffic (a preview), and coarse parked-car tiles.
 
 ### Open from the Rust port
-The port is finished (v0.10.x); these were left open by its parity review (`render-plan/parity.md`):
+The port is finished (v0.10.x); these were left open by its parity review:
 - **Draw counts** over the port's targets (Medium orbit about 650 against 160; wide about 1,180 against 220): what is left is one indirect draw per distinct mesh; going lower needs cluster vertex pulling in every surface shader. Draw count is not the GPU cost here.
 - **Low preset CPU** about 1.04–1.15 ms a frame against a target of 1.0 (per-resident pose work and the street's streaming units).
 - **Town view at 783 m on High:** about 10.5 ms a frame against 9 (the GPU's main pass draws 9 M triangles; a far-version rule past 400 m wins 0.7 ms but changes the picture: owner's call).
@@ -193,7 +193,6 @@ idyll-lives/
 │  └─ public/assets/   # asset manifest, models, textures, icons, packs, CREDITS.md
 ├─ tools/              # CI, pin and bench scripts; the models' gate files (tools/art), the clip baseline (tools/characters)
 ├─ docs/               # playing guide, content packs, the objects standard, screenshots
-├─ render-plan/        # the Rust port's working notes (parity review, gates); history, not instructions
 └─ CLAUDE.md, PLAN.md, README.md, CHANGELOG.md
 ```
 

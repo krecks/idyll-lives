@@ -1,4 +1,4 @@
-//! A-07's measure (render-plan/notes/A-07.md): what the sim → client JSON wire costs on the village save, at both
+//! What the sim → client JSON wire costs on the village save, at both
 //! ends: the worker's text (the sim's JSON + `wire`) and the client's parse into its wire types (`FromWorker`, as
 //! the bridge's `read_message`). Natively: `cargo run -p sim-worker --release --example wire_cost`; in V8 (as in
 //! Chrome): built for wasm32-wasip1 and run by `node crates/sim-worker/examples/wire_cost.mjs <file.wasm>`.

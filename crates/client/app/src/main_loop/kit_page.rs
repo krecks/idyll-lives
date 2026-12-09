@@ -1,9 +1,9 @@
 //! The kit page (RUST-PLAN.md U-02), a dev page in bench builds: `?probe=kit` shows every widget of
 //! `client_ui::kit` over a stand-in picture, each with its side in the ARIA mirror (`client-shell`'s `mirror.rs`);
-//! `tools/bench/rs-kit.mjs` checks role, name and keyboard path of each in the browser. `?probe=ui` shows the first
+//! `?probe=ui` shows the first
 //! panel alone: U-01's interface spike made of the kit's widgets (text samples at the theme's small sizes and
-//! weights, a button, a text field, a range, the F3 overlay), which `tools/bench/rs-ui.mjs` measures (GATE-2's
-//! rows). Both say what they know as JSON in the page's title.
+//! weights, a button, a text field, a range, the F3 overlay).
+//! Both say what they know as JSON in the page's title.
 //!
 //! `&load=N` adds N more glass panels of text (a busy HUD's worth of quads) for the pass-14 measure; `&plain=1`
 //! makes the first panel plain white (the text samples beside the browser's), `&plain=2` every panel; `&bare=1`

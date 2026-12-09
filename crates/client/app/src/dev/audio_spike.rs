@@ -1,5 +1,5 @@
 //! AU-01's worklet spike (GATE-4, `render-plan/gate-4.md`): the Rust mixer in the audio worklet fed through the
-//! ring from Rust, measured by `tools/bench/audio.mjs`. It runs on the page's thread (the client module loaded
+//! ring from Rust. It runs on the page's thread (the client module loaded
 //! there, as `?thread=main` would): the `AudioContext` is the main thread's, and the ring and stage work from any
 //! thread, so AU-03 moves the producer into the client worker by posting the two buffers.
 //!
