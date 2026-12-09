@@ -102,19 +102,16 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("counter", counters::counter, (1.0, 0.95, 0.66))
-                .key("model.counter")
                 .centre(0.0, -0.10)
                 // sandwich slides the top drawer out
                 .motions(json!({"uses": {"sandwich": "drawer_open"}, "hold": (HOLD)}))
                 .paint(&BASE_PAINT),
             Model::new("counterCorner", counters::counter_corner, (1.0, 0.95, 0.93))
-                .key("model.counterCorner")
                 .centre(0.0, 0.035)
                 // sandwich, as the counter
                 .motions(json!({"uses": {"sandwich": "drawer_open"}, "hold": (HOLD)}))
                 .paint(&BASE_PAINT),
             Model::new("counterEnd", counters::counter_end, (1.0, 0.95, 0.66))
-                .key("model.counterEnd")
                 .centre(0.0, -0.10)
                 .paint(&BASE_PAINT),
             Model::new(
@@ -122,7 +119,6 @@ pub fn family() -> Family {
                 counters::counter_corner_outer,
                 (0.81, 1.035, 0.66),
             )
-            .key("model.counterCornerOuter")
             .centre(-0.095, -0.10)
             .paint(&BASE_PAINT),
             Model::new(
@@ -130,7 +126,6 @@ pub fn family() -> Family {
                 counters::counter_drawers,
                 (1.0, 0.95, 0.66),
             )
-            .key("model.counterDrawers")
             .centre(0.0, -0.10)
             // putting clean dishes away here (cooking putAwayAt prep, anim fetch) slides the top drawer out
             .motions(json!({"uses": {"fetch": "drawer_open"}, "hold": (HOLD)}))
@@ -140,16 +135,13 @@ pub fn family() -> Family {
                 counters::counter_open_shelf,
                 (1.0, 0.95, 0.66),
             )
-            .key("model.counterOpenShelf")
             .centre(0.0, -0.10)
             .paint(&[("cab", "Cabinet"), ("worktop", "Worktop")]),
             Model::new("butcherBlock", block::butcher_block, (0.9, 0.95, 0.813))
-                .key("model.butcherBlock")
                 // sandwich slides the knife drawer out
                 .motions(json!({"uses": {"sandwich": "drawer_open"}, "hold": (HOLD)}))
                 .paint(&[("leg", "Base"), ("block", "Block"), ("block2", "Top")]),
             Model::new("counterMarble", block::counter_marble, (1.0, 0.953, 0.66))
-                .key("model.counterMarble")
                 .centre(0.0, -0.10)
                 // sandwich slides the top drawer out
                 .motions(json!({"uses": {"sandwich": "drawer_open"}, "hold": (HOLD)}))
@@ -160,20 +152,17 @@ pub fn family() -> Family {
                 ]),
             // K5: tall and wall storage
             Model::new("pantry", storage::pantry, (0.94, 2.27, 0.63))
-                .key("model.pantry")
                 .centre(0.0, -0.115)
                 // snack fetches from the larder: both doors swing open
                 .motions(json!({"uses": {"snack": "doors_open"}, "hold": (DOOR_HOLD)}))
                 .paint(&[("cab", "Cabinet"), ("chrome", "Handles")]),
             Model::new("pantryTall", storage::pantry_tall, (0.96, 2.38, 0.71))
-                .key("model.pantryTall")
                 .centre(0.0, -0.08)
                 // snack, as the larder
                 .motions(json!({"uses": {"snack": "doors_open"}, "hold": (DOOR_HOLD)}))
                 .paint(&[("cab", "Cabinet"), ("brass", "Handles")]),
             // putting clean dishes away (a `cupboard` station, cooking putAwayAt, anim fetch) opens the doors
             Model::new("wallCabinet", cabinets::wall_cabinet, (0.98, 0.732, 0.379))
-                .key("model.wallCabinet")
                 .centre(0.0, -0.2405)
                 .on_wall()
                 .motions(json!({"uses": {"fetch": "doors_open"}, "hold": (HOLD)}))
@@ -183,7 +172,6 @@ pub fn family() -> Family {
                 cabinets::wall_cabinet_glass,
                 (0.96, 0.72, 0.406),
             )
-            .key("model.wallCabinetGlass")
             .centre(0.0, -0.227)
             .on_wall()
             .motions(json!({"uses": {"fetch": "door_open"}, "hold": (HOLD)}))
@@ -193,23 +181,19 @@ pub fn family() -> Family {
                 cabinets::wall_cabinet_corner,
                 (0.96, 0.722, 0.406),
             )
-            .key("model.wallCabinetCorner")
             .centre(0.0, -0.227)
             .on_wall()
             .motions(json!({"uses": {"fetch": "door_open"}, "hold": (HOLD)}))
             .paint(&[("cab", "Cabinet"), ("chrome", "Handles")]),
             Model::new("rangeHood", wall::range_hood, (0.9, 0.712, 0.515))
-                .key("model.rangeHood")
                 .centre(0.0, -0.1725)
                 .on_wall()
                 .paint(&[("steel", "Hood"), ("trim", "Trim")]),
             Model::new("spiceRack", wall::spice_rack, (0.52, 0.44, 0.106))
-                .key("model.spiceRack")
                 .centre(0.0, -0.377)
                 .on_wall()
                 .paint(&[("oak", "Rack")]),
             Model::new("potRail", wall::pot_rail, (0.91, 0.545, 0.22))
-                .key("model.potRail")
                 .centre(0.0, -0.32)
                 .on_wall()
                 .paint(&[("metal", "Rail"), ("copper", "Pots")]),
@@ -218,18 +202,15 @@ pub fn family() -> Family {
                 wall::kitchen_shelf_wall,
                 (0.9, 0.76, 0.24),
             )
-            .key("model.kitchenShelfWall")
             .centre(0.0, -0.31)
             .on_wall()
             .paint(&[("oak", "Shelves"), ("oakd", "Brackets")]),
             Model::new("trashCan", bins::trash_can, (0.31, 0.685, 0.36))
-                .key("model.trashCan")
                 .centre(0.0, -0.247)
                 // scraping a plate into the bin (the cooking `bin` station, anim clean) lifts the lid
                 .motions(json!({"uses": {"clean": "lid_open"}, "hold": 1.0}))
                 .paint(&[("steel", "Bin"), ("lid", "Lid")]),
             Model::new("recyclingBins", bins::recycling_bins, (0.92, 0.66, 0.455))
-                .key("model.recyclingBins")
                 .centre(0.0, -0.212)
                 .motions(sort_recycling())
                 // as seen from the front
@@ -245,25 +226,20 @@ pub fn family() -> Family {
                 islands::kitchen_island,
                 (1.94, 0.95, 0.839),
             )
-            .key("model.kitchenIsland")
             .centre(0.0, 0.0495)
             // sandwich slides the drawer out (breakfast is eaten standing, or on a stool at the island)
             .motions(json!({"uses": {"sandwich": "drawer_open"}, "hold": (HOLD)}))
             .paint(&[("cab", "Cabinet"), ("worktop", "Worktop")]),
             Model::new("islandSmall", islands::island_small, (0.96, 0.95, 0.911))
-                .key("model.islandSmall")
                 .centre(0.0, 0.0255)
                 .paint(&[("cab", "Cabinet"), ("worktop", "Worktop")]),
             Model::new("islandLong", islands::island_long, (2.96, 0.95, 0.911))
-                .key("model.islandLong")
                 .centre(0.0, 0.0255)
                 .paint(&[("cab", "Cabinet"), ("worktop", "Worktop")]),
             Model::new("barSegment", islands::bar_segment, (1.0, 1.06, 0.89))
-                .key("model.barSegment")
                 .centre(0.0, 0.015)
                 .paint(&[("walnut", "Cabinet"), ("oak", "Worktop")]),
             Model::new("barEnd", islands::bar_end, (1.0, 1.06, 0.89))
-                .key("model.barEnd")
                 .centre(0.0, 0.015)
                 .paint(&[("walnut", "Cabinet"), ("oak", "Worktop")]),
         ],
@@ -276,4 +252,5 @@ pub fn family() -> Family {
          overhanging the back for stools, and slatted bars with a top at 1.06, the kitchen island \
          sliding a drawer out between its stools for a sandwich.",
     )
+    .prefix("model")
 }

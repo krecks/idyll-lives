@@ -127,7 +127,6 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("sink", sinks::sink, (0.86, 1.262, 0.621))
-                .key("model.sink")
                 .centre(0.0, -0.121)
                 .motions(wash())
                 .paint(&[
@@ -138,7 +137,6 @@ pub fn family() -> Family {
                     ("trim", "Plinth"),
                 ]),
             Model::new("sinkPedestal", sinks::sink_pedestal, (0.56, 1.060, 0.464))
-                .key("model.sinkPedestal")
                 .centre(0.0, -0.195)
                 .motions(wash())
                 .paint(&[
@@ -151,7 +149,6 @@ pub fn family() -> Family {
                 vanities::vanity_double,
                 (1.90, 1.002, 0.562),
             )
-            .key("model.vanityDouble")
             .centre(0.0, -0.149)
             .motions(wash())
             .paint(&[
@@ -162,7 +159,6 @@ pub fn family() -> Family {
                 ("trim", "Plinth"),
             ]),
             Model::new("sinkVessel", vanities::sink_vessel, (0.84, 1.060, 0.540))
-                .key("model.sinkVessel")
                 .centre(0.0, -0.16)
                 .motions(wash())
                 .paint(&[
@@ -174,7 +170,6 @@ pub fn family() -> Family {
                     ("towel", "Towels"),
                 ]),
             Model::new("sinkConsole", vanities::sink_console, (0.60, 1.062, 0.480))
-                .key("model.sinkConsole")
                 .centre(0.0, -0.188)
                 .motions(wash())
                 .paint(&[
@@ -183,7 +178,6 @@ pub fn family() -> Family {
                     ("fabric", "Towel"),
                 ]),
             Model::new("toilet", toilets::toilet, (0.44, 0.815, 0.676))
-                .key("model.toilet")
                 .centre(0.0, -0.092)
                 .motions(toilet())
                 .paint(&[
@@ -196,7 +190,6 @@ pub fn family() -> Family {
                 toilets::toilet_compact,
                 (0.56, 0.809, 0.631),
             )
-            .key("model.toiletCompact")
             .centre(0.075, -0.1145)
             .motions(toilet())
             .paint(&[
@@ -205,7 +198,6 @@ pub fn family() -> Family {
                 ("cistern", "Cistern"),
             ]),
             Model::new("toiletSmart", toilets::toilet_smart, (0.9, 1.2, 0.714))
-                .key("model.toiletSmart")
                 .centre(0.0, -0.073)
                 .motions(toilet())
                 .paint(&[
@@ -218,7 +210,6 @@ pub fn family() -> Family {
                 toilets::toilet_classic,
                 (0.47, 0.875, 0.712),
             )
-            .key("model.toiletClassic")
             .centre(0.0, -0.074)
             .motions(toilet())
             .paint(&[
@@ -231,7 +222,6 @@ pub fn family() -> Family {
                 toilets::toilet_wall_hung,
                 (0.6, 1.1, 0.665),
             )
-            .key("model.toiletWallHung")
             .centre(0.0, -0.0975)
             .motions(toilet())
             .paint(&[
@@ -240,7 +230,6 @@ pub fn family() -> Family {
                 ("boxing", "Cistern"),
             ]),
             Model::new("shower", showers::shower, (0.9, 2.15, 0.9))
-                .key("model.shower")
                 .centre(0.0, 0.02)
                 .motions(shower_door())
                 .paint(&[
@@ -250,7 +239,6 @@ pub fn family() -> Family {
                     ("tile", "Tiles"),
                 ]),
             Model::new("showerStall", showers::shower_stall, (0.9, 2.08, 0.9))
-                .key("model.showerStall")
                 .centre(0.0, 0.02)
                 .motions(shower_curtain())
                 .paint(&[
@@ -265,7 +253,6 @@ pub fn family() -> Family {
                 open_showers::shower_walk_in,
                 (0.92, 2.26, 0.92),
             )
-            .key("model.showerWalkIn")
             .centre(0.0, 0.03)
             .motions(shower())
             .paint(&[
@@ -275,7 +262,6 @@ pub fn family() -> Family {
                 ("slate_wall", "Wall"),
             ]),
             Model::new("showerRain", open_showers::shower_rain, (0.94, 2.192, 0.93))
-                .key("model.showerRain")
                 .centre(0.0, 0.035)
                 .motions(shower())
                 .paint(&[
@@ -285,7 +271,6 @@ pub fn family() -> Family {
                     ("wall_stone", "Walls"),
                 ]),
             Model::new("bathtub", baths::bathtub, (1.82, 0.69, 0.86))
-                .key("model.bathtub")
                 .motions(bath())
                 .paint(&[
                     ("porcelain", "Tub"),
@@ -298,7 +283,6 @@ pub fn family() -> Family {
                 baths::bathtub_clawfoot,
                 (1.73, 0.717, 0.829),
             )
-            .key("model.bathtubClawfoot")
             .motions(bath())
             .paint(&[
                 ("porcelain", "Tub"),
@@ -311,17 +295,14 @@ pub fn family() -> Family {
                 baths::bathtub_freestanding,
                 (1.79, 0.597, 0.83),
             )
-            .key("model.bathtubFreestanding")
             .motions(bath())
             .paint(&[("porcelain", "Tub"), ("chrome", "Taps"), ("towel", "Towel")]),
             Model::new("mirrorCabinet", storage::mirror_cabinet, (0.56, 0.77, 0.2))
-                .key("model.mirrorCabinet")
                 .centre(0.0, -0.33)
                 .on_wall()
                 .motions(json!({"uses": {"brushTeeth": "door_open"}, "hold": 1.5}))
                 .paint(&[("cab", "Cabinet"), ("cab_door", "Frame")]),
             Model::new("mirrorRound", storage::mirror_round, (0.64, 0.772, 0.046))
-                .key("model.mirrorRound")
                 .centre(0.0, -0.407)
                 .on_wall()
                 .paint(&[("frame_brass", "Frame"), ("leather", "Strap")]),
@@ -330,7 +311,6 @@ pub fn family() -> Family {
                 storage::bath_cabinet_tall,
                 (0.42, 1.82, 0.38),
             )
-            .key("model.bathCabinetTall")
             .centre(0.0, -0.24)
             .motions(json!({"uses": {"takeTowel": "door_open"}, "hold": 1.5}))
             .paint(&[
@@ -343,4 +323,5 @@ pub fn family() -> Family {
          The materials map onto the game's finishes so a model costs one draw call per finish group. Each \
          sink has a `water_on` clip (the stream from the tap) played while a resident washes.",
     )
+    .prefix("model")
 }

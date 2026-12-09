@@ -34,67 +34,49 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("receptionDesk", desks::reception_desk, (1.92, 1.374, 0.85))
-                .key("model.receptionDesk")
                 .paint(&[("desk", "Desk"), ("oak", "Ledge")]),
             Model::new(
                 "hotelReception",
                 desks::hotel_reception,
                 (1.94, 1.481, 0.858),
             )
-            .key("model.hotelReception")
             .paint(&[("walnut", "Desk"), ("marble", "Top")]),
             Model::new("dutyDesk", desks::duty_desk, (1.92, 1.93, 0.85))
-                .key("model.dutyDesk")
                 .paint(&[("counter", "Counter"), ("laminate", "Top")]),
             Model::new("tellerCounter", desks::teller_counter, (1.92, 1.995, 0.85))
-                .key("model.tellerCounter")
                 .paint(&[("teller", "Counter"), ("laminate", "Worktop")]),
             Model::new("teacherDesk", counters::teacher_desk, (1.5, 1.124, 0.71))
-                .key("model.teacherDesk")
                 .paint(&[("oak", "Desk")]),
             Model::new("lectern", counters::lectern, (0.66, 1.25, 0.56))
-                .key("model.lectern")
                 .paint(&[("pew_oak", "Wood")]),
             Model::new("barCounter", counters::bar_counter, (1.96, 1.47, 0.82))
-                .key("model.barCounter")
                 .paint(&[("mahogany", "Bar"), ("brass", "Rail")]),
             Model::new("schoolDesk", seats::school_desk, (0.62, 0.828, 0.778))
-                .key("model.schoolDesk")
                 .paint(&[("pine", "Wood"), ("iron", "Frame")]),
             Model::new("pew", seats::pew, (2.976, 1.04, 0.67))
-                .key("model.pew")
                 .paint(&[("pew_oak", "Wood")]),
             Model::new("waitingBench", seats::waiting_bench, (2.7, 0.85, 0.53))
-                .key("model.waitingBench")
                 .paint(&[("shell", "Seats"), ("steel", "Frame")]),
             Model::new("examCouch", seats::exam_couch, (0.62, 0.809, 1.869))
-                .key("model.examCouch")
                 .paint(&[("vinyl", "Pad"), ("white", "Frame")]),
             Model::new("clothesRack", shop::clothes_rack, (1.76, 1.514, 0.52))
-                .key("model.clothesRack")
                 .paint(&[("bell", "Rail")]),
             Model::new("plantTable", shop::plant_table, (1.88, 1.206, 0.801))
-                .key("model.plantTable")
                 .far_ratio(0.25)
                 .paint(&[("slat", "Slats"), ("terracotta", "Pots")]),
             Model::new("atm", shop::atm, (0.7, 1.68, 0.641))
-                .key("model.atm")
                 .centre(0.0, -0.11)
                 .paint(&[("atm", "Cabinet"), ("fascia", "Fascia")]),
             Model::new("wallBars", wall_bars::wall_bars, (0.95, 2.5, 0.25))
-                .key("model.wallBars")
                 .centre(0.0, -0.305)
                 .on_wall()
                 .paint(&[("oak", "Wood")]),
             Model::new("altar", altar::altar, (1.92, 1.692, 0.85))
-                .key("model.altar")
                 .paint(&[("stone", "Stone"), ("frontal", "Frontal")]),
             Model::new("lockerRow", lockers::locker_row, (1.92, 1.845, 0.454))
-                .key("model.lockerRow")
                 .centre(0.0, -0.203)
                 .paint(&[("locker", "Doors"), ("frame", "Frame")]),
             Model::new("mannequin", mannequin::mannequin, (0.547, 1.755, 0.4))
-                .key("model.mannequin")
                 .paint(&[
                     ("cloth1", "Jacket"),
                     ("cloth2", "Trousers"),
@@ -105,10 +87,8 @@ pub fn family() -> Family {
                 luggage_trolley::luggage_trolley,
                 (0.9, 1.874, 0.54),
             )
-            .key("model.luggageTrolley")
             .paint(&[("brass", "Frame"), ("carpet", "Carpet")]),
             Model::new("vaultDoor", vault_door::vault_door, (1.92, 1.92, 0.316))
-                .key("model.vaultDoor")
                 .centre(0.0, -0.272)
                 .on_wall()
                 .paint(&[("vault", "Door"), ("vault_dark", "Frame")]),
@@ -118,6 +98,7 @@ pub fn family() -> Family {
          school desks, the waiting room's bench, the couch, shop rails and the rest. Listed in the base \
          manifest's packs. Nothing moves.",
     )
+    .prefix("model")
 }
 
 #[cfg(test)]

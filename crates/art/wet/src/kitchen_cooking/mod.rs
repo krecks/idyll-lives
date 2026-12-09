@@ -76,7 +76,6 @@ pub fn family() -> Family {
                 cookers::stove_electric,
                 (0.60, 0.98, 0.661),
             )
-            .key("model.stoveElectric")
             .centre(0.0, -0.0995)
             // cook turns the front-left knob and its ring glows for the whole use; bake drops the oven door
             // for HOLD s. By the cooking step's tag too (`stir` on the hob, `bake` in the oven), for a meal
@@ -84,19 +83,16 @@ pub fn family() -> Family {
             .motions(json!({"uses": {"cook": "burner_on", "stir": "burner_on", "bake": (bake())}}))
             .paint(&[("enamel", "Body"), ("chrome", "Knobs"), ("hob", "Hob")]),
             Model::new("stoveGas", cookers::stove_gas, (0.92, 1.091, 0.694))
-                .key("model.stoveGas")
                 .centre(0.0, -0.089)
                 // cook and gourmet (and any `stir` step) light the front left burner; bake drops the oven door
                 .motions(json!({"uses": {"cook": "burner_on", "gourmet": "burner_on", "stir": "burner_on", "bake": (bake())}}))
                 .paint(&[("enamel", "Body"), ("chrome", "Knobs"), ("grate", "Hob")]),
             Model::new("wallOven", cookers::wall_oven, (0.70, 2.11, 0.696))
-                .key("model.wallOven")
                 .centre(0.0, -0.077)
                 // roast and bake (the interactions, and any `bake` step) drop the upper oven door and pull its tray out
                 .motions(json!({"uses": {"roast": "oven_open", "bake": "oven_open"}, "hold": (HOLD)}))
                 .paint(&[("cab", "Tower"), ("chrome", "Handles")]),
             Model::new("rangeCooker", cookers::range_cooker, (1.58, 1.13, 0.755))
-                .key("model.rangeCooker")
                 .centre(0.0, -0.0525)
                 // cook and gourmet (and any `stir` step) light a burner; bake drops the left oven door
                 .motions(json!({"uses": {"cook": "burner_on", "gourmet": "burner_on", "stir": "burner_on", "bake": (bake())}}))
@@ -110,13 +106,11 @@ pub fn family() -> Family {
                 cookers::cooktop_counter,
                 (1.0, 0.955, 0.66),
             )
-            .key("model.cooktopCounter")
             .centre(0.0, -0.10)
             // cook (and any `stir` step) turns the outer knob on its side and the front ring at +x glows red
             .motions(json!({"uses": {"cook": "burner_on", "stir": "burner_on"}}))
             .paint(&[("cab", "Cabinet"), ("worktop", "Worktop"), ("hob", "Hob")]),
             Model::new("microwave", appliances::microwave, (1.0, 1.25, 0.66))
-                .key("model.microwave")
                 .centre(0.0, -0.095)
                 // reheat (and a meal's `bake` step) opens the door to put the dish in, shuts it, then turns the
                 // plate while it heats: from the door shut (turntable), round and round (`every`, a turn each 2 s)
@@ -131,7 +125,6 @@ pub fn family() -> Family {
                 appliances::coffee_machine,
                 (1.0, 1.40, 0.66),
             )
-            .key("model.coffeeMachine")
             .centre(0.0, -0.097)
             // espresso slides a cup under the spout and grows a stream of coffee; pour too, a second in (at a café
             // as the barista turns to the machine: the game's `sell` clip)
@@ -146,7 +139,6 @@ pub fn family() -> Family {
                 appliances::breakfast_counter,
                 (1.0, 1.38, 0.66),
             )
-            .key("model.breakfastCounter")
             .centre(0.0, -0.097)
             // toast presses the lever and the toast down (back up, popping, after `hold`); smoothie lifts the
             // lid and swirls the smoothie for as long as it blends
@@ -157,7 +149,6 @@ pub fn family() -> Family {
                 ("charcoal", "Blender"),
             ]),
             Model::new("dishwasher", appliances::dishwasher, (1.0, 0.95, 0.685))
-                .key("model.dishwasher")
                 .centre(0.0, -0.088)
                 // dishes (loading it), clearing away at it (the `wash` tag) and emptying it (unload) drop the door
                 // and slide the lower rack out, held open while it is loaded or emptied
@@ -168,7 +159,6 @@ pub fn family() -> Family {
                 appliances::dishwasher_compact,
                 (1.0, 0.95, 0.66),
             )
-            .key("model.dishwasherCompact")
             .centre(0.0, -0.10)
             // dishes, clearing away and emptying it, as the dishwasher
             .motions(json!({"uses": {"dishes": "door_open", "wash": "door_open", "unload": "door_open"}}))
@@ -180,4 +170,5 @@ pub fn family() -> Family {
          turns with a ring of flame on the gas ones (`burner_on`) while they cook. The microwave \
          swings its door (`door_open`) and turns its turntable (`turntable`).",
     )
+    .prefix("model")
 }

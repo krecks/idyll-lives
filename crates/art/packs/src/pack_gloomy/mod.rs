@@ -25,7 +25,6 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("recordCabinet", music::record_cabinet, (0.9, 0.925, 0.482))
-                .key("model.gloomy.recordCabinet")
                 .centre(0.0, -0.025)
                 .motions(
                     json!({"uses": {"listen": "lid_open", "newAlbum": "lid_open"},
@@ -33,27 +32,22 @@ pub fn family() -> Family {
                 )
                 .paint(&[("walnut", "Body"), ("ink", "Trim")]),
             Model::new("cello", music::cello, (0.651, 1.427, 0.741))
-                .key("model.gloomy.cello")
                 .centre(0.06, 0.091)
                 .motions(json!({"uses": {"practise": "off_stand", "lament": "off_stand"}}))
                 .paint(&[("rosewood", "Body"), ("plum", "Trim"), ("varnish", "Cello")]),
             Model::new("journalDesk", desk::journal_desk, (1.5, 1.198, 0.834))
-                .key("model.gloomy.journalDesk")
                 .centre(0.0, 0.043)
                 .motions(json!({"uses": {"journal": "candle", "poetry": "candle"}}))
                 .paint(&[("rosewood", "Body"), ("plum", "Trim")]),
             Model::new("rainLamp", rain::rain_lamp, (0.44, 1.498, 0.44))
-                .key("model.gloomy.rainLamp")
                 .centre(0.0, 0.039)
                 .motions(json!({"uses": {"watchRain": "rain"}, "idle": "ripple"}))
                 .paint(&[("slate", "Body"), ("umbrella", "Trim")]),
             Model::new("windowSeat", seat::window_seat, (1.84, 0.786, 0.65))
-                .key("model.gloomy.windowSeat")
                 .centre(0.0, -0.077)
                 .motions(json!({"uses": {"brood": "sink_in", "doze": "sink_in"}}))
                 .paint(&[("bench", "Body"), ("cushion", "Cushion"), ("frame", "Trim")]),
             Model::new("soakingTub", seat::soaking_tub, (1.86, 0.754, 1.85))
-                .key("model.gloomy.soakingTub")
                 .centre(0.0, -0.005)
                 .motions(json!({"uses": {"soak": "fill"}}))
                 .paint(&[("stone", "Body"), ("ledge", "Trim")]),
@@ -63,4 +57,5 @@ pub fn family() -> Family {
          cabinet's lid lifts and its record turns, the cello comes off its stand, a candle is lit, the rain runs \
          down the lamp, the window seat's cushion sinks and the tub fills.",
     )
+    .prefix("model.gloomy")
 }

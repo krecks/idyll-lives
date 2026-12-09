@@ -182,7 +182,6 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("wallBed", beds::wall_bed, (1.98, 2.22, 0.6))
-                .key("model.wallBed")
                 .centre(0.0, -1.135)
                 // Down while the bed is open (the sim's `open`), from the moment a use that opens it
                 // starts (`uses`, so it doesn't wait for the house to be redrawn).
@@ -198,7 +197,6 @@ pub fn family() -> Family {
                     ("metal", "Handle"),
                 ]),
             Model::new("sofaBed", beds::sofa_bed, (1.86, 0.83, 0.83))
-                .key("model.sofaBed")
                 .centre(0.0, -0.015)
                 // Out while the sofa bed is open, from the moment a use that opens it starts.
                 .motions(json!({"uses": {"doze": "bed_out", "sleep": "bed_out", "pullOut": "bed_out"}, "open": "bed_out"}))
@@ -212,17 +210,13 @@ pub fn family() -> Family {
                 ]),
             // L6: the staircase (placed by build mode's Stairs tool and the house generator)
             Model::new("stairs", stairs::stairs, (0.855, 3.68, 4.0))
-                .key("model.stairs")
                 .paint(&[("treads", "Treads"), ("railing", "Railing")]),
             Model::new("stairsOpen", stairs::stairs_open, (0.82, 3.73, 4.0))
-                .key("model.stairsOpen")
                 .paint(&[("treads", "Treads"), ("railing", "Railing")]),
             Model::new("stairsSpiral", stairs::stairs_spiral, (1.84, 3.78, 1.84))
-                .key("model.stairsSpiral")
                 .paint(&[("treads", "Treads"), ("railing", "Railing")]),
             // L1: the sofas and sectionals, their seat cushions sinking while sat or dozed on
             Model::new("sofa", sofas::sofa_classic, (1.88, 0.935, 0.817))
-                .key("model.sofa")
                 .centre(0.0, -0.0215)
                 .motions(json!({"uses": {"relax": "sink_in"}}))
                 .paint(&[
@@ -234,12 +228,10 @@ pub fn family() -> Family {
                     ("pillow_sage", "Second pillow"),
                 ]),
             Model::new("loveseat", sofas::loveseat, (1.84, 0.833, 0.84))
-                .key("model.loveseat")
                 .centre(0.0, -0.01)
                 .motions(sofa_uses())
                 .paint(&[("sage", "Upholstery"), ("sage_cushion", "Cushions"), ("oak_legs", "Legs"), ("pillow_cream", "Pillow")]),
             Model::new("sofaThree", sofas::sofa_three, (2.82, 0.87, 0.86))
-                .key("model.sofaThree")
                 .centre(0.0, 0.0)
                 .motions(sofa_uses())
                 .paint(&[
@@ -250,12 +242,10 @@ pub fn family() -> Family {
                     ("throw_sage", "Throw"),
                 ]),
             Model::new("sofaDesign", sectionals::sofa_design, (1.87, 0.72, 0.82))
-                .key("model.sofaDesign")
                 .centre(0.0, -0.02)
                 .motions(sofa_uses())
                 .paint(&[("teal", "Upholstery"), ("teal_cushion", "Cushions"), ("brass", "Frame"), ("brass_legs", "Legs")]),
             Model::new("sofaThreeSeat", sectionals::sofa_three_seat, (2.82, 0.823, 0.88))
-                .key("model.sofaThreeSeat")
                 .centre(0.0, 0.01)
                 .motions(sofa_uses())
                 .paint(&[
@@ -266,33 +256,27 @@ pub fn family() -> Family {
                     ("pillow_mustard", "Second pillow"),
                 ]),
             Model::new("sectionalMiddle", sectionals::sectional_middle, (1.0, 0.823, 0.88))
-                .key("model.sectionalMiddle")
                 .centre(0.0, 0.01)
                 .motions(sofa_uses())
                 .paint(&SECTIONAL),
             Model::new("sectionalArmLeft", sectionals::sectional_arm_left, (1.0, 0.823, 0.88))
-                .key("model.sectionalArmLeft")
                 .centre(0.0, 0.01)
                 .motions(sofa_uses())
                 .paint(&SECTIONAL),
             Model::new("sectionalArmRight", sectionals::sectional_arm_right, (1.0, 0.823, 0.88))
-                .key("model.sectionalArmRight")
                 .centre(0.0, 0.01)
                 .motions(sofa_uses())
                 .paint(&SECTIONAL),
             Model::new("sectionalCorner", sectionals::sectional_corner, (1.0, 0.823, 0.89))
-                .key("model.sectionalCorner")
                 .centre(0.0, 0.015)
                 .motions(sofa_uses())
                 .paint(&[SECTIONAL[0], SECTIONAL[1], SECTIONAL[2], ("pillow_mustard", "Pillow")]),
             Model::new("chaise", sectionals::chaise, (0.96, 0.823, 1.84))
-                .key("model.chaise")
                 .centre(0.0, -0.01)
                 .motions(sofa_uses())
                 .paint(&[SECTIONAL[0], SECTIONAL[1], SECTIONAL[2], ("throw_oat", "Throw")]),
             // L2: the armchairs and small seats
             Model::new("armchair", armchairs::armchair_bergere, (0.74, 0.982, 0.797))
-                .key("model.armchair")
                 .centre(0.0, -0.0315)
                 .motions(sit.clone())
                 .paint(&[
@@ -303,123 +287,95 @@ pub fn family() -> Family {
                     ("pillow_sage", "Pillow"),
                 ]),
             Model::new("armchairLounge", armchairs::armchair_lounge, (0.82, 0.83, 0.84))
-                .key("model.armchairLounge")
                 .centre(0.0, -0.01)
                 .motions(sit.clone())
                 .paint(&[("sage", "Upholstery"), ("sage_cushion", "Cushions"), ("oak_legs", "Legs")]),
             Model::new("armchairLeather", armchairs::armchair_leather, (0.73, 0.949, 0.852))
-                .key("model.armchairLeather")
                 .centre(0.0, -0.004)
                 .motions(sit_read.clone())
                 .paint(&[("teak", "Frame"), ("leather", "Upholstery")]),
             Model::new("armchairDesign", armchairs::armchair_design, (0.76, 0.959, 0.852))
-                .key("model.armchairDesign")
                 .centre(0.0, -0.004)
                 .paint(&[("ply", "Frame"), ("hide", "Upholstery"), ("alu", "Base")]),
             Model::new("armchairWingback", armchairs::armchair_wingback, (0.84, 1.1, 0.8))
-                .key("model.armchairWingback")
                 .centre(0.0, -0.03)
                 .motions(sit_read)
                 .paint(&[("forest", "Upholstery"), ("forest_cushion", "Cushion"), ("walnut_warm", "Legs")]),
             Model::new("recliner", seats::recliner, (0.92, 0.99, 0.80))
-                .key("model.recliner")
                 .centre(0.0, 0.08)
                 .motions(json!({"uses": {"relax": ["recline", "footrest_up"], "doze": ["recline", "footrest_up"]}, "ride": "recline"}))
                 .paint(&[("tan", "Upholstery"), ("tan_cushion", "Cushions & footrest")]),
             Model::new("rockingChair", seats::rocking_chair, (0.525, 1.033, 0.9))
-                .key("model.rockingChair")
                 .centre(0.0, 0.05)
                 .motions(json!({"loops": {"relax": "rock", "read": "rock"}, "ride": "rock"}))
                 .paint(&[("rocker", "Wood"), ("rocker_cushion", "Cushion")]),
             Model::new("pouf", seats::pouf, (0.72, 0.47, 0.5))
-                .key("model.pouf")
                 .motions(sit.clone())
                 .paint(&[("pouf_leather", "Leather"), ("pouf_button", "Buttons"), ("walnut_warm", "Legs")]),
             Model::new("ottoman", seats::ottoman, (0.62, 0.45, 0.62))
-                .key("model.ottoman")
                 .motions(sit.clone())
                 .paint(&[("navy", "Upholstery"), ("navy_button", "Buttons"), ("walnut_warm", "Feet")]),
             Model::new("floorCushion", seats::floor_cushion, (0.62, 0.139, 0.62))
-                .key("model.floorCushion")
                 .motions(sit)
                 .paint(&[("mustard", "Cushion"), ("mustard_piping", "Piping"), ("mustard_button", "Button")]),
             Model::new("beanBag", seats::bean_bag, (0.84, 0.696, 0.844))
-                .key("model.beanBag")
                 .centre(0.0, 0.018)
                 .motions(json!({"uses": {"flop": "squash"}}))
                 .paint(&[("bag", "Bag"), ("bag_seat", "Seat")]),
             // L3: the coffee and side tables
             Model::new("coffeeTable", tables::coffee_table, (1.3, 0.42, 0.74))
-                .key("model.coffeeTable")
                 .motions(json!({"uses": {"magazine": "drawer_open"}, "hold": 2.5}))
                 .paint(&[("oak", "Wood"), ("brass", "Knob")]),
             Model::new("coffeeTableGlass", tables::coffee_table_glass, (1.3, 0.525, 0.74))
-                .key("model.coffeeTableGlass")
                 .paint(&[("chrome", "Frame"), ("glass", "Glass")]),
             Model::new("coffeeTableMarble", tables::coffee_table_marble, (0.88, 0.535, 0.88))
-                .key("model.coffeeTableMarble")
                 .paint(&[("marble", "Top"), ("brass", "Base")]),
             Model::new("sideTable", tables::side_table, (0.55, 0.55, 0.45))
-                .key("model.sideTable")
                 .paint(&[("oak", "Wood"), ("brass", "Knob")]),
             Model::new("coffeeTableRound", side_tables::coffee_table_round, (0.84, 0.42, 0.84))
-                .key("model.coffeeTableRound")
                 .paint(&[("cream_gloss", "Top"), ("oak", "Base")]),
             Model::new("coffeeTableLong", side_tables::coffee_table_long, (1.66, 0.42, 0.72))
-                .key("model.coffeeTableLong")
                 .paint(&[("walnut_warm", "Top"), ("black_metal", "Legs")]),
             Model::new("nestingTables", side_tables::nesting_tables, (0.57, 0.512, 0.55))
-                .key("model.nestingTables")
                 .centre(0.005, 0.025)
                 .motions(json!({"uses": {"pullOut": "small_out", "pushIn": {"clip": "small_out", "over": (-1)}}, "open": "small_out"}))
                 .paint(&[("white_gloss", "Top"), ("oak", "Small table"), ("black_metal", "Legs")]),
             Model::new("sideTableRound", side_tables::side_table_round, (0.52, 0.56, 0.52))
-                .key("model.sideTableRound")
                 .paint(&[("stone_top", "Top"), ("brass", "Base")]),
             Model::new("consoleTable", side_tables::console_table, (1.8, 0.7975, 0.56))
-                .key("model.consoleTable")
                 .centre(0.0, -0.15)
                 .paint(&[("oak", "Top"), ("black_metal", "Legs"), ("basket", "Baskets")]),
             // L5: the shelves; on the bookcases one book tips out while read at
             Model::new("bookshelf", shelves::bookshelf, (0.9, 1.9175, 0.375))
-                .key("model.bookshelf")
                 .centre(0.0, -0.2425)
                 .motions(book_out.clone())
                 .paint(&[("oak", "Frame"), ("shelf_back", "Back")]),
             Model::new("bookcaseLow", shelves::bookcase_low, (0.92, 1.165, 0.38))
-                .key("model.bookcaseLow")
                 .centre(0.0, -0.24)
                 .motions(read.clone())
                 .paint(&[("oak", "Frame"), ("oak_back", "Back")]),
             Model::new("bookcaseWide", shelves::bookcase_wide, (1.86, 2.0, 0.47))
-                .key("model.bookcaseWide")
                 .centre(0.0, -0.195)
                 .motions(book_out)
                 .paint(&[("oak", "Frame"), ("oak_back", "Back")]),
             Model::new("shelvingIndustrial", bookcases::shelving_industrial, (1.86, 1.83, 0.53))
-                .key("model.shelvingIndustrial")
                 .centre(0.0, -0.165)
                 .paint(&[("black_metal", "Frame"), ("oak_shelf", "Shelves")]),
             Model::new("bookcaseTall", bookcases::bookcase_tall, (0.9, 2.0, 0.34))
-                .key("model.bookcaseTall")
                 .centre(0.0, -0.26)
                 .motions(json!({"uses": {"read": "book_out", "study": "book_out"}}))
                 .paint(&[("walnut_warm", "Frame"), ("walnut_back", "Back")]),
             Model::new("bookcaseCorner", bookcases::bookcase_corner, (0.9, 1.9, 0.34))
-                .key("model.bookcaseCorner")
                 .centre(0.03, -0.26)
                 .motions(read)
                 .paint(&[("shelf_white", "Frame"), ("shelf_teal", "Back")]),
             Model::new("cubeShelf", bookcases::cube_shelf, (0.8, 0.8, 0.36))
-                .key("model.cubeShelf")
                 .centre(0.0, -0.25)
                 .paint(&[("shelf_white", "Frame"), ("cube_back", "Back")]),
             Model::new("ladderShelf", bookcases::ladder_shelf, (0.635, 1.8, 0.356))
-                .key("model.ladderShelf")
                 .centre(0.0, -0.252)
                 .paint(&[("oak", "Frame"), ("oak_shelf", "Shelves")]),
             Model::new("displayCabinet", bookcases::display_cabinet, (0.86, 1.91, 0.45))
-                .key("model.displayCabinet")
                 .centre(0.0, -0.205)
                 .motions(json!({"uses": {"openDoor": "door_open", "shutDoor": {"clip": "door_open", "over": (-1)}}, "open": "door_open"}))
                 .paint(&[("vitrine", "Frame"), ("vitrine_back", "Back")]),
@@ -427,4 +383,5 @@ pub fn family() -> Family {
         "The living room (crates/art/rooms/src/living, built by cargo art). The materials map onto the game's \
          finishes so a model costs one draw call per finish group.",
     )
+    .prefix("model")
 }

@@ -24,7 +24,6 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("readingNook", rooms::reading_nook, (1.88, 1.71, 0.646))
-                .key("model.bookworm.readingNook")
                 .centre(0.0, -0.107)
                 .motions(json!({"uses": {"curlUp": "sink_in"}}))
                 .paint(&[
@@ -33,27 +32,22 @@ pub fn family() -> Family {
                     ("cushion", "Cushions"),
                 ]),
             Model::new("libraryWall", rooms::library_wall, (1.88, 2.34, 0.429))
-                .key("model.bookworm.libraryWall")
                 .centre(0.0, -0.02)
                 .motions(json!({"uses": {"research": "ladder", "browse": "ladder"}}))
                 .paint(&[("body", "Wood"), ("honey", "Ladder")]),
             Model::new("writingBureau", desk::writing_bureau, (0.852, 1.35, 0.758))
-                .key("model.bookworm.writingBureau")
                 .centre(0.006, -0.051)
                 .motions(json!({"uses": {"draft": "fall_front", "letter": "fall_front"}}))
                 .paint(&[("body", "Wood"), ("seatpad", "Fabric"), ("honey", "Chair")]),
             Model::new("teaTrolley", desk::tea_trolley, (0.746, 0.939, 0.492))
-                .key("model.bookworm.teaTrolley")
                 .centre(0.0, -0.184)
                 .motions(json!({"uses": {"brew": "pour"}, "hold": 1.5}))
                 .paint(&[("honey", "Wood"), ("linen", "Fabric"), ("brass", "Frame")]),
             Model::new("firesideLounge", fire::fireside_lounge, (0.6, 2.8, 0.6))
-                .key("model.bookworm.firesideLounge")
                 .centre(0.0, -0.005)
                 .motions(json!({"uses": {"readByFire": "flames", "readAloud": "flames"}}))
                 .paint(&[("walnut", "Wood"), ("velvet", "Fabric"), ("rug", "Rug")]),
             Model::new("bedsideStack", fire::bedside_stack, (0.6, 0.66, 0.451))
-                .key("model.bookworm.bedsideStack")
                 .centre(0.023, -0.06)
                 .motions(json!({"uses": {"chapter": "book_up"}}))
                 .paint(&[("body", "Wood"), ("shade", "Fabric"), ("panel", "Drawers")]),
@@ -63,4 +57,5 @@ pub fn family() -> Family {
          group. Each has one moving part its use plays: the nook's cushion sinks, the ladder rolls, the bureau's \
          flap drops, the teapot pours, the fire grows and the top book opens.",
     )
+    .prefix("model.bookworm")
 }

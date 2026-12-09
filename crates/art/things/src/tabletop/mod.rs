@@ -168,15 +168,14 @@ palette! { M:
 
 const BODY: &str = "Body";
 
-/// One of the family's models, its key `model.<id>`.
+/// One of the family's models.
 fn t(
     id: &'static str,
-    key: &'static str,
     build: artkit::family::Build,
     size: (f64, f64, f64),
     paint: &[(&'static str, &'static str)],
 ) -> Model {
-    Model::new(id, build, size).key(key).paint(paint)
+    Model::new(id, build, size).paint(paint)
 }
 
 /// The family.
@@ -191,79 +190,80 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             // TT1 kitchenware
-            t("kettle", "model.kettle", kettle, (0.228, 0.238, 0.172), &[("kettle", BODY), ("dark", "Base, handle & lid")])
+            t("kettle", kettle, (0.228, 0.238, 0.172), &[("kettle", BODY), ("dark", "Base, handle & lid")])
                 .motions(motions(r#"{"uses": {"tea": {"clip": "lid_open", "hold": 1.6}}}"#)),
             // the toast down while it's made, popping up as the use ends
-            t("toaster", "model.toaster", toaster, (0.28, 0.23, 0.15), &[("toaster", BODY)])
+            t("toaster", toaster, (0.28, 0.23, 0.15), &[("toaster", BODY)])
                 .motions(motions(r#"{"uses": {"toast": "toast_down"}}"#)),
             // the jug shaking on its base, the beater turning round, for as long as each runs
-            t("blender", "model.blender", blender, (0.18, 0.356, 0.146), &[("blender_base", BODY), ("smoothie", "Smoothie")])
+            t("blender", blender, (0.18, 0.356, 0.146), &[("blender_base", BODY), ("smoothie", "Smoothie")])
                 .motions(motions(r#"{"loops": {"smoothie": "whirr"}}"#)),
             // the tub twisting on its collar for as long as it churns
-            t("iceCreamMaker", "model.iceCreamMaker", ice_cream_maker, (0.237, 0.403, 0.224), &[("ice_cream_maker", BODY)])
+            t("iceCreamMaker", ice_cream_maker, (0.237, 0.403, 0.224), &[("ice_cream_maker", BODY)])
                 .motions(motions(r#"{"loops": {"churn": "whirr"}}"#)),
-            t("standMixer", "model.standMixer", stand_mixer, (0.2, 0.356, 0.3), &[("mixer", BODY)])
+            t("standMixer", stand_mixer, (0.2, 0.356, 0.3), &[("mixer", BODY)])
                 .motions(motions(r#"{"loops": {"bake": "beat"}}"#)),
             // the coffee running into the cup, then stopped while it's drunk
-            t("espressoMachineSmall", "model.espressoMachineSmall", espresso_machine_small, (0.231, 0.31, 0.391), &[("espresso", BODY)])
+            t("espressoMachineSmall", espresso_machine_small, (0.231, 0.31, 0.391), &[("espresso", BODY)])
                 .motions(motions(r#"{"uses": {"espresso": {"clip": "brew", "hold": 2.5}}}"#)),
-            t("knifeBlock", "model.knifeBlock", knife_block, (0.12, 0.297, 0.232), &[("knife_block", BODY), ("dark", "Handles")]),
-            t("utensilCrock", "model.utensilCrock", utensil_crock, (0.132, 0.316, 0.124), &[("crock", BODY)]),
-            t("cuttingBoard", "model.cuttingBoard", cutting_board, (0.34, 0.022, 0.23), &[("board", BODY)]),
-            t("breadBin", "model.breadBin", bread_bin, (0.34, 0.206, 0.202), &[("bread_bin", BODY), ("wood", "Ends & handle")])
+            t("knifeBlock", knife_block, (0.12, 0.297, 0.232), &[("knife_block", BODY), ("dark", "Handles")]),
+            t("utensilCrock", utensil_crock, (0.132, 0.316, 0.124), &[("crock", BODY)]),
+            t("cuttingBoard", cutting_board, (0.34, 0.022, 0.23), &[("board", BODY)]),
+            t("breadBin", bread_bin, (0.34, 0.206, 0.202), &[("bread_bin", BODY), ("wood", "Ends & handle")])
                 .motions(motions(r#"{"uses": {"sandwich": {"clip": "roll_open", "hold": 2.4}}}"#)),
-            t("spiceJars", "model.spiceJars", spice_jars, (0.3, 0.112, 0.12), &[("rack", BODY)]),
-            t("cookieJar", "model.cookieJar", cookie_jar, (0.16, 0.248, 0.158), &[("jar_lid", "Lid")]),
+            t("spiceJars", spice_jars, (0.3, 0.112, 0.12), &[("rack", BODY)]),
+            t("cookieJar", cookie_jar, (0.16, 0.248, 0.158), &[("jar_lid", "Lid")]),
             // TT2 tableware
-            t("fruitBowl", "model.fruitBowl", fruit_bowl, (0.28, 0.194, 0.28), &[("fruit_bowl", BODY)]),
-            t("plateSet", "model.plateSet", plate_set, (0.378, 0.1, 0.321), &[("plate", BODY), ("plate_rim", "Rim"), ("napkin", "Napkin")]),
-            t("cakeStand", "model.cakeStand", cake_stand, (0.28, 0.263, 0.28), &[("cake_stand", BODY), ("icing", "Icing")]),
-            t("teapotSet", "model.teapotSet", teapot_set, (0.4, 0.167, 0.26), &[("teapot", BODY), ("tray", "Tray")]),
-            t("mugs", "model.mugs", mugs, (0.216, 0.09, 0.212), &[("mug_a", "Mug 1"), ("mug_b", "Mug 2"), ("mug_c", "Mug 3")]),
-            t("wineGlasses", "model.wineGlasses", wine_glasses, (0.214, 0.301, 0.197), &[("bottle", BODY)]),
-            t("candlesticks", "model.candlesticks", candlesticks, (0.18, 0.33, 0.076), &[("brass", BODY), ("candle", "Candles")])
+            t("fruitBowl", fruit_bowl, (0.28, 0.194, 0.28), &[("fruit_bowl", BODY)]),
+            t("plateSet", plate_set, (0.378, 0.1, 0.321), &[("plate", BODY), ("plate_rim", "Rim"), ("napkin", "Napkin")]),
+            t("cakeStand", cake_stand, (0.28, 0.263, 0.28), &[("cake_stand", BODY), ("icing", "Icing")]),
+            t("teapotSet", teapot_set, (0.4, 0.167, 0.26), &[("teapot", BODY), ("tray", "Tray")]),
+            t("mugs", mugs, (0.216, 0.09, 0.212), &[("mug_a", "Mug 1"), ("mug_b", "Mug 2"), ("mug_c", "Mug 3")]),
+            t("wineGlasses", wine_glasses, (0.214, 0.301, 0.197), &[("bottle", BODY)]),
+            t("candlesticks", candlesticks, (0.18, 0.33, 0.076), &[("brass", BODY), ("candle", "Candles")])
                 .motions(motions(r#"{"night": "lit"}"#)),
             // TT3 books and small plants
-            t("bookStack", "model.bookStack", book_stack, (0.25, 0.133, 0.196),
+            t("bookStack", book_stack, (0.25, 0.133, 0.196),
                 &[("book_a", "Book 1"), ("book_b", "Book 2"), ("book_c", "Book 3"), ("book_d", "Book 4")]),
             // each cover colour, left to right as they first show (eight books: Book 1-3 colour two each)
-            t("booksUpright", "model.booksUpright", books_upright, (0.32, 0.206, 0.126),
+            t("booksUpright", books_upright, (0.32, 0.206, 0.126),
                 &[("brass", "Bookends"), ("book_a", "Book 1"), ("book_c", "Book 2"), ("book_b", "Book 3"),
                   ("book_e", "Book 4"), ("book_d", "Book 5")]),
-            t("vaseFlowers", "model.vaseFlowers", vase_flowers, (0.179, 0.41, 0.172), &[("vase", BODY)]),
+            t("vaseFlowers", vase_flowers, (0.179, 0.41, 0.172), &[("vase", BODY)]),
             // the flowers are a part of their own, hidden until they are put in (two draw calls once they are);
             // taken out, the same clip goes back along the use, so they come out as they're lifted
-            t("vaseEmpty", "model.vaseEmpty", vase_empty, (0.13, 0.24, 0.13), &[("vase", BODY)]).motions(motions(
+            t("vaseEmpty", vase_empty, (0.13, 0.24, 0.13), &[("vase", BODY)]).motions(motions(
                 r#"{"uses": {"putFlowers": "flowers_open", "takeOut": {"clip": "flowers_open", "over": -1}}, "open": "flowers_open"}"#,
             )),
-            t("vaseSmall", "model.vaseSmall", vase_small, (0.08, 0.277, 0.08), &[("bud_vase", BODY)]),
-            t("potSucculent", "model.potSucculent", pot_succulent, (0.164, 0.136, 0.164), &[("pot_pale", BODY)]),
-            t("potCactus", "model.potCactus", pot_cactus, (0.184, 0.324, 0.132), &[("terracotta", BODY)]),
-            t("potSmall", "model.potSmall", pot_small, (0.16, 0.261, 0.154), &[("pot_white", BODY)]),
+            t("vaseSmall", vase_small, (0.08, 0.277, 0.08), &[("bud_vase", BODY)]),
+            t("potSucculent", pot_succulent, (0.164, 0.136, 0.164), &[("pot_pale", BODY)]),
+            t("potCactus", pot_cactus, (0.184, 0.324, 0.132), &[("terracotta", BODY)]),
+            t("potSmall", pot_small, (0.16, 0.261, 0.154), &[("pot_white", BODY)]),
             // TT4 small ornaments
-            t("photoFrame", "model.photoFrame", photo_frame, (0.18, 0.231, 0.114), &[("frame", BODY)]),
-            t("tableClock", "model.tableClock", table_clock, (0.11, 0.164, 0.048), &[("clock", BODY), ("brass", "Bells & legs")])
+            t("photoFrame", photo_frame, (0.18, 0.231, 0.114), &[("frame", BODY)]),
+            t("tableClock", table_clock, (0.11, 0.164, 0.048), &[("clock", BODY), ("brass", "Bells & legs")])
                 .motions(motions(r#"{"clock": {"hour": "hour_hand", "minute": "minute_hand", "at": 610}}"#)),
-            t("globe", "model.globe", globe, (0.212, 0.31, 0.24), &[("globe", BODY), ("wood_dark", "Stand")]),
-            t("snowGlobe", "model.snowGlobe", snow_globe, (0.128, 0.176, 0.128), &[("wood_dark", BODY)]),
-            t("trophy", "model.trophy", trophy, (0.148, 0.226, 0.126), &[("trophy", BODY)]),
-            t("sculptureSmall", "model.sculptureSmall", sculpture_small, (0.154, 0.219, 0.12), &[("sculpture", BODY), ("brass", "Ball")]),
+            t("globe", globe, (0.212, 0.31, 0.24), &[("globe", BODY), ("wood_dark", "Stand")]),
+            t("snowGlobe", snow_globe, (0.128, 0.176, 0.128), &[("wood_dark", BODY)]),
+            t("trophy", trophy, (0.148, 0.226, 0.126), &[("trophy", BODY)]),
+            t("sculptureSmall", sculpture_small, (0.154, 0.219, 0.12), &[("sculpture", BODY), ("brass", "Ball")]),
             // TT5 bath, desk and toys
-            t("soapSet", "model.soapSet", soap_set, (0.26, 0.166, 0.12), &[("soap_tray", BODY), ("dispenser", "Dispenser")]),
-            t("towelStack", "model.towelStack", towel_stack, (0.267, 0.15, 0.204),
+            t("soapSet", soap_set, (0.26, 0.166, 0.12), &[("soap_tray", BODY), ("dispenser", "Dispenser")]),
+            t("towelStack", towel_stack, (0.267, 0.15, 0.204),
                 &[("towel_a", "Towel 1"), ("towel_b", "Towel 2"), ("towel_c", "Towel 3")]),
-            t("perfumeTray", "model.perfumeTray", perfume_tray, (0.276, 0.143, 0.176), &[("perfume_tray", BODY)]),
-            t("deskOrganiser", "model.deskOrganiser", desk_organiser, (0.265, 0.16, 0.2), &[("organiser", BODY)]),
+            t("perfumeTray", perfume_tray, (0.276, 0.143, 0.176), &[("perfume_tray", BODY)]),
+            t("deskOrganiser", desk_organiser, (0.265, 0.16, 0.2), &[("organiser", BODY)]),
             // open while it is used (browse, code, write, homework)
-            t("laptopClosed", "model.laptopClosed", laptop_closed, (0.32, 0.0205, 0.223), &[("laptop", BODY)])
+            t("laptopClosed", laptop_closed, (0.32, 0.0205, 0.223), &[("laptop", BODY)])
                 .motions(motions(r#"{"uses": {"type": "lid_open"}}"#)),
-            t("monitor", "model.monitor", monitor, (0.543, 0.46, 0.324), &[("monitor", BODY)]),
-            t("stuffedToy", "model.stuffedToy", stuffed_toy, (0.197, 0.282, 0.192), &[("bear", BODY)]),
-            t("toyBlocks", "model.toyBlocks", toy_blocks, (0.222, 0.2, 0.171),
+            t("monitor", monitor, (0.543, 0.46, 0.324), &[("monitor", BODY)]),
+            t("stuffedToy", stuffed_toy, (0.197, 0.282, 0.192), &[("bear", BODY)]),
+            t("toyBlocks", toy_blocks, (0.222, 0.2, 0.171),
                 &[("block_a", "Block 1"), ("block_b", "Block 2"), ("block_c", "Block 3")]),
         ],
         "The tabletop things (crates/art/things/src/tabletop, built by cargo art). Listed in the base manifest's \
          packs. The materials map onto the game's finishes, so each costs one draw call (the see-through ones and \
          the parts kept for a use to come one more, the alarm clock's two hands two more).",
     )
+    .prefix("model")
 }

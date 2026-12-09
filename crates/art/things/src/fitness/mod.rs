@@ -55,12 +55,10 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("treadmill", treadmill::treadmill, (0.794, 1.439, 1.85))
-                .key("model.treadmill")
                 .centre(0.032, -0.005)
                 .motions(json!({"loops": {"run": "belt_run"}}))
                 .paint(FRAME_PADS),
             Model::new("weightBench", weights::weight_bench, (0.9, 1.2, 1.849))
-                .key("model.weightBench")
                 .centre(0.0, -0.006)
                 .motions(
                     json!({"uses": {"lift": {"clip": "bar_off", "delay": (weights::BAR_DELAY)}}}),
@@ -68,23 +66,19 @@ pub fn family() -> Family {
                 .paint(&[("frame", "Frame"), ("pads", "Pads")]),
             Model::new("exerciseBike", bike::exercise_bike, (0.53, 1.107, 0.9))
                 .centre(0.0, 0.02)
-                .key("model.exerciseBike")
                 .motions(json!({"loops": {"cycle": "pedals_turn"}}))
                 .paint(FRAME_PADS),
             // its own size, rolled up as it stands: the block and bottle beside it are drawn, not measured
             Model::new("yogaMat", mat::yoga_mat, (0.623, 0.132, 0.132))
-                .key("model.yogaMat")
                 .centre(0.025, mat::BACK + 0.135)
                 .motions(json!({"uses": {"yoga": "unroll"}}))
                 .paint(&[("mat", "Mat")]),
             Model::new("dumbbells", weights::dumbbells, (0.77, 0.717, 0.44))
-                .key("model.dumbbells")
                 .centre(0.0, 0.035)
                 .motions(json!({"uses": {"lift": "pair_off"}}))
                 .paint(&[("frame", "Rack"), ("plate", "Weights")]),
             // its own size, the table's: the trolley at the right back is drawn, not measured (the centre is of both)
             Model::new("massageTable", spa::massage_table, (0.7, 0.785, 1.845))
-                .key("model.massageTable")
                 .centre(-0.045, -0.0025)
                 .palette(spa::table_palette())
                 .paint(&[("body", "Upholstery"), ("oak", "Frame")]),
@@ -93,11 +87,9 @@ pub fn family() -> Family {
                 spa::meditation_cushion,
                 (0.7, 0.184, 0.7),
             )
-            .key("model.meditationCushion")
             .palette(spa::cushion_palette())
             .paint(&[("body", "Cushion"), ("zabuton", "Mat")]),
             Model::new("sauna", sauna::sauna, (1.94, 2.05, 1.925))
-                .key("model.sauna")
                 .centre(0.0, 0.0325)
                 // the door lets the bathers in, shuts behind them and opens to let them out
                 .motions(json!({"uses": {"sauna": {"clip": "door_open", "hold": 1.5, "out": 1.5}}}))
@@ -105,7 +97,6 @@ pub fn family() -> Family {
                 .paint(&[("body", "Wood"), ("trim", "Trim")]),
             Model::new("rowingMachine", row::rowing_machine, (0.56, 0.985, 2.15))
                 .centre(0.0, -0.355)
-                .key("model.rowingMachine")
                 .motions(json!({"loops": {"row": "stroke"}, "ride": "stroke"}))
                 .paint(&[("body", "Frame"), ("pads", "Seat"), ("steel", "Rail")]),
         ],
@@ -116,4 +107,5 @@ pub fn family() -> Family {
          the yoga mat unrolls (`unroll`) for yoga; the sauna's glass door opens (`door_open`) to let the bathers in \
          and out.",
     )
+    .prefix("model")
 }
