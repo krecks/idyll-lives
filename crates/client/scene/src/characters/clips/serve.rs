@@ -1,7 +1,7 @@
 //! Buying from a vendor and serving (sim-core `staff.rs`): `buy`, the customer at the front of a cart, a stall or a
-//! counter, and `sell`, the vendor behind it, played together and as long as each other: a port of
-//! characters/clips/serve.ts (S-03). In turn (`SERVE`, shares of the clip): the customer orders, the vendor listens
-//! and nods; the vendor reaches into the goods, holds it out and hands it over; the customer takes it and pays.
+//! counter, and `sell`, the vendor behind it, played together and as long as each other. In turn (`SERVE`, shares of
+//! the clip): the customer orders, the vendor listens and nods; the vendor reaches into the goods, holds it out and
+//! hands it over; the customer takes it and pays.
 
 use super::dsl::{ClipDef, ClipOptions, PoseSpec, Vec3, clip, key};
 use super::idle::{ArmAt, StandOptions, hang_arms, stand};

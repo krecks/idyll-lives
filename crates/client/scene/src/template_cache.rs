@@ -1,4 +1,4 @@
-//! Built model templates by key, each built once and kept: a port of web/src/render/shared/templateCache.ts.
+//! Built model templates by key, each built once and kept.
 //! One built without its file (`failed`) is built again once the file comes: `invalidate` sets it aside, so the next
 //! `begin` of its key starts a build afresh, and `dispose_stale` disposes what was set aside. The owner calls
 //! `invalidate` only between its builds and `dispose_stale` once a build after it has finished.
@@ -6,7 +6,7 @@
 //! A template still being built when its file comes can't be told apart yet: it's noted, and if it turns out to be
 //! built without the file, the hooks are told of the file again (`retell`).
 //!
-//! Sans-IO: the TS cache holds promises; here the owner runs the build (an async task or a job) between `begin`
+//! Sans-IO: the owner runs the build (an async task or a job) between `begin`
 //! and `finish`/`fail`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,7 +32,7 @@ enum State<T> {
     Building,
     /// The build threw: stays cached as it is.
     Failed,
-    /// Built; None is a build that came to nothing (the TS's `null`).
+    /// Built; None is a build that came to nothing.
     Built(Option<T>),
 }
 

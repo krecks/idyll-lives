@@ -1,4 +1,4 @@
-//! Cast keys of parked rides: a port of web/src/render/shared/parked.ts (W0-075).
+//! Cast keys of parked rides.
 
 use std::collections::{HashMap, HashSet};
 
@@ -10,7 +10,7 @@ pub struct Away {
     pub yaw: f64,
 }
 
-/// A parked ride as `placements` reads it (the TS's `P extends { id, x, z, home }`).
+/// A parked ride as `placements` reads it.
 pub trait Parked {
     fn id(&self) -> i64;
     fn x(&self) -> f64;
@@ -42,8 +42,7 @@ pub trait CastKeyed {
     fn cast_key(&self, reaches: &dyn Fn(f64, f64) -> bool, ground: f64) -> u32;
 }
 
-// TODO(port): `keyedDraws` (a WeakMap from a mesh instance to its `CastKeyed`) has no engine-free equivalent; the
-// owner of the draws holds the `CastKeyed` itself when the renderer is ported.
+// The owner of the draws holds each mesh instance's `CastKeyed` itself.
 
 /// The elements of a copy's matrix that say where it stands and which way (`castKeyOf`).
 const KEYED: [usize; 5] = [0, 2, 12, 13, 14];

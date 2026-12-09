@@ -1,5 +1,5 @@
-//! A lot's building closed (`WorldMeta.lotLooks`: a named place's, a flats building's) dressed as the game draws it near
-//! (`render/shared/buildingDress.ts`): the box the town view draws it as (`lot_look_building`), dressed by its use: a
+//! A lot's building closed (`WorldMeta.lotLooks`: a named place's, a flats building's) dressed as the game draws it near:
+//! the box the town view draws it as (`lot_look_building`), dressed by its use: a
 //! farmhouse's siding, windows and porch door; shops' shopfronts and awnings (flats over them with their own street door);
 //! flats', offices', schools' and halls' render and bands; a church's tower and spire; a workshop's boards and wide door.
 //! Built in the building's own frame (x along it, z across) and put in place; its window glass apart, in `PANE_SETS` sets.

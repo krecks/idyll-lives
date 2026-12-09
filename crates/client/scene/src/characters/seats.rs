@@ -1,7 +1,6 @@
 //! What residents sit and lie on (`residents`): seats and beds (`furniture.json`), footstools and footrests, bunk
 //! beds, hammocks and quilts, chairs pulled up to tables, and the objects placed in the world as the residents' code
-//! sees them (`PlacedObject`): a port of characters/seats.ts (S-03). `furniture.json` is a copy of the TS's (the two
-//! agree until the TS client goes: `tests::furniture_is_the_ts_file`).
+//! sees them (`PlacedObject`).
 
 use super::clips::rides::{RIDE_BIKE, RIDE_BIKE_CHILD};
 use super::clips::seated::FLOOR_SITS;
@@ -115,7 +114,7 @@ pub fn footstools() -> &'static BTreeMap<String, Vec<f64>> {
     &FURNITURE.footstools
 }
 
-/// A chair pulled up to a table (`tableTuck.ts`): once seated, the sitter shuffles it in (and pushes it back rising)
+/// A chair pulled up to a table: once seated, the sitter shuffles it in (and pushes it back rising)
 /// until the top's near edge is `edge` m ahead of the hips (for a body of the reference height), as far as the room
 /// under the top lets the knees (`knees` m ahead of the hips, up to `kneeUp` m over the seat, and not past the top's
 /// middle) and the toes (`toes` m, up to `toeUp` m off the floor) go, `clear` m short of what is there, and `max` m at

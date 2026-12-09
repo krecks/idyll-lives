@@ -1,6 +1,5 @@
-//! farNear.test.ts: a house's far versions stand for the house the game draws on its lot (roof kind, the colours its
-//! textures show far off, the player's paint, nothing on its roof the house has not). Not here: the town's paving far
-//! and near (`groundTiles` and `streetGround`, S-06 and the land's packages): see notes/S-01.md.
+//! A house's far versions stand for the house the game draws on its lot (roof kind, the colours its
+//! textures show far off, the player's paint, nothing on its roof the house has not).
 
 use super::*;
 use client_base::content_types_b::{WallCoveringDef, WallFinish};

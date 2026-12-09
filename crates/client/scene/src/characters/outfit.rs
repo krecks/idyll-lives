@@ -1,16 +1,15 @@
-//! Turns a Sim's appearance (creator colours, hairstyle, gender) into its outfit: a port of characters/outfit.ts
-//! (S-03). Which garments it wears (ids from the body's `garments`; the shell parts `top.*`, `bottom.*`, `shoes.*`
-//! of those that have one) and the per-Sim shader parameters (skin colour, top, bottom and shoe colours, the cuts
-//! that paint the clothes on the body, hair colour). The top follows the creator's outfit colour; shoes keep their
-//! own unless one is chosen. Whatever the creator did not choose is picked deterministically from the Sim's id, so a
-//! Sim always wears the same clothes. Pyjamas, a towel and swimwear are painted the same way (`Wear`). Babies wear a
-//! romper instead of a skirt (`ROMPER`).
+//! Turns a Sim's appearance (creator colours, hairstyle, gender) into its outfit. Which garments it wears (ids from the
+//! body's `garments`; the shell parts `top.*`, `bottom.*`, `shoes.*` of those that have one) and the per-Sim shader
+//! parameters (skin colour, top, bottom and shoe colours, the cuts that paint the clothes on the body, hair colour).
+//! The top follows the creator's outfit colour; shoes keep their own unless one is chosen. Whatever the creator did not
+//! choose is picked deterministically from the Sim's id, so a Sim always wears the same clothes. Pyjamas, a towel and
+//! swimwear are painted the same way (`Wear`). Babies wear a romper instead of a skirt (`ROMPER`).
 
 use super::data::{BodyData, GarmentCut};
 use crate::char_layout::SHIRT;
 use client_base::household_types::{Appearance, HairStyle};
 use client_base::noise::hash_int;
-// The garments a random outfit draws from and the outfit drawing itself are the household's (client-worldgen, G-06).
+// The garments a random outfit draws from and the outfit drawing itself are the household's (client-worldgen).
 pub use client_worldgen::household::{
     PickedOutfit, garment_bottoms, garment_shoes, garment_tops, pick_outfit,
 };
@@ -640,10 +639,10 @@ mod tests {
         }
     }
 
-    /// `outfitFor` and `writeOutfit` against the TS's, for three bodies, four looks (one with no appearance), every
+    /// `outfitFor` and `writeOutfit` against the golden, for three bodies, four looks (one with no appearance), every
     /// wear and the first three outfits.
     #[test]
-    fn outfits_equal_the_ts() {
+    fn outfits_match_the_golden() {
         let set = set_with_child();
         let gold = misc();
         let apps = apps();

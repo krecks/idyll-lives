@@ -1,7 +1,7 @@
-//! Light by time of day: a port of web/src/render/shared/environment.ts (W0-058).
+//! Light by time of day.
 //!
 //! Time-of-day lighting: interpolates sun, sky and exposure between the look's keyframes
-//! (`render/look.ts`). Pure math; the renderer applies the result.
+//! (`look.rs`). Pure math; the renderer applies the result.
 //!
 //! Rough physical ratios behind the keys: on a clear day direct sun is ~4-5x the sky's diffuse
 //! light on the ground; at golden hour they are about equal; at night the "camera" compensates
@@ -19,7 +19,7 @@ use client_base::pmath;
 
 use crate::look::Look;
 
-/// The hours the sun rises and sets (the light's arc; the top bar's day bar, `ui/town/dayBar.ts`).
+/// The hours the sun rises and sets (the light's arc; the top bar's day bar).
 pub const SUNRISE: f64 = 6.0;
 pub const SUNSET: f64 = 20.0;
 /// Hours around sunrise/sunset over which the direct light fades out and back in (sun <-> moon).
@@ -207,7 +207,7 @@ fn set_normalized(v: &mut impl Xyz, x: f64, y: f64, z: f64) {
     v.set_xyz(x / len, y / len, z / len);
 }
 
-/// `#rrggbb` as 0..1 channels (each byte / 255). The TS caches each parse; the result is the same.
+/// `#rrggbb` as 0..1 channels (each byte / 255).
 fn hex(value: &str) -> [f64; 3] {
     let digits: String = value.chars().skip(1).take(6).collect();
     let v = js::parse_int(&digits, 16) as i64 as i32;

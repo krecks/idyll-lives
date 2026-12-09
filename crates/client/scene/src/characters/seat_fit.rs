@@ -1,10 +1,9 @@
-//! Seated legs fitted to the body and the seat (`perch` and `seatLegs` in residents, checked by
-//! tools/characters/check_clips.ts): a port of characters/seatFit.ts (S-03). The seated clips are made for a 0.45 m
-//! seat on the reference body, so a shorter body's feet would hang above the floor, a lower seat's go through it, and
-//! short thighs on a deep seat end inside its cushion. The runtime moves the hips forward on a deep seat (`perch`), as
-//! far as the knees need to clear its front, and turns each leg so the ankle comes down to the floor (`feet_down`,
-//! `leg_turn`): the thigh sloping down off the seat's front by `SEAT_FIT.slope` at most, then the feet hang. Body
-//! space, scale 1, in the y-z plane (+z forward). Pure maths, shared with the checker.
+//! Seated legs fitted to the body and the seat (`perch` and `seat_legs` in residents). The seated clips are made for a
+//! 0.45 m seat on the reference body, so a shorter body's feet would hang above the floor, a lower seat's go through
+//! it, and short thighs on a deep seat end inside its cushion. The runtime moves the hips forward on a deep seat
+//! (`perch`), as far as the knees need to clear its front, and turns each leg so the ankle comes down to the floor
+//! (`feet_down`, `leg_turn`): the thigh sloping down off the seat's front by `SEAT_FIT.slope` at most, then the feet
+//! hang. Body space, scale 1, in the y-z plane (+z forward). Pure maths, shared with the checker.
 
 use super::clips::street::REF_HEIGHT;
 use client_base::noise::clamp;
@@ -95,9 +94,9 @@ mod tests {
     use super::*;
     use crate::characters::data::golden::misc;
 
-    /// `legTurn`, `perch`, `feetDown` and `seatSize` against the TS's values (tests/golden/make_misc.ts).
+    /// `legTurn`, `perch`, `feetDown` and `seatSize` against the golden (`misc.json`).
     #[test]
-    fn the_leg_maths_equals_the_ts() {
+    fn the_leg_maths_matches_the_golden() {
         let g = &misc()["seatFit"];
         let fit = LegSide {
             hy: 0.9,

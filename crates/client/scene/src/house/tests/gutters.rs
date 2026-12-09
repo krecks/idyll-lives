@@ -1,4 +1,4 @@
-//! gutters.test.ts: a gutter along every level eave over the open, a downpipe at two corners on plain wall only.
+//! A gutter along every level eave over the open, a downpipe at two corners on plain wall only.
 
 use super::*;
 

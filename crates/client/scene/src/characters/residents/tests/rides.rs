@@ -1,5 +1,4 @@
-//! web/tests/bikeRide.test.ts, carRide.test.ts, riderReveal.test.ts and parkedBike.test.ts's resident case: residents
-//! riding their bikes, in cars, caught up by the sim, and leaving their bikes out by a place.
+//! Residents riding their bikes, in cars, caught up by the sim, and leaving their bikes out by a place.
 
 use super::*;
 use crate::char_vehicles::{MOUNT_SECONDS, mount};
@@ -216,7 +215,7 @@ fn a_bike_is_drawn_under_the_rider_the_wheels_turning_slid_on_and_off_hidden_whe
     assert!(jump < 0.15, "{jump}");
 }
 
-/// A saloon (`cars.ts` `CARS[0]`: 4.4 m by 1.78 m).
+/// A saloon (`cars::CARS[0]`: 4.4 m by 1.78 m).
 const LEN: f64 = 4.4;
 const WID: f64 = 1.78;
 #[derive(Clone, Copy, Default)]
@@ -226,7 +225,7 @@ struct CarPose {
     yaw: f64,
     driving: bool,
 }
-/// `cars.ts` `carriedAlong`: (x, z) sat in `from` as it is drawn at `to` (S-08 ports the cars; the test's own copy).
+/// `cars::carried_along`'s rule (the test's own copy): (x, z) sat in `from` as it is drawn at `to`.
 fn carried_along(from: CarPose, to: CarPose, x: f64, z: f64, yaw: f64) -> Option<(f64, f64, f64)> {
     let (dx, dz) = (x - from.x, z - from.z);
     let r = (LEN + WID) / 2.0;
@@ -346,7 +345,7 @@ fn car_ride(late: bool) {
             car_curr = write(&mut curr, tick);
         }
         let alpha = max_alpha(1000.0 / tps).min(t * tps - tick as f64);
-        // As `pc/cars.ts` `pose` places it: on past the newest snapshot only while it drives in both.
+        // As the car is posed: on past the newest snapshot only while it drives in both.
         let a = if car_prev.driving && car_curr.driving {
             alpha
         } else {
@@ -400,7 +399,7 @@ fn goes_with_the_car_on_past_a_late_snapshot() {
     car_ride(true);
 }
 
-// riderReveal.test.ts
+// Riders caught up by the sim.
 
 const R_SPEED: f64 = 18.0;
 const STALE: f64 = 40.0;
@@ -625,7 +624,7 @@ fn with_no_area_as_before_a_jump_when_the_sim_catches_them_up() {
     assert!(worst_step(&frames) > 80.0);
 }
 
-// parkedBike.test.ts
+// Bikes left out by a place.
 
 #[test]
 fn a_bike_left_out_slid_off_to_where_it_is_left_and_drawn_there_slid_back_on_from_there_home_at_its_place()

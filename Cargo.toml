@@ -30,7 +30,7 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 
-# The Rust client's day-to-day builds (`bun run rs:dev`, tools/wasm-cache.sh with LL_RS_PROFILE=client-dev):
+# The Rust client's day-to-day builds (`cargo client-loader --dev`: tools/wasm-cache.sh with LL_RS_PROFILE=client-dev):
 # release without fat LTO, 16 units, incremental, so a one-line client edit builds again in seconds (fat LTO
 # was 113 s against 22 s for one sim edit). Never used for gate or bench numbers.
 [profile.client-dev]
@@ -59,7 +59,7 @@ debug-assertions = true
 overflow-checks = true
 debug = "line-tables-only"
 
-# The repo's tools (crates/tools): the aliases in .cargo/config.toml, their tests and CI's tools job.
+# The repo's tools (crates/tools, crates/dev): the aliases in .cargo/config.toml, their tests and CI's tools job.
 # Release's optimisations without its fat LTO, in 16 codegen units and incremental, so a change to the
 # tools builds again in seconds where fat LTO took about a minute; their outputs are the same to the
 # byte, and they run about as fast. (Release itself stays as it is for the wasm builds.)

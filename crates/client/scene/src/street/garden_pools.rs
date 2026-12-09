@@ -1,4 +1,4 @@
-//! Where light lands on the lawn at night (`render/shared/gardenPools.ts`): a garden lamp's round its foot (`garden_pool`),
+//! Where light lands on the lawn at night: a garden lamp's round its foot (`garden_pool`),
 //! a lit room's through its windows, a soft patch outside each (`window_pools`), less through curtains drawn over them
 //! (`curtains_let_through`). The renderer draws the pools.
 
@@ -19,7 +19,7 @@ pub enum Half {
     ZMinus,
 }
 
-/// A pool of light on the ground (see the TS's `GardenPool`).
+/// A pool of light on the ground.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GardenPool {
     pub x: f64,

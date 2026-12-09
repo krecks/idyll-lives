@@ -1,4 +1,4 @@
-//! Ported from web/tests/markings.test.ts: the lines painted along the roads (`markings.rs`): each kind's lanes and lines
+//! The lines painted along the roads (`markings.rs`): each kind's lanes and lines
 //! across, none on a two-way street, none across a junction, the motorway's edge lines broken where a ramp leaves it, a
 //! one-way road's arrows pointing the way its cars go. On the road hierarchy's fixture.
 

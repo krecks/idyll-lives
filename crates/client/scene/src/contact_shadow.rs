@@ -1,4 +1,4 @@
-//! Contact shadow shapes: a port of web/src/render/shared/contactShadow.ts (W0-074).
+//! Contact shadow shapes.
 //!
 //! Contact shadows shaped like what casts them: a model's darkness on the floor, worked out once
 //! from its geometry at rest (`contact_shape`), and an atlas of those (`contact_atlas`) that one
@@ -207,7 +207,7 @@ fn box_blur(src: &[f32], r: usize, step: usize, size: usize) -> Vec<f32> {
         let base = line * across;
         let mut sum = 0f64;
         for k in 0..r {
-            // (past the grid reads undefined in the TS: NaN)
+            // (past the grid: NaN)
             sum += src.get(base + k * step).map_or(f64::NAN, |v| *v as f64);
         }
         for k in 0..size {

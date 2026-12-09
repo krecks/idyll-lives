@@ -1,11 +1,11 @@
-//! The haze veil at the land's edge: a port of web/src/render/shared/landVeil.ts (W0-062).
+//! The haze veil at the land's edge.
 //!
-//! The haze the menus' land fades into at its edge (`pc/landHaze.ts`), as numbers: where it begins and how thick it is
+//! The haze the menus' land fades into at its edge, as numbers: where it begins and how thick it is
 //! at a point, and the curtain that closes the landscape's cut edge. Kept apart from the engine for the tests.
 //!
 //! The veil is the haze laid over whatever stands at a point, by where it stands (its x and z): clear at the rectangle
 //! `VEIL_FADE` m in from the landscape's edge, whole at the edge and past it, the same distance from that rectangle all
-//! the way round (round at its corners). The game's lit materials take it in their haze (`shaders/fog.ts`), so the land,
+//! the way round (round at its corners). The game's lit materials take it in their haze, so the land,
 //! its woods and its water fade by the ground each pixel shows, from any camera.
 
 use client_base::noise::smoothstep;
@@ -18,7 +18,7 @@ pub const VEIL_FADE: f64 = 240.0;
 pub const VEIL_NEAR: f64 = 200.0;
 
 /// While the curtain closing the landscape's cut edge is drawn (`curtain`), the veil rises to whole over the landscape's
-/// last this many metres whatever its strength (m; `shaders/fog.ts`): from a camera out over the band at its edge, the
+/// last this many metres whatever its strength (m): from a camera out over the band at its edge, the
 /// veil at a quarter of its strength there, the curtain stood as a straight wall of the sky's colour across land and water
 /// barely hazed. Near the eye over more of it (`VEIL_EDGE_SOFT`).
 pub const VEIL_EDGE: f64 = 60.0;
@@ -33,7 +33,7 @@ pub const VEIL_EDGE_SOFT: [f64; 2] = [500.0, 1000.0];
 
 /// How thick the veil is `out` m past its clear rectangle (its `fade` m to whole), at `strength` and, while the curtain
 /// is drawn, rising to whole over its last `edge` m (0: not) or more of it near the eye (`VEIL_EDGE_SOFT`; `eye` m from
-/// it, `f64::INFINITY` for none): as the shaders work it out (`shaders/fog.ts` `veilStrength`), but for the veil's clearing at the eye.
+/// it, `f64::INFINITY` for none): as the shaders work it out, but for the veil's clearing at the eye.
 pub fn veil_shown(fade: f64, strength: f64, edge: f64, out: f64, eye: f64) -> f64 {
     let over =
         fade + (edge.max(1e-3) - fade) * smoothstep(VEIL_EDGE_SOFT[0], VEIL_EDGE_SOFT[1], eye);
@@ -77,7 +77,7 @@ pub fn veil_rect(b: &VeilBox) -> VeilRect {
 }
 
 /// How thick the veil is at (`x`, `z`), 0 (clear) .. 1 (whole), and with `eye` (m from the eye, `f64::INFINITY` for none) as seen from there:
-/// as the shaders work it out (`shaders/fog.ts`).
+/// as the shaders work it out.
 pub fn veil_at(rect: &VeilRect, x: f64, z: f64, eye: f64) -> f64 {
     let dx = 0.0_f64.max((x - rect.cx).abs() - rect.hx);
     let dz = 0.0_f64.max((z - rect.cz).abs() - rect.hz);
@@ -113,7 +113,7 @@ pub fn cut_in_view(
     if !past0 && !past1 && !past2 && !past3 {
         return 0.0;
     }
-    // (The view's way in, right and up: a left-handed look-at, up y, as `overviewCamera.ts` `viewShift`'s.)
+    // (The view's way in, right and up: a left-handed look-at, up y, as `overview_camera::view_shift`'s.)
     let (sa, ca, sb, cb) = (
         libm::sin(alpha),
         libm::cos(alpha),
@@ -505,6 +505,4 @@ mod tests {
             assert!(seen[i + 1] >= seen[i]);
         }
     }
-
-    // not ported: landVeil.test.ts "the haze's shaders" "both languages take the veil in..." needs the WGSL/GLSL fog (shaders/fog.ts)
 }

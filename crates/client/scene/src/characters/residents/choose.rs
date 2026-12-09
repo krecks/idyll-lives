@@ -1,4 +1,4 @@
-//! What a resident does this frame and how it plays (residents.ts `choose` and the walking-in, stepping-in, fading
+//! What a resident does this frame and how it plays (`choose` and the walking-in, stepping-in, fading
 //! and tucking-in helpers it uses).
 
 use super::frame::{LIE, SIT, STAND, sample_player};
@@ -22,7 +22,7 @@ use crate::characters::stride::{
 use crate::characters::turns::{TURN_FADE, is_turn, turn_done};
 use client_base::noise::{clamp, hash_int, lerp, smooth};
 
-/// A use's sequence of clips, wherever it comes from (the TS's `readonly string[]`).
+/// A use's sequence of clips, wherever it comes from.
 #[derive(Clone)]
 pub(crate) enum Seq {
     Static(&'static [&'static str]),

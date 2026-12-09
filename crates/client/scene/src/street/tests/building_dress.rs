@@ -1,4 +1,4 @@
-//! web/tests/buildingDress.test.ts, the same cases and values: a lot's building closed near, dressed on the box the town
+//! Buildings dressed: a lot's building closed near, dressed on the box the town
 //! view draws it as, its door facing its street, a café's awning, a place with flats over it; and in the street.
 
 use super::fixtures::real_town_json;

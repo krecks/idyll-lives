@@ -1,6 +1,5 @@
-//! porch.test.ts: porches over the simulation's doors, the viewed lot's going with its wall in the cutaway, porch
-//! pieces in the house's colours, and every storey in the lot's look. Not here: the two cases through the street
-//! (`planStreet`, S-06's) and the town's `frontPorch` (`game/town.ts`, not ported yet): see notes/S-01.md.
+//! Porches over the simulation's doors, the viewed lot's going with its wall in the cutaway, porch
+//! pieces in the house's colours, and every storey in the lot's look.
 
 use super::*;
 use crate::geometry::{Cut, LOOK};

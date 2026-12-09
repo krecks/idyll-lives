@@ -1,12 +1,11 @@
-//! The whole town's street (`render/shared/street.ts` `TownStreet`): laid out once, planned per 64 m chunk for a focus lot
-//! (see the TS file's rules). Each part (a plot's share, a road side's kerb, a chunk's fences, the street's own) is planned
-//! on its own and kept, planned again only when what it stands among changes.
+//! The whole town's street (`TownStreet`): laid out once, planned per 64 m chunk for a focus lot. Each part (a plot's
+//! share, a road side's kerb, a chunk's fences, the street's own) is planned on its own and kept, planned again only
+//! when what it stands among changes.
 //!
-//! Differences from the TS, all forced by ownership: what the street is laid out from that its indexes borrow (the roads
-//! as they are drawn, the town's paving) is a `StreetBase` the caller makes first; worlds are borrowed (`&'a`), compared by
-//! value where the TS compares identity; a part planned with a borrowed closure (the viewed house's `walled`) keeps the
-//! answer, not the closure. The TS's keys are strings of hashes; these hash the same inputs (`Debug` text where the TS
-//! strings JSON), so they are equal exactly when the TS's are, not equal to them.
+//! What the street is laid out from that its indexes borrow (the roads as they are drawn, the town's paving) is a
+//! `StreetBase` the caller makes first; worlds are borrowed (`&'a`) and compared by value; a part planned with a borrowed
+//! closure (the viewed house's `walled`) keeps the answer, not the closure. Keys are strings of hashes of the inputs'
+//! `Debug` text.
 
 use super::building_dress::dress_building;
 use super::decks::{DeckHeights, OverpassOptions, PainterAt, bridge, overpass};
@@ -197,7 +196,7 @@ fn town_box(turned: bool, b: [f64; 4]) -> [f64; 4] {
 fn mix(h: i32, v: f64) -> i32 {
     js::imul(h ^ js::to_int32(v), 16777619)
 }
-/// A 32-bit hash of `x`'s `Debug` text (what the TS strings as JSON for its keys).
+/// A 32-bit hash of `x`'s `Debug` text.
 fn hd<T: std::fmt::Debug + ?Sized>(x: &T) -> i32 {
     hash_string(&format!("{x:?}"), FNV_OFFSET) as i32
 }
@@ -205,7 +204,7 @@ fn key_of(id: f64) -> i64 {
     id as i64
 }
 
-/// A plot as its dressing is laid out (see the TS's `PlotLayout`).
+/// A plot as its dressing is laid out.
 #[derive(Clone, Debug)]
 pub struct PlotLayout {
     pub plot: PlotInfo,
@@ -249,7 +248,7 @@ pub struct LotDress {
     pub flats: bool,
 }
 
-/// The lots' looks by plot id (see the TS's `lotDresses`).
+/// The lots' looks by plot id.
 pub fn lot_dresses(world: &WorldStructure) -> Vec<(f64, LotDress)> {
     let mut out: Vec<(f64, LotDress)> = Vec::new();
     let Some(looks) = world.meta.as_ref().and_then(|m| m.lot_looks.as_ref()) else {
@@ -290,7 +289,7 @@ pub fn lot_dresses(world: &WorldStructure) -> Vec<(f64, LotDress)> {
 }
 
 /// What the street is laid out from that its indexes borrow, made first by the caller: the roads as the street draws
-/// them (each list with where its roads are in `all`, the TS's identity), and the town's paving.
+/// them (each list with where its roads are in `all`), and the town's paving.
 pub struct StreetBase<'w> {
     pub all: Cow<'w, [RoadPlan]>,
     /// The streets and lanes (not country roads or trails).
@@ -347,7 +346,7 @@ impl<'w> StreetBase<'w> {
     }
 }
 
-/// Where each of `walk_stops(all)`'s roads is in `all`, as the TS's objects are the same or new: the streets and lanes as
+/// Where each of `walk_stops(all)`'s roads is in `all`: the streets and lanes as
 /// they are; a country road the same only where neither of its joining ends found a road to begin at (`trimJoins`).
 fn walk_identity(all: &[RoadPlan], walk: &[RoadPlan]) -> Vec<Option<usize>> {
     let cars: Vec<usize> = (0..all.len())
@@ -404,8 +403,8 @@ fn walk_identity(all: &[RoadPlan], walk: &[RoadPlan]) -> Vec<Option<usize>> {
     out
 }
 
-/// Levels asked by roads of another list than theirs (`roads`, where each is in the levels' own list: `at`): as the TS's
-/// `Map<RoadPlan, ...>` finds the same objects in both, and asks the rest as roads not among its own.
+/// Levels asked by roads of another list than theirs (`roads`, where each is in the levels' own list: `at`): the
+/// same roads found in both, the rest asked as roads not among its own.
 struct Rebased<'r> {
     inner: &'r dyn RoadLevels,
     inner_roads: &'r [RoadPlan],
@@ -563,7 +562,7 @@ struct Gathered {
     layers: Vec<(String, Vec<PathRect>, &'static str, f64)>,
 }
 
-/// Rows of the street (road sides) in the TS's insertion order.
+/// Rows of the street (road sides) in insertion order.
 type RowKey = (usize, i8);
 
 /// The whole town's street (see the file's comment).
@@ -867,7 +866,7 @@ impl<'a> TownStreet<'a> {
         self.levels.as_mut().map(|l| &mut l.surface)
     }
 
-    /// Takes over from `previous` what this one would plan just as it did (see the TS's `inherit`).
+    /// Takes over from `previous` what this one would plan just as it did.
     fn inherit(&mut self, mut previous: TownStreet<'_>) {
         if previous.statics.is_some() && previous.static_key_of() == self.static_key_of() {
             self.statics = previous.statics.take();
@@ -992,7 +991,7 @@ impl<'a> TownStreet<'a> {
     }
 
     /// What the static parts are planned from (`plan_statics`): the kerbs' key but for what only the kerbs read (the
-    /// light poles, taxi bays and pull-overs, which another town's lots move: U-07J), and the levels.
+    /// light poles, taxi bays and pull-overs, which another town's lots move), and the levels.
     fn static_key_of(&mut self) -> String {
         if self.static_key.is_none() {
             let text = format!(
@@ -1120,7 +1119,7 @@ impl<'a> TownStreet<'a> {
         self.kerb_of((r, side), NO_FOCUS).rank.clone()
     }
 
-    /// Which road sides get a taxi rank at their row's end (see the TS's `chooseRanks`).
+    /// Which road sides get a taxi rank at their row's end.
     fn choose_ranks(&self) -> Vec<(RowKey, [f64; 2])> {
         let mut spots: Vec<(RowKey, String, usize, [f64; 2], f64)> = Vec::new();
         for (key, ids) in &self.rows {
@@ -1295,7 +1294,7 @@ impl<'a> TownStreet<'a> {
             return false;
         };
         if let Some(s) = surface {
-            // (Not one solved for other roads: the TS asks for the same objects, here the same roads.)
+            // (Not one solved for other roads.)
             if s.roads != &*self.base.all {
                 return false;
             }
@@ -1592,7 +1591,7 @@ impl<'a> TownStreet<'a> {
         self.garages = garages.into_iter().collect();
     }
 
-    /// The garage a game from before garages gets beside a neighbour's house (see the TS's `legacyGarage`).
+    /// The garage a game from before garages gets beside a neighbour's house.
     fn legacy_garage(&self, li: usize, focus: f64) -> Option<GarageSpec> {
         let l = &self.plots[li];
         let variant = if self.mode == Mode::Game
@@ -1686,7 +1685,7 @@ impl<'a> TownStreet<'a> {
         best
     }
 
-    /// Whether a rectangle is clear of the street's blockers (see the TS's `free`).
+    /// Whether a rectangle is clear of the street's blockers.
     fn free(
         &self,
         r: &Rect,
@@ -1909,7 +1908,7 @@ impl<'a> TownStreet<'a> {
             .collect()
     }
 
-    /// What a plot's share is planned from with lot `focus` in view (see the TS's `plotKey`).
+    /// What a plot's share is planned from with lot `focus` in view.
     fn plot_key(&self, li: usize, focus: f64) -> PlotKey {
         let l = &self.plots[li];
         let deps = self.plots_near(&rect_of(&l.info), 2.0);
@@ -2068,7 +2067,7 @@ impl<'a> TownStreet<'a> {
         &self.plot_units[&k.id].1
     }
 
-    /// Lets go of the parts kept that the street won't soon plan a chunk from (see the TS's `keepUnits`).
+    /// Lets go of the parts kept that the street won't soon plan a chunk from.
     pub fn keep_units(&mut self, chunks: Option<&HashSet<i64>>, focus: f64) {
         self.plot_units.retain(|_, u| {
             !(chunks.is_some_and(|c| !c.contains(&key_of(u.2)))
@@ -2084,7 +2083,7 @@ impl<'a> TownStreet<'a> {
         self.plot_units.len()
     }
 
-    /// A plot's share of the street with lot `focus` in view (see the TS's `planPlot`).
+    /// A plot's share of the street with lot `focus` in view.
     fn plan_plot(&mut self, li: usize, focus: f64) -> PlotOut {
         let world = self.world;
         let game = self.mode == Mode::Game;
@@ -2376,7 +2375,7 @@ impl<'a> TownStreet<'a> {
         }
     }
 
-    /// The middles of a lot's front doors (see the TS's `frontDoors`).
+    /// The middles of a lot's front doors.
     fn front_doors(&self, l: &PlotLayout, fx: f64, fz: f64) -> Vec<[f64; 2]> {
         let [x0, z0, x1, z1] = l.info.house.unwrap();
         let along_x = fz != 0.0;
@@ -2439,7 +2438,7 @@ impl<'a> TownStreet<'a> {
         out
     }
 
-    /// A neighbour's garden (see the TS's `garden`), with lot `focus` in view.
+    /// A neighbour's garden, with lot `focus` in view.
     fn garden(&self, l: &PlotLayout, focus: f64, parts: &mut Parts) {
         let world = self.world;
         let (plot, front, turned) = (&l.plot, l.front, l.turned);
@@ -2628,7 +2627,7 @@ impl<'a> TownStreet<'a> {
         }
     }
 
-    /// A road side's kerbside furniture with lot `focus` in view (see the TS's `kerbOf`).
+    /// A road side's kerbside furniture with lot `focus` in view.
     fn kerb_of(&mut self, row: RowKey, focus: f64) -> &KerbOut {
         let v = self.kerb_variant(row, focus);
         &self.kerb_units[&(row, key_of(v))].1
@@ -3192,7 +3191,7 @@ impl<'a> TownStreet<'a> {
         true
     }
 
-    /// The world's fences in chunk `id` with lot `focus` in view (see the TS's `fenceKey`).
+    /// The world's fences in chunk `id` with lot `focus` in view.
     fn fence_key(&self, id: f64, focus: f64) -> Option<FenceKey> {
         let all = self
             .fences_by_chunk
@@ -3280,7 +3279,7 @@ impl<'a> TownStreet<'a> {
         &self.fence_units[&id].1
     }
 
-    /// The street's own by chunk, planned once (see the TS's `staticParts`).
+    /// The street's own by chunk, planned once.
     fn static_parts(&mut self) -> &Vec<(i64, StaticPart)> {
         if self.statics.is_none() {
             let s = self.plan_statics();
@@ -4024,7 +4023,7 @@ impl<'a> TownStreet<'a> {
     }
 
     /// The viewed lot's own ground in its chunk (the game's): its garden paths and fields and the town's paving on it (a
-    /// place's court, a yard), which the street leaves to the lot (the TS's lot draws them, `buildStreets`).
+    /// place's court, a yard), which the street leaves to the lot.
     fn lot_ground(&mut self, id: f64, focus: f64, flat: bool) -> Vec<super::GroundLayer> {
         if !self.options.ground
             || self.mode != Mode::Game
@@ -4241,7 +4240,7 @@ fn set_in<T: Clone>(list: &mut Vec<(String, T)>, key: &str, v: T) {
     }
 }
 
-/// Polygons kept by a routing geometry into the chunk each one's middle is in (the TS's `RoutedGeo`).
+/// Polygons kept by a routing geometry into the chunk each one's middle is in.
 fn route(
     list: Option<&[Routed]>,
     out: &mut Vec<(i64, StaticPart)>,
@@ -4682,7 +4681,7 @@ fn door_rot([x, z]: [f64; 2]) -> f64 {
     }
 }
 
-/// The garage plot `plot_id` could have at the inner end of its driveway (see the TS's `drivewayGarage`).
+/// The garage plot `plot_id` could have at the inner end of its driveway.
 pub fn driveway_garage(
     world: &WorldStructure,
     plot_id: f64,

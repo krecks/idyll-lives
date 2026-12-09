@@ -1,4 +1,4 @@
-//! Fields, crop rows and hedges: a port of web/src/render/shared/farmland.ts (W0-081).
+//! Fields, crop rows and hedges.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -32,7 +32,7 @@ pub enum Crop {
 }
 
 impl Crop {
-    /// The crop's name as the TS has it.
+    /// The crop's name.
     pub fn as_str(self) -> &'static str {
         match self {
             Crop::Wheat => "wheat",
@@ -856,7 +856,7 @@ fn rgb(hex: &str) -> [f64; 3] {
 }
 
 /// What `paint_fields` draws with: a 2D canvas's context (or a stand-in that records what is drawn, in the tests).
-/// Exactly the canvas calls the TS uses; a style is a CSS colour text, a gradient the canvas's own.
+/// Exactly the canvas calls the fields need; a style is a CSS colour text, a gradient the canvas's own.
 pub trait FieldPainter {
     /// A canvas gradient (`createRadialGradient`'s result).
     type Gradient;
@@ -1293,5 +1293,5 @@ mod tests {
         assert_eq!(a, b);
     }
 
-    // farmland.test.ts "the ground's own colour" (it needs the landscape) is in nature/tests/farmland.rs (S-07).
+    // "The ground's own colour" (it needs the landscape) is in nature/tests/farmland.rs.
 }

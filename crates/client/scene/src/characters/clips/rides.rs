@@ -1,7 +1,7 @@
 //! Rides and climbs at things: a child's round on the slide, the upper bunk's ladder (up it and onto the mattress
 //! getting into bed, down it getting up), and the rides sat astride with the hands on the grips: the rocking horse
 //! and the spring rider, the seesaw, the merry-go-round and the swing (the legs pumping in time with it), bikes and
-//! e-scooters ridden: a port of characters/clips/rides.ts (S-03).
+//! e-scooters ridden.
 //!
 //! The things are at fixed heights, so the clips come in sizes, fitted as the climbing frame's but by the legs: each
 //! size is for a body whose legs are `s` of the reference skeleton's, so a place on the object `m` metres from where

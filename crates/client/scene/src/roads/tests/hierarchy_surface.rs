@@ -1,5 +1,4 @@
-//! Ported from web/tests/roadHierarchySurface.test.ts (tests.md gives it to G-03, whose files it exercises; S-05's row lists it
-//! too): the road hierarchy's surface (`built_surface`) on its fixture: the motorway's carriageways held `CROSS_CLEAR` over the
+//! The road hierarchy's surface (`built_surface`) on its fixture: the motorway's carriageways held `CROSS_CLEAR` over the
 //! street they pass over, at one height side by side, within their grade and their cut; its ramps running from the street's
 //! height to the carriageway's without a step; the street under the deck owning the ground there, the deck not land; and the
 //! land the motorway keeps (`road_mask`, `keep_of`) and keeps walkers off (`walker_blocked`). On a flat land and on one that

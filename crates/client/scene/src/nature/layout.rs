@@ -1,14 +1,12 @@
-//! The land round a town and what grows on it, as the renderer builds it: a port of `LandscapeLayout` and its helpers
-//! in web/src/render/shared/nature.ts (S-07).
+//! The land round a town and what grows on it, as the renderer builds it: `LandscapeLayout` and its helpers.
 //!
 //! The land's shape (rolling hills, a valley's rim, mountains, fields, a sea or a lake, levelled under the country
 //! roads; with a height field, the field's inside the world), the terrain's colours, where the woods and the lawn's
 //! flowers grow. Everything is generated deterministically from the town's seed, so a loaded game looks the same, with
 //! the same plants in the same order. Placements are matrices in game space (the layout of `math.rs`): 16 floats each.
 //!
-//! Differences from the TS: the layout borrows the worlds it lays out (`'w`: its surface borrows their roads); the
-//! patchwork of fields, which the TS kept per land version, is made by a `Painter` for as long as it is borrowed (its
-//! fields' tests read the layout); the `R` engine subclass of the country roads is gone (`CountryRoads` itself).
+//! The layout borrows the worlds it lays out (`'w`: its surface borrows their roads); the patchwork of fields is made by
+//! a `Painter` for as long as it is borrowed (its fields' tests read the layout).
 
 use super::{Matrix, ground_depth};
 use crate::environment::RGB;
@@ -134,7 +132,7 @@ const BANK_TOP: f64 = WATER_Y + 1.0;
 const RELAY_REACH: f64 = 12.0;
 /// Sand from the shoreline up the bank (m).
 const BEACH: f64 = 8.0;
-/// The woods in this many sectors round the town (see the TS).
+/// The woods in this many sectors round the town.
 const FOREST_SECTORS: f64 = 8.0;
 pub const SPLIT_TRIANGLES: f64 = 36_000.0;
 /// The most samples a side of each part `take_roads` says to draw again (128 m).
@@ -371,7 +369,7 @@ impl LawnPlacement {
     }
 }
 
-/// The lawn's flowers in drifts (see the TS).
+/// The lawn's flowers in drifts.
 struct FlowerDrifts {
     span: f64,
     from: f64,
@@ -392,7 +390,7 @@ static FLOWER_DRIFTS: LazyLock<FlowerDrifts> = LazyLock::new(|| {
     }
 });
 
-/// The patches of small flowers where the lawn's flowers gather (see the TS).
+/// The patches of small flowers where the lawn's flowers gather.
 struct FlowerPatches {
     from: f64,
     full: f64,
@@ -1944,7 +1942,7 @@ impl<'w> LandscapeLayout<'w> {
         top * ramp * open * pass * (0.25 + 0.75 * crest)
     }
 
-    /// Height of the land before the roads are cut in (see the TS).
+    /// Height of the land before the roads are cut in.
     pub fn ground(&self, x: f64, z: f64) -> f64 {
         let Some(field) = self.height_field() else {
             return self.drawn_ground(x, z, true);
@@ -2371,7 +2369,7 @@ impl<'w> LandscapeLayout<'w> {
         out
     }
 
-    /// Woods outside the town: mixed deciduous / birch / conifer stands with bushes and rocks (see the TS).
+    /// Woods outside the town: mixed deciduous / birch / conifer stands with bushes and rocks.
     pub fn woods(&mut self) -> Woods {
         let mut near = Placements::new();
         let mut far = Placements::new();

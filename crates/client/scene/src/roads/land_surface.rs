@@ -1,11 +1,10 @@
-//! The built surface the renderer draws a world on (engine-neutral): a port of web/src/render/shared/landSurface.ts (S-05).
+//! The built surface the renderer draws a world on (engine-neutral).
 //!
 //! A world whose land its town follows (`meta.land` seeded `follow`) has its roads, lots and the land round them worked out
 //! (`built_surface_of`); any other world has none, and everything on it stands at 0 as it always has. `Levels` answers the
 //! heights the street's meshes take, by road (found in `meta.roads` by identity: the same slice) and by junction.
 //!
-//! The TS makes one surface per land file in a `WeakMap` (`surfaceOf`) and lets the landscape hand its own over
-//! (`shareSurface`); here the caller keeps the surface it made, so neither is ported.
+//! The caller keeps the surface it made; nothing here caches one per land.
 
 use super::road_meshes::RoadLevels;
 use client_base::protocol_town::RoadPlan;

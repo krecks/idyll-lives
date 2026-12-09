@@ -1,7 +1,7 @@
-//! A grid of boxes: a port of web/src/render/shared/boxGrid.ts (W0-053).
+//! A grid of boxes.
 
 //! Boxes (x0, z0, x1, z1) bucketed on a square grid, for finding the box a point is in without testing every box: the
-//! night's scans of who is up in which house (`PlayCanvasRenderer` `findDarkRooms`, `findTownUp`), every resident
+//! night's scans of who is up in which house (dark rooms, who is up in town), every resident
 //! against every house before.
 
 use std::collections::HashMap;
@@ -16,7 +16,7 @@ pub struct BoxGrid {
 }
 
 impl BoxGrid {
-    /// `cell`: the grid's square (m). The TS default is 32.
+    /// `cell`: the grid's square (m), 32 by default.
     pub fn new(boxes: &[Box], cell: f64) -> Self {
         let mut grid = BoxGrid {
             cells: HashMap::new(),

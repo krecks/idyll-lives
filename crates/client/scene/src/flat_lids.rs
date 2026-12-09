@@ -1,9 +1,9 @@
-//! Lids on closed flats: a port of web/src/render/shared/flatLids.ts (W0-082).
+//! Lids on closed flats.
 
 // The parts of the building in view that may not be shown open (engine-neutral). A flats building (or a place with
 // flats over it) is viewed as its lot, every flat of it on its own storey. A flat may be shown open or not by the
 // game's rule (`mayOpen`, asked of its plot id), and so may a place's own ground floor under its flats. A part that
-// may not keeps a lid over it, and nothing in it is drawn. (The TS `WeakMap` cache of `placeFloor` is left out.)
+// may not keeps a lid over it, and nothing in it is drawn.
 
 use std::collections::HashMap;
 
@@ -196,7 +196,7 @@ pub fn in_closed(parts: &[ClosedPart], x: f64, z: f64, k: f64) -> bool {
 
 /// The lids of `parts` (those closed), by storey (in the order the storeys first came): on storey `k` a slab over each
 /// one's tiles at the top of its walls (`wall` m a storey), in the lot's frame (the ground's rows, its floor at 0).
-/// Drawn lower as the walls are (`PlayCanvasRenderer.applyStoreys`).
+/// Drawn lower as the walls are.
 pub fn flat_lids(parts: &[ClosedPart], wall: f64) -> Vec<(f64, Geo)> {
     let mut out: Vec<(f64, Geo)> = Vec::new();
     for p in parts {

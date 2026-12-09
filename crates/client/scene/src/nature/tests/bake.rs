@@ -1,4 +1,4 @@
-//! Ported from web/tests/landBake.test.ts, the cases that need the landscape (`land_bake.rs` has the rest): the survey
+//! The land survey's cases that need the landscape (`land_bake.rs` has the rest): the survey
 //! stands where the land stood; drawn from it, the ground is the field's inside the world and the landscape's past it;
 //! past the edge only the sea runs on, rounded; a river's way out opens into a valley; a stroke grows again only the
 //! woods of the squares it reached.
@@ -364,7 +364,7 @@ fn a_coast_meeting_the_edge_at_a_slant_leaves_no_spit_of_sand_and_the_land_backe
     }
 }
 
-/// The plain world's land surveyed, the sea over its west side up to z 140 m (see the TS).
+/// The plain world's land surveyed, the sea over its west side up to z 140 m.
 fn rimmed(rim: f64, turn: bool) -> Land {
     let mut land = baked(&plain());
     let cols = land.cols as usize;

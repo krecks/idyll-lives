@@ -1,4 +1,4 @@
-//! Ported from web/tests/farmland.test.ts, the case that needs the landscape (`farmland.rs` has the rest): no crop's
+//! Farmland's case that needs the landscape (`farmland.rs` has the rest): no crop's
 //! colour on the ground where the town builds or a road runs.
 
 use super::fixtures::plain;

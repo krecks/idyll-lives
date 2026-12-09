@@ -1,4 +1,4 @@
-//! Box UVs, restyle, resize, placement: a port of web/src/render/shared/modelParts.ts:626-1052 (W0-073).
+//! Box UVs, restyle, resize, placement.
 
 use client_base::assets_types::{PartShape, PrimitivePart};
 use client_base::js;
@@ -15,7 +15,7 @@ use crate::model_parts_a::{
     transpose,
 };
 
-/// Rounds a matrix to 32 bits (the TS keeps these in `Float32Array`s).
+/// Rounds a matrix to 32 bits (the game's matrices are 32-bit).
 fn round32(m: &mut [f64]) {
     for x in m.iter_mut() {
         *x = js::fround(*x);
@@ -214,7 +214,7 @@ pub fn part_box(p: &PrimitivePart, shape: PartShapeX, ext: &ExtraShapes, index: 
 
 /// A mirror's reflecting face in model space: `matrix` takes the unit square (or, `round`, the
 /// unit-diameter disc) in the xy plane, facing +z, onto the face, just in front of the glass.
-/// The game's matrix layout (`shared/math.ts`: a point times the matrix); its values are 32-bit.
+/// The game's matrix layout (`math`: a point times the matrix); its values are 32-bit.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MirrorFace {
     pub round: bool,
@@ -598,7 +598,7 @@ pub fn restyled_data(
         None => {
             let mut n = vec![0.0; positions.len()];
             compute_normals(&positions, indices, &mut n);
-            // (a `Float32Array` in the TS)
+            // (32-bit normals)
             n.iter().map(|&x| js::fround(x)).collect()
         }
     };

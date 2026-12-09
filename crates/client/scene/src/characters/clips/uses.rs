@@ -1,7 +1,7 @@
 //! Standing uses that need a clip of their own: bent down to a telescope's eyepiece and reaching up into a fruit
 //! tree, both in sizes like the street's (the object's heights are fixed, so each size is fitted to a body of its
 //! share `s` of the reference's size, standing `to` m from the object's middle); washing in the shower; and holding a
-//! guitar or a ukulele across the body, strumming: a port of characters/clips/uses.ts (S-03).
+//! guitar or a ukulele across the body, strumming.
 
 use super::dsl::{ClipDef, ClipOptions, Key, PoseSpec, Vec3, clip, cycle, key, reference};
 use super::idle::{StandOptions, TAU, breathe, bump, hang_arms, hang_arms_default, stand};

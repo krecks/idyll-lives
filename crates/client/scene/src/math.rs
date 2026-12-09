@@ -1,6 +1,6 @@
 //! Matrix and quaternion helpers in the game's conventions, engine-neutral.
 //!
-//! Layout: 16 floats, translation at 12, 13, 14 (as PlayCanvas's `Mat4.data`). Row vectors: a point times the matrix,
+//! Layout: 16 floats, translation at 12, 13, 14. Row vectors: a point times the matrix,
 //! so `multiply(a, b)` applies `a` first, then `b`. Game space is left-handed, y up.
 
 use client_base::js;
@@ -125,8 +125,8 @@ pub fn compose(sx: f64, sy: f64, sz: f64, q: &Quat, tx: f64, ty: f64, tz: f64, o
     ]);
 }
 
-/// The product `a` times `b`: `a` applied first, then `b`. In Rust `out` cannot alias `a` or `b`
-/// (the TS allowed it): copy the input first for an in-place product.
+/// The product `a` times `b`: `a` applied first, then `b`. `out` cannot alias `a` or `b`: copy the input first
+/// for an in-place product.
 pub fn multiply(a: &[f64], b: &[f64], out: &mut [f64]) {
     let mut r = [0.0; 16];
     for i in 0..4 {
@@ -326,7 +326,7 @@ mod tests {
             let mut o = m16();
             multiply(&a, &b, &mut o);
             close(&o, &ab, 1e-3);
-            // (In place in the TS: a copy of the input here.)
+            // (In place: a copy of the input.)
             let mut in_place = a.clone();
             let copy = in_place.clone();
             multiply(&copy, &b, &mut in_place);

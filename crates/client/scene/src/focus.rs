@@ -1,4 +1,4 @@
-//! Roaming: streamed chunks and the focus lot: a port of web/src/render/shared/focus.ts (W0-065).
+//! Roaming: streamed chunks and the focus lot.
 //!
 //! The roaming camera's share of the world: which 64 m chunks are
 //! streamed in round the camera, and which lot is the focus, the one drawn in full (its house's
@@ -35,7 +35,7 @@ pub const SETTLE_MS: f64 = 350.0;
 /// The camera's target moving slower than this (m/s) has settled.
 const SETTLED_SPEED: f64 = 3.0;
 
-/// The stream radius (m) for a camera this far from its target, `scale` the preset's share of it (`OpenWorldQuality.stream`; the TS default is 1).
+/// The stream radius (m) for a camera this far from its target, `scale` the preset's share of it (`OpenWorldQuality.stream`, 1 by default).
 pub fn stream_radius(radius: f64, scale: f64) -> f64 {
     (radius * 1.2 + 80.0).max(120.0).min(260.0) * scale
 }
@@ -116,7 +116,7 @@ struct Last {
 }
 
 pub struct Roam {
-    /// The chunks streamed in (ids, `shared/chunks.ts`), in insertion order; a new set when it changes.
+    /// The chunks streamed in (ids), in insertion order; a new set when it changes.
     pub chunks: Vec<f64>,
     /// The focus lot reported last (None: none yet).
     pub focus: Option<f64>,
@@ -448,13 +448,13 @@ impl Flight {
     }
 }
 
-/// A big world's warm-up builds and draws this many lots besides the one in view (`PlayCanvasRenderer.warmGame`).
+/// A big world's warm-up builds and draws this many lots besides the one in view.
 pub const WARM_LOTS: f64 = 6.0;
 /// A lot adding fewer new kinds than this isn't worth its build (a quarter to half a second behind the
 /// loading screen): what it would have warmed is made when first seen, a frame or two's work.
 pub const WARM_MIN_GAIN: f64 = 3.0;
 
-/// A lot of a `WarmWorld`; `house`: whether it has one (the TS tests the field's truthiness).
+/// A lot of a `WarmWorld`; `house`: whether it has one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WarmPlot {
     pub x: f64,
@@ -516,7 +516,7 @@ pub struct LotRect {
 /// world's houses are made of (wall coverings, half walls, floors, door and window styles, things):
 /// each in turn the one adding the most not yet seen (none once a lot adds less than `WARM_MIN_GAIN`). The warm-up
 /// builds each in full behind the loading veil, so a lot the roaming camera settles on later makes
-/// few pipelines in play (`PlayCanvasRenderer.warmGame`). `gains`: how many new kinds each one adds.
+/// few pipelines in play. `gains`: how many new kinds each one adds.
 pub fn warm_lots(
     world: &WarmWorld,
     home: Option<(f64, f64)>,
@@ -909,5 +909,5 @@ mod tests {
         assert_eq!(xs, vec![20.0]);
     }
 
-    // (roam.test.ts's OrbitControls cases, "the middle button" and "the target stays on the land", are in orbit.rs.)
+    // (The orbit's cases, "the middle button" and "the target stays on the land", are in orbit.rs.)
 }

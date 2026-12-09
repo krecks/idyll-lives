@@ -1,8 +1,7 @@
-//! Engine-free scene logic ported from web/src/render/shared: geometry, cameras, light by the hour, land and model data. No GPU code.
-//!
-//! Each module is a 1:1 port of the TypeScript it names (`render-plan/wave0.md` has the rules and the list).
-// A port keeps the TS's shape: NaN-aware negated compares and min/max chains (clamp and `!(a < b)` differ on
-// NaN), index loops over parallel arrays, and the TS's argument lists.
+//! Engine-free scene logic: geometry, cameras, light by the hour, land and model data. No GPU code.
+
+// Kept as the goldens were recorded: NaN-aware negated compares and min/max chains (clamp and `!(a < b)` differ
+// on NaN), index loops over parallel arrays, and long argument lists.
 #![allow(
     clippy::manual_clamp,
     clippy::neg_cmp_op_on_partial_ord,

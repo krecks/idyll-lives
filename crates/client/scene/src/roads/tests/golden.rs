@@ -1,4 +1,5 @@
-//! The port against the TS itself: meshes built by both, their counts and weighted sums compared, and the small answers.
+//! The roads against their golden (`golden.json`, recorded once): meshes' counts and weighted sums compared, and the small
+//! answers.
 
 use crate::geometry::Geo;
 use crate::roads::markings::{junction_stretches, lane_layout, road_markings};
@@ -19,7 +20,7 @@ pub fn de<T: serde::de::DeserializeOwned>(v: &Value) -> T {
     serde_json::from_value(v.clone()).expect("a golden value")
 }
 
-/// `stat` of golden.ts: counts, and each array's sum weighted by `(i % 7) + 1`.
+/// A mesh's stat as the golden keeps it: counts, and each array's sum weighted by `(i % 7) + 1`.
 pub fn stat(g: &Geo) -> Value {
     fn sum<T: Copy + Into<f64>>(a: &[T]) -> f64 {
         a.iter()
@@ -31,7 +32,7 @@ pub fn stat(g: &Geo) -> Value {
     json!({ "v": g.vertex_count(), "t": g.idx().len() / 3, "pos": sum(g.pos()), "nor": sum(g.nor()), "uv": sum(g.uv()), "col": sum(g.col()), "cut": sum(g.cut()), "idx": sum(&idx) })
 }
 
-/// Whether `a` (ours) is `b` (the TS's): numbers within a millionth (relative), all else equal.
+/// Whether `a` (ours) is `b` (the golden's): numbers within a millionth (relative), all else equal.
 pub fn same(a: &Value, b: &Value, at: &str, wrong: &mut Vec<String>) {
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => {
@@ -95,7 +96,7 @@ fn meshes(
 }
 
 #[test]
-fn the_hierarchy_roads_are_the_tss() {
+fn the_hierarchy_roads_match_the_golden() {
     let g = golden();
     let h = &g["hierarchy"];
     let roads: Vec<RoadPlan> = de(&h["roads"]);
@@ -173,7 +174,7 @@ fn the_hierarchy_roads_are_the_tss() {
 }
 
 #[test]
-fn the_hierarchy_answers_are_the_tss() {
+fn the_hierarchy_answers_match_the_golden() {
     let g = golden();
     let h = &g["hierarchy"];
     let roads: Vec<RoadPlan> = de(&h["roads"]);
@@ -232,14 +233,14 @@ fn the_hierarchy_answers_are_the_tss() {
         wrong.len(),
         &wrong[..wrong.len().min(8)]
     );
-    // The markings alone, on the roads in the TS's order.
+    // The markings alone, on the roads in the golden's order.
     let mut marks = Geo::new();
     road_markings(&roads, &mut marks, &plans, Some(&lv), None);
     assert!(!marks.empty());
 }
 
 #[test]
-fn the_junction_scenes_are_the_tss() {
+fn the_junction_scenes_match_the_golden() {
     use client_worldgen::junctions::JunctionCuts;
     use client_worldgen::roads_index::RoadIndex;
     let g = golden();
@@ -280,7 +281,7 @@ fn the_junction_scenes_are_the_tss() {
 }
 
 #[test]
-fn the_barrier_is_the_tss() {
+fn the_barrier_matches_the_golden() {
     let g = golden();
     let roads: Vec<RoadPlan> = de(&g["hierarchy"]["roads"]);
     let run = &all_barriers(&roads)[0].runs[0];
@@ -294,7 +295,7 @@ fn the_barrier_is_the_tss() {
 }
 
 #[test]
-fn a_land_the_town_follows_is_the_tss() {
+fn a_land_the_town_follows_matches_the_golden() {
     use crate::roads::land_surface::Levels;
     use crate::roads::pads::{pad_geometry, pad_mask, pads_of};
     use crate::roads::street_ground::lots_filled;
@@ -417,7 +418,7 @@ fn a_land_the_town_follows_is_the_tss() {
 }
 
 #[test]
-fn the_towns_paving_is_the_tss() {
+fn the_towns_paving_matches_the_golden() {
     use crate::roads::street_ground::{
         GroundLayer, LayerOptions, PARKING_SIGN, StreetGround, paving_layers,
     };
@@ -494,7 +495,7 @@ fn the_towns_paving_is_the_tss() {
 }
 
 #[test]
-fn the_garden_paving_is_the_tss() {
+fn the_garden_paving_matches_the_golden() {
     use crate::roads::paving::*;
     use crate::roads::town_paving::{clip_by, clip_rect, course_cells, terrain_pieces};
     use client_base::protocol_town::PathRect;
@@ -575,7 +576,7 @@ fn the_garden_paving_is_the_tss() {
 }
 
 #[test]
-fn the_country_roads_are_the_tss() {
+fn the_country_roads_match_the_golden() {
     use crate::roads::country_roads::*;
     let g = golden();
     let c = &g["country"];

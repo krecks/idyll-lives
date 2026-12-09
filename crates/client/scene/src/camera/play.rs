@@ -1,6 +1,6 @@
-//! The play camera's glue: the camera half of web/src/render/pc/PlayCanvasRenderer.ts without the engine. The orbit
+//! The play camera's glue, without the engine. The orbit
 //! (`orbit.rs`) set up as the renderer sets it, the director's shot (`camera_rig.rs`), following a resident, the
-//! flights and glides (`focus.rs` `Flight`), walk mode's eye, the target on the ground and the datum (`space.ts`), and
+//! flights and glides (`focus.rs` `Flight`), walk mode's eye, the target on the ground and the datum, and
 //! each frame the town view's share of the camera (`town_camera.rs`: planes, the sky's reach, the haze) before the
 //! pose goes on the `GameCamera`.
 //!
@@ -278,7 +278,7 @@ impl PlayCamera {
     }
 
     /// A glide to (`x`, `z`) at `radius` (none: `town_arrival`'s), landing on resident `follow` if given; `frame`
-    /// says when it is done (the TS's `done`).
+    /// says when it is done.
     pub fn glide_to(&mut self, x: f64, z: f64, radius: Option<f64>, follow: Option<usize>) {
         let o = &mut self.orbit;
         o.stop_inertia();
@@ -747,7 +747,7 @@ mod tests {
 
     #[test]
     fn the_town_views_share_is_the_renderers() {
-        // Goldens: `applyTownCamera`'s arithmetic on the TS town camera and lens (render-plan/notes/S-10.md), flat
+        // Goldens: the town view's share of the camera, recorded on the town camera and lens, flat
         // land, 1600 × 900: radius, alpha, beta, near, far, fog, fog from, blend.
         let gold = [
             [24.0, -1.9478, 0.86, 0.48, 1600.0, 0.0032, 0.0, 0.0],

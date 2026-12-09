@@ -1,8 +1,7 @@
 //! Children's play inside things (`STEP_IN` steps them in and out): in the ball pit (over its rim, wading and
 //! jumping in the balls, down to sit in them tossing balls up, and up again) and in the play tent (down on hands and
 //! knees at its door, crawling in, sitting back on the heels to play on its mat, and crawling back out; the same in
-//! the playhouse, through its doorway): a port of
-//! characters/clips/play.ts (S-03). One size each, for a child (1.12 m: the share `s` of the reference body); the
+//! the playhouse, through its doorway). One size each, for a child (1.12 m: the share `s` of the reference body); the
 //! objects' numbers in metres divided by `s` give the clip's.
 
 use super::dsl::{ClipDef, ClipOptions, PoseSpec, Rot, Vec3, cycle};

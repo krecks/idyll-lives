@@ -1,4 +1,4 @@
-//! The street's own furniture and decorations in the plain finish (`render/shared/street.ts`): streetlights, mailboxes,
+//! The street's own furniture and decorations in the plain finish: streetlights, mailboxes,
 //! hydrants, bins, porch lamps, shop awnings, parked cars, contact-shadow blobs, pools of lamplight, farm fields.
 
 use super::Parts;

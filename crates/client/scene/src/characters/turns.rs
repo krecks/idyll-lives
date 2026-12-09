@@ -1,8 +1,8 @@
 //! Turning on the spot (`residents`): a resident standing still who has to face a way well off the one they face (a
 //! thing they've come to use, someone who talks to them) steps round to it with a turn clip (`clips::locomotion`
-//! `turn_clip`), the size nearest the turn, rather than pivoting on planted feet: a port of characters/turns.ts
-//! (S-03). The turn itself is the runtime's: the Sim's yaw follows the clip's steps (`turn_share`) from where it
-//! started to the way wanted, whatever the size played. Smaller turns pivot, as before.
+//! `turn_clip`), the size nearest the turn, rather than pivoting on planted feet. The turn itself is the runtime's: the
+//! Sim's yaw follows the clip's steps (`turn_share`) from where it started to the way wanted, whatever the size played.
+//! Smaller turns pivot, as before.
 
 use super::clips::dsl::bake;
 use super::clips::locomotion::{turn_angles, turn_clip, turn_def, turn_share};

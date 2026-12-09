@@ -1,7 +1,6 @@
-//! Where the things residents hold go (`residents` `writeHeld`, `writeCarried`, `writeTool`, `writeHand`): the palms as
-//! just posed, and a prop's matrix in its row of the prop's instances (`ResidentProp.matrices`): a port of
-//! characters/props.ts (S-03). The TS keeps `Float32Array`s for its scratch (`A`, `V`, `F`); so does this (every read is
-//! widened, every store rounded).
+//! Where the things residents hold go (`residents` `write_held`, `write_carried`, `write_tool`, `write_hand`): the
+//! palms as just posed, and a prop's matrix in its row of the prop's instances (`ResidentProp.matrices`). The scratch
+//! (`A`, `V`, `F`) is `f32`: every read is widened, every store rounded.
 
 use super::actions::{DEFAULT_GRIP, HandProp, PropGrip};
 use super::clips::shot::{BALL_R, ball_at};
@@ -440,10 +439,10 @@ mod tests {
     use crate::characters::actions::PROPS;
     use crate::characters::data::golden::misc;
 
-    /// `place_hand` for every grip (and the placing helpers) against the TS's, on a synthetic pair of hands
-    /// (tests/golden/make_misc.ts `props`).
+    /// `place_hand` for every grip (and the placing helpers) against the golden, on a synthetic pair of hands
+    /// (`misc.json` `props`).
     #[test]
-    fn props_equal_the_ts() {
+    fn props_match_the_golden() {
         let g = &misc()["props"];
         let palms = [0.31f32, 1.02, 0.22, -0.28, 0.98, 0.25];
         let quats = [0.1f32, 0.7, 0.2, 0.67, -0.3, 0.5, 0.1, 0.8];

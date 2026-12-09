@@ -1,6 +1,6 @@
-//! The street's plain-finish painter (`render/shared/street.ts` `Painter`): a frame at (x, z) turned `yaw` (its heights
+//! The street's plain-finish painter: a frame at (x, z) turned `yaw` (its heights
 //! sheared along its +z by `rise`, a deck that climbs), and the polygons, boxes and tubes drawn in it into a `Geo`, in a
-//! plain finish (colour, roughness and metalness in the vertex alpha: `encode_finish`). The TS's `ground` (the land under
+//! plain finish (colour, roughness and metalness in the vertex alpha: `encode_finish`). The `ground` (the land under
 //! a frame, added to its height) is the caller's: it adds it to `y` (`at_on`), so a planned part keeps no borrow of it.
 
 use crate::geometry::{Geo, V3, eased_box, encode_finish};
@@ -52,7 +52,7 @@ impl Painter {
         self.at_rise(x, z, yaw, y, 0.0)
     }
 
-    /// The frame at (x, z) turned `yaw`, `y` up on the ground there (`ground`, the TS painter's own).
+    /// The frame at (x, z) turned `yaw`, `y` up on the ground there (`ground`).
     pub fn at_on(
         &mut self,
         x: f64,

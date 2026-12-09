@@ -1,6 +1,6 @@
-//! The port against the TS itself (`golden.ts`): the town view's buildings, the buildings dressed, fences, the
+//! The street against its golden: the town view's buildings, the buildings dressed, fences, the
 //! pedestrians' head, decks, and the street planned chunk by chunk for a dozen worlds, compared to a millionth, and each
-//! chunk as the TS tests string it (`drawn`) hashed exactly.
+//! chunk as text (`drawn`) hashed exactly.
 
 use super::{check, de, golden, stat, world, wsum};
 use crate::geometry::Geo;
@@ -47,7 +47,7 @@ fn roof_of(s: &str) -> RoofKind {
     }
 }
 
-/// A building as the TS has it (keys it leaves out are not compared: `same` checks the TS's keys).
+/// A building as the golden has it (keys it leaves out are not compared: `same` checks the golden's keys).
 pub fn building_json(t: &TownBuilding) -> Value {
     let mut v = json!({ "roof": roof_name(t.roof), "cx": t.cx, "cz": t.cz, "ux": t.ux, "uz": t.uz, "w": t.w, "d": t.d, "base": t.base, "top": t.top, "rise": t.rise, "wall": t.wall, "roofColor": t.roof_color, "floor": t.floor, "style": t.style, "lit": t.lit, "home": t.home, "seed": t.seed, "accent": t.accent, "church": t.church, "flats": t.flats });
     if let Some((w, r)) = t.paint {
@@ -70,7 +70,7 @@ fn slope(x: f64, z: f64) -> f64 {
 }
 
 #[test]
-fn the_town_views_buildings_are_the_tss() {
+fn the_town_views_buildings_match_the_golden() {
     let g = &golden()["townBuildings"];
     for c in g["looks"].as_array().unwrap() {
         let look: LotLook = de(&c["look"]);
@@ -161,7 +161,7 @@ fn use_of(s: &str) -> BuildingUse {
 }
 
 #[test]
-fn buildings_dressed_are_the_tss() {
+fn buildings_dressed_match_the_golden() {
     for c in golden()["dress"].as_array().unwrap() {
         let look: LotLook = de(&c["look"]);
         let t = lot_look_building(
@@ -204,7 +204,7 @@ fn gate_json(g: &GateLeaf) -> Value {
 }
 
 #[test]
-fn fences_are_the_tss() {
+fn fences_match_the_golden() {
     let g = &golden()["fences"];
     let styles: Vec<FenceStyleDef> = de(&g["styles"]);
     for (s, run) in g["runs"].as_array().unwrap().iter().enumerate() {
@@ -246,7 +246,7 @@ fn fences_are_the_tss() {
 }
 
 #[test]
-fn the_pedestrians_head_is_the_tss() {
+fn the_pedestrians_head_matches_the_golden() {
     let h = pedestrian_head();
     check(
         json!({ "housing": stat(&h.housing), "walk": stat(&h.walk), "dontWalk": stat(&h.dont_walk) }),
@@ -266,7 +266,7 @@ fn line(x0: f64, z0: f64, x1: f64, z1: f64, n: usize) -> Vec<[f64; 2]> {
 }
 
 #[test]
-fn decks_are_the_tss() {
+fn decks_match_the_golden() {
     let g = &golden()["decks"];
     let mut bent = line(0.0, 0.0, 30.0, 0.0, 30);
     bent.extend(line(30.0, 0.0, 50.0, 20.0, 28).into_iter().skip(1));
@@ -315,7 +315,7 @@ fn decks_are_the_tss() {
     check(ours, g);
 }
 
-/// What a chunk draws, as text, as the TS tests string it (`drawn`): vertex positions rounded, instances.
+/// What a chunk draws, as text (`drawn`): vertex positions rounded, instances.
 pub fn drawn(c: &ChunkPlan) -> String {
     let r = |v: f64| js::to_fixed(js::round(v * 1000.0) / 1000.0 + 0.0, 3);
     let geo = |pos: &[f64]| pos.iter().map(|v| r(*v)).collect::<Vec<_>>().join(",");
@@ -358,7 +358,7 @@ pub fn drawn(c: &ChunkPlan) -> String {
     serde_json::to_string(&v).unwrap()
 }
 
-/// FNV-1a over a string's UTF-16 units, as the TS tests hash `drawn`.
+/// FNV-1a over a string's UTF-16 units, as `drawn` is hashed.
 pub fn fnv(s: &str) -> u32 {
     client_base::chunks::hash_string(s, FNV_OFFSET)
 }
@@ -425,7 +425,7 @@ pub fn bench_look(_: &str) -> Option<ObjectLook> {
     })
 }
 
-/// The TS tests' plan options by name: the game's street, the street tests' plain one, the menus' overview.
+/// The plan options by name: the game's street, the street tests' plain one, the menus' overview.
 pub fn options(name: &str) -> StreetSource<'static> {
     match name {
         "game" => StreetSource {
@@ -456,7 +456,7 @@ pub fn options(name: &str) -> StreetSource<'static> {
 }
 
 #[test]
-fn the_shown_fences_are_the_tss() {
+fn the_shown_fences_match_the_golden() {
     let g = &golden()["street"];
     for (name, w) in g["worlds"].as_object().unwrap() {
         let w = world(w);
@@ -469,7 +469,7 @@ fn the_shown_fences_are_the_tss() {
 }
 
 #[test]
-fn the_street_is_the_tss() {
+fn the_street_matches_the_golden() {
     let g = &golden()["street"];
     let planner = HousePlanner::new();
     let mut wrong: Vec<String> = Vec::new();

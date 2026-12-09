@@ -1,4 +1,4 @@
-//! web/tests/signals.test.ts, the same cases and values: the signal-head rows as sim-core writes them, read with what
+//! Signals: the signal-head rows as sim-core writes them, read with what
 //! changed, the lamps and walk shown, the pedestrians' head as drawn, and which poles get one.
 
 use super::world;

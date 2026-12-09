@@ -1,4 +1,4 @@
-//! Where a car is drawn between two snapshots (`render/shared/carWay.ts`; the renderer places it there each frame):
+//! Where a car is drawn between two snapshots (the renderer places it there each frame):
 //! along the way it went (sim-core `snapshot::car::TRAIL`, its poses tick by tick over the last few steps), not on the
 //! straight line between them. At a faster speed a step runs many ticks (at super speed up to 60, some 50 m of
 //! driving): on the straight line a car cut across the bends and turns it took, onto the wrong side of the road and

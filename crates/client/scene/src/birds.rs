@@ -1,25 +1,24 @@
-//! Garden birds about the viewed lot: a port of web/src/render/shared/birds.ts (S-09). Blue tits, chaffinches,
+//! Garden birds about the viewed lot. Blue tits, chaffinches,
 //! warblers, blackbirds and collared doves living in its trees, bushes and hedges (and the street's and the woods'
 //! near it). Presentation only: nothing of them is in the simulation or the save.
 //!
-//! Engine-neutral, as the TS: every number drawn (each part's matrix, 16 floats, translation at 12, 13, 14, in game
-//! space) is here, written into per-species buffers; the engine (`BirdView`: R-18's `movers`) builds each species'
+//! Engine-neutral: every number drawn (each part's matrix, 16 floats, translation at 12, 13, 14, in game
+//! space) is here, written into per-species buffers; the engine (`BirdView`) builds each species'
 //! model with its parts as meshes and draws them instanced from the buffers it is handed.
 //!
-//! The port keeps the TS's 32-bit stores: a `Float32Array` of the TS is `f32` here (a bird's flight curve, the
-//! plants' perches, the seed, the pose last drawn), every matrix is rounded to 32 bits at each step the TS stored it.
+//! Stored values are 32-bit, so the recorded goldens hold number for number: `f32` for a bird's flight curve, the
+//! plants' perches, the seed and the pose last drawn; every matrix is rounded to 32 bits at each step it is stored.
 //!
-//! Differences from the TS (the shape, not the behaviour):
-//! - `setHabitat` is two calls, `begin_habitat` (the synchronous part: the grids, the plants in range, the models
-//!   asked for) and `finish_habitat` (the birds, once the models are built), as the TS's `await` between them; a
-//!   `begin` made stale by a later one finishes as nothing (the TS's `ticket`). `set_habitat` is both.
+//! - Setting a habitat is two calls, `begin_habitat` (the synchronous part: the grids, the plants in range, the models
+//!   asked for) and `finish_habitat` (the birds, once the models are built); a
+//!   `begin` made stale by a later one finishes as nothing. `set_habitat` is both.
 //! - The looks (`BirdLook`) are kept here, not by the view: `BirdView::build` makes one per species the first time (and
 //!   again after a file that failed has come, `file_arrived`).
-//! - No cost timer (`debug().ms`): the engine times `update` itself. No `groups` cache of a group's plants (a
-//!   `WeakMap` by array identity): the plants are found again for each habitat.
+//! - No cost timer: the engine times `update` itself. No cache of a group's plants: they are found again for each
+//!   habitat.
 //! - A bird's partner is an index into the birds; a bird's plant is an index into the plants (-1: the lawn).
 
-// The port keeps the TS's nested `if`s (the dice are drawn in their order).
+// Nested `if`s kept: the dice are drawn in their order.
 #![allow(clippy::collapsible_if)]
 
 use crate::math::{
@@ -57,7 +56,7 @@ impl BirdSpecies {
         BirdSpecies::CollaredDove,
     ];
 
-    /// The TS's id (`'blueTit'`), also the end of its model key.
+    /// Its id (`"blueTit"`), also the end of its model key.
     pub fn id(self) -> &'static str {
         [
             "blueTit",
@@ -197,7 +196,7 @@ const WALK: usize = 2;
 /// How a species looks and behaves. Times in the birds' seconds, distances in metres, angles in radians.
 struct Species {
     id: BirdSpecies,
-    /// Its song (`audio/kinds.ts` `SPECIES` name).
+    /// Its song's name.
     song: &'static str,
     /// Drawn this much larger than life.
     show: f64,
@@ -701,7 +700,7 @@ pub struct PlantModel {
     pub fitted: bool,
 }
 
-/// `entrySpace(entry)` as the TS keeps it, in 32 bits.
+/// A plant's model space from its entry, in 32 bits.
 pub fn plant_space(entry: &crate::model_entry::ModelEntryX) -> Mat4 {
     let mut m = [0.0; 16];
     crate::model_entry::entry_space(entry, &mut m);
@@ -745,7 +744,7 @@ pub fn no_bird_look(failed: Option<Vec<String>>) -> BirdLook {
     }
 }
 
-/// What the birds ask of the engine that draws them (R-18's `movers`). Each species' look is built once and kept
+/// What the birds ask of the engine that draws them. Each species' look is built once and kept
 /// (here: `build`); its parts' meshes draw instanced, one instance per bird, from the buffers the birds' code writes
 /// in place (`set_buffers`, `updated`). Nothing is called per frame with new arrays.
 pub trait BirdView {

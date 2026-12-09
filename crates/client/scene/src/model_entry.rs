@@ -1,4 +1,4 @@
-//! Model entries: overrides, paint, placement variation: a port of web/src/render/shared/modelEntry.ts (W0-071).
+//! Model entries: overrides, paint, placement variation.
 //!
 //! Model entries as the manifests write them, read the same way whichever engine draws them: the
 //! fields beyond the base schema (`ModelExtras`: `fit`, `materials`, `parts`, `motions`), when a
@@ -13,8 +13,8 @@ use client_base::js::{self, Record};
 use client_base::protocol_build::PartColors;
 use serde::{Deserialize, Serialize};
 
-// TODO(port): `ModelEntry` in client_base::assets_types (W0-016) has none of the `ModelExtras` fields
-// (the TS reads them through a cast), so `ModelEntryX` below carries both, flattened, as one entry.
+// `ModelEntry` in client_base::assets_types has none of the `ModelExtras` fields, so `ModelEntryX` below carries
+// both, flattened, as one entry.
 
 /// `NonNullable<PrimitivePart['tint']>`.
 pub type TintSlot = PartTint;
@@ -89,7 +89,7 @@ pub enum MirrorSide {
     Back,
 }
 
-/// Optional model entry fields beyond the base schema (read defensively; see `models.ts`).
+/// Optional model entry fields beyond the base schema (read defensively).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct ModelExtras {
     /// Exact size [width x, height y, depth z] in metres after `rotationY`; replaces `scale`.
@@ -104,12 +104,12 @@ pub struct ModelExtras {
     /// Extra primitive parts drawn with the model (in the final, fitted space).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parts: Option<Vec<PrimitivePart>>,
-    /// When the file's clips play (`objectMotion.ts`).
+    /// When the file's clips play (`object_motion`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motions: Option<MotionsEntry>,
 }
 
-/// A manifest model entry with its `ModelExtras` (the TS's `ModelEntry & ModelExtras`).
+/// A manifest model entry with its `ModelExtras`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct ModelEntryX {
     #[serde(flatten)]
@@ -134,7 +134,7 @@ pub struct MaterialOverride {
     /// Drop the meshes that use this material.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hide: Option<bool>,
-    /// Mirror glass, reflecting the room live (`mirrors.ts`) from its face towards the front (+z) or
+    /// Mirror glass, reflecting the room live from its face towards the front (+z) or
     /// the back: a flat piece (the face is across its thinnest side) of the still body, square or
     /// round as it is drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -431,7 +431,7 @@ pub fn tint_in_name(name: Option<&str>) -> Option<TintSlot> {
 
 /// A model entry's own placement of its file's model space: its `scale`, `rotationY` and `offset`;
 /// with `fit`, only its turn (the fit is found from the geometry built, `fitInto`). The matrix
-/// layout of `shared/math.ts` (`compose`).
+/// layout of `math` (`compose`).
 pub fn entry_space(entry: &ModelEntryX, out: &mut [f64]) {
     let fit = entry.extras.fit.is_some();
     let s = if fit {
@@ -654,7 +654,7 @@ mod tests {
     ];
 
     #[test]
-    fn hashes_variations_and_spaces_as_the_ts() {
+    fn hashes_variations_and_spaces_as_the_golden() {
         let pts = [
             [0.0, 0.0, 0.0],
             [3.0, 4.0, 101.0],

@@ -1,4 +1,4 @@
-//! The port against the TS itself: houses built by both (`golden.ts`, run in bun on web/src), every part's vertex and
+//! Houses against their golden (`golden.json`, recorded once): every part's vertex and
 //! triangle counts and weighted sums of its arrays compared; doors, shrubs, trees, rooms, surfaces, lamps, far looks.
 
 use super::*;
@@ -11,7 +11,7 @@ fn de<T: DeserializeOwned>(v: &Value) -> T {
     serde_json::from_value(v.clone()).expect("a golden value")
 }
 
-/// `stat` of golden.ts: counts, and each array's sum weighted by `(i % 7) + 1`.
+/// A mesh's stat as the golden keeps it: counts, and each array's sum weighted by `(i % 7) + 1`.
 fn stat(name: &str, g: &Geo) -> Value {
     fn sum<T: Copy + Into<f64>>(a: &[T]) -> f64 {
         a.iter()
@@ -23,7 +23,7 @@ fn stat(name: &str, g: &Geo) -> Value {
     json!({ "name": name, "v": g.vertex_count(), "t": g.idx().len() / 3, "pos": sum(g.pos()), "nor": sum(g.nor()), "uv": sum(g.uv()), "col": sum(g.col()), "cut": sum(g.cut()), "idx": sum(&idx) })
 }
 
-/// Whether `a` (ours) is `b` (the TS's): numbers within a millionth (relative), all else equal.
+/// Whether `a` (ours) is `b` (the golden's): numbers within a millionth (relative), all else equal.
 fn same(a: &Value, b: &Value, at: &str, wrong: &mut Vec<String>) {
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => {
@@ -85,7 +85,7 @@ fn plan_value(p: &HousePlan) -> Value {
 }
 
 #[test]
-fn houses_are_built_as_the_ts_builds_them() {
+fn houses_match_the_golden() {
     let golden: Value = serde_json::from_str(GOLDEN).unwrap();
     let mut wrong: Vec<String> = Vec::new();
     for (key, case) in golden.as_object().unwrap() {
@@ -128,7 +128,7 @@ fn houses_are_built_as_the_ts_builds_them() {
 }
 
 #[test]
-fn silhouettes_and_far_houses_are_built_as_the_ts_builds_them() {
+fn silhouettes_and_far_houses_match_the_golden() {
     let golden: Value = serde_json::from_str(GOLDEN).unwrap();
     let mut wrong: Vec<String> = Vec::new();
     let walled = |axis: Axis, x: f64, _: f64| axis == Axis::V && x == 3.0;

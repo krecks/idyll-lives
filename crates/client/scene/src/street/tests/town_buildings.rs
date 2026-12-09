@@ -1,4 +1,4 @@
-//! web/tests/townBuildings.test.ts, the same cases and values: a lot's building closed and a far lot's house fitted to the
+//! Town buildings: a lot's building closed and a far lot's house fitted to the
 //! unit meshes, their lights by the hour, and the unit meshes' faces facing out.
 
 use crate::geometry::{Indices, MeshOptions};

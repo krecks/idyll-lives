@@ -1,5 +1,4 @@
-//! Placed objects' moving parts: a port of web/src/render/shared/objectMotion.ts (S-02), and of the dev pages' clip
-//! timing, web/src/debug/clipBench.ts (`bench`).
+//! Placed objects' moving parts, and the dev pages' clip timing (`bench`).
 //!
 //! The clips of their models (`MotionParts`) played while residents use them, as the model entry's `motions` say. A
 //! use that starts opens its clips (each `delay` seconds in, if it says; only the one for the resident's slot, if it
@@ -22,9 +21,9 @@
 //! Time is the residents' animation time: it stops while the game is paused and runs faster (up to 2.5 times) at
 //! higher speeds.
 //!
-//! Rust shape: the engine's draws are `usize` ids and its matrix buffers `usize` ids too (`MotionHooks` reads and
-//! writes them: `objects::ObjectBuffers` is the engine-free store); the states keep each clip by name (the TS kept a
-//! reference to the clip, set again on each `set`); a use is a `Use` value, not the TS's `"id:action:interaction"`.
+//! The engine's draws are `usize` ids and its matrix buffers `usize` ids too (`MotionHooks` reads and
+//! writes them: `objects::ObjectBuffers` is the engine-free store); the states keep each clip by name; a use is a `Use`
+//! value.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -204,7 +203,7 @@ const CLOCK_STEP_LOW: f64 = 5.0;
 /// Frames between looks at clocks that came into range while the time stood still.
 const CLOCK_LOOK: u32 = 30;
 
-/// The use that opened a clip: none (`""` in the TS), a machine running on its own, or a resident's (id, action, interaction).
+/// The use that opened a clip: none, a machine running on its own, or a resident's (id, action, interaction).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Use {
     None,
@@ -292,7 +291,7 @@ fn find<'a>(clips: &'a mut [ClipState], name: &str) -> Option<&'a mut ClipState>
     clips.iter_mut().find(|c| c.name == name)
 }
 
-/// The real rate a snapshot plays at (`gameSpeed.ts` `playbackRate`, on the snapshot's floats).
+/// The real rate a snapshot plays at (on the snapshot's floats).
 pub fn playback_rate(snap: &[f32], header: &HeaderLayout) -> f64 {
     if let Some(r) = header.rate {
         return snap.get(r as usize).map_or(0.0, |&v| v as f64);
@@ -310,7 +309,7 @@ pub fn playback_rate(snap: &[f32], header: &HeaderLayout) -> f64 {
 
 /// Writes an instance's moving parts' poses where the clips playing (`playing`, each at its seconds) have them
 /// together (`part_pose`; at rest where none does). The caller writes them after its placement
-/// (`MotionHooks::write_moving`; the TS's `poseParts` called it here).
+/// (`MotionHooks::write_moving`).
 pub fn pose_parts(target: &mut MotionTarget, playing: &[Playing]) {
     let Some(moving) = target.moving.as_mut() else {
         return;
@@ -540,7 +539,7 @@ impl<H: MotionHooks> ObjectMotion<H> {
                 self.running.push(id);
             }
         }
-        // (The TS kept them in the world's order; any order gives the same wants.)
+        // (Any order gives the same wants.)
         self.running.sort_unstable();
     }
 
@@ -1039,7 +1038,7 @@ impl<H: MotionHooks> ObjectMotion<H> {
         if !part_pose(&playing(&o.motion, clips), part, &mut tmp, 0) {
             return None;
         }
-        // (As the TS's Float32Arrays: each step rounded to f32.)
+        // (Each step rounded to f32, as the goldens were made.)
         let round = |m: [f64; 16]| m.map(|v| v as f32 as f64);
         let placed = self.hooks.placement(&o.target).map(|v| v as f64);
         let mut inv = [0.0; 16];
@@ -1636,7 +1635,7 @@ mod tests {
             .map(|(_, c)| c)
     }
 
-    // objectMotion.test.ts: a machine running on its own.
+    // A machine running on its own.
     #[test]
     fn turns_its_drum_with_nobody_at_it_and_stops_at_rest_once_done() {
         let mut motion = ObjectMotion::new(NoHooks);
@@ -1690,7 +1689,7 @@ mod tests {
         clip_info(m, id, "close").map_or(0.0, |c| c.time)
     }
 
-    // objectMotion.test.ts: curtains drawn as the simulation has them (sim-core `curtains.rs`).
+    // Curtains drawn as the simulation has them (sim-core `curtains.rs`).
     #[test]
     fn drawn_while_shut_whatever_the_hour_a_night_clip_of_anything_else_keeps_to_the_clock() {
         let mut motion = ObjectMotion::new(NoHooks);
@@ -1750,7 +1749,7 @@ mod tests {
         (vec![minute, 1.0, 1.0, 5.0, 0.5, 0.5, object, 0.0], layout)
     }
 
-    // Beyond the TS's cases (goldens from the TS, `bun -e`, S-02's notes): a use opens its clip, holds it for `hold`,
+    // Recorded goldens: a use opens its clip, holds it for `hold`,
     // closes; a clock shows the game's time.
     #[test]
     fn a_use_opens_holds_and_closes_and_clocks_show_the_time() {
@@ -1819,7 +1818,7 @@ mod tests {
         println!("94 ambient things: {per:.4} ms a frame");
     }
 
-    /// The door's time each frame, from the TS (`ObjectMotion` on the same frames).
+    /// The door's time each frame, recorded on the same frames.
     #[rustfmt::skip]
     const GOLDEN_DOOR: [f64; 41] = [0.0, 0.05, 0.1, 0.15000000000000002, 0.2, 0.25, 0.3, 0.35, 0.39999999999999997, 0.44999999999999996, 0.49999999999999994, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.45, 0.4, 0.35000000000000003, 0.30000000000000004, 0.25000000000000006, 0.20000000000000007, 0.15000000000000008, 0.10000000000000007, 0.05000000000000007, 6.938893903907228e-17, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
 
@@ -1839,7 +1838,7 @@ mod tests {
             (a - b).abs() < 0.005
         }
 
-        // clipBench.test.ts
+        // Clip timing.
         #[test]
         fn reads_loops_the_ambient_clip_growth_clock_hands_and_a_use_that_repeats() {
             let m = json!({

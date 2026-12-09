@@ -1,7 +1,6 @@
-//! Ported from web/tests/countryRoads.test.ts: `CountryRoads::near` through its 8 m grid finds what a scan of every segment
+//! `CountryRoads::near` through its 8 m grid finds what a scan of every segment
 //! finds, ties and misses alike. A motorway goes on past the edge, over the land and over the water; the roads out past the
-//! edge keep off a river that runs on past it, and cross one that swings across their way. (And `bridge_deck`'s bent case
-//! of bridges.test.ts: the others there need the landscape, S-07.)
+//! edge keep off a river that runs on past it, and cross one that swings across their way. (And `bridge_deck` on a bent road.)
 
 use crate::roads::country_roads::*;
 use crate::roads::road_meshes::bridge_deck;
@@ -43,7 +42,7 @@ fn town_dist(x: f64, z: f64) -> f64 {
 }
 
 #[test]
-#[allow(clippy::approx_constant)] // the TS test's 6.28
+#[allow(clippy::approx_constant)] // 6.28, as the golden was recorded with
 fn the_grid_finds_the_nearest_road_as_a_scan_does() {
     let (ground, wet, near) = (
         |_: f64, _: f64| 0.0,

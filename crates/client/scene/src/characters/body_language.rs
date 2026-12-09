@@ -1,5 +1,5 @@
 //! Body language (`residents` `procedural`): how a resident holds themselves for the emotion the face shows, a layer
-//! over whatever clip plays: a port of characters/bodyLanguage.ts (S-03). The back bent or held up, the head bowed or
+//! over whatever clip plays. The back bent or held up, the head bowed or
 //! raised, the shoulders dropped or drawn up, the arms held in or hanging loose, the elbows bent, and the walk's arm
 //! swing smaller or larger. How fast they walk is sim-core's (an emotion's `walkSpeed`).
 //!
@@ -129,9 +129,9 @@ mod tests {
     use crate::characters::data::golden::{misc, set_with_child};
     use crate::characters::pose::make_additive;
 
-    /// A bearing eased over a few frames (state and additive layer) against the TS's (tests/golden/make_misc.ts `bearing`).
+    /// A bearing eased over a few frames (state and additive layer) against the golden (`misc.json` `bearing`).
     #[test]
-    fn bearing_equals_the_ts() {
+    fn bearing_matches_the_golden() {
         let set = set_with_child();
         let nb = set.bones.len();
         let g = &misc()["bearing"];

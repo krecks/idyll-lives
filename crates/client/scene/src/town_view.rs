@@ -1,4 +1,4 @@
-//! The town view's shared state: a port of web/src/render/shared/townView.ts. What the renderer (camera stream) writes
+//! The town view's shared state. What the renderer (camera stream) writes
 //! each frame and the town-scale drawing and the HUD's town tags read. One value the app owns, not a global.
 
 /// Where to fly the camera: a town point, optionally a radius to end at, and a resident to select and follow.

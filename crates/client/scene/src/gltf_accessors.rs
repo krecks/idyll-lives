@@ -1,4 +1,4 @@
-//! Reading glTF accessors: a port of web/src/render/shared/gltfAccessors.ts (W0-052).
+//! Reading glTF accessors.
 
 use client_base::js;
 use serde::Deserialize;
@@ -87,7 +87,7 @@ fn read_one(bytes: &[u8], at: usize, a: &GltfAccessor) -> Option<f64> {
 }
 
 /// An accessor's values as floats (normalised integers to 0..1 or -1..1), with their count per element.
-/// Errors are the TS's thrown messages (a read past the view is a RangeError there).
+/// Errors name what went wrong (a read past the view is a RangeError).
 pub fn read_accessor(file: &AccessorFile, index: usize) -> Result<(Vec<f32>, usize), String> {
     let a = &file.gltf.accessors.as_ref().ok_or("no accessors")?[index];
     let components = components_of(&a.type_);
@@ -136,7 +136,7 @@ pub fn read_indices(file: &AccessorFile, index: usize) -> Result<Vec<u32>, Strin
         && a.component_type != 5126
         && let Some(view) = a.buffer_view
     {
-        // (The TS's typed-array path: exact 32-bit integers, no float in between.)
+        // (Exact 32-bit integers, no float in between.)
         if let (Some(size), Some(Some(bytes))) = (size_of(a.component_type), file.views.get(view)) {
             let stride = file
                 .gltf
@@ -173,7 +173,7 @@ mod tests {
         size_of(t).unwrap()
     }
 
-    /// Random values written little-endian, as the TS test's `file`.
+    /// Random values written little-endian.
     fn file(
         ct: u32,
         ty: &str,
@@ -229,7 +229,7 @@ mod tests {
         }
     }
 
-    /// The accessor value by value, as the TS test's `reference`.
+    /// The accessor value by value.
     fn reference(f: &AccessorFile) -> Vec<f32> {
         let a = &f.gltf.accessors.as_ref().unwrap()[0];
         let comps = components_of(&a.type_).unwrap();

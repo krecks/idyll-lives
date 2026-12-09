@@ -1,4 +1,4 @@
-//! roofArea.test.ts: the roof left round a storey above (a ring) is one surface, hipped all round.
+//! The roof left round a storey above (a ring) is one surface, hipped all round.
 
 use super::*;
 

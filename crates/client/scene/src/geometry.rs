@@ -1,4 +1,4 @@
-//! The mesh builder: a port of web/src/render/shared/geometry.ts (W0-051).
+//! The mesh builder.
 
 use client_base::js;
 use client_base::pmath;
@@ -7,7 +7,7 @@ use client_base::pmath;
 pub type V3 = [f64; 3];
 
 /// Vertex-colour alpha for the plain finish: [0, 0.5) dielectric, [0.5, 1] metal; roughness scaled within. The
-/// surface shader decodes it (`pc/shaders/surface.ts`).
+/// surface shader decodes it.
 pub fn encode_finish(roughness: f64, metallic: f64) -> f64 {
     let r = 0.999f64.min(0f64.max(roughness)) * 0.5;
     if metallic >= 0.5 { 0.5 + r } else { r }
@@ -141,7 +141,7 @@ impl Routed {
         (x / n, z / n)
     }
 
-    /// Writes it into `g` in the state it was made in (as the TS's `RoutedGeo.poly` sets the target's).
+    /// Writes it into `g` in the state it was made in.
     pub fn replay(&self, g: &mut Geo) {
         [g.r, g.g, g.b, g.a] = self.rgba;
         g.kind = self.kind;
@@ -236,7 +236,7 @@ impl Geo {
     }
 
     /// Vertices after this lower than `top` (m) clamp `by` m under the stub where their wall is cut (the cutaway
-    /// attribute's fourth byte, in millimetres: `shaders/cutaway.ts`), those at `top` to the stub itself: so a wall's
+    /// attribute's fourth byte, in millimetres), those at `top` to the stub itself: so a wall's
     /// eased top (its faces stopping `by` short of it, a chamfer up to its cap) keeps its chamfer cut. None: none.
     pub fn sink_under(&mut self, top: Option<f64>, by: f64) -> &mut Self {
         self.sink_top = top;
@@ -482,7 +482,7 @@ impl Geo {
         self
     }
 
-    /// Front faces follow the convention used by `models.ts`: (a - b) x (c - b) points along
+    /// Front faces follow the models' convention: (a - b) x (c - b) points along
     /// the normal.
     fn tri(&mut self, a: usize, b: usize, c: usize, n: V3) {
         let p = &self.p;
@@ -637,7 +637,7 @@ fn emit(poly: &mut PolyFn, pts: &[V3], n: V3) {
 /// and where one ends at a face, that face's corner is cut. Written through `poly`.
 ///
 /// `counted` false: every edge between two drawn faces, whether the gate would count it or not (a wall's top,
-/// `house.ts` `easedTop`).
+/// `house::boards::eased_top`).
 #[allow(clippy::too_many_arguments)]
 pub fn eased_box(
     x0: f64,
@@ -938,7 +938,7 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
 
-    // ---- easedBox.test.ts ----
+    // ---- eased boxes ----
 
     const SIZES: [f64; 7] = [0.005, 0.02, 0.04, 0.07, 0.09, 0.3, 1.2];
     const SKIPS: [&str; 8] = [
@@ -1055,7 +1055,7 @@ mod tests {
         assert_eq!(count(&plain), 12);
     }
 
-    // ---- geoMerge.test.ts ----
+    // ---- merging ----
 
     /// The builder as it was before it built in typed arrays (the reference).
     struct Before {

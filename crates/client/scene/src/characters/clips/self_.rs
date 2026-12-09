@@ -1,7 +1,6 @@
 //! Clips of a resident on their own at a piece of furniture: brushing the hair at the dressing table's mirror
 //! (`brushHair`, the seated upper body), dozing curled up on the side (`lieCurl`: a seat too short to lie on flat, the
-//! window seat) and lying on the side at full length (`lieSide`: a daybed): a port of characters/clips/self.ts
-//! (S-03). All are body-relative: one size.
+//! window seat) and lying on the side at full length (`lieSide`: a daybed). All are body-relative: one size.
 
 use super::dsl::{ClipDef, ClipOptions, PoseSpec, Vec3, cycle};
 use super::idle::{StandOptions, TAU, bump, stand};

@@ -1,5 +1,5 @@
-//! The residents' data, rig, pose, clips, face, stride, outfit, seats and props: a port of
-//! web/src/render/shared/characters/* but `residents.ts` (S-03; `residents` is S-04's).
+//! The residents' data, rig, pose, clips, face, stride, outfit, seats and props, and the residents themselves
+//! (`residents`).
 
 pub mod actions;
 pub mod blanket;

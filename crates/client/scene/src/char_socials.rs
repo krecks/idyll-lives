@@ -1,4 +1,4 @@
-//! Social animation table: a port of web/src/render/shared/characters/socials.ts (W0-086).
+//! Social animation table.
 
 use std::collections::HashMap;
 
@@ -15,7 +15,7 @@ pub mod anim {
     pub const WAVE: u32 = 8;
 }
 
-/// A social's body language (`choose`; the clips in characters/clips/social.ts). `speak`: the one who
+/// A social's body language (`choose`; the clips in `characters::clips::social`). `speak`: the one who
 /// started it, on their turn (default `talk`); `answer`: the other on theirs (default `talk`); `listen`:
 /// either while the other speaks (default the idle, with a nod or a head shake now and then once it's
 /// going well or badly). Once the outcome shows (snapshot `outcome`): `good` / `bad`, the other's (and
@@ -252,7 +252,6 @@ pub const EMBRACE: Embrace = Embrace {
 mod tests {
     use super::*;
 
-    // no TS tests for socials.ts; these check the merge as the TS spread does it.
     #[test]
     fn merge_social_over_anim() {
         let mut m = MergedGestures::new();
@@ -382,7 +381,7 @@ mod tests {
     const GOLDEN_FITS: &str = "0.14 0.7 1.3 1.8 0.45 0.06 0.75 1.35 1.4 1.25 0.85 0.55 0.7 0.45 0.3 0.074 0.03 0.45 0.79 1.4 0.35 0.9 1.45 1.2 0.1";
 
     #[test]
-    fn every_merge_and_fit_as_the_ts_has_it() {
+    fn every_merge_and_fit_as_recorded() {
         let mut m = MergedGestures::new();
         for line in GOLDEN.lines() {
             let w: Vec<&str> = line.split(' ').collect();

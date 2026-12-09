@@ -1,10 +1,9 @@
-//! Ported from web/tests/renderData.slow.test.ts: the landscape's data made in the job worker (`render_data.rs`) is the
+//! The landscape's data made in the job worker (`render_data.rs`) is the
 //! client's, to the byte: the world goes over as the job gets it (`land_world`, through its wire form: JSON here), the
 //! land is laid out there again, and the grass field (its town mask made on the client, `with_town_grass`) and the
 //! terrain's heights and colours come back as the client's own layout makes them after it has grown its woods and lawns.
 //!
-//! The TS takes four generated worlds (`generateWorld` + `previewWorld`, G-06/G-08: not ported yet); here the hand-made
-//! fixtures stand in for them, and the relief case is the TS's own.
+//! On the hand-made fixtures and a relief world.
 
 use super::fixtures::{island_world, plain, relief_world};
 use crate::nature::grass::grass_field;
@@ -85,7 +84,7 @@ fn the_workers_grass_field_and_terrain_are_the_pages() {
     }
 }
 
-/// The `land-grass` job (U-07T): `land_world`'s JSON in, the land part back over the wire, the town mask made here: the
+/// The `land-grass` job: `land_world`'s JSON in, the land part back over the wire, the town mask made here: the
 /// page's whole grass field to the byte, a relief land too.
 #[test]
 fn the_land_grass_job_is_the_pages_grass_field() {

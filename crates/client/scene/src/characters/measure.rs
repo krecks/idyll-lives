@@ -1,6 +1,6 @@
 //! A body measured in its clips, once as it loads (`residents`): where the seated clips put the hips, where the legs
 //! are in the clips whose feet are placed, the lying pose a quilt is draped over, and the heights clothes are cut at.
-//! Skinned on the CPU with the residents' own posing (`pose`), engine-neutral: a port of characters/measure.ts (S-03).
+//! Skinned on the CPU with the residents' own posing (`pose`), engine-neutral.
 
 use super::data::{BodyData, CharacterSet};
 use super::outfit::OutfitFit;
@@ -304,10 +304,10 @@ mod tests {
         );
     }
 
-    /// `outfitFit`, `lyingPose`, `measureLegs`, `measureSit` and the quilt draped on the lying pose against the TS's
-    /// (tests/golden/make_misc.ts `measure`).
+    /// `outfitFit`, `lyingPose`, `measureLegs`, `measureSit` and the quilt draped on the lying pose against the
+    /// golden (`misc.json` `measure`).
     #[test]
-    fn measures_equal_the_ts() {
+    fn measures_match_the_golden() {
         let set = set_with_child();
         let g = &misc()["measure"];
         let mut kit = PoseKit::new(&set);

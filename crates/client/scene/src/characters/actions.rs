@@ -1,7 +1,7 @@
-//! How residents move and what they play for what they do (`residents` picks from these): a port of
-//! characters/actions.ts (S-03). The gaits and walking in, the clips per action tag (`action`) and the hands' poses,
-//! the things used from inside or up against them (`STEP_IN`), rides, cuddles and carrying a baby, held instruments,
-//! a station's tools and what is put down there. The data of the residents' state machine, engine-neutral.
+//! How residents move and what they play for what they do (`residents` picks from these). The gaits and walking in, the
+//! clips per action tag (`action`) and the hands' poses, the things used from inside or up against them (`STEP_IN`),
+//! rides, cuddles and carrying a baby, held instruments, a station's tools and what is put down there. The data of the
+//! residents' state machine, engine-neutral.
 
 use super::clips::games::{
     BOULDER, FOOS, FOOS_LANES, POOL, SMASH, YOGA_AT, dart_in_hand, foos_clip,
@@ -364,7 +364,7 @@ static STEP_IN_OF: LazyLock<HashMap<String, StepInOf>> = LazyLock::new(|| {
     m
 });
 
-/// `STEP_IN`, by key as the TS has it (`def` or `def:tag`).
+/// `STEP_IN`, by key (`def` or `def:tag`).
 pub fn step_in(key: &str) -> Option<&'static StepIn> {
     match key.find(':') {
         None => STEP_IN_OF.get(key).and_then(|o| o.all.as_ref()),
@@ -646,8 +646,8 @@ pub enum PropGrip {
     Span,
 }
 
-/// A prop in the hand (G-70), drawn by `residents` `writeHand` while the use goes on: a `tool.*` model, held by its
-/// `grip` (see the TS's list: `level`, `hand`, `face`, `line`, `bite`, `cue`, `aim`, `span`, `ball`). `hand`: the hand
+/// A prop in the hand, drawn by `residents` `write_hand` while the use goes on: a `tool.*` model, held by its
+/// `grip` (see `PropGrip`: `level`, `hand`, `face`, `line`, `bite`, `cue`, `aim`, `span`, `ball`). `hand`: the hand
 /// that holds it, `r` (the default) or `l`. `clips`: only while one of these plays (the clip, or the upper layer
 /// seated), and only in `during` of it (shares of its length). Drawn the size of the hands (children's smaller), never
 /// while walking, talking, sitting down or getting up.
@@ -830,7 +830,7 @@ pub static PROPS: LazyLock<BTreeMap<&'static str, HandProp>> = LazyLock::new(|| 
                 .at([0.0, 0.0, 0.32])
                 .clip_list(POOL.iter().map(|z| z.clip.clone()).collect()),
         ),
-        // The rest of G-70: the tools, the post box's card, the basketball.
+        // The rest of the props in the hand: the tools, the post box's card, the basketball.
         (
             "wateringCan",
             hp("tool.wateringCan", Level).at([0.0, -0.262, 0.0]),
@@ -928,7 +928,7 @@ fn eaten_with(plate: &str) -> Option<&'static HandProp> {
         _ => return None,
     })
 }
-/// Whether `plate` (content `items`) is eaten with a fork: then eating sounds of cutlery (`audio/world.ts`).
+/// Whether `plate` (content `items`) is eaten with a fork: then eating sounds of cutlery
 pub fn eaten_with_fork(plate: &str) -> bool {
     eaten_with(plate).is_some_and(|p| p.key == "tool.fork")
 }
@@ -1573,7 +1573,7 @@ pub const LOOP_STEP: f64 = 4.0;
 mod tests {
     use super::*;
 
-    /// Every clip an action, a step in, a ride or a use plays is a clip the set bakes (the TS's `check:clips`).
+    /// Every clip an action, a step in, a ride or a use plays is a clip the set bakes
     #[test]
     fn every_named_clip_exists() {
         let set = crate::characters::data::testing::set();
@@ -1686,7 +1686,7 @@ mod tests {
     }
 
     #[test]
-    fn step_in_has_the_ts_keys() {
+    fn step_in_has_the_expected_keys() {
         assert!(step_in("poolTable").unwrap().sides);
         assert!(step_in("garden.apple:eat").is_some());
         assert_eq!(step_in_for("telescope", "look").unwrap().by.len(), 5);
@@ -1700,12 +1700,12 @@ mod tests {
     }
 
     /// `ACTIONS` with its functions called, on a spread of tags, objects, heights and plates, and `STEP_IN`, against
-    /// the TS's (tests/golden/make_misc.ts `actions`), recorded before the per-object checks became manners: each
+    /// the golden (`misc.json` `actions`), recorded before the per-object checks became manners: each
     /// object's manner now comes from its content `how`, and gives what its id did then. But for what the manners
     /// changed on purpose (`CHANGED`): the robot vacuum's dock is no longer pushed as a mop, and a bean bag is no
     /// longer punched as a punch bag (both matched by name: `Vacuum`, `Bag`); and the recording's made-up ids.
     #[test]
-    fn actions_equal_the_ts() {
+    fn actions_match_the_golden() {
         use crate::characters::data::golden::misc;
         const CHANGED: [(&str, &str); 3] = [
             ("clean", "neat.robotVacuumDock"),

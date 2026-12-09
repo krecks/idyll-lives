@@ -1,6 +1,6 @@
 //! What the residents' engine-neutral code (`residents`: clips, walking, sitting, faces, props, quilts, the pose
 //! texture's data) asks of the renderer that draws them: one `ResidentView` per renderer or preview, created before the
-//! `Characters` it serves: a port of characters/view.ts (S-03; the renderer implements it, R-06).
+//! `Characters` it serves (the renderer implements it).
 //!
 //! The residents' code owns every number that is drawn: the pose texture's data (one row per resident, `char_layout`),
 //! each part mesh's rows, the props' and quilts' instance data and the selection ring's matrix. The renderer owns the
@@ -11,8 +11,7 @@
 //! Calls come in the order a renderer builds its scene in (texture, quilts, ring at `init`; parts as residents first
 //! wear them), so a renderer that draws in creation order draws them as the game did up to 0.3.2.
 //!
-//! Not here: `props: TemplateCache<..>` of the TS (the prop templates' set-aside and disposal hooks, S-12's cache), and
-//! `onDispose` (the renderer's own lifetime).
+//! Not here: the prop templates' cache (`TemplateCache`) and the renderer's own lifetime.
 
 use super::blanket::QuiltGeometry;
 use super::data::{BodyData, CharacterSet, MorphSet};
