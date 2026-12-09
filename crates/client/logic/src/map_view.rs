@@ -1,13 +1,12 @@
-//! The town map's view box and labels: a port of web/src/ui/mapView.ts (W0-114).
+//! The town map's view box and labels.
 //!
-//! The town map's view (`TownPanel.svelte`): an SVG whose `viewBox` is the ground in view (m),
+//! The town map's view: an SVG whose `viewBox` is the ground in view (m),
 //! drawn into its box as SVG does by default (`xMidYMid meet`): scaled to fit, the same scale both
 //! ways, and centred, with bands to spare when the box isn't the view's shape. Clicks, the wheel and
 //! label sizes go by the scale it's drawn at, not by the box's width.
 //!
-//! North up: the map shows the ground as the 3D view does from above (game space is x east, z north,
-//! and `render/pc/space.ts` mirrors the world in z for the engine, so there x is to the right and z
-//! up the screen). SVG's y runs down the page, so the map's y is -z: the ground is drawn in game
+//! North up: the map shows the ground as the 3D view does from above (game space is x east, z north, so x is to the
+//! right and z up the screen). SVG's y runs down the page, so the map's y is -z: the ground is drawn in game
 //! coordinates under `GROUND` (a flip in y), and what must read upright (the names) is placed in the
 //! SVG's own coordinates (`map_y`) under `UPRIGHT`.
 
@@ -56,7 +55,7 @@ pub fn view_box(view: &MapView) -> String {
 
 /// Pixels a metre the view is drawn at in a box `width` x `height` px.
 pub fn map_scale(width: f64, height: f64, view: &MapView) -> f64 {
-    #[allow(clippy::neg_cmp_op_on_partial_ord)] // a NaN size counts as empty, as in the TS
+    #[allow(clippy::neg_cmp_op_on_partial_ord)] // a NaN size counts as empty
     if !(view.w > 0.0) || !(view.d > 0.0) {
         return 1.0;
     }
@@ -124,7 +123,7 @@ pub fn label_width(text: &str, size: f64) -> f64 {
     size * 0.56 * text.encode_utf16().count() as f64 + 4.0
 }
 
-/// The names on the map laid out as the town view's tags are (`game/tagLayout.ts`): each takes the
+/// The names on the map laid out as the town view's tags are (`tag_layout`): each takes the
 /// free spot nearest its point inside the map's box, clear of `blocks` (px in the box: the zoom
 /// buttons) and of the names placed before it; one with no room near its point isn't drawn (its lot
 /// is still there to click; zoomed in, it has room). Names whose point is out of view aren't drawn;
@@ -132,7 +131,7 @@ pub fn label_width(text: &str, size: f64) -> f64 {
 /// Laid out in the box's pixels (`width` x `height`, the map drawn in it as `map_scale` says), so the
 /// names stay apart at any zoom.
 ///
-/// The JS `Map` is a `Vec` in insertion order (a repeated key keeps its first place, the last value).
+/// The labels are a `Vec` in insertion order (a repeated key keeps its first place, the last value).
 pub fn layout_labels<K: Clone + PartialEq>(
     labels: &[MapLabel<K>],
     width: f64,
@@ -509,6 +508,4 @@ mod tests {
             }
         }
     }
-
-    // not ported: townMap.test.ts "place names" cases need ui/place (not this unit)
 }

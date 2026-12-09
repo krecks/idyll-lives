@@ -1,8 +1,7 @@
-//! What the interface asks of a running game: `ui/services.ts`'s `GameControls` as a trait (RUST-PLAN.md 4.3,
-//! G-10). The session implements it (`client_game::session`); a screen is handed `&mut dyn GameControls` beside
-//! the state it reads (`game_state::Game`).
+//! What the interface asks of a running game, as a trait. The session implements it (`client_game::session`); a
+//! screen is handed `&mut dyn GameControls` beside the state it reads (`game_state::Game`).
 //!
-//! What the TS answered with a Promise is asked here and answered in the state: a debug report and the game's
+//! What takes time to answer is asked here and answered in the state: a debug report and the game's
 //! state as text land in `Debug::answer`, a chat's reply in `Live::talk_reply`, a saved blueprint in a toast.
 
 use crate::game_state::{BuildTab, BuildTool, BuyFilter, GameMode, PorchMode};

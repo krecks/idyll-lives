@@ -1,4 +1,4 @@
-//! Applying change-only HUD updates: a port of web/src/game/uiUpdates.ts (W0-105).
+//! Applying change-only HUD updates.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -7,7 +7,7 @@ use client_base::protocol_ui::{
     FundsView, PlanPatch, PlanView, RelationshipView, RoomView, SimPatch, SimView, UiUpdate,
 };
 
-/// A JS `Map<number, V>`: iterates in insertion order (setting an existing key keeps its place).
+/// A map keyed by number that iterates in insertion order (setting an existing key keeps its place).
 pub struct OrderedMap<V> {
     entries: HashMap<u64, (u64, Arc<V>)>,
     next: u64,
@@ -23,7 +23,7 @@ impl<V> Default for OrderedMap<V> {
 }
 
 impl<V> OrderedMap<V> {
-    // `+ 0.0` turns -0 into 0, which a JS Map also treats as one key.
+    // `+ 0.0` turns -0 into 0, so both are one key.
     fn key(k: f64) -> u64 {
         (k + 0.0).to_bits()
     }
@@ -68,7 +68,7 @@ pub struct UiChanges {
 
 /// The main thread's copy of the HUD view, kept up to date from the worker's UI updates (changes
 /// only, see `UiUpdate`). Unchanged residents, relationship pairs and rooms keep their objects,
-/// so Svelte's keyed blocks and deriveds skip them; a list is only rebuilt when something in it
+/// so readers can skip them; a list is only rebuilt when something in it
 /// changed.
 #[derive(Default)]
 pub struct UiMirror {
@@ -347,7 +347,7 @@ mod tests {
         serde_json::from_str(&text).unwrap()
     }
 
-    // The TS patches are partial objects with `name` etc. missing; the Rust wire type needs the same JSON.
+    // Patches are partial objects with `name` etc. missing; the wire type needs the same JSON.
     fn names(list: &[Arc<SimView>]) -> Vec<String> {
         list.iter().map(|s| s.name.clone()).collect()
     }

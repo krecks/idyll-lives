@@ -1,4 +1,4 @@
-//! Planner blocks: a port of web/src/ui/planner/planner.ts (W0-117).
+//! Planner blocks.
 
 use client_base::content_index::Content;
 use client_base::js::{number_to_string, round, to_int32};
@@ -129,7 +129,7 @@ pub fn overlaps(a: &RoutineIn, b: &RoutineIn) -> bool {
     })
 }
 
-/// Ids of blocks that overlap another in the list (indexes, in the order the TS `Set` gets them).
+/// Ids of blocks that overlap another in the list (indexes, in the order they are first met).
 pub fn conflicts(list: &[RoutineIn]) -> Vec<usize> {
     let mut out: Vec<usize> = Vec::new();
     for i in 0..list.len() {
@@ -368,13 +368,13 @@ mod tests {
         assert_eq!(weekday(7.0), 6.0);
     }
 
-    /// Goldens from Bun over web/src/ui/planner/planner.ts with the shipped content (`planner_golden.json`).
+    /// The blocks of the shipped content, held to `planner_golden.json`.
     #[test]
-    fn bun_goldens() {
+    fn blocks_match_the_golden() {
         use serde_json::{Value, json};
         let g: Value = serde_json::from_str(include_str!("planner_golden.json")).unwrap();
         let content = Content::new(client_base::testing::merged_content()).unwrap();
-        // (Numbers compared as f64: Bun writes 510 where serde writes 510.0.)
+        // (Numbers compared as f64: the golden has 510 where serde writes 510.0.)
         fn norm(v: &Value) -> Value {
             match v {
                 Value::Number(n) => json!(n.as_f64().unwrap()),
@@ -456,7 +456,7 @@ mod tests {
                     };
                     let mut o = json!({ "from": b.from, "to": b.to, "activity": b.activity, "label": b.label,
                         "color": b.color, "status": status, "reason": b.reason });
-                    // (A skill the routine left out is `undefined` in the TS, and gone from its JSON.)
+                    // (A skill the routine left out is absent from the golden.)
                     if b.skill.is_some() {
                         o["skill"] = json!(b.skill);
                     }

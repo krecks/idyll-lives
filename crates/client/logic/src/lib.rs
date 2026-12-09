@@ -1,6 +1,4 @@
-//! Small game and interface logic ported from web/src/game and web/src/ui. No browser code.
-//!
-//! Each module is a 1:1 port of the TypeScript it names (`render-plan/wave0.md` has the rules and the list).
+//! Small game and interface logic. No browser code.
 
 pub mod bench_flags;
 pub mod buy_catalog;

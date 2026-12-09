@@ -1,8 +1,6 @@
-//! What a catalog item is worth: a port of web/src/ui/buy/catalog.ts (W0-115).
-//!
 //! What a catalog item is worth to a household, distilled from its content definition:
 //! the needs it fills, the skills it trains, the feelings it can give and what each use
-//! costs. (The TS caches a summary per object; here `summarize` computes it each time.)
+//! costs. `summarize` computes it each time.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};

@@ -1,4 +1,4 @@
-//! Key routing: a port of web/src/game/input.ts:151-199 (W0-107).
+//! Key routing.
 
 /// What `route_key` reads of a key press.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -83,7 +83,7 @@ pub fn route_key(e: &KeyPress, c: &KeyContext) -> KeyRoute {
     KeyRoute::Game
 }
 
-/// The debug keys off the game (the main menu, New game's steps; `App.svelte`): `Report` saves a debug
+/// The debug keys off the game (the main menu, New game's steps): `Report` saves a debug
 /// report (F8), `Perf` opens or closes the performance overlay (F3), `Held` is a held key's repeat
 /// (taken from the browser, done once), `None` isn't ours. In the game the session's own keys
 /// (`route_key`) have them, so they are never handled twice.
