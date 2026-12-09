@@ -834,9 +834,8 @@ over a start, 60 mm over a stop): `crates/tools/src/transitions.rs` runs the res
 standing, walking at 1.5 m/s and stopping at twelve parts of the stride, and adds up the way each foot's contact
 point (the heel or the ball, whichever is lower) goes over the floor while it is within 4 mm of its standing
 height, from a tick before the start to 0.5 s after it and from a tick before the stop to 0.9 s after it. It is
-29 to 48 mm (56 at worst) over a start and 10 to 15 mm (41 at worst) over a stop. `cargo blend-analysis` prints
-the table (its section 6), with the travel of a second of plain walking beside it (12 to 47 mm: the standing
-foot's toes swivel a little as the hips turn over it). The default is the reference: `male` at
+29 to 48 mm (56 at worst) over a start and 10 to 15 mm (41 at worst) over a stop; over a second of plain walking it is
+12 to 47 mm (the standing foot's toes swivel a little as the hips turn over it). The default is the reference: `male` at
 `youngAdult`, plus `baby` for the baby's clips.
 Each body and stage plays the clips on its own skeleton (`restT`, the pelvis motion and ground
 speed scaled by `pelvisScale`, `walk`'s hip roll), the sized clips at the size its height picks,

@@ -31,9 +31,9 @@
 //!                                                     a check comes in)
 
 use super::baseline::{self, Baseline, Counts, Found};
-use super::digest::raw;
 use super::glb::{Glb, R, image_size, item, key, parse_glb};
 use super::py::{J, dirname, join, normpath};
+use super::raw::raw;
 use super::{Paths, asset_manifests};
 use crate::edges::{self, Edge, Mesh, V3};
 use crate::texels::{self, Texture, Textures};

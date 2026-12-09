@@ -321,7 +321,7 @@ cargo art trees --check       # nothing written: fails on any byte that differs 
 ```
 
 A build gives the same bytes every time. Built in Rust since 2026-11-17, proved against the last Blender build
-(`cargo check-glb --against ref/blender`).
+(`ref/blender`).
 
 ## Birch and willow crowns (2026-11-27)
 

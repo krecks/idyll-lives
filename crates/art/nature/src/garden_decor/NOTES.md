@@ -44,7 +44,7 @@ the wheelbarrow come down by half while showing more.
 `check-glb`: 6 models, 0 failed, no warnings. Khronos validator: 0 errors, 0 warnings on each file. In the game
 (2026-10-22, headless, WebGPU and WebGL2): the gallery and the fountain's `flow` on the clips bench, no errors.
 
-Built in Rust since 2026-11-18, proved against the last Blender build (`cargo check-glb --against ref/blender`). The boulders'
+Built in Rust since 2026-11-18, proved against the last Blender build (`ref/blender`). The boulders'
 cuts are the ground's (`common::cut` (the nature group's), on artkit's `edit::bisect_plane`, `holes_fill` and `triangulate`): a
 stone's fractures are cut where it was made, at the origin.
 

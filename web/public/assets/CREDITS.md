@@ -9,7 +9,7 @@ reproducible from the source tree; no downloaded texture maps are used.
 
 | File | Source asset | Authors | URL | Licence |
 |---|---|---|---|---|
-| `belfast_open_field.pcenv` | Belfast Open Field (1k HDRI), converted by `cargo envconv` | Dimitrios Savva, Jarod Guest | https://polyhaven.com/a/belfast_open_field | CC0 |
+| `belfast_open_field.pcenv` | Belfast Open Field (1k HDRI), converted for the game | Dimitrios Savva, Jarod Guest | https://polyhaven.com/a/belfast_open_field | CC0 |
 
 ## Models
 

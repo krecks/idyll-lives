@@ -13,10 +13,9 @@
 //! `web/.assets/out` (`optimized.json` and the `opt/` tree) is what the build copies into `dist/assets`.
 //!
 //! - `cargo assets [--force] [--jobs N] [--verbose]`: builds (or reuses) every copy and writes the output.
-//! - `cargo assets check [--against <dir>]`: decodes every copy in the output and compares it with its
+//! - `cargo assets check`: decodes every copy in the output and compares it with its
 //!   source (a model's triangles within the quantisation's steps, its shading and its animations exact;
-//!   a texture's levels by their error and their mean), and sums the sizes. `--against` does the same
-//!   for another output tree (the JavaScript tool's, kept from before) and sets the two side by side.
+//!   a texture's levels by their error and their mean), and sums the sizes.
 
 pub mod model;
 pub mod texture;
@@ -31,7 +30,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use texture::Role;
 
 pub const USAGE: &str = "usage: cargo assets [--force] [--jobs N] [--verbose]    compressed copies into web/.assets/out
-       cargo assets check [--against <dir>]              decodes them and compares them with their sources";
+       cargo assets check                                decodes them and compares them with their sources";
 
 /// Bump a kind's when its encoding changes, so its cached copies are made again (and the game's own
 /// caches of what it drew from them: the index carries the hashes).
@@ -485,8 +484,6 @@ struct Checked {
     worst: Option<(f64, String)>,
     /// Per texture: the error of its largest level against its source (dB).
     errors: BTreeMap<String, f64>,
-    /// Per texture: its largest level's pixels.
-    tops: BTreeMap<String, Vec<u8>>,
     /// Per texture: its width, and each level's mean of red, green and blue.
     means: BTreeMap<String, (u32, Vec<[f64; 3]>)>,
     /// Per texture: its source's mean of red, green and blue.
@@ -558,7 +555,6 @@ fn check_tree(d: &Dirs, out: &Path) -> Result<Checked, String> {
                         }
                         let error = texture::psnr(top, &pixels);
                         c.errors.insert(rel.clone(), error);
-                        c.tops.insert(rel.clone(), top.clone());
                         if c.worst.as_ref().is_none_or(|(e, _)| error < *e) {
                             c.worst = Some((error, rel.clone()));
                         }
@@ -695,7 +691,7 @@ pub fn out_of_date() -> Option<String> {
     }
 }
 
-fn check(against: Option<&str>) -> Result<bool, String> {
+fn check() -> Result<bool, String> {
     let d = dirs();
     let ours = check_tree(&d, &d.out)?;
     report("this tool's", &ours);
@@ -710,66 +706,6 @@ fn check(against: Option<&str>) -> Result<bool, String> {
         println!("[assets] FAULT {fault} (run `cargo assets`)");
         ok = false;
     }
-    if let Some(dir) = against {
-        let theirs = check_tree(&d, Path::new(dir))?;
-        report("the other's", &theirs);
-        ok &= theirs.faults.is_empty();
-        // The two tools' textures against each other: the same to the pixel, or how far apart.
-        for role in [Role::Color, Role::Normal, Role::Data] {
-            let mut same = 0usize;
-            let mut apart: Vec<f64> = Vec::new();
-            for (rel, a) in ours.tops.iter().filter(|(rel, _)| Role::of(rel) == role) {
-                match theirs.tops.get(rel).filter(|b| b.len() == a.len()) {
-                    Some(b) if a == b => same += 1,
-                    Some(b) => apart.push(texture::psnr(a, b)),
-                    None => {}
-                }
-            }
-            println!(
-                "[assets] {} maps, this tool's against the other's: {same} the same to the pixel, {} others {:.1} dB apart on average",
-                role.name(),
-                apart.len(),
-                apart.iter().sum::<f64>() / apart.len().max(1) as f64
-            );
-        }
-        // The mip chains side by side, per kind of texture: how far the levels' means are apart, over the levels
-        // of 16 px and more (a level averaged another way is lighter or darker; the last few are a handful of blocks).
-        for role in [Role::Color, Role::Normal, Role::Data] {
-            let mut furthest: Option<(f64, String, usize)> = None;
-            let mut sum = 0f64;
-            let mut n = 0usize;
-            for (rel, (width, a)) in ours.means.iter().filter(|(rel, _)| Role::of(rel) == role) {
-                let Some((_, b)) = theirs.means.get(rel) else {
-                    continue;
-                };
-                for (level, (x, y)) in a
-                    .iter()
-                    .zip(b)
-                    .enumerate()
-                    .filter(|(level, _)| width >> level >= 16)
-                {
-                    let off = (0..3).fold(0f64, |m, k| m.max((x[k] - y[k]).abs()));
-                    sum += off;
-                    n += 1;
-                    if furthest.as_ref().is_none_or(|(o, _, _)| off > *o) {
-                        furthest = Some((off, rel.clone(), level));
-                    }
-                }
-            }
-            if let Some((off, rel, level)) = furthest {
-                println!(
-                    "[assets] {} maps' levels, this tool's against the other's: their means {:.2} of 255 apart on average, {off:.2} at most ({rel}, level {level})",
-                    role.name(),
-                    sum / n.max(1) as f64
-                );
-            }
-        }
-        println!(
-            "[assets] sizes, this tool's against the other's: models {:+.1} %, textures {:+.1} %",
-            (ours.model_bytes as f64 / theirs.model_bytes.max(1) as f64 - 1.0) * 100.0,
-            (ours.texture_bytes as f64 / theirs.texture_bytes.max(1) as f64 - 1.0) * 100.0
-        );
-    }
     Ok(ok)
 }
 
@@ -780,8 +716,7 @@ pub fn main_with(args: &[String]) -> i32 {
             println!("{USAGE}");
             return 0;
         }
-        ["check"] => check(None),
-        ["check", "--against", dir] => check(Some(dir)),
+        ["check"] => check(),
         ["check", ..] => {
             eprintln!("{USAGE}");
             return 2;

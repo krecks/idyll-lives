@@ -509,15 +509,6 @@ are the examples; `hinged`, `turn`, `swing!` and `slide!` do the work.
   content object or item names and no manifest has, unless its `Model` has `.code()` (a model the game draws by
   code: a held `tool.*`, a street prop). `cargo art --all --check` (CI) fails a committed file, pack entry or
   centre that a build no longer gives byte for byte.
-- **`cargo review facets`** (`crates/tools/src/facets.rs`; a report, `--check` makes it a gate, `--all` lists
-  every model) says which round parts show their flat sides: a round thing is flat faces shaded smooth, and
-  its outline is still the polygon. Across each smooth edge (two triangles meeting in corners of the same
-  place and normal) the curve the faces stand for is `(w / 2) × tan(θ / 4)` off the chord, `w` the narrower
-  face's width across the edge and `θ` the turn between them (a regular polygon's `r × (1 − cos(π / n))`);
-  over 1.5 mm it shows in a catalogue picture and at the play camera zoomed in. It gives the edges, their
-  length and the worst per family and per model, and what is over 4 mm (a pixel at 6 m) apart; leaves
-  (`foliage`, `leafcards`: lumps and cards, not round things) are counted apart. What it lists that is not a
-  round thing drawn too coarsely: bark and boulders (jittered by hand), and a cloth's folds.
 - **`cargo check-glb --validate`** (`crates/tools/src/checkglb/validate.rs`) also runs the Khronos glTF validator
   (`gltf-validator` in web/package.json, under Bun: `tools/art/validate.ts`) over each file and its far version:
   `cargo art` over the files it writes, CI over every model. Every error and warning fails, as the strict check

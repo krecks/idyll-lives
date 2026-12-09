@@ -2,14 +2,11 @@
 
 use super::*;
 
-pub const USAGE: &str = "usage: cargo check-glb [keys… (model., item., tool.)] [--keys] [--preview [--sheet]] [--validate] [--update-baseline] | --against <rev|dir> | --built <dir>";
+pub const USAGE: &str = "usage: cargo check-glb [keys… (model., item., tool.)] [--keys] [--preview [--sheet]] [--validate] [--update-baseline] | --built <dir>";
 
 /// `cargo check-glb [keys…] [--keys] [--preview [--sheet]] [--validate] [--update-baseline]`, or
-/// `--against` (`against::main`), or `--built` (`built::main`): the exit code (2 on an argument it doesn't know).
+/// `--built` (`built::main`): the exit code (2 on an argument it doesn't know).
 pub fn main(args: &[String]) -> i32 {
-    if args.iter().any(|a| a == "--against") {
-        return against::main(args);
-    }
     if args.iter().any(|a| a == "--built") {
         return built::main(args);
     }

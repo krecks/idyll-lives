@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The native wasm-opt the Rust client's wasm is optimised with (tools/wasm-cache.sh uses the one on PATH, with the
-# flags of crates/tools/src/wasmopt.rs: -O3, no names or producers, never -tnh/-iit), put on PATH for the later steps of a
+# The native wasm-opt the Rust client's wasm is optimised with (tools/wasm-cache.sh uses the one on PATH, with its
+# flags: -O3, no names or producers, never -tnh/-iit), put on PATH for the later steps of a
 # CI job. binaryen's release, pinned by version and SHA-256, kept under ~/.cache/idyll-lives between runs. Linux x86_64
 # only (the runners); on a Mac `brew install binaryen`.
 set -euo pipefail
