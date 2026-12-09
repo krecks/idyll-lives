@@ -3,8 +3,8 @@ use super::*;
 use crate::a11y::{Heard, Kind, Node};
 use crate::kit::{Canvas, Pointer, Ui};
 use crate::text::tests::text;
-use client_base::testing::merged_content;
-use serde_json::Value;
+use client_base::testing::{check_golden, merged_content};
+use serde_json::{Value, json};
 
 fn content() -> Content {
     Content::new(merged_content()).expect("the shipped content")
@@ -41,27 +41,16 @@ fn the_words_match_the_golden() {
         ("own", 400.0, None, None, Some("nope")),
         ("nothing", 1.0, None, None, None),
     ];
-    let want: Vec<&str> = g["goals"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v.as_str().unwrap())
+    let goals: Vec<String> = goals
+        .into_iter()
+        .map(|(def, n, skill, category, object)| {
+            goal_text(&content, def, n, skill, category, object)
+        })
         .collect();
-    assert_eq!(want.len(), goals.len());
-    for (i, (def, n, skill, category, object)) in goals.into_iter().enumerate() {
-        assert_eq!(
-            goal_text(&content, def, n, skill, category, object),
-            want[i],
-            "{def}"
-        );
-    }
-    for case in g["wishes"].as_array().unwrap() {
+    let mut parts = vec![("/goals".to_string(), json!(goals))];
+    for (i, case) in g["wishes"].as_array().unwrap().iter().enumerate() {
         let wish = serde_json::from_value(case["wish"].clone()).unwrap();
         let got = describe_home_wish(&content, &wish);
-        let name = case["wish"].to_string();
-        assert_eq!(got.key, case["key"].as_str().unwrap(), "{name}");
-        assert_eq!(got.text, case["text"].as_str().unwrap(), "{name}");
-        assert_eq!(got.icon, case["icon"].as_str().unwrap(), "{name}");
         let (kind, label, defs) = match &got.action {
             None => (None, None, None),
             Some(WishAction::Build) => (Some("build"), None, None),
@@ -70,13 +59,16 @@ fn the_words_match_the_golden() {
                 (Some("catalog"), Some(label.clone()), Some(defs.clone()))
             }
         };
-        assert_eq!(kind, case["kind"].as_str(), "{name}");
-        assert_eq!(label.as_deref(), case["label"].as_str(), "{name}");
-        let want: Option<Vec<String>> = case["defs"]
-            .as_array()
-            .map(|a| a.iter().map(|v| v.as_str().unwrap().to_string()).collect());
-        assert_eq!(defs, want, "{name}");
+        let fields = json!({ "key": got.key, "text": got.text, "icon": got.icon, "kind": kind, "label": label,
+            "defs": defs });
+        for (k, v) in fields.as_object().unwrap() {
+            parts.push((format!("/wishes/{i}/{k}"), v.clone()));
+        }
     }
+    check_golden(
+        "crates/client/ui/src/screens/planner/words_golden.json",
+        parts,
+    );
 }
 
 #[test]

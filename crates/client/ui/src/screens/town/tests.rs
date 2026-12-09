@@ -5,8 +5,10 @@ use super::places::{self, OpenState};
 use super::tags;
 use client_base::content_index::Content;
 use client_base::protocol_town::{FlatInfo, Hours, PlotInfo, WorldMeta};
-use client_base::testing::merged_content;
-use serde_json::Value;
+use client_base::testing::{check_golden, merged_content};
+use serde_json::{Value, json};
+
+const GOLDEN: &str = "crates/client/ui/src/screens/town/town_golden.json";
 
 fn golden() -> Value {
     serde_json::from_str(include_str!("town_golden.json")).unwrap()
@@ -20,37 +22,38 @@ fn time(m: f64) -> String {
 #[test]
 fn places_open_and_close_as_recorded() {
     let days = client_logic::format::WEEKDAYS;
-    for case in golden()["open"].as_array().unwrap() {
+    let mut parts = vec![];
+    for (i, case) in golden()["open"].as_array().unwrap().iter().enumerate() {
         let hours: Option<Hours> = serde_json::from_value(case["hours"].clone()).unwrap();
         let (minute, weekday) = (
             case["minute"].as_f64().unwrap(),
             case["weekday"].as_f64().unwrap(),
         );
         let state = places::open_state(hours.as_ref(), minute, weekday);
-        let want = &case["state"];
-        let want_state = if want["open"].as_bool().unwrap() {
-            OpenState::Open {
-                until: want["until"].as_f64(),
-            }
-        } else {
-            OpenState::Closed {
-                opens: want["opens"]
-                    .as_object()
-                    .map(|o| (o["inDays"].as_f64().unwrap(), o["minute"].as_f64().unwrap())),
-            }
+        let state_json = match state {
+            OpenState::Open { until } => json!({ "open": true, "until": until }),
+            OpenState::Closed { opens } => json!({
+                "open": false,
+                "opens": opens.map(|(in_days, minute)| json!({ "inDays": in_days, "minute": minute })),
+            }),
         };
-        assert_eq!(state, want_state, "{case}");
-        assert_eq!(
-            places::open_text(state, weekday, &time, &days),
-            case["text"].as_str().unwrap(),
-            "{case}"
-        );
-        assert_eq!(
-            places::closed_why(hours.as_ref(), minute, weekday, &time, &days).as_deref(),
-            case["why"].as_str(),
-            "{case}"
-        );
+        parts.push((format!("/open/{i}/state"), state_json));
+        parts.push((
+            format!("/open/{i}/text"),
+            json!(places::open_text(state, weekday, &time, &days)),
+        ));
+        parts.push((
+            format!("/open/{i}/why"),
+            json!(places::closed_why(
+                hours.as_ref(),
+                minute,
+                weekday,
+                &time,
+                &days
+            )),
+        ));
     }
+    check_golden(GOLDEN, parts);
 }
 
 /// `homesForSale` (prices from the shipped `economy.homePrice`), `townPlaces` (from the public lots), `nameLabels`.
@@ -63,7 +66,7 @@ fn the_town_as_the_tags_read_it() {
     // (A road's ends are left out of the golden: the places' words do not read them.)
     let mut meta = g["input"]["meta"].clone();
     for r in meta["roads"].as_array_mut().unwrap() {
-        r["ends"] = serde_json::json!(["dead", "dead"]);
+        r["ends"] = json!(["dead", "dead"]);
     }
     let meta: WorldMeta = serde_json::from_value(meta).unwrap();
     let taken: Vec<Option<f64>> = g["input"]["taken"]
@@ -72,74 +75,58 @@ fn the_town_as_the_tags_read_it() {
         .iter()
         .map(Value::as_f64)
         .collect();
-    let sale = places::homes_for_sale(&plots, &taken, content.economy.home_price.as_ref(), &flats);
-    let want = g["sale"].as_array().unwrap();
-    assert_eq!(sale.len(), want.len());
-    for (s, w) in sale.iter().zip(want) {
-        assert_eq!(
-            (s.plot, s.flat, s.price, s.floor, s.storeys, s.w, s.d),
+    let sale: Vec<Value> =
+        places::homes_for_sale(&plots, &taken, content.economy.home_price.as_ref(), &flats)
+            .iter()
+            .map(|s| {
+                let mut o = json!({ "plot": s.plot, "price": s.price, "floor": s.floor, "storeys": s.storeys,
+                    "w": s.w, "d": s.d });
+                // (The golden writes `flat` only on a flat.)
+                if s.flat {
+                    o["flat"] = json!(true);
+                }
+                o
+            })
+            .collect();
+    let names: Vec<Value> = places::name_labels(Some(&meta))
+        .iter()
+        .map(|n| json!({ "key": n.key, "text": n.text, "x": n.x, "z": n.z, "area": n.area }))
+        .collect();
+    check_golden(
+        GOLDEN,
+        [
+            ("/sale", json!(sale)),
             (
-                w["plot"].as_f64().unwrap(),
-                w["flat"].as_bool().unwrap_or(false),
-                w["price"].as_f64().unwrap(),
-                w["floor"].as_f64().unwrap(),
-                w["storeys"].as_f64().unwrap(),
-                w["w"].as_f64().unwrap(),
-                w["d"].as_f64().unwrap()
-            )
-        );
-    }
-    let towns = places::town_places(Some(&meta), &plots);
-    let want: Vec<client_base::protocol_town::TownPlace> =
-        serde_json::from_value(g["townPlaces"].clone()).unwrap();
-    assert_eq!(towns, want);
-    let names = places::name_labels(Some(&meta));
-    let want = g["names"].as_array().unwrap();
-    assert_eq!(names.len(), want.len());
-    for (n, w) in names.iter().zip(want) {
-        assert_eq!(
-            (n.key.as_str(), n.text.as_str(), n.x, n.z, n.area),
-            (
-                w["key"].as_str().unwrap(),
-                w["text"].as_str().unwrap(),
-                w["x"].as_f64().unwrap(),
-                w["z"].as_f64().unwrap(),
-                w["area"].as_bool().unwrap()
-            )
-        );
-    }
+                "/townPlaces",
+                json!(places::town_places(Some(&meta), &plots)),
+            ),
+            ("/names", json!(names)),
+        ],
+    );
 }
 
 /// `nearestFew` (ties by key), `mostPlaces`, `mostSales`.
 #[test]
 fn how_many_tags_are_up() {
-    for case in golden()["near"].as_array().unwrap() {
+    let mut parts = vec![];
+    for (i, case) in golden()["near"].as_array().unwrap().iter().enumerate() {
         let list: Vec<(String, f64)> = [("b", 3.0), ("a", 3.0), ("c", 1.0), ("d", 9.0)]
             .iter()
             .map(|(k, f)| (k.to_string(), *f))
             .collect();
         let most = case["most"].as_u64().unwrap() as usize;
-        let mut got = tags::nearest_few(&list, most);
-        let mut want: Vec<String> = case["nearest"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|v| v.as_str().unwrap().to_string())
-            .collect();
-        // (The golden is a set: the order is the list's when all fit, the nearest first when not.)
-        got.sort();
-        want.sort();
-        assert_eq!(got, want);
         let radius = case["radius"].as_f64().unwrap();
-        assert_eq!(
-            tags::most_places(radius) as u64,
-            case["places"].as_u64().unwrap()
-        );
-        assert_eq!(
-            tags::most_sales(radius) as u64,
-            case["sales"].as_u64().unwrap()
-        );
+        parts.push((
+            format!("/near/{i}/nearest"),
+            json!(tags::nearest_few(&list, most)),
+        ));
+        parts.push((
+            format!("/near/{i}/places"),
+            json!(tags::most_places(radius)),
+        ));
+        parts.push((format!("/near/{i}/sales"), json!(tags::most_sales(radius))));
     }
+    check_golden(GOLDEN, parts);
 }
 
 /// The tags' cost rules: laid out when what they read changed, else the last layout kept; their words measured
@@ -153,7 +140,7 @@ fn tags_lay_out_only_when_something_moved() {
     let content = Content::new(merged_content()).unwrap();
     let mut game = Game::default();
     game.place.plots = Rc::new(vec![
-        serde_json::from_value(serde_json::json!({ "id": 0, "name": "1 Elm Street", "x": 0, "z": 0, "w": 12, "d": 16, "public": false, "house": [2, 2, 10, 12], "storeys": 1 })).unwrap(),
+        serde_json::from_value(json!({ "id": 0, "name": "1 Elm Street", "x": 0, "z": 0, "w": 12, "d": 16, "public": false, "house": [2, 2, 10, 12], "storeys": 1 })).unwrap(),
     ]);
     game.people.households = Rc::new(vec![HouseholdInfo {
         id: 0.0,
