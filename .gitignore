@@ -4,6 +4,8 @@ node_modules
 /web/public/voice
 /web/public/llm
 .DS_Store
+# Spotlight markers (tools/no-index.sh), also in tracked folders such as .cargo and web/public/bench
+.metadata_never_index
 /debug-reports
 /debug-states
 /bench-results
