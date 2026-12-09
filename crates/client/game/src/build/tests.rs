@@ -181,12 +181,12 @@ fn undefined(v: Value, keep: &[&str]) -> Value {
     )
 }
 
-fn axis_name(a: PreviewAxis) -> &'static str {
+fn axis_name(a: EdgeAxis) -> &'static str {
     match a {
-        PreviewAxis::H => "h",
-        PreviewAxis::V => "v",
-        PreviewAxis::Dp => "dp",
-        PreviewAxis::Dn => "dn",
+        EdgeAxis::H => "h",
+        EdgeAxis::V => "v",
+        EdgeAxis::Dp => "dp",
+        EdgeAxis::Dn => "dn",
     }
 }
 
@@ -327,13 +327,13 @@ fn build_json(game: &Game) -> Value {
 
 /// What the renderer was last given, as the golden script's stub keeps it.
 fn shown_json(p: &BuildPreview) -> Value {
-    let kind = |k: EdgePreviewKind| match k {
-        EdgePreviewKind::Wall => "wall",
-        EdgePreviewKind::Door => "door",
-        EdgePreviewKind::Window => "window",
-        EdgePreviewKind::Open => "open",
-        EdgePreviewKind::Fence => "fence",
-        EdgePreviewKind::Gate => "gate",
+    let kind = |k: EdgeKind| match k {
+        EdgeKind::Wall => "wall",
+        EdgeKind::Door => "door",
+        EdgeKind::Window => "window",
+        EdgeKind::Open => "open",
+        EdgeKind::Fence => "fence",
+        EdgeKind::Gate => "gate",
     };
     json!({
         "ghost": p.ghost.as_ref().map(|g| json!({

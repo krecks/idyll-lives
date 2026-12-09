@@ -1,11 +1,6 @@
 //! Bikes and scooters under riders.
 
-/// What a thing to ride is, as drawn ridden.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MountKind {
-    Bike,
-    Scooter,
-}
+pub use client_base::content_types_a::VehicleKind;
 
 /// The rider's clips (`characters::clips::rides`): sat on a grown-up's bike or a child's, or stood on an e-scooter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,7 +48,7 @@ pub struct Cranks {
 /// A thing to ride, as drawn ridden.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Mount {
-    pub kind: MountKind,
+    pub kind: VehicleKind,
     pub clip: MountClip,
     /// Where the rider is over it: a bike's saddle top where they sit, an e-scooter's deck between the feet (x, height).
     pub seat: (f64, f64),
@@ -100,7 +95,7 @@ pub const MOUNTS: [(&str, Mount); 7] = [
     (
         "bicycle",
         Mount {
-            kind: MountKind::Bike,
+            kind: VehicleKind::Bike,
             clip: MountClip::RideBike,
             seat: (-0.3, 0.85),
             grips: (0.2, 0.975, 0.272),
@@ -112,7 +107,7 @@ pub const MOUNTS: [(&str, Mount); 7] = [
     (
         "bicycleChild",
         Mount {
-            kind: MountKind::Bike,
+            kind: VehicleKind::Bike,
             clip: MountClip::RideBikeChild,
             seat: (-0.17, 0.52),
             grips: (0.16, 0.66, 0.2),
@@ -124,7 +119,7 @@ pub const MOUNTS: [(&str, Mount); 7] = [
     (
         "mountainBike",
         Mount {
-            kind: MountKind::Bike,
+            kind: VehicleKind::Bike,
             clip: MountClip::RideBike,
             seat: (-0.34, 0.865),
             grips: (0.35, 0.958, 0.235),
@@ -136,7 +131,7 @@ pub const MOUNTS: [(&str, Mount); 7] = [
     (
         "roadBike",
         Mount {
-            kind: MountKind::Bike,
+            kind: VehicleKind::Bike,
             clip: MountClip::RideBike,
             seat: (-0.35, 0.89),
             grips: (0.305, 0.8, 0.205),
@@ -148,7 +143,7 @@ pub const MOUNTS: [(&str, Mount); 7] = [
     (
         "cargoBike",
         Mount {
-            kind: MountKind::Bike,
+            kind: VehicleKind::Bike,
             clip: MountClip::RideBike,
             seat: (-0.835, 0.865),
             grips: (-0.12, 0.972, 0.272),
@@ -160,7 +155,7 @@ pub const MOUNTS: [(&str, Mount); 7] = [
     (
         "eBike",
         Mount {
-            kind: MountKind::Bike,
+            kind: VehicleKind::Bike,
             clip: MountClip::RideBike,
             seat: (-0.32, 0.87),
             grips: (0.235, 0.988, 0.26),
@@ -172,7 +167,7 @@ pub const MOUNTS: [(&str, Mount); 7] = [
     (
         "eScooter",
         Mount {
-            kind: MountKind::Scooter,
+            kind: VehicleKind::Scooter,
             clip: MountClip::RideScooter,
             seat: (-0.01, 0.125),
             grips: (0.284, 1.03, 0.23),

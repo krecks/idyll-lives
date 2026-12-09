@@ -1,6 +1,6 @@
 //! Build: walls, rooms, fences, doors, windows and gates by drag or click-then-click; Remove; Paint; Floor; Move room.
 
-use super::{BuildBuy, Edge, Point, axis_of, edge_of, is_diagonal, preview_axis, send, tile_of};
+use super::{BuildBuy, Edge, Point, axis_of, edge_of, is_diagonal, send, tile_of};
 use crate::session::Effect;
 use crate::state::{BuildTool, Game};
 use client_base::js;
@@ -709,7 +709,7 @@ impl BuildBuy {
         let shown: Vec<PaintPreviewFace> = faces
             .iter()
             .map(|f| PaintPreviewFace {
-                axis: preview_axis(f.axis),
+                axis: f.axis,
                 x: f.x,
                 z: f.z,
                 side: f.side,
@@ -1024,7 +1024,7 @@ impl BuildBuy {
                 && garages.iter().flat_map(|g| g.iter()).any(|g| {
                     client_worldgen::garage::edge_in_garage(
                         &super::site::plan_of(g),
-                        super::site::garage_axis(e.axis),
+                        e.axis,
                         e.x,
                         e.z,
                     )

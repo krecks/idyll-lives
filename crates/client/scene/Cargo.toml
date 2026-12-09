@@ -12,6 +12,8 @@ client-worldgen = { path = "../worldgen" }
 libm = "0.2"
 serde.workspace = true
 serde_json.workspace = true
+# (The walking pace residents' doors open by.)
+sim-types = { path = "../../sim-types" }
 
 [dev-dependencies]
 # The road tests derive the junctions from the roads (`junctions_derive`).

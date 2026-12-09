@@ -59,7 +59,7 @@ step() {
     # (The long runs only with SLOW_TESTS: `#[cfg_attr(not(feature = "slow-tests"), ignore)]`.) Then
     # tickbench, which `cargo test` only compiles, run once (the tests' build, so its timings are rough).
     sim)
-      "${run_tests[@]}" -p sim-core -p content-pack --locked ${SLOW_TESTS:+--features slow-tests}
+      "${run_tests[@]}" -p sim-core -p content-pack -p sim-types --locked ${SLOW_TESTS:+--features slow-tests}
       cargo run -p sim-core --example tickbench --locked ${SLOW_TESTS:+--features slow-tests}
       ;;
     # The Rust client's crates (crates/client/*, the sim worker): their unit and golden tests (the goldens the

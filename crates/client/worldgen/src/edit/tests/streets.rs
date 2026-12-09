@@ -22,8 +22,7 @@ use crate::town_check::town_problems;
 use crate::town_types::{Facing, LotSize, PlotSlot, SlotKind};
 use crate::world::{AVENUE_WAYS, avenue_name};
 use client_base::protocol_town::{
-    ParkingBay, RoadCrossing, RoadEnd, RoadKind, RoadPlan, TownArea, TownAreaKind, WorldZone,
-    ZoneKind,
+    AreaKind, ParkingBay, RoadCrossing, RoadEnd, RoadKind, RoadPlan, TownArea, WorldZone, ZoneKind,
 };
 use client_base::road_kinds::oneway_of;
 
@@ -166,7 +165,7 @@ fn town(river: f64) -> NeighbourhoodDraft {
         open: Some(OpenWorldDraft {
             areas: vec![TownArea {
                 name: "Ashby".into(),
-                kind: TownAreaKind::Hamlet,
+                kind: AreaKind::Hamlet,
                 x: 50.0,
                 z: 50.0,
                 w: 300.0,

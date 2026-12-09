@@ -477,7 +477,7 @@ pub fn fill_plan(
     };
     let mut village_first: HashSet<usize> = HashSet::new();
     for (k, a) in areas.iter().enumerate() {
-        if k == 0 || a.kind != client_base::protocol_town::TownAreaKind::Hamlet {
+        if k == 0 || a.kind != client_base::protocol_town::AreaKind::Hamlet {
             continue;
         }
         let at = middle(k);
@@ -872,7 +872,7 @@ mod tests {
     };
     use crate::town::{AssembleOptions, assemble_town, vacant_slots};
     use crate::town_types::Facing;
-    use client_base::protocol_town::{TownArea, TownAreaKind};
+    use client_base::protocol_town::{AreaKind, TownArea};
     use serde_json::{Value, json};
 
     /// A town of the shipped fixed houses on a grid: a main town of `size` homes (`rows` a row) and a village of twelve.
@@ -920,7 +920,7 @@ mod tests {
         }
         let area = |name: &str, x, z, w, d| TownArea {
             name: name.into(),
-            kind: TownAreaKind::Hamlet,
+            kind: AreaKind::Hamlet,
             x,
             z,
             w,

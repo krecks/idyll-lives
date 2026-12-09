@@ -1,7 +1,7 @@
 //! The zone brush and the layout's edits, on the layout town (the high street out both ways, Mill Lane off it, a river
 //! 30 m across, no lots, zones empty).
 
-use client_base::protocol_town::{RoadEnd, RoadKind, TownArea, TownAreaKind};
+use client_base::protocol_town::{AreaKind, RoadEnd, RoadKind, TownArea};
 use client_base::render_types::{LandCursorTone, UseKind};
 use client_worldgen::edit::Made;
 use client_worldgen::edit::uses::no_use_cells;
@@ -55,7 +55,7 @@ fn layout() -> NeighbourhoodDraft {
         open: Some(OpenWorldDraft {
             areas: vec![TownArea {
                 name: "Ashby".into(),
-                kind: TownAreaKind::Hamlet,
+                kind: AreaKind::Hamlet,
                 x: 50.0,
                 z: 50.0,
                 w: 300.0,
@@ -384,7 +384,7 @@ mod layout_edits {
         let mut open = draft.open.clone().unwrap();
         open.areas.push(TownArea {
             name: "Brook".into(),
-            kind: TownAreaKind::Hamlet,
+            kind: AreaKind::Hamlet,
             x: 240.0,
             z: 280.0,
             w: 80.0,

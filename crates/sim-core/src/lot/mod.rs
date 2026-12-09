@@ -53,15 +53,7 @@ impl Edge {
     }
 }
 
-/// Which way a diagonal wall runs across its tile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum DiagDir {
-    /// `/`: from corner `(x, z)` to `(x + 1, z + 1)`.
-    Dp,
-    /// `\`: from corner `(x, z + 1)` to `(x + 1, z)`.
-    Dn,
-}
+pub use sim_types::DiagDir;
 
 /// A diagonal wall across a tile: its direction and what stands there (never `Open`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -141,14 +133,7 @@ impl Side {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Axis {
-    /// Edge runs along x (horizontal, on a `z` grid line).
-    X,
-    /// Edge runs along z (vertical, on an `x` grid line).
-    Z,
-}
+pub use sim_types::Axis;
 
 /// Lot description as stored in lot JSON files.
 #[derive(Debug, Deserialize)]

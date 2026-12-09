@@ -16,7 +16,7 @@ use crate::units::SUN_UNITS;
 use bytemuck::{Pod, Zeroable};
 use client_base::content_types_a::{Light as LampLight, LightAim};
 use client_base::lens::WALL_HEIGHT;
-use client_base::protocol_build::{DiagonalAxis, DiagonalWall, ObjectPlacement};
+use client_base::protocol_build::{DiagDir, DiagonalWall, ObjectPlacement};
 use client_base::storeys::object_centre;
 use client_scene::look::LOOK;
 use client_scene::math::linear_hex;
@@ -90,12 +90,12 @@ pub struct RoomArea {
 }
 
 /// The centre (tile-local) of half `h` of a tile split by a diagonal.
-fn half_centroid(axis: DiagonalAxis, h: usize) -> (f64, f64) {
+fn half_centroid(axis: DiagDir, h: usize) -> (f64, f64) {
     match (axis, h) {
-        (DiagonalAxis::Dp, 0) => (2.0 / 3.0, 1.0 / 3.0),
-        (DiagonalAxis::Dp, _) => (1.0 / 3.0, 2.0 / 3.0),
-        (DiagonalAxis::Dn, 0) => (1.0 / 3.0, 1.0 / 3.0),
-        (DiagonalAxis::Dn, _) => (2.0 / 3.0, 2.0 / 3.0),
+        (DiagDir::Dp, 0) => (2.0 / 3.0, 1.0 / 3.0),
+        (DiagDir::Dp, _) => (1.0 / 3.0, 2.0 / 3.0),
+        (DiagDir::Dn, 0) => (1.0 / 3.0, 1.0 / 3.0),
+        (DiagDir::Dn, _) => (2.0 / 3.0, 2.0 / 3.0),
     }
 }
 
@@ -322,13 +322,8 @@ impl LampRooms {
                                 continue;
                             }
                             m.tiles[at] = a;
-                            m.halves[at] = b
-                                | SPLIT
-                                | if d.axis == DiagonalAxis::Dn {
-                                    SPLIT_DN
-                                } else {
-                                    0
-                                };
+                            m.halves[at] =
+                                b | SPLIT | if d.axis == DiagDir::Dn { SPLIT_DN } else { 0 };
                         }
                     }
                 }
@@ -650,7 +645,7 @@ mod tests {
         rooms[37] = 7;
         rooms[38] = 7;
         let diagonals = vec![DiagonalWall {
-            axis: DiagonalAxis::Dn,
+            axis: DiagDir::Dn,
             x: 3.0,
             z: 1.0,
             kind: OpeningKind::Window,

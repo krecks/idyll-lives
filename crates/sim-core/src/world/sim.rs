@@ -53,8 +53,8 @@ pub(crate) const UNREACHABLE: usize = 4;
 /// How long a resident remembers that someone was out of reach: people move, so not long (half a
 /// real second: as long as the one they wanted takes to walk a little way).
 pub(crate) const PERSON_UNREACHABLE_TICKS: u64 = crate::secs(0.5);
-/// Walking speed in tiles per tick (1.5 m per real second at 1×).
-pub(crate) const WALK_SPEED: f32 = 1.5 / TICKS_PER_SECOND as f32;
+/// Walking speed in tiles per tick (`WALK_PACE` m a real second at 1×).
+pub(crate) const WALK_SPEED: f32 = sim_types::WALK_PACE / TICKS_PER_SECOND as f32;
 /// How many times as fast a resident the player walks goes running (`Sim::running`).
 pub(crate) const RUN_FACTOR: f32 = 2.0;
 /// Idle time before a Sim picks something on its own: a beat seen standing there, a real second

@@ -11,6 +11,8 @@ libm = "0.2"
 # (`rc`: the town jobs' houses, `Arc`s, cross to and from the worker.)
 serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
+# The simulation's enums for what it reads of a town (`Axis`) and of a top (`Misfit`).
+sim-types = { path = "../../sim-types" }
 
 [features]
 # Test helpers (`junctions_derive`) for the tests of other crates.

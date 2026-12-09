@@ -9,7 +9,7 @@ use super::ground_depth;
 use crate::ground_shade::{TexelRect, rect_bounds, shade_reach};
 use crate::roads::road_meshes::road_tiles;
 use crate::roads::town_paving::{PavingWorld, town_paving};
-use client_base::protocol_build::{Axis, DiagonalAxis, DoorOrWindow, FenceKind, ObjectPlacement};
+use client_base::protocol_build::{Axis, DiagDir, DoorOrWindow, FenceKind, ObjectPlacement};
 use client_base::protocol_world::WorldStructure;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -20,7 +20,7 @@ pub struct LawnMask {
     pub width: usize,
     /// 1 indoors or under furniture; on a tile split by a diagonal wall, 2 or 3: only its half 0 or 1 indoors.
     pub hidden: Vec<u8>,
-    pub split_axis: HashMap<usize, DiagonalAxis>,
+    pub split_axis: HashMap<usize, DiagDir>,
 }
 
 /// Lawn flowers as drawn: each instance's original matrix and town tile (-1 outside the town), its matrix as drawn
@@ -40,10 +40,10 @@ pub struct LawnLayer<D> {
 
 /// Which half of a tile split by a diagonal wall (`axis`) a point (`fx`, `fz` within the tile) is in: a 'dp' wall's
 /// half 0 is fz < fx, a 'dn' wall's fx + fz < 1.
-pub fn split_half(axis: DiagonalAxis, fx: f64, fz: f64) -> u8 {
+pub fn split_half(axis: DiagDir, fx: f64, fz: f64) -> u8 {
     match axis {
-        DiagonalAxis::Dp => u8::from(fz >= fx),
-        DiagonalAxis::Dn => u8::from(fx + fz >= 1.0),
+        DiagDir::Dp => u8::from(fz >= fx),
+        DiagDir::Dn => u8::from(fx + fz >= 1.0),
     }
 }
 
@@ -346,10 +346,10 @@ pub fn hide_lawn<D>(
                 // The flower's position within its tile decides its half.
                 let fx = layer.base[k * 16 + 12] as f64 - (t % width) as f64;
                 let fz = layer.base[k * 16 + 14] as f64 - (t / width) as f64;
-                let axis = split_axis.get(&t).copied().unwrap_or(DiagonalAxis::Dp);
+                let axis = split_axis.get(&t).copied().unwrap_or(DiagDir::Dp);
                 let half = split_half(axis, fx, fz);
                 // Flowers right at the wall would poke through it.
-                let near_wall = (if axis == DiagonalAxis::Dp {
+                let near_wall = (if axis == DiagDir::Dp {
                     (fx - fz).abs()
                 } else {
                     (fx + fz - 1.0).abs()
@@ -666,7 +666,7 @@ fn built_changes(
         was.diagonals.as_ref().unwrap_or(&none),
         world.diagonals.as_ref().unwrap_or(&none),
         |d| {
-            ((((d.z * ww + d.x) * 2.0 + if d.axis == DiagonalAxis::Dp { 1.0 } else { 0.0 }) * 2.0
+            ((((d.z * ww + d.x) * 2.0 + if d.axis == DiagDir::Dp { 1.0 } else { 0.0 }) * 2.0
                 + if d.rooms[0] != 0.0 { 1.0 } else { 0.0 })
                 * 2.0
                 + if d.rooms[1] != 0.0 { 1.0 } else { 0.0 }) as i64

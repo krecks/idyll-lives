@@ -5,7 +5,7 @@ use std::sync::{Arc, OnceLock};
 
 use client_base::noise::mulberry32;
 use client_base::protocol_town::TownArea;
-use client_base::protocol_town::{TownAreaKind, TownSize, Villages};
+use client_base::protocol_town::{AreaKind, TownSize, Villages};
 use client_base::protocol_ui::Lifespan;
 use client_base::protocol_world::GameKind;
 use client_worldgen::flats::{flat_name, flats_template};
@@ -574,7 +574,7 @@ mod move_in {
         let areas = vec![
             TownArea {
                 name: "Grid".into(),
-                kind: TownAreaKind::Hamlet,
+                kind: AreaKind::Hamlet,
                 x: 0.0,
                 z: 0.0,
                 w: 320.0,
@@ -582,7 +582,7 @@ mod move_in {
             },
             TownArea {
                 name: "Outlying".into(),
-                kind: TownAreaKind::Hamlet,
+                kind: AreaKind::Hamlet,
                 x: 600.0,
                 z: 40.0,
                 w: 160.0,

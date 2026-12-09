@@ -23,16 +23,7 @@ use std::collections::BinaryHeap;
 
 use crate::lot::{CHUNK, Lot, OUTDOORS};
 
-/// How a stair is shaped (content `stair`, see `ObjectDef::stair`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum StairShape {
-    /// A straight flight, one tile wide: entered from the tile in front of its bottom step.
-    #[default]
-    Flight,
-    /// A spiral in a square footprint: its steps wind round the square, and it is walked onto
-    /// from any side.
-    Spiral,
-}
+pub use sim_types::StairShape;
 
 /// The most steps a stair may have: a four-tile flight's four, or a spiral's four, with room to
 /// spare.

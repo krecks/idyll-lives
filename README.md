@@ -130,6 +130,7 @@ Main thread (client-shell)      Client worker (client)                 Sim worke
 |---|---|---|
 | `crates/sim-core` | All game rules: needs, AI, pathfinding, town, social life, saves, geometry generation | Know about browsers, rendering or asset files |
 | `crates/content-pack` | Merging the content files (`base.json` and its includes), for the simulation and the client's tests | Know about anything but JSON |
+| `crates/sim-types` | The enums the content files and the wire carry, the same on both sides (a wall's axis, a road's kind, a pose), for the simulation and the client | Hold rules, or a shape whose numbers differ between the two |
 | `crates/sim-worker` | The simulation's worker loop and its wire | Contain game logic |
 | `crates/sound` | Every sound the game makes, synthesised (loops, music, birdsong, footsteps, blips, the rooms' reverb) | Know about the simulation or the page |
 | `crates/voice` | The residents' voices: phonemes for mouth shapes and the sound shaped around the voice model | Know about the simulation or the page |

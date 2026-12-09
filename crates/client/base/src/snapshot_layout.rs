@@ -309,9 +309,9 @@ pub struct TickRates {
 /// The running sim's rates for what reads a tick without a layout to hand; before the first game, sim-core's as of
 /// writing. (`tick_clock_with` takes the rates a caller has.)
 pub const TICK_RATES: TickRates = TickRates {
-    ticks_per_second: 60.0,
-    ticks_per_minute: 75.0,
-    drive_scale: 4.0,
+    ticks_per_second: sim_types::TICKS_PER_SECOND as f64,
+    ticks_per_minute: sim_types::TICKS_PER_MINUTE as f64,
+    drive_scale: sim_types::DRIVE_SCALE as f64,
 };
 
 /// Day 1 starts at 08:00 (sim-core `clock.rs`).
@@ -391,15 +391,6 @@ mod tests {
                 drive_scale: 4.0
             }
         );
-        assert_eq!(
-            TICK_RATES.ticks_per_second,
-            f64::from(sim_core::TICKS_PER_SECOND)
-        );
-        assert_eq!(
-            TICK_RATES.ticks_per_minute,
-            sim_core::TICKS_PER_MINUTE as f64
-        );
-        assert_eq!(TICK_RATES.drive_scale, f64::from(sim_core::DRIVE_SCALE));
     }
 
     #[test]

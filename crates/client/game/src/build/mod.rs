@@ -27,14 +27,14 @@ use crate::session::{Effect, Seen};
 use crate::state::{BuildTab, BuildTool, Game, GameMode};
 use client_base::content_index::Content;
 use client_base::protocol_build::{
-    Axis, DiagonalAxis, DoorOrWindow, EdgeAxis, EdgeEdit, EdgeKind, FenceKind, ObjectPlacement,
+    Axis, DiagDir, DoorOrWindow, EdgeAxis, EdgeEdit, EdgeKind, FenceKind, ObjectPlacement,
     OpeningKind,
 };
 use client_base::protocol_command::Command;
 use client_base::protocol_town::{LotsAndFlats, PlotInfo, flat_of};
 use client_base::render_types::{
-    BuildEffect, EdgeAxis as PreviewAxis, EdgePreview, EdgePreviewKind, GaragePreview,
-    PaintPreviewFace, PlacementGhost, PorchPreview, ResizeHandle, ViewRect,
+    BuildEffect, EdgePreview, GaragePreview, PaintPreviewFace, PlacementGhost, PorchPreview,
+    ResizeHandle, ViewRect,
 };
 use client_base::storeys::{StoreyLayout, ground_depth, storey_row};
 use client_worldgen::surfaces as surf;
@@ -881,8 +881,8 @@ impl BuildBuy {
         }
         for d in world.diagonals.iter().flat_map(|d| d.iter()) {
             let axis = match d.axis {
-                DiagonalAxis::Dp => EdgeAxis::Dp,
-                DiagonalAxis::Dn => EdgeAxis::Dn,
+                DiagDir::Dp => EdgeAxis::Dp,
+                DiagDir::Dn => EdgeAxis::Dn,
             };
             let k = key(axis, d.x, d.z);
             let kind = match d.kind {
@@ -914,28 +914,12 @@ fn wall_axis(a: Axis) -> EdgeAxis {
     }
 }
 
-fn preview_axis(a: EdgeAxis) -> PreviewAxis {
-    match a {
-        EdgeAxis::H => PreviewAxis::H,
-        EdgeAxis::V => PreviewAxis::V,
-        EdgeAxis::Dp => PreviewAxis::Dp,
-        EdgeAxis::Dn => PreviewAxis::Dn,
-    }
-}
-
 fn preview_edge(e: &EdgeEdit) -> EdgePreview {
     EdgePreview {
-        axis: preview_axis(e.axis),
+        axis: e.axis,
         x: e.x,
         z: e.z,
-        kind: match e.kind {
-            EdgeKind::Wall => EdgePreviewKind::Wall,
-            EdgeKind::Door => EdgePreviewKind::Door,
-            EdgeKind::Window => EdgePreviewKind::Window,
-            EdgeKind::Open => EdgePreviewKind::Open,
-            EdgeKind::Fence => EdgePreviewKind::Fence,
-            EdgeKind::Gate => EdgePreviewKind::Gate,
-        },
+        kind: e.kind,
         form: e.form,
         style: e.style,
         cover: e.cover,

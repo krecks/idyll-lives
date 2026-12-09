@@ -126,16 +126,7 @@ pub fn riders(content: &Content, objects: &[ObjectInstance], host: u32) -> Vec<u
         .collect()
 }
 
-/// Why a thing can't stand somewhere on a surface.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Misfit {
-    /// Nothing with a top under it.
-    NoTop,
-    /// It would hang over a top's edge (or into the margin along it).
-    OverEdge,
-    /// Something else stands there.
-    Crowded,
-}
+pub use sim_types::Misfit;
 
 /// Where a thing of `radius` standing with its middle at `p` would stand: the host whose top
 /// takes the whole disc, with nothing else standing in it (`extra`: more things on surfaces,

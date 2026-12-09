@@ -7,7 +7,7 @@ use std::f64::consts::PI;
 use client_base::content_index::Content;
 use client_base::js;
 use client_base::pmath;
-use client_base::protocol_town::{RoadEnd, RoadKind, RoadPlan, TownArea, TownAreaKind, ZoneKind};
+use client_base::protocol_town::{AreaKind, RoadEnd, RoadKind, RoadPlan, TownArea, ZoneKind};
 
 use super::ground::{entries_of, open_without_bays, town_ground, whole_parks, without_bays};
 use super::lots::{removal_refused, remove_lots, renumber, with_lot_place};
@@ -1347,7 +1347,7 @@ pub fn place_village(
     let mut next_open = open.clone();
     next_open.areas.push(TownArea {
         name: plan.name.clone(),
-        kind: TownAreaKind::Hamlet,
+        kind: AreaKind::Hamlet,
         x: plan.rect.x,
         z: plan.rect.z,
         w: plan.rect.w,
