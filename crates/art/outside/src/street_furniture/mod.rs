@@ -102,7 +102,7 @@ pub fn family() -> Family {
             "The street furniture (crates/art/outside/src/street_furniture, built by cargo art): the street lamp, the \
              park bench, the drinking fountain, the litter bin, the taxi rank's shelter, the post box, the notice \
              board, the phone box, the town fountain and the founder's statue; and the traffic light (not buyable: \
-             render/pc/signals.ts draws one at each signal head the sim has) and the motorway's direction sign (not \
+             crates/client/render/src/signal_draw.rs draws one at each signal head the sim has) and the motorway's direction sign (not \
              buyable: the street stands it by the motorway's exits and ramps). Listed in the base manifest's packs. The \
              materials map onto the game's finishes so a model costs one draw call per finish group. Each has a far \
              version for the town overview. The lamp's lantern, the phone box's signs and the taxi rank's sign glow at \

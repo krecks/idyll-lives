@@ -91,7 +91,7 @@ pub fn family() -> Family {
             "The garden decor (crates/art/nature/src/garden_decor, built by cargo art): a gnome, a bird \
              bath, a two-tier fountain, a stone lantern, a wheelbarrow planter and boulders. Listed in \
              the base manifest's packs. Each file's materials map by name onto the game's finishes \
-             (`materials`, see render/pc/models.ts), so a model costs one draw call per finish group \
+             (`materials`), so a model costs one draw call per finish group \
              and lights like the rest of the garden.",
         )
         .pack("gardenDecor")

@@ -84,7 +84,7 @@ pub fn family() -> Family {
          the planter with its little tree, the flower tub, the street-name sign, the taxi rank's sign, \
          the car park's P sign, \
          the door pot, the garden path light and the flower clump that \
-         render/pc/street.ts draws as thin instances along the kerbs and front gardens. Listed \
+         the street (crates/client/scene/src/street) places as instances along the kerbs and front gardens. Listed \
          in the base manifest's packs. Each has a far version for the town overview. Leaves and \
          flowers are on the foliage finish, so they sway in the wind; the path light's lens glows at \
          night.",
