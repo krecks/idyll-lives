@@ -1,5 +1,4 @@
-//! The sim worker (RUST-PLAN.md 1.1): sim-core stepped at 60 a second, whatever the frame rate. A port of
-//! web/src/core/sim.worker.ts (A-03). Publishes:
+//! The sim worker: sim-core stepped at 60 a second, whatever the frame rate. Publishes:
 //! - a render snapshot every step, into the shared triple buffer (`client_web::sab`),
 //! - a UI view at ~10 Hz,
 //! - world structure (geometry, placements) when it changes: what changed, at most every `WORLD_INTERVAL_MS`
@@ -9,7 +8,7 @@
 //! own scope (`{ type: "saveNow", why }`: the page is going, or the client stopped). The page keeps one sim worker:
 //! an `init` replaces the game, `end` lets it go.
 //!
-//! Failures, as the TS's: a panic (the build aborts) ends the game for good: the panic hook tells the client what
+//! Failures: a panic (the build aborts) ends the game for good: the panic hook tells the client what
 //! panicked (a save that panicked as it loaded is `failed`, kept), and nothing calls into the simulation again. Any
 //! other error fails just its request, or is told to the player.
 
@@ -87,8 +86,8 @@ fn say(json: &str, parts: &[JsValue]) {
 }
 
 /// A message as the client reads it (`FromWorker`, externally tagged: serde reads the variant straight from the
-/// text, where protocol.ts's `{ type, ... }` would have it buffer the whole world first): `head` written as the TS's
-/// message (`{"type": kind, ...}`) becomes `{kind: {...}}`, with `fields` added, each a JSON text the simulation
+/// text, where an internally tagged `{ type, ... }` would have it buffer the whole world first): `head` written as
+/// `{"type": kind, ...}` becomes `{kind: {...}}`, with `fields` added, each a JSON text the simulation
 /// wrote (not parsed again here).
 pub fn wire(mut head: Value, fields: &[(&str, &str)]) -> String {
     let kind = head
@@ -444,7 +443,7 @@ impl Sim {
             ToWorker::WaterMask { request_id } => {
                 let mask = self.game().water_mask();
                 let head = wire(json!({ "type": "waterMask", "requestId": request_id }), &[]);
-                // (The mask's own fields beside the id, as the TS spread them.)
+                // (The mask's own fields beside the id.)
                 say(
                     &format!("{},{}}}", &head[..head.len() - 2], &mask[1..]),
                     &[],

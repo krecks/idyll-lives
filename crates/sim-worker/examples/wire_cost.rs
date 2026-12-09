@@ -81,7 +81,7 @@ fn main() {
         &mut first,
     );
     first.worker += built;
-    // (`WIRE_DUMP=<dir>`: the first world and the largest items message written there, for the TS's counterpart.)
+    // (`WIRE_DUMP=<dir>`: the first world and the largest items message written there.)
     let dump = std::env::var("WIRE_DUMP").ok();
     if let Some(dir) = &dump {
         std::fs::write(format!("{dir}/world.json"), &whole).unwrap();

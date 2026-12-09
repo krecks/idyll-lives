@@ -1,5 +1,5 @@
-//! A-03's review of wave 0's wire types (W0-003 to W0-010) against what the simulation really sends: the village
-//! save's messages, read by client-base's types and written back, must say what they said.
+//! The wire types against what the simulation really sends: the village save's messages, read by client-base's
+//! types and written back, must say what they said.
 
 use client_base::protocol_build::ItemPlacement;
 use client_base::protocol_ui::{Catalog, SocialEvent, SocialOption, UiUpdate};
@@ -37,8 +37,8 @@ fn village() -> Game {
     Game::from_save(&content(), &save).unwrap_or_else(|e| panic!("{}", e.message))
 }
 
-/// Numbers as f64 (the TS has one number type; serde_json keeps 1 and 1.0 apart), nulls dropped from objects (an
-/// `Option` without a null of its own writes none back: the same to the TS's readers, which test for both).
+/// Numbers as f64 (JSON has one number type; serde_json keeps 1 and 1.0 apart), nulls dropped from objects (an
+/// `Option` without a null of its own writes none back: the same to a reader that takes either).
 fn plain(v: Value) -> Value {
     match v {
         Value::Number(n) => serde_json::json!(n.as_f64().unwrap()),

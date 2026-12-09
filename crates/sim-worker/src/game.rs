@@ -1,11 +1,10 @@
 //! The game the worker runs: sim-core's `World` with what the worker keeps beside it (the snapshot buffer, what the
-//! UI and the renderer were last sent). A port of crates/sim-wasm's `Game` without its bindings (sim-wasm goes at
-//! the switch); the worker calls it in Rust, so its answers stay Rust values and JSON texts.
+//! UI and the renderer were last sent). The worker calls it in Rust, so its answers stay Rust values and JSON texts.
 
 use sim_core::save::{OLDEST_SAVE_VERSION, SAVE_VERSION};
 use sim_core::{Command, Content, Error, World, mesh, snapshot, view};
 
-/// Why a save can't be opened (protocol.ts `SaveProblem`). The menu keeps one from a newer version, and one this
+/// Why a save can't be opened. The menu keeps one from a newer version, and one this
 /// version failed to load (a later version may open it); it removes one that is too old or damaged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SaveProblem {
