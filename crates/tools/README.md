@@ -32,7 +32,7 @@ arguments; this page is the map of both.
 | `cargo review` | The authenticity review's first pass over every buyable object: `sizes`, `uses`; and `colours`, every model's colours against what real surfaces reflect (2 % to 80 % of the light, a metal at least 45 %; glass left out): a report of those outside; `facets`, `edges`, `texels`, reports over every model. |
 | `cargo tex` | The texture scripts: `clouds`, `synth` (every surface map, generated in code), `materials`, `leafcards` (the trees' leaf-card atlas, drawn on `artkit`). |
 | `cargo pins` | Accepted parts of the game held by their SHA-256 (`tools/pins/pins.json`: a file, a marked region or an `export const`), so work on something else can't change them by the way. `--list`, `--update`, `--add`. |
-| `cargo shots` | Numbers from the bench's pictures: `stats` (brightness, clipping, saturation, how much is one tone, contrast at four sizes), `steady` (how much a picture changes when the camera moves a quarter of a pixel), `compare` (how many pixels differ between two shot folders, with pictures of where; `render.mjs --compare` runs it) and `sheet` (pictures of the same name from several folders tiled side by side under their names; `looks.mjs` and `play.mjs` run it). |
+| `cargo shots` | Numbers from the bench's pictures: `stats` (brightness, clipping, saturation, how much is one tone, contrast at four sizes), `steady` (how much a picture changes when the camera moves a quarter of a pixel), `compare` (how many pixels differ between two shot folders, with pictures of where; `cargo webbench render --compare` runs it) and `sheet` (pictures of the same name from several folders tiled side by side under their names; `cargo webbench render --looks` runs it). |
 | `cargo world-map` | Draws the sample worlds (`cargo world-sample`'s output) from above, north up as the game shows them, an SVG each and an index page: an avenue with its median, a one-way road with arrows the way cars go. |
 | `cargo release-version` | One version for the whole game. Prints it and fails if `web/package.json`, `Cargo.toml` and `Cargo.lock` differ (CI runs this); with an argument, sets all of them. Not `cargo version`: that is cargo's own. |
 | `cargo licenses` | `THIRD-PARTY-LICENSES.txt`, written by `cargo site`. |
@@ -90,7 +90,6 @@ Numbers to know:
 
 | Tool | Why |
 |---|---|
-| `tools/bench/*.mjs` | Playwright: they drive a real browser and time the render. What they do with the pictures afterwards is `cargo shots`. |
 | `tools/art/validate.ts` | It runs the Khronos glTF validator (`cargo check-glb --validate`), which is a JavaScript package. |
 | `tools/ci-changes.sh` | CI's `changes` job checks out only this script and installs no Rust, and every job waits on it. |
 | `tools/ci-local.sh`, `tools/bench/tiers.sh` | A few lines of shell each, running cargo and Bun. |

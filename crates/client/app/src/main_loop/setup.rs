@@ -9,8 +9,6 @@
 mod editor;
 mod faces;
 mod home;
-#[cfg(feature = "bench")]
-pub(crate) mod land_hooks;
 mod land_stage;
 mod land_view;
 mod move_town;
@@ -54,11 +52,7 @@ use std::sync::Arc;
 use std::task::{Poll, Waker};
 
 pub use faces::Faces;
-#[cfg(feature = "bench")]
-pub use land_stage::HOOKS as LAND_HOOKS;
 pub use land_stage::LandStage;
-#[cfg(feature = "bench")]
-pub use land_stage::tool_named as land_tool_named;
 pub use land_view::copy_rect;
 pub use stage::Stage;
 
@@ -782,18 +776,6 @@ impl NewGame {
         self.stage_view().is_some_and(|v| v.draw_top(frame, top))
     }
 
-    /// A `__land` hook called (bench builds): answered by the land stage. Whether it was one.
-    #[cfg(feature = "bench")]
-    pub fn land_hook(
-        &mut self,
-        id: u32,
-        name: &str,
-        args: &str,
-        link: &client_web::worker::Link,
-    ) -> bool {
-        self.land_stage.hook(id, name, args, link)
-    }
-
     /// The land stage's share of the frame (steps 1 and 2): the step's land asked for (step 1's, else step 2's layout
     /// on it), Shape's editor surveyed, framed whole into the view beside the side panel.
     #[allow(clippy::too_many_arguments)]
@@ -806,7 +788,6 @@ impl NewGame {
         frame: client_base::render_types::ShotFrame,
         reduced: bool,
         back: bool,
-        link: &client_web::worker::Link,
     ) -> bool {
         let shown = match self.ui.step {
             Step::Land => self
@@ -846,12 +827,9 @@ impl NewGame {
         );
         #[cfg(feature = "bench")]
         {
-            self.land_stage.answer_waiting(link);
             self.stage_said = serde_json::json!({ "up": self.land_up(), "land": self.land_stage.view.shown(),
                 "distance": self.land_stage.distance(), "busy": self.land_stage.view.busy() });
         }
-        #[cfg(not(feature = "bench"))]
-        let _ = link;
         more
     }
 
@@ -952,7 +930,6 @@ impl NewGame {
                 frame,
                 reduced,
                 back,
-                link,
             );
         }
         // (The layout's land under the town being made: `land_up`.)
@@ -966,7 +943,6 @@ impl NewGame {
                 frame.clone(),
                 reduced,
                 back,
-                link,
             );
         #[cfg(feature = "bench")]
         let shot_box = [frame.left, frame.top, frame.right, frame.bottom].map(|v| v / k);
@@ -1097,23 +1073,6 @@ impl NewGame {
 
     /// What the player asked for, done.
     pub fn act(&mut self, now: f64, link: &client_web::worker::Link) -> Option<NewGameRequest> {
-        // (Bench builds: `window.__townEditor`, answered by `editor_hook`.)
-        #[cfg(feature = "bench")]
-        if !std::mem::replace(&mut self.te.hooked, true) {
-            link.to_shell(&client_web::worker::ToShell::Hooks(
-                [
-                    "draft",
-                    "settling",
-                    "state",
-                    "bench",
-                    "hover",
-                    "startFrames",
-                    "stopFrames",
-                ]
-                .map(|m| format!("__townEditor.{m}"))
-                .to_vec(),
-            ));
-        }
         self.editor_act();
         // (An editor tool taken up puts "Move the town" down.)
         if self.ui.moving && self.te.tool_in_hand() {
@@ -1857,7 +1816,7 @@ impl NewGame {
         })
     }
 
-    /// The main town's high street (`create.mjs` `closeTo('centre')`): the middle of the compact shop with flats over it
+    /// The main town's high street (`__shell.setup.stage.centre`): the middle of the compact shop with flats over it
     /// with the most others within 50 m, else the middle of the main town's centre; ground x, z.
     #[cfg(feature = "bench")]
     fn centre_target(&mut self) -> Option<[f64; 2]> {

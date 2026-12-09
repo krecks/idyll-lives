@@ -5,7 +5,8 @@ rustflags = ["-C", "target-feature=+simd128"]
 
 # The repo's tools, run from the repo root: ll-tools (crates/tools), which runs the simulation's and the client's
 # code, and the light commands in ll-dev (crates/dev: serve, site, client-loader, assets, pins, the release work),
-# which build on neither, so an edit to those builds none of them again. Their Python and JavaScript predecessors
+# which build on neither, so an edit to those builds none of them again, and the browser benches in ll-bench
+# (crates/bench), which drive Chromium over CDP. Their Python and JavaScript predecessors
 # are gone. The release and fetch tools (fetch-llm, fetch-voice, licenses, release-version) are unoptimised: they
 # wait on the network, so a release build would only cost minutes of compiling. The rest build in the `tools`
 # profile (Cargo.toml: release without fat LTO), as their tests do.
@@ -38,3 +39,4 @@ sounds = "run -q -p ll-tools --profile tools --bin sounds --"
 sounds-time = "run -q -p ll-tools --profile tools --bin sounds-time --"
 world-map = "run -q -p ll-tools --profile tools --bin world-map --"
 world-sample = "run -q -p ll-tools --profile tools --bin world-sample --"
+webbench = "run -q -p ll-bench --profile tools --bin webbench --"

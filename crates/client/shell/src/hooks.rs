@@ -10,7 +10,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
 
-/// Arguments a hook takes at most (`__land.stroke(tool, points, radius, strength, height, dt)`).
+/// Arguments a hook takes at most.
 const MOST_ARGS: usize = 6;
 
 thread_local! {

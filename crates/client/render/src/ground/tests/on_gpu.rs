@@ -1,6 +1,6 @@
 //! The ground on this machine's GPU, in a lot: the levels not drawn let go (the one drawn kept) as the core's rows
 //! have it, a stamp written into the levels in place, and the stamp's time
-//! (`land.mjs`' counterpart: `cargo test -p client-render --release --lib -- --ignored ground_stamp --nocapture`).
+//! (`cargo test -p client-render --release --lib -- --ignored ground_stamp --nocapture`).
 
 use super::fixtures::{SIDE, plain};
 use crate::frame::Diag;
@@ -216,7 +216,7 @@ fn a_stamp_writes_only_its_tiles_rows_in_place() {
     draw(&mut renderer, &mut lot, 33.0);
 }
 
-/// A brush's stamp as `land.mjs` strokes them (a point a frame, 9 samples across: an 18 m brush), timed: the heights
+/// A brush's stamp as a stroke stamps them (a point a frame, 9 samples across: an 18 m brush), timed: the heights
 /// of the tiles round it worked out again and the rows of the levels they draw written into the core's buffer.
 #[test]
 #[ignore]

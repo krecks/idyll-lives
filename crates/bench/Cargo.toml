@@ -1,0 +1,21 @@
+[package]
+name = "ll-bench"
+description = "The browser benches (`cargo webbench`): Chromium driven over the DevTools protocol through the client's bench hooks. Apart from ll-dev so the dev server's crate stays light. Never shipped."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "webbench"
+path = "src/main.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+# CDP, not WebDriver: the benches read Performance.getMetrics, memory dumps and network events.
+chromiumoxide = "0.9"
+flate2 = "1"
+futures = "0.3"
+regex = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "process", "io-util"] }

@@ -40,12 +40,7 @@ fn run(kind: &str, pass: &mut Pass, input: &[u8]) -> Result<Vec<u8>, Stop> {
         "land-shade" => client_render::ground::shade_job(input).map_err(Stop::Failed),
         // (A lot's model files, read while the client builds the rest of the lot.)
         "model-read" => client_render::assets::model::read_job(input).map_err(Stop::Failed),
-        #[cfg(feature = "bench")]
-        "probe" => probe(pass, input),
-        _ => {
-            let _ = (pass, input);
-            Err(Stop::Failed(format!("{kind}: no such job")))
-        }
+        _ => Err(Stop::Failed(format!("{kind}: no such job"))),
     }
 }
 
@@ -60,30 +55,6 @@ fn sound(input: &[u8]) -> Result<Vec<u8>, Stop> {
     client_audio::made::Want::from_key(key)
         .made_bytes(rate)
         .ok_or_else(|| Stop::Failed(format!("sound: no sound {key}")))
-}
-
-/// `?probe=jobs`'s job (`main_loop/jobs_probe.rs`): `passes` passes of `ms` busy milliseconds each, a note after
-/// each when `notes`; `panic`: it panics; `content`: it answers with how many career categories the content has.
-#[cfg(feature = "bench")]
-fn probe(pass: &mut Pass, input: &[u8]) -> Result<Vec<u8>, Stop> {
-    let asked: serde_json::Value =
-        serde_json::from_slice(input).map_err(|e| Stop::Failed(e.to_string()))?;
-    let num = |key: &str| asked[key].as_f64().unwrap_or(0.0);
-    assert!(asked["panic"] != true, "the probe was asked to panic");
-    for i in 0..num("passes") as u32 {
-        pass.step()?;
-        let until = worker::now() + num("ms");
-        while worker::now() < until {}
-        if asked["notes"] == true {
-            pass.note(&i.to_le_bytes());
-        }
-    }
-    let careers = match asked["content"] == true {
-        true => pass.content()?.career_categories.len(),
-        false => 0,
-    };
-    let answer = serde_json::json!({ "passes": pass.passes(), "careers": careers });
-    Ok(answer.to_string().into_bytes())
 }
 
 fn content(blob: &JsValue) -> Result<Option<Content>, String> {

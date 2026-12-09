@@ -12,7 +12,7 @@ group. The keys are unchanged.
   from both sides, two faces back to back with their own vertices (6 triangles), so the camera draws only the 12 of
   the tuft's 24 triangles turned to it. A first build of closed three-sided blades had the old part's 36
   triangles but drew all of them, where the old part's thin cones are mostly degenerate tips and hidden caps:
-  it measured 0.9 ms more GPU time on WebGL (0.4 on WebGPU) over the village from afar (`render.mjs`, `wide`,
+  it measured 0.9 ms more GPU time on WebGL (0.4 on WebGPU) over the village from afar (`cargo webbench render`, `wide`,
   Medium); the ribbons measure the same as the old part. The blades are flat-shaded with their normals bent
   towards the sky (`mesh`'s `sky`, custom normals): near upright, they drew dark against the lawn from above,
   where the old part's cones read light.

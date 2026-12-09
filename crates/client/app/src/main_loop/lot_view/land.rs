@@ -101,54 +101,10 @@ impl client_game::session::LandMode for Adapter {
     }
 }
 
-/// The Land tab's hooks in the game (bench builds): `__land`, `__landDebug.settled`, and the street's
-/// reads `land.mjs` takes after a stroke.
-#[cfg(feature = "bench")]
-pub const HOOKS: [&str; 20] = [
-    "__land.stroke",
-    "__land.undo",
-    "__land.redo",
-    "__land.stats",
-    "__land.pick",
-    "__land.free",
-    "__land.heightAt",
-    "__land.refusal",
-    "__land.nearestRoad",
-    "__land.wet",
-    "__land.findFree",
-    "__land.findWater",
-    "__land.pan",
-    "__land.zoom",
-    "__land.simWet",
-    "__land.sample",
-    "__landDebug.settled",
-    "__streetBridges",
-    "__streetGap",
-    "__groundDrawn",
-];
-
-/// What came back off the frame: the water mask the survey asked for, a command's answer, `simWet`'s mask.
+/// What came back off the frame: the water mask the survey asked for, a command's answer.
 enum Got {
     Water(Result<WaterMask, String>),
     Sent(Result<(), String>),
-    #[cfg(feature = "bench")]
-    SimWet(u32, f64, f64, Result<WaterMask, String>),
-}
-
-/// A stroke scripted by `__land.stroke` in the game (bench builds): its call, brush, points, the frames' and stamps'
-/// times, and the patch it ended with once sent.
-#[cfg(feature = "bench")]
-struct Script {
-    id: u32,
-    brush: Brush,
-    points: Vec<[f64; 2]>,
-    next: usize,
-    frames: Vec<f64>,
-    stamps: Vec<f64>,
-    last: f64,
-    /// Seconds between the points, if the call gave them (else each frame's own, as the player's brush).
-    dt: Option<f64>,
-    sent: Option<(bool, Option<LandRect>)>,
 }
 
 /// The tab's state in the game (`Play::land`).
@@ -165,8 +121,6 @@ pub struct Tab {
     settled: Settled,
     /// The town the land is drawn under now, for the settler (`Town`).
     town: Town,
-    #[cfg(feature = "bench")]
-    script: Option<Script>,
 }
 
 /// What the host was asked for, done once the land mode's call returns (it holds the editor meanwhile).
@@ -419,15 +373,10 @@ impl LotView {
             && g.session.game.build.build_tab == BuildTab::Land;
         let events = std::mem::take(&mut g.land.queue.borrow_mut().events);
         let got = std::mem::take(&mut *g.land.inbox.borrow_mut());
-        #[cfg(feature = "bench")]
-        let scripted = g.land.script.is_some();
-        #[cfg(not(feature = "bench"))]
-        let scripted = false;
         if events.is_empty()
             && got.is_empty()
             && g.land.pending.is_empty()
             && !g.land.queue.borrow().stroking
-            && !scripted
             && !up
         {
             return false;
@@ -489,16 +438,6 @@ impl LotView {
                         tab.mode.survey_failed(&mut host);
                     }
                     Got::Sent(answer) => tab.mode.answered(answer, &mut host),
-                    #[cfg(feature = "bench")]
-                    Got::SimWet(id, x, z, mask) => {
-                        let wet = mask.map(|m| sim_wet(&m, x, z));
-                        let (ok, json) = match wet {
-                            Ok(w) => (true, w.to_string()),
-                            Err(why) => (false, why),
-                        };
-                        g.link
-                            .to_shell(&client_web::worker::ToShell::Answer { id, ok, json });
-                    }
                 }
             }
             for e in events {
@@ -523,26 +462,9 @@ impl LotView {
             }
             let held = tab.mode.frame(now, &mut host);
             tab.queue.borrow_mut().stroking = held;
-            #[cfg(feature = "bench")]
-            if let Some(s) = &mut tab.script {
-                script_frame(s, &mut tab.mode, now, &mut host, &g.link);
-                if s.sent.is_some_and(|(sent, _)| sent) && !host.game.build.land.busy {
-                    let s = tab.script.take().expect("there");
-                    let (_, rect) = s.sent.expect("ended");
-                    let refused = tab.mode.last_refusal.clone();
-                    let json = serde_json::json!({ "changed": rect.is_some(),
-                        "rect": rect.map(|r| serde_json::json!({ "i0": r.i0, "j0": r.j0, "i1": r.i1, "j1": r.j1 })),
-                        "hint": host.game.build.land.hint, "refused": refused, "frames": s.frames, "stamps": s.stamps });
-                    g.link.to_shell(&client_web::worker::ToShell::Answer {
-                        id: s.id,
-                        ok: true,
-                        json: json.to_string(),
-                    });
-                }
-            }
             asked.append(&mut host.asked);
         }
-        let more = g.land.queue.borrow().stroking || scripted;
+        let more = g.land.queue.borrow().stroking;
         for a in asked {
             self.land_asked(g, a, renderer, lower);
         }
@@ -747,68 +669,6 @@ impl LotView {
     }
 }
 
-/// Whether the 1 m tile at (`x`, `z`) is water to the simulation (`simWet`: the mask's runs of `[length, wet]`).
-#[cfg(feature = "bench")]
-fn sim_wet(m: &WaterMask, x: f64, z: f64) -> bool {
-    let k = (z.floor() * m.width + x.floor()) as i64;
-    let mut at = 0i64;
-    for run in m.water.chunks(2) {
-        let n = run[0] as i64;
-        if k < at + n {
-            return run.get(1).is_some_and(|w| *w != 0.0);
-        }
-        at += n;
-    }
-    false
-}
-
-/// The scripted stroke's frame: its next point stamped on the editor and drawn,
-/// the frames' and stamps' times; after the last, the stroke ended and its patch sent as the player's is.
-#[cfg(feature = "bench")]
-fn script_frame(
-    s: &mut Script,
-    mode: &mut LandMode,
-    now: f64,
-    host: &mut Host,
-    _link: &client_web::worker::Link,
-) {
-    if s.sent.is_some() {
-        return;
-    }
-    let t = client_web::worker::now();
-    let Some(e) = mode.current() else {
-        s.sent = Some((true, None));
-        return;
-    };
-    if s.next == 0 {
-        if let Some(rect) = e.begin(s.brush, s.points[0][0], s.points[0][1]) {
-            host.land_changed(&rect, false);
-        }
-    } else if s.next < s.points.len() {
-        s.frames.push(now - s.last);
-        let dt = s.dt.unwrap_or(((now - s.last) / 1000.0).min(0.1));
-        let [x, z] = s.points[s.next];
-        if let Some(rect) = e.move_to(x, z, dt) {
-            host.land_changed(&rect, false);
-        }
-    } else {
-        s.frames.push(now - s.last);
-        let id = e.end();
-        let rect = id.and_then(|id| e.patch(id)).map(|p| p.rect);
-        if let Some(r) = rect {
-            host.land_changed(&r, true);
-        }
-        if let Some(id) = id {
-            mode.commit(id, host);
-        }
-        s.sent = Some((true, rect));
-        return;
-    }
-    s.next += 1;
-    s.last = now;
-    s.stamps.push(client_web::worker::now() - t);
-}
-
 /// The land under the town moved or was taken on (a stroke, an undo or a redo done, a lot built): the
 /// street stands on the landscape's surface as solved now, one surface for the land and what stands on it, and plans
 /// again the chunks whose heights moved. Nothing when it stands on it already or the town is on flat land.
@@ -826,201 +686,4 @@ pub(super) fn street_on_land(
     if !s.stands_on(surface) {
         s.land_moved(surface.clone());
     }
-}
-
-/// The street's reads in the game (bench builds, for `land.mjs`): the landscape's surface
-/// (the built land the street, the pads and the paths sit on) against the street's and the terrain as drawn.
-#[cfg(feature = "bench")]
-impl LotView {
-    fn street_read(&self, name: &str, args: &[serde_json::Value]) -> serde_json::Value {
-        use serde_json::{Value, json};
-        let surface = self.ground.as_ref().and_then(|g| g.layout.surface.as_ref());
-        let street = self.street.as_ref().map(|s| s.borrow());
-        let points = || {
-            args.first()
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .map(|p| (p[0].as_f64().unwrap_or(0.0), p[1].as_f64().unwrap_or(0.0)))
-        };
-        match name {
-            // (The decks the street draws, and whether it stands on the landscape's surface.)
-            "__streetBridges" => {
-                let decks = street.as_ref().map_or(0, |s| s.bridge_count());
-                let on = matches!((&street, surface), (Some(st), Some(su)) if st.stands_on(su));
-                json!({ "decks": decks, "onLand": on })
-            }
-            // (How far the street's heights stand off the landscape's surface at the points, m, the most; null with none.)
-            "__streetGap" => match (&street, surface) {
-                (Some(st), Some(su)) => json!(
-                    points()
-                        .map(|(x, z)| (st.level_at(x, z).unwrap_or(0.0) - su.at(x, z)).abs())
-                        .fold(0.0, f64::max)
-                ),
-                _ => Value::Null,
-            },
-            // (The ground as drawn at each point: what is built there, the terrain, and the grass's ground where a patch
-            // grows any: its plane.)
-            _ => {
-                let lower = self.drawn_lower();
-                let tiles = self.ground.as_ref().map(|g| &g.tiles);
-                let field = self
-                    .lot
-                    .as_ref()
-                    .and_then(|l| l.lawn.as_ref())
-                    .map(|l| &l.field);
-                let grass = |x: f64, z: f64| {
-                    let g = field?;
-                    let p = client_scene::nature::grass::GRASS.patch;
-                    let (i, j) = (((x - g.x0) / p).floor(), ((z - g.z0) / p).floor());
-                    if i < 0.0 || j < 0.0 || i >= g.pw as f64 || j >= g.pd as f64 {
-                        return None;
-                    }
-                    let n = j as usize * g.pw + i as usize;
-                    (g.patches[n] != 0).then(|| {
-                        let k = n * 3;
-                        f64::from(g.ground[k])
-                            + f64::from(g.ground[k + 1]) * (x - g.x0 - i * p)
-                            + f64::from(g.ground[k + 2]) * (z - g.z0 - j * p)
-                    })
-                };
-                Value::Array(
-                    points()
-                        .map(|(x, z)| {
-                            let terrain = tiles.and_then(|t| t.drawn_at(x, z)).map(|h| h - lower);
-                            let built = surface.map(|s| s.at(x, z) - lower);
-                            json!({ "built": built, "terrain": terrain, "grass": grass(x, z) })
-                        })
-                        .collect(),
-                )
-            }
-        }
-    }
-}
-
-/// `__land` in the game (bench builds, while the Land tab is up): scripted strokes sent as the
-/// player's, undo and redo, the land read at a point, `simWet`.
-#[cfg(feature = "bench")]
-impl LotView {
-    pub(super) fn land_hook(
-        &mut self,
-        g: &mut Play,
-        id: u32,
-        name: &str,
-        args: &[serde_json::Value],
-    ) -> Option<Result<serde_json::Value, String>> {
-        use crate::main_loop::setup::land_hooks;
-        use serde_json::{Value, json};
-        let num = |i: usize| args.get(i).and_then(Value::as_f64);
-        // The street's reads (`__streetBridges`, `__streetGap`, `__groundDrawn`): the landscape's surface (the built land
-        // the street, the pads and the paths sit on) against the street's and the terrain as drawn.
-        if name.starts_with("__street") || name == "__groundDrawn" {
-            return Some(Ok(self.street_read(name, args)));
-        }
-        if name == "__land.refusal" {
-            return Some(Ok(json!(g.land.mode.last_refusal)));
-        }
-        if name == "__land.simWet" {
-            let (x, z) = (num(0).unwrap_or(0.0), num(1).unwrap_or(0.0));
-            let answer = self
-                .loading
-                .borrow()
-                .bridge
-                .as_ref()
-                .map(|b| b.water_mask())?;
-            let (inbox, wake) = (g.land.inbox.clone(), self.wake.clone());
-            wasm_bindgen_futures::spawn_local(async move {
-                let got = answer.await;
-                inbox.borrow_mut().push(Got::SimWet(id, x, z, got));
-                wake();
-            });
-            return None;
-        }
-        if name == "__landDebug.settled" {
-            return Some(Ok(Value::Null));
-        }
-        let lower = self.drawn_lower();
-        let mut host = Host {
-            game: &mut g.session.game,
-            camera: &self.play.camera,
-            css: self.build.css(),
-            land: self.ground.as_ref().map(|l| &l.layout),
-            lower,
-            asked: Vec::new(),
-        };
-        let r = match name {
-            "__land.undo" | "__land.redo" => {
-                if name == "__land.undo" {
-                    g.land.mode.undo(&mut host);
-                } else {
-                    g.land.mode.redo(&mut host);
-                }
-                Ok(stats(&mut g.land.mode))
-            }
-            "__land.stroke" => {
-                let tool = args
-                    .first()
-                    .and_then(Value::as_str)
-                    .and_then(crate::main_loop::setup::land_tool_named);
-                let points: Vec<[f64; 2]> = args
-                    .get(1)
-                    .and_then(Value::as_array)
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|p| Some([p.get(0)?.as_f64()?, p.get(1)?.as_f64()?]))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                match (tool, points.is_empty(), g.land.mode.current().is_some()) {
-                    (_, _, false) => Err("no land to shape yet".into()),
-                    (None, _, _) => Err("no such tool".into()),
-                    (_, true, _) => Err("no points".into()),
-                    (Some(tool), false, true) => {
-                        g.land.script = Some(Script {
-                            id,
-                            brush: Brush {
-                                tool,
-                                radius: num(2).unwrap_or(10.0),
-                                strength: num(3).unwrap_or(0.5),
-                                height: num(4),
-                            },
-                            points,
-                            next: 0,
-                            frames: Vec::new(),
-                            stamps: Vec::new(),
-                            last: f64::NAN,
-                            dt: num(5),
-                            sent: None,
-                        });
-                        return None;
-                    }
-                }
-            }
-            _ => match g.land.mode.current() {
-                None => Err("no land to shape yet".into()),
-                Some(e) => match name {
-                    "__land.stats" => Ok(stats_of(e)),
-                    _ => land_hooks::read(e, name, args),
-                },
-            },
-        };
-        // (Undo and redo draw again in the frame: their asks are kept for it.)
-        let asked = std::mem::take(&mut host.asked);
-        g.land.pending.extend(asked);
-        Some(r)
-    }
-}
-
-#[cfg(feature = "bench")]
-fn stats_of(e: &client_worldgen::land_edit::LandEditor) -> serde_json::Value {
-    let s = e.stats();
-    let c = e.changed();
-    serde_json::json!({ "undo": s.undo, "redo": s.redo, "bytes": s.bytes, "edited": s.edited, "cols": e.land.cols,
-        "rows": e.land.rows, "changed": { "heights": c.heights, "water": c.water, "cover": c.cover } })
-}
-
-#[cfg(feature = "bench")]
-fn stats(mode: &mut LandMode) -> serde_json::Value {
-    mode.current()
-        .map_or(serde_json::Value::Null, |e| stats_of(e))
 }
