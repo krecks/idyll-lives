@@ -17,7 +17,7 @@ The contrast shower fills its tile with its own tiled walls (`kit::tiled_walls!`
 | `trampoline` | the mat, a shallow dish from the springs in with its origin at its rim: `bounce` deepens the dip five times (the middle from 0.58 to 0.50 m, where the bouncing feet land, content `stand.height`) and back, 0.625 s, a loop at the residents' 1.6 bounces a second | `bounce` (loop) |
 | `streetballHoop` | the net (crossing cords and two rings), pivoting on the rim: `swish` sways it 9° either way and home (`rock!`, 1 s), after each shot: 1.4 s into the use, then every 3.2 s (`delay`, `every`) | `shoot` |
 | `powerBlender` | the jug's lid: `lid` lifts it 9 cm (0.5 s), `hold` 1 s, then it settles back; the smoothie: `blades` swirls it once a second from the lid back on, `every` 0.9 s | `blend` |
-| `contrastShower` | the rain: a 5 × 5 grid of streams under the square head, scaled to nothing: `water_on` grows them down (0.5 s); the glass door across the middle of the front, hinged on its right: `door_open` swings it 95° out (0.8 s), `hold` 1.5 s and `out` 1.5 s, letting the bather in and out (2026-10-21: the door was in the still body; a fourth draw, Q-05; no handle, to keep the door one draw) | `rinse` |
+| `contrastShower` | the rain: a 5 × 5 grid of streams under the square head, scaled to nothing: `water_on` grows them down (0.5 s); the glass door across the middle of the front, hinged on its right: `door_open` swings it 95° out (0.8 s), `hold` 1.5 s and `out` 1.5 s, letting the bather in and out (2026-10-21: the door was in the still body; a fourth draw; no handle, to keep the door one draw) | `rinse` |
 | `recoveryPod` | the tinted canopy and its rim, hinged at the head end, standing open 40° at rest: `canopy` lowers it over the resident (1.2 s) and lifts it after | `recover` |
 
 **Detail pass (2026-10-22).** Rebuilt with the forms and the kit (README "The toolkit"); keys, sizes, centres,
@@ -54,7 +54,7 @@ parts, clips, motions, paint and draws as before. Triangles in the table below (
 - The hoop is all plain, the net plain.
 - The blender's jug and its two glasses are `glass` (the smoothies show through); the fruit bowl and board plain
   satin; the lid plain.
-- The shower's fixed glass panes are `glass`, the towel plain satin; the rain plain gloss; the door all glass, a part of its own (the fourth draw, Q-05).
+- The shower's fixed glass panes are `glass`, the towel plain satin; the rain plain gloss; the door all glass, a part of its own (the fourth draw).
 - The pod is all plain on its still body; the canopy part takes its `glass` and its plain rim (2 draws).
 
 The blender's blades loop (2026-10-21, review A-packs-02): the blades would turn inside the smoothie, which hides
@@ -114,9 +114,9 @@ Every hard edge the gate found (20) is gone:
   (`artkit::bevel::ease` at 60°: a bevel of the cap rims alone); the cranks' profile rounded in two steps a corner (it made a
   90° ridge); the axle's ends eased.
 - **Streetball hoop:** the wheels' and the upper pole's ends eased; the board 8 cm taller upwards (0.62 m; the rim
-  stays at 2.4 m, as `clips/shot.ts` `STREET_RIM` has it), so it stands 2.92 m, a driveway hoop's height.
+  stays at 2.4 m, as `clips::shot`'s `STREET_RIM` has it), so it stands 2.92 m, a driveway hoop's height.
 - **Contrast shower:** the towel's fold over its hook rolls round (5 steps).
 
-The blender and the shower keep their 4 draw calls (Q-05): the shower's swinging glass door and its growing rain
+The blender and the shower keep their 4 draw calls: the shower's swinging glass door and its growing rain
 are parts of their own beside the still glass panes; the blender's lid lifts off while the smoothie swirls inside the
 glass jug, each a part of its own. Three would mean dropping a moving part.

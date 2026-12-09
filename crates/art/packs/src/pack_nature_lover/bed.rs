@@ -487,7 +487,7 @@ pub fn veggie_bed() -> Vec<Obj> {
     );
     squash!(lettuce, "harvest", (1, 1, 0.001), seconds = 0.8); // down into the soil (only Z: see the notes)
     // Tending: the plants and their fruit rustle, swaying 3° back and forth about the soil line through the bed's
-    // middle (their shared origin), on top of the growth stage (objectMotion.ts plays a use clip after it).
+    // middle (their shared origin), on top of the growth stage (the game plays a use clip after it).
     for part in [plants, fruit] {
         rock!(part, "rustle", 3.0, seconds = 0.8, axis = Axis::X);
     }

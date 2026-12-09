@@ -332,7 +332,7 @@ pub fn letter_bureau() -> Vec<Obj> {
 
 // --- the rose-arbour swing (2x1): a porch swing for two under an arch of climbing roses ---------------------
 const BEAM: f64 = 2.1;
-// the bloom that is cut, where a child reaches too (`cutRose*` in characters/clips/uses.ts)
+// the bloom that is cut, where a child reaches too (`cutRose*` in `clips::uses`)
 const BLOOM: (f64, f64, f64) = (-0.84, 1.15, 0.35);
 
 fn arch() -> Vec<(f64, f64)> {

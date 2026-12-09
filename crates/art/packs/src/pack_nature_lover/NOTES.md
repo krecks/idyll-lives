@@ -15,7 +15,7 @@ at 0.45 m.
 | `veggieBed` | the plants (foliage), the fruit (tomatoes, carrots, courgettes) and one lettuce, origins on the soil: `grow` holds each where the crop's stage is (ripe at rest; picked: the fruit gone; growing: the plants at 0.6 height; planted: 0.25); `harvest` presses the lettuce down into the soil (0.8 s); `rustle` sways the plants and the fruit 3° back and forth about the soil line (0.8 s, every 2.4 s), on top of the stage | `growth`; `pickSnack`; `tendVeggies` |
 | `pottingBench` | a seedling in a pot on the worktop, built flat on its soil: `seedling` grows it up (1 s) | `potSeedlings` |
 | `birdFeeder` | a bluebird on the tray, built at full size and scaled to nothing: `bird` brings it in (0.5 s) | `birdwatch` |
-| `gardenHammock` | the sling with its spreader bars, ropes and pillow, pivoting on the line between the hooks: `sway` rocks it 8° each way and home (2.4 s), a loop; `ride` carries the resident. A 3 × 1 stand, the sling 2 m between the spreader bars at ±1.0 (`furniture.json` `sling`: low 0.49, end 0.9, half 1.0, head 0.76), so a grown-up lies in it near flat (2026-10-21: 2 × 1, a 1.44 m sling, the knees up: M-packs-06, Q-07) | `swing`, `doze` (loops) |
+| `gardenHammock` | the sling with its spreader bars, ropes and pillow, pivoting on the line between the hooks: `sway` rocks it 8° each way and home (2.4 s), a loop; `ride` carries the resident. A 3 × 1 stand, the sling 2 m between the spreader bars at ±1.0 (`furniture.json` `sling`: low 0.49, end 0.9, half 1.0, head 0.76), so a grown-up lies in it near flat (2026-10-21: 2 × 1, a 1.44 m sling, the knees up) | `swing`, `doze` (loops) |
 | `cedarShower` | streaks of rain from the copper head, built full length, origin at the head: `water_on` grows them down (0.6 s) | `rinse` |
 | `mossTerrarium` | the glass cloche: `lid_open` lifts it 22 cm (0.7 s) | `mist` |
 | `glasshouse` | the glass door, hinged on its post: `door_open` swings it 70° out (0.9 s), `hold` 1.5 s, `out` 1.5 s: open to let the resident in, shut behind them, open again to let them out (2026-10-21: it stood open the whole use); the roof vent, hinged at the ridge: `vent_open` lifts it 25° (0.9 s) while they're in | `unwind`, `orchids` |
@@ -27,7 +27,7 @@ triangles: its pots leave out their undersides and, under the soil, their inside
 
 `tendVeggies` rustles the bed (`rustle`, 0.6 s in and every 2.4 s while tended): the plants and the fruit sway
 3° back and forth about their shared origin on the soil line through the bed's middle. A use clip on a growing
-part plays on top of the growth stage (objectMotion.ts, `partPose`: the stage first), so a just-planted bed's
+part plays on top of the growth stage (`model_clips::part_pose`: the stage first), so a just-planted bed's
 seedlings sway by their own height and keep their size. No new part: still 4 draws.
 
 **Draw calls: 3 each; the veggie bed, the glasshouse and the potting bench 4.**
@@ -45,8 +45,8 @@ seedlings sway by their own height and keep their size. No new part: still 4 dra
 
 **Found in the game:** a part in a textured finish (`foliage`) that is grown from nothing (`grow!` from 0.001) never
 showed on the clips bench, WebGPU or WebGL; the same part in plain satin did, so the seedling is plain satin. Fixed
-in the renderer since: such a part takes its normals and UVs from its grown shape (`models.ts`), and the foliage
-flutter is in world metres however far a part is scaled (`nature.ts`). A grown part doesn't flutter (it stays flat and
+in the renderer since: such a part takes its normals and UVs from its grown shape, and the foliage
+flutter is in world metres however far a part is scaled. A grown part doesn't flutter (it stays flat and
 hidden at rest), so a foliage seedling would work now; this one stays plain satin. The veggie bed's foliage
 parts start at full size and shrink, which works.
 
@@ -122,7 +122,7 @@ The hammock's pillow is sewn flat and stuffed (`waist`), `resting`. Besides, its
 ## Built in Rust (2026-11-18)
 
 In Rust since 2026-11-18 (`common.rs`: the palette, `_pot`, `_rosette`, `_flower`; a file a model, the glasshouse's
-plants in `ferns.rs`), proved against the last Blender build (`ref/blender`). Left as the Blender script had it: `TOPY` (the terrarium's soil top) was set and never read (not ported).
+plants in `ferns.rs`), proved against the last Blender build (`ref/blender`). Left as the Blender script had it: `TOPY` (the terrarium's soil top) was set and never read (not built here).
 
 ## Gate to zero (2026-11-25)
 
