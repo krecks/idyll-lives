@@ -45,6 +45,46 @@ opt-level = 0
 opt-level = 0
 [profile.dev.package.basisu_c_sys]
 opt-level = 0
+[profile.dev.package.client-ui]
+opt-level = 0
+[profile.dev.package.client-render]
+opt-level = 0
+[profile.dev.package.client-logic]
+opt-level = 0
+[profile.dev.package.client-shell]
+opt-level = 0
+[profile.dev.package.client-sw]
+opt-level = 0
+[profile.dev.package.client-web]
+opt-level = 0
+[profile.dev.package.wgpu]
+opt-level = 0
+[profile.dev.package.wgpu-core]
+opt-level = 0
+[profile.dev.package.wgpu-hal]
+opt-level = 0
+[profile.dev.package.wgpu-types]
+opt-level = 0
+[profile.dev.package.wgpu-naga-bridge]
+opt-level = 0
+[profile.dev.package.naga]
+opt-level = 0
+[profile.dev.package.naga-types]
+opt-level = 0
+[profile.dev.package.cosmic-text]
+opt-level = 0
+[profile.dev.package.taffy]
+opt-level = 0
+[profile.dev.package.harfrust]
+opt-level = 0
+[profile.dev.package.swash]
+opt-level = 0
+[profile.dev.package.skrifa]
+opt-level = 0
+[profile.dev.package.read-fonts]
+opt-level = 0
+[profile.dev.package.similar]
+opt-level = 0
 
 [profile.release]
 opt-level = 3
