@@ -4,12 +4,15 @@
 //! Where they live (`habitat`): the garden things outdoors, the street's plants, the woods near the viewed lot.
 
 use super::Assets;
+use super::{LotView, dice, street};
 use client_base::assets_types::MaterialEntry;
 use client_base::protocol_world::WorldStructure;
 use client_base::render_types::ViewRect;
 use client_render::assets::model::LoadedFile;
 use client_render::device::Gpu;
+use client_render::frame::Renderer;
 use client_render::gpu::instances::{InstanceRow, flags};
+use client_render::lot::Camera;
 use client_render::lot::{Kind, Lot, Scene, pieces};
 use client_render::street::Street;
 use client_scene::birds::{
@@ -357,5 +360,103 @@ pub fn habitat(
             })
         }),
         hour,
+    }
+}
+
+impl LotView {
+    /// The garden birds' frame: their habitat round the viewed lot, a step of their life, drawn; whether they changed.
+    pub(super) fn birds_frame(
+        &mut self,
+        s: &mut Street,
+        renderer: &Renderer,
+        camera: &Camera,
+        dt: f64,
+        menus: bool,
+    ) -> bool {
+        let lot = self.lot.as_mut().expect("made");
+        let mut changed = false;
+        // The garden birds: their habitat round the viewed lot once its street is planned, a
+        // frame of their life, what they wrote placed (`?diag=nobirds`: none, to measure what they cost).
+        if let (Some(assets), Some(content), Some(world), Some(view)) = (
+            &self.assets,
+            &self.content,
+            &self.world,
+            self.viewing.filter(|_| !renderer.diag.has("nobirds")),
+        ) {
+            use client_scene::birds::{BirdFrame, BirdQuality, Birds};
+            let q = renderer.quality.settings.birds;
+            let life = self.birds.get_or_insert_with(|| {
+                let mut b = Birds::new(
+                    BirdDraw::new(assets.clone()),
+                    Manifest(assets.clone()),
+                    false,
+                    Box::new(dice),
+                );
+                if let Some(job) = b.set_quality(BirdQuality {
+                    count: q.count,
+                    range: q.range,
+                }) {
+                    b.finish_habitat(job);
+                }
+                b
+            });
+            if self.birds_for != Some(view) && s.is_planned() {
+                self.birds_for = Some(view);
+                let [x, z, w, d] = view;
+                life.set_habitat(habitat(
+                    Rc::new(street::street_world(world)),
+                    ViewRect { x, z, w, d },
+                    self.garden.to_vec(),
+                    content,
+                    &Manifest(assets.clone()),
+                    s,
+                    self.ground.as_ref().map(|g| &g.layout),
+                    q.range,
+                    (self.minute / 60.0) % 24.0,
+                    // (The house is drawn the pad lower than the birds' game heights.)
+                    {
+                        let pad = s.pad().unwrap_or(0.0);
+                        let (ridge, top) = &self.ridge;
+                        let ridge = ridge.chunks(3).flat_map(|p| [p[0], p[1] + pad, p[2]]);
+                        (ridge.collect(), top.map(|t| t + pad))
+                    },
+                ));
+                web_sys::console::log_1(
+                    &format!(
+                        "[client] the birds' habitat: a roof ridge of {} perches",
+                        self.ridge.0.len() / 3
+                    )
+                    .into(),
+                );
+            }
+            // The plants' wind as drawn: a bird on a branch sways with it.
+            let clock = renderer.held_wind.unwrap_or(renderer.shown_ms() / 1000.0);
+            life.view.wind = [clock, f64::from(lot.wind)];
+            life.set_visible(!menus);
+            let pad = s.pad().unwrap_or(0.0);
+            let eye = camera.eye.map(f64::from);
+            life.update(&BirdFrame {
+                dt: dt / 1000.0,
+                speed: self.speed,
+                hour: (self.minute / 60.0) % 24.0,
+                camera: [eye[0], eye[1] + pad, eye[2]],
+                residents: Vec::new(),
+                resident_count: 0,
+                visible: Vec::new(),
+                seed: Vec::new(),
+                seed_count: 0,
+                calm: self.reduced_motion,
+                // (The viewed house's roof as drawn (whole from the town view, or with the walls up), with a
+                // storey above ground in view: `roofShown() && storey >= 0`.)
+                roof: (self.whole || self.roof_up) && self.storey_shown.is_some_and(|k| k >= 0.0),
+            });
+            changed |= life.view.flush(
+                lot,
+                &renderer.gpu,
+                &mut |lot, key| s.model_meshes(lot, &renderer.gpu, key).map(|m| m.0),
+                pad as f32,
+            );
+        }
+        changed
     }
 }

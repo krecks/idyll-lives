@@ -463,3 +463,52 @@ impl LotView {
         g.session.asked() || ui.pending(now)
     }
 }
+
+impl LotView {
+    /// The pictures' frame: the catalog's and faces' pictures, the save's picture and the bench's previews.
+    pub(super) fn pictures_frame(
+        &mut self,
+        now: f64,
+        renderer: &mut Renderer,
+        pipelines: Option<&(Layouts, Set)>,
+    ) -> bool {
+        self.pictures.get_mut().sky.clone_from(&self.sky);
+        self.faces.get_mut().sky.clone_from(&self.sky);
+        let mut pictures = self.pictures.get_mut().tick(
+            now,
+            renderer,
+            pipelines,
+            self.assets.as_ref(),
+            self.shading,
+            &self.wake,
+        );
+        if let Some(g) = &self.game {
+            let people = &g.session.game.people;
+            let roster = (people.roster.as_slice(), people.generation());
+            pictures |= self.faces.get_mut().tick(
+                renderer,
+                pipelines,
+                self.assets.as_ref(),
+                self.content.as_ref(),
+                roster,
+                self.shading,
+                &self.wake,
+            );
+        }
+        self.save_picture.tick(renderer, now);
+        // The previews the URL asks for (a bench build): built off the frame, drawn before the game's view.
+        #[cfg(feature = "bench")]
+        if let Some(p) = &mut self.previews {
+            p.sky.clone_from(&self.sky);
+            p.tick(
+                now,
+                renderer,
+                pipelines,
+                self.assets.as_ref(),
+                self.content.as_ref(),
+                &self.wake,
+            );
+        }
+        pictures
+    }
+}

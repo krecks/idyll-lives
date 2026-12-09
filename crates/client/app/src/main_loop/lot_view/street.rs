@@ -4,14 +4,18 @@
 //! streamed in round the roaming camera in a big world (or with `?stream=1`).
 
 use super::{Assets, bytes, house};
+use super::{LotView, TOWN_FADE, town_chunks};
 use client_base::assets_types::MaterialEntry;
 use client_base::content_index::Content;
 use client_base::protocol_world::WorldStructure;
 use client_game::bridge::World;
 use client_render::assets::model;
-use client_render::lot::Scene;
+use client_render::frame::Renderer;
+use client_render::lot::{Camera, Light, Scene};
 use client_render::street::{LOT_HEDGE, Source, Street};
+use client_scene::environment::{Lighting, lighting_at};
 use client_scene::house::{HouseLooks, HousePlanner};
+use client_scene::look::LOOK;
 use client_scene::model_entry::ModelEntryX;
 use client_scene::street::{FOLIAGE, HEDGE, ObjectLook};
 use std::cell::RefCell;
@@ -259,4 +263,264 @@ pub(super) fn retake(
         true,
         surface,
     );
+}
+
+impl LotView {
+    /// The street's frame: its cutaway, far versions, lights and streaming, its town view, birds, cars and lights.
+    pub(super) fn street_frame(
+        &mut self,
+        renderer: &mut Renderer,
+        camera: &Camera,
+        light: &Light,
+        cut: (u32, bool),
+        (now, dt): (f64, f64),
+        (stream_slice, upload): (f64, usize),
+    ) {
+        let lot = self.lot.as_mut().expect("made");
+        if let Some(street) = self.street.clone() {
+            let began = (renderer.gpu.hooks.now)();
+            let mut s = street.borrow_mut();
+            if self.street_cut != Some(cut) {
+                self.street_cut = Some(cut);
+                s.cut_lot(lot, cut.0, cut.1);
+                renderer.gate.scene_changed();
+            }
+            let o = &self.play.orbit.target;
+            // (The eye's rule out of the town view only: `street::FAR_EYE`.)
+            let eye = (self.town.0 <= 0.0).then(|| camera.eye.map(f64::from));
+            let mut changed = s.frame(lot, o.x, o.z, eye);
+            // (A group's mesh all in view is drawn whole, any other square by square: P2-FAR.)
+            changed |= s.join(lot);
+            let mut lit = Lighting::default();
+            lighting_at(light.minute, &LOOK, &mut lit);
+            // (The traffic lights' lit lenses by the lamps' level, `signals.setNight`.)
+            self.signals.set_night(lit.lamps);
+            let glow = client_scene::model_parts_b::hex_color(&LOOK.window_glow)
+                .map(|c| c.max(0.0).powf(2.2));
+            changed |= s.set_light(
+                lot,
+                &renderer.gpu,
+                lit.lamps,
+                glow,
+                light.minute,
+                self.weekday,
+                now,
+            );
+            if self.stream && !self.builds.busy() {
+                // (The menus' town draws every lot dressed: the whole town.)
+                let menus = self.menus.as_ref().is_some_and(|m| m.on);
+                s.set_chunks((!menus).then_some(self.roam.chunks.as_slice()));
+                // (Planned in the roaming slice, uploaded within the frame's byte budget: no frame waits on it.)
+                let clock = renderer.gpu.hooks.now;
+                let until = clock() + stream_slice;
+                let material = |key: &str| -> Option<MaterialEntry> {
+                    serde_json::from_value(self.assets.as_ref()?.entries.get(key)?.clone()).ok()
+                };
+                let planned = s.plan(&material, &clock, &mut || clock() < until);
+                if planned {
+                    renderer.gate.scene_changed();
+                }
+                let streamed = s.stream(lot, &renderer.gpu, upload);
+                changed |= streamed;
+                if self.drawn_again.0 && !planned && !streamed {
+                    self.drawn_again = (false, self.drawn_again.1 + 1, client_web::worker::now());
+                }
+                // (A burst of streaming, from the first frame that planned or uploaded to the first that did neither.)
+                match (planned || streamed, self.streaming) {
+                    (true, None) => self.streaming = Some(client_web::worker::now()),
+                    (false, Some(began)) => {
+                        self.streaming = None;
+                        crate::debug::span("street: stream", began, || None);
+                    }
+                    _ => {}
+                }
+            } else if self.builds.busy() {
+                // (A build planned the street for its lot: the groups that changed go up hidden meanwhile, so the
+                // lot it makes only swaps them in.)
+                s.prepare(lot, &renderer.gpu, upload);
+            }
+            // The town view by its blend (nothing at 0: the play camera draws
+            // as it always has): the street's far LOD hidden and its small things from the full view, the contact
+            // shading faded out, the far lots' houses (those of the chunks not streamed in) fading in, lit by the hour.
+            {
+                let (drawn, blend, datum) = self.town_draws(&mut s, renderer, now);
+                changed |= drawn;
+                // (The menus' town has no movers.)
+                let menus = self.menus.as_ref().is_some_and(|m| m.on);
+                changed |= self.birds_frame(&mut s, renderer, camera, dt, menus);
+                changed |= self.town_houses(
+                    &mut s,
+                    renderer,
+                    light,
+                    (lit.lamps, glow),
+                    (blend, datum),
+                    menus,
+                );
+            }
+            if changed {
+                renderer.gate.scene_changed();
+            }
+            let ms = (renderer.gpu.hooks.now)() - began;
+            self.street_ms = (
+                self.street_ms.0.max(ms),
+                self.street_ms.1 + u32::from(ms > 8.0),
+            );
+        }
+    }
+
+    /// The town view's street draws and its cars and traffic lights; whether they changed, the blend and the datum.
+    fn town_draws(
+        &mut self,
+        s: &mut Street,
+        renderer: &mut Renderer,
+        now: f64,
+    ) -> (bool, f64, f64) {
+        let lot = self.lot.as_mut().expect("made");
+        let mut changed = false;
+        let diag = renderer.diag;
+        let blend = if diag.has("notown") { 0.0 } else { self.town.0 };
+        s.set_town_view(blend > 0.0);
+        changed |= s.set_small_hidden(lot, &renderer.gpu, blend >= 1.0);
+        lot.post.contact_share = 1.0 - blend;
+        let datum = s.pad().unwrap_or(0.0);
+        let land = self.ground.as_ref().map(|g| &g.layout);
+        let ground = |x: f64, z: f64| land.map_or(0.0, |l| l.height_at(x, z));
+        // The cars near, and those past the near drawing the town view's movers.
+        changed |= self
+            .cars
+            .draw(lot, &renderer.gpu, s.plain_slot(), &ground, datum, now);
+        // The traffic lights, their meshes up once the street has the model (`signal_draw`).
+        {
+            use client_render::signal_draw::{SIGNAL_MODEL, signal_parts};
+            if !self.signal_draw.ready()
+                && self.signals.count() > 0
+                && let Some(assets) = &self.assets
+                && let Some(entry) = assets
+                    .entries
+                    .get(SIGNAL_MODEL)
+                    .and_then(|e| serde_json::from_value::<ModelEntryX>(e.clone()).ok())
+                && let Some(meshes) = s.model_meshes(lot, &renderer.gpu, SIGNAL_MODEL)
+                && let Some(file) = assets.files.borrow().get(SIGNAL_MODEL)
+            {
+                let material = |key: &str| -> Option<MaterialEntry> {
+                    serde_json::from_value(assets.entries.get(key)?.clone()).ok()
+                };
+                let parts = signal_parts(&entry, file, &material, s.plain_slot());
+                self.signals
+                    .set_model(!meshes.1.is_empty(), parts[3].is_some());
+                self.signal_draw
+                    .set_meshes(lot, &renderer.gpu, meshes, &parts);
+            }
+            changed |= self.signal_draw.draw(
+                lot,
+                &renderer.gpu,
+                &self.signals,
+                std::mem::take(&mut self.signals_written),
+                &ground,
+                datum,
+                renderer.quality.settings.street_shadows,
+            );
+        }
+        (changed, blend, datum)
+    }
+
+    /// The town view's movers and far lots' houses, faded in by its blend; whether they changed.
+    fn town_houses(
+        &mut self,
+        s: &mut Street,
+        renderer: &Renderer,
+        light: &Light,
+        (lamps, glow): (f64, [f64; 3]),
+        (blend, datum): (f64, f64),
+        menus: bool,
+    ) -> bool {
+        use client_scene::street::town_buildings::lot_building;
+        let lot = self.lot.as_mut().expect("made");
+        let diag = renderer.diag;
+        let land = self.ground.as_ref().map(|g| &g.layout);
+        let ground = |x: f64, z: f64| land.map_or(0.0, |l| l.height_at(x, z));
+        let mut changed = false;
+        let movers: Vec<client_render::town_view::Mover> = if blend > 0.0 && !menus {
+            use client_render::town_view::{Mover, MoverKind};
+            self.cars
+                .poses
+                .cars
+                .iter()
+                .filter(|c| c.shown != 0 && !c.near)
+                .map(|c| Mover {
+                    kind: if c.taxi {
+                        MoverKind::Taxi
+                    } else {
+                        MoverKind::Car
+                    },
+                    x: c.x,
+                    y: ground(c.x, c.z),
+                    z: c.z,
+                    yaw: c.yaw,
+                    colour: client_scene::model_parts_b::hex_color(c.paint_hex()),
+                })
+                .chain(
+                    self.town_people
+                        .iter()
+                        .flat_map(|(x, z, yaw, body, rides)| {
+                            // (A rider sits 0.55 m up on a bike of its own.)
+                            let y = ground(*x, *z);
+                            let at = |kind, y, colour| Mover {
+                                kind,
+                                x: *x,
+                                y,
+                                z: *z,
+                                yaw: *yaw,
+                                colour,
+                            };
+                            let lift = if *rides { 0.55 } else { 0.0 };
+                            let body = client_scene::model_parts_b::hex_color(body);
+                            [
+                                Some(at(MoverKind::Person, y + lift, body)),
+                                rides.then(|| at(MoverKind::Bike, y, [0.22, 0.22, 0.24])),
+                            ]
+                            .into_iter()
+                            .flatten()
+                        }),
+                )
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let fade = if diag.has("notownbuildings") {
+            0.0
+        } else {
+            (blend / TOWN_FADE).min(1.0)
+        };
+        if let Some(town) = &mut lot.town {
+            town.set_fade(fade, client_render::town_view::night_glow(lamps, glow));
+            if blend > 0.0 {
+                town.set_time(light.minute, self.weekday);
+                let houses = s.town_houses();
+                let chunks = town_chunks(self.stream && !menus, &self.roam);
+                if self
+                    .town_lots
+                    .as_ref()
+                    .is_none_or(|(h, c)| !Rc::ptr_eq(h, &houses) || *c != chunks)
+                {
+                    town.set_lots(
+                        houses
+                            .iter()
+                            .filter(|h| !s.chunk_drawn(h.chunk))
+                            .flat_map(|h| lot_building(h, &ground, false))
+                            .collect(),
+                    );
+                    self.town_lots = Some((houses, chunks));
+                    changed = true;
+                }
+            }
+            town.frame(
+                &renderer.gpu,
+                &movers,
+                1.0 + client_render::town_view::MOVER_GROW * blend,
+                datum,
+            );
+        }
+        changed
+    }
 }
