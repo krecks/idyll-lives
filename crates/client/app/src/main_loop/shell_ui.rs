@@ -87,7 +87,7 @@ pub fn asked(url: &str) -> bool {
         .all(|k| param(url, k).is_none())
 }
 
-/// A bench page asked to keep the game's interface (`?bench=…&hud=1` or `hud=game`: `render.mjs --hud 1`): the HUD
+/// A bench page asked to keep the game's interface (`?bench=…&hud=1` or `hud=game`: `cargo webbench render --hud 1`): the HUD
 /// over the bench's game, no menu. Only when asked for, so the other tools' bench
 /// pages stay as they were.
 pub fn over_bench(url: &str) -> bool {

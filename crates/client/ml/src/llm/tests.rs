@@ -301,7 +301,7 @@ fn kept_prefixes_come_back_after_others() {
     assert_eq!(mia3.ids, mia.ids);
 }
 
-/// `check:llm` (`tools/llm/check.mjs`) as a cargo test, with the same moments, budgets, rules and golden lines.
+/// The `check:llm` moments (`llm::check`), with their budgets, rules and golden lines.
 #[test]
 fn check_llm() {
     let Some(p) = pack() else { return };

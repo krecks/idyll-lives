@@ -931,7 +931,7 @@ mod tests {
 
     #[test]
     fn the_shot_pages_fit_the_rows() {
-        // The 19 `characters-*` configs of render.mjs (and the plain one).
+        // The 19 `characters-*` configs of `cargo webbench render` (and the plain one).
         for q in [
             "manual",
             "manual&view=side&labels=0",
