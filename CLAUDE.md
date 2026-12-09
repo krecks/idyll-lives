@@ -42,6 +42,7 @@ cargo pins                         # check the pinned files (tools/pins/pins.jso
 cargo nextest run --cargo-profile tools -p ll-tools -p ll-dev   # the tools' tests, in the profile the aliases use
 tools/ci-local.sh --quick          # pins fmt clippy sim clients clips; no argument: every CI step (~20 min)
 tools/worktree-new.sh <branch> [<base>]   # a worktree in ../idyll-lives-worktrees, target/ seeded
+tools/no-index.sh                  # macOS: keep Spotlight out of the build folders (after a fresh clone)
 ```
 
 Iterate with `--dev` builds and `-p <crate>` tests; run release builds, the full test sets and workspace clippy once at
