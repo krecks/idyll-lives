@@ -1,6 +1,5 @@
-//! The pointer on the picture (`session.ts`: `simAt`, `openMenu`, `openItemMenu`, `openSocialMenu`, the
-//! `PointerInput` handlers): who or what a click means, and the menus it opens. Splitting clicks from camera drags
-//! is the input pump's (G-12); its handlers are `click`, `hover`, `leave`, `press`, `release`, `cancel`, `abort`.
+//! The pointer on the picture: who or what a click means, and the menus it opens. Splitting clicks from camera drags
+//! is the input pump's; its handlers are `click`, `hover`, `leave`, `press`, `release`, `cancel`, `abort`.
 
 use super::parts::Picked;
 use super::{Effect, Seen, Session};
@@ -20,7 +19,7 @@ use client_logic::place::{Lots, PlaceHousehold, flats_in, lot_title};
 /// Click radius (CSS px) around a Sim's projected centre.
 pub const SIM_PICK_RADIUS: f64 = 32.0;
 
-/// Whether someone serves at the object with stable id `object` (a post with a server; `staff.ts`).
+/// Whether someone serves at the object with stable id `object` (a post with a server).
 pub fn staffed(world: &World, object: f64) -> bool {
     world
         .staff
@@ -320,7 +319,7 @@ impl Session {
         }
     }
 
-    /// What a click on the building of lot `plot` chooses (`chosen.ts` `chosenOf`): its lot's place, else a
+    /// What a click on the building of lot `plot` chooses: its lot's place, else a
     /// building of flats, else the lot's house.
     fn chosen_of(&self, plot: f64) -> Option<Chosen> {
         let place = &self.game.place;

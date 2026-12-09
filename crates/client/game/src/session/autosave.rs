@@ -1,4 +1,4 @@
-//! Saving a game (`session.ts`: `store`, `storeAutosave`, `autosave`, `onLeave`): when the game autosaves, and
+//! Saving a game: when the game autosaves, and
 //! what a save's record says. Writing it (the simulation's state, the picture, IndexedDB) is the app's, by
 //! `Effect::Save` and `Effect::Autosave`; `persist::Saves` has the slots.
 

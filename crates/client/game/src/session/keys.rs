@@ -1,4 +1,4 @@
-//! The keyboard in a game (`session.ts` `onKey`): the shortcuts and Escape's ladder. Which keys are the game's at
+//! The keyboard in a game: the shortcuts and Escape's ladder. Which keys are the game's at
 //! all is `client_logic::keys::route_key`.
 
 use super::Session;
@@ -9,7 +9,7 @@ use client_logic::keys::{KeyContext, KeyPress, KeyRoute, route_key};
 /// Keys that act again while held (R turns, PageUp/PageDown change storey, Ctrl+Z/Y undo and redo); the rest act
 /// once per press.
 const REPEATING: [&str; 8] = ["r", "R", "PageUp", "PageDown", "z", "Z", "y", "Y"];
-/// Walk mode's own keys (`walk.ts` `WALK_KEYS`, and F, which uses or talks).
+/// Walk mode's own keys (and F, which uses or talks).
 const WALK_KEYS: [&str; 7] = ["w", "a", "s", "d", "q", "e", "f"];
 
 /// A key going down.

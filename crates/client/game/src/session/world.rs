@@ -1,5 +1,4 @@
-//! What the simulation's deliveries do to the game (`session.ts`: `bridge.onUi`, `onWorld`, `onItems`, `onLamps`,
-//! `onCurtains`, `onError`, `onFatal`), which lot is in view (`renderer.onFocusLot`), and the town map's live
+//! What the simulation's deliveries do to the game, which lot is in view (`renderer.onFocusLot`), and the town map's live
 //! layer.
 
 use super::{Effect, Seen, Session, frame};
@@ -43,7 +42,7 @@ fn layout_of(w: &World) -> StoreyLayout {
 }
 
 impl Session {
-    /// A frame's delivery, in the TS's order: lamps, curtains, items, the world, the HUD updates, a command's
+    /// A frame's delivery, in order: lamps, curtains, items, the world, the HUD updates, a command's
     /// errors, the simulation's end.
     pub fn deliver(&mut self, d: &Delivery) {
         if let Some(off) = &d.lamps {
@@ -193,7 +192,7 @@ impl Session {
     }
 
     /// A world structure from the simulation. (Building it is the renderer's; the residents' looks from their seeds
-    /// and the staff's rows wait on the household's port, G-06.)
+    /// and the staff's rows are not worked out yet.)
     pub fn on_world(&mut self, w: &Rc<World>) {
         self.counts.worlds += 1;
         let was = self.world.clone();

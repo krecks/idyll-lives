@@ -1,9 +1,9 @@
-//! The session's share of a frame (`session.ts`' `renderer.run` callback and its timers) and of the page's life:
+//! The session's share of a frame (and its timers) and of the page's life:
 //! the reveal, input that only counts as being here, a hidden tab.
 //!
-//! The frame's order (interface.md 4) is the app's to keep: the bridge synced and its delivery handed in
+//! The frame's order is the app's to keep: the bridge synced and its delivery handed in
 //! (`Session::deliver`), the snapshots' frame, the renderer's update, then `Session::frame`, then the picture, then
-//! what is placed over it (bubbles and room tags, G-12).
+//! what is placed over it (bubbles and room tags).
 
 use super::{Effect, Seen, Session};
 use crate::state::{BuildTab, GameControls, GameMode};
