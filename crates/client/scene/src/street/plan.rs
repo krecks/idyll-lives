@@ -7,6 +7,9 @@
 //! closure (the viewed house's `walled`) keeps the answer, not the closure. Keys are strings of hashes of the inputs'
 //! `Debug` text.
 
+mod kerb;
+mod statics;
+
 use super::building_dress::dress_building;
 use super::decks::{DeckHeights, OverpassOptions, PainterAt, bridge, overpass};
 use super::fences::{FenceOut, has_corner, wall_corners, write_fences};
@@ -663,18 +666,7 @@ impl<'a> TownStreet<'a> {
         surface: Option<client_worldgen::built_surface::BuiltSurface<'a>>,
     ) -> TownStreet<'a> {
         let meta = world.meta.as_ref();
-        let streets: Vec<Rect> = meta
-            .and_then(|m| m.streets.as_ref())
-            .into_iter()
-            .flatten()
-            .filter(|s| s.w >= s.d)
-            .map(|s| Rect {
-                x: s.x,
-                z: s.z,
-                w: s.w,
-                d: s.d,
-            })
-            .collect();
+        let streets = streets_of(world);
         let index = road_index(&base.roads);
         let walk_stops = road_index(&base.walk);
         let junctions = junctions_of(world, &base.all);
@@ -715,35 +707,7 @@ impl<'a> TownStreet<'a> {
                 l: i,
             });
         }
-        // Rows of plots along one street edge: who is left and right of whom.
-        let mut rows_of: Vec<((bool, i64), Vec<usize>)> = Vec::new();
-        for (i, l) in plots.iter().enumerate() {
-            let k = (l.turned, (l.edge * 1e6).round() as i64);
-            match rows_of.iter_mut().find(|(rk, _)| *rk == k) {
-                Some((_, row)) => row.push(i),
-                None => rows_of.push((k, vec![i])),
-            }
-        }
-        let mut sides = vec![(None, None); plots.len()];
-        for (_, row) in &mut rows_of {
-            row.sort_by(|a, b| {
-                plots[*a]
-                    .plot
-                    .x
-                    .partial_cmp(&plots[*b].plot.x)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            });
-            for (k, &i) in row.iter().enumerate() {
-                let p = &plots[i].plot;
-                let left = (k > 0
-                    && (plots[row[k - 1]].plot.x + plots[row[k - 1]].plot.w - p.x).abs() < 0.01)
-                    .then(|| row[k - 1]);
-                let right = (k + 1 < row.len()
-                    && (p.x + p.w - plots[row[k + 1]].plot.x).abs() < 0.01)
-                    .then(|| row[k + 1]);
-                sides[i] = (left, right);
-            }
-        }
+        let sides = plot_sides(&plots);
         let fronting: Vec<Option<Fronting>> = plots
             .iter()
             .enumerate()
@@ -1349,6 +1313,62 @@ impl<'a> TownStreet<'a> {
                 self.version += 1;
             }
         }
+        self.set_fences(world);
+        if self.walls_of.as_ref() != Some(&world.walls) {
+            self.walls_of = Some(world.walls.clone());
+            self.wall_corner_set = wall_corners(world.walls.iter().map(|w| (w.axis, w.x, w.z)));
+            *self.wall_edges.borrow_mut() = None;
+            self.fence_units.clear();
+            self.version += 1;
+        }
+        if self.rooms_of.as_ref() != Some(&world.rooms) {
+            self.rooms_of = Some(world.rooms.clone());
+            self.version += 1;
+        }
+        self.set_openings(world);
+        let porches = format!("{:?}", (&world.porches, &world.porch_pieces));
+        if porches != self.porches_key {
+            self.porches_key = porches;
+            self.version += 1;
+        }
+        let relaid = self.relay_plots(world);
+        if relaid {
+            self.legacy.borrow_mut().clear();
+        }
+        if !relaid
+            && self.objects_of.as_ref() == Some(&world.objects)
+            && self.garages_of.as_ref() == Some(&world.garages)
+        {
+            return;
+        }
+        let poses: Vec<i32> = world
+            .objects
+            .iter()
+            .flat_map(|o| {
+                [
+                    pose_hash(o),
+                    js::to_int32(o.w * 1024.0 + o.d),
+                    js::to_int32(o.id),
+                ]
+            })
+            .collect();
+        let garages_key = format!("{:?}", world.garages);
+        let same_poses = self.poses.as_ref() == Some(&poses);
+        self.poses = Some(poses);
+        if !relaid && same_poses && garages_key == self.garages_key {
+            self.objects_of = Some(world.objects.clone());
+            self.garages_of = Some(world.garages.clone());
+            return;
+        }
+        self.garages_key = garages_key;
+        self.version += 1;
+        self.objects_of = Some(world.objects.clone());
+        self.garages_of = Some(world.garages.clone());
+        self.block_objects(world);
+    }
+
+    /// Takes the world's fences, by chunk and with each post's owner, if they changed.
+    fn set_fences(&mut self, world: &WorldStructure) {
         let fences = shown_fences(world, self.options.fence_styles);
         if self.fences_of.as_ref() != Some(&fences) {
             let mut by: Vec<(i64, Vec<FenceEdge>)> = Vec::new();
@@ -1380,17 +1400,10 @@ impl<'a> TownStreet<'a> {
             self.post_owner = owner;
             self.version += 1;
         }
-        if self.walls_of.as_ref() != Some(&world.walls) {
-            self.walls_of = Some(world.walls.clone());
-            self.wall_corner_set = wall_corners(world.walls.iter().map(|w| (w.axis, w.x, w.z)));
-            *self.wall_edges.borrow_mut() = None;
-            self.fence_units.clear();
-            self.version += 1;
-        }
-        if self.rooms_of.as_ref() != Some(&world.rooms) {
-            self.rooms_of = Some(world.rooms.clone());
-            self.version += 1;
-        }
+    }
+
+    /// Takes the world's openings into the opening grid, if they changed.
+    fn set_openings(&mut self, world: &WorldStructure) {
         if self.openings_of.as_ref() != Some(&world.openings) {
             self.openings_of = Some(world.openings.clone());
             *self.wall_edges.borrow_mut() = None;
@@ -1419,24 +1432,13 @@ impl<'a> TownStreet<'a> {
             *self.opening_grid.borrow_mut() = grid;
             self.version += 1;
         }
-        let porches = format!("{:?}", (&world.porches, &world.porch_pieces));
-        if porches != self.porches_key {
-            self.porches_key = porches;
-            self.version += 1;
-        }
+    }
+
+    /// Lays out again each plot whose house changed shape; whether any was.
+    fn relay_plots(&mut self, world: &WorldStructure) -> bool {
+        let meta = world.meta.as_ref();
         let mut relaid = false;
-        let streets: Vec<Rect> = meta
-            .and_then(|m| m.streets.as_ref())
-            .into_iter()
-            .flatten()
-            .filter(|s| s.w >= s.d)
-            .map(|s| Rect {
-                x: s.x,
-                z: s.z,
-                w: s.w,
-                d: s.d,
-            })
-            .collect();
+        let streets = streets_of(world);
         let index: HashMap<i64, usize> = world
             .plots
             .iter()
@@ -1480,38 +1482,11 @@ impl<'a> TownStreet<'a> {
             }
             relaid = true;
         }
-        if relaid {
-            self.legacy.borrow_mut().clear();
-        }
-        if !relaid
-            && self.objects_of.as_ref() == Some(&world.objects)
-            && self.garages_of.as_ref() == Some(&world.garages)
-        {
-            return;
-        }
-        let poses: Vec<i32> = world
-            .objects
-            .iter()
-            .flat_map(|o| {
-                [
-                    pose_hash(o),
-                    js::to_int32(o.w * 1024.0 + o.d),
-                    js::to_int32(o.id),
-                ]
-            })
-            .collect();
-        let garages_key = format!("{:?}", world.garages);
-        let same_poses = self.poses.as_ref() == Some(&poses);
-        self.poses = Some(poses);
-        if !relaid && same_poses && garages_key == self.garages_key {
-            self.objects_of = Some(world.objects.clone());
-            self.garages_of = Some(world.garages.clone());
-            return;
-        }
-        self.garages_key = garages_key;
-        self.version += 1;
-        self.objects_of = Some(world.objects.clone());
-        self.garages_of = Some(world.garages.clone());
+        relaid
+    }
+
+    /// Takes the world's things and garages into the blocked grid and the garages by plot.
+    fn block_objects(&mut self, world: &WorldStructure) {
         let mut blocked = RectGrid::new(4.0);
         let mut by_plot: HashMap<i64, Vec<ObjectPlacement>> = HashMap::new();
         for o in &world.objects {
@@ -2676,521 +2651,6 @@ impl<'a> TownStreet<'a> {
         self.kerb_units.insert(id, (h, out, carry));
     }
 
-    fn plan_kerb(&self, r: usize, side: i8, row_ids: &[usize], focus: f64) -> KerbOut {
-        let world = self.world;
-        let road = self.road(r);
-        let index = &self.index;
-        let has = self.options.has;
-        let mut out = KerbOut {
-            chunks: Vec::new(),
-            touched: HashSet::new(),
-            cells: Vec::new(),
-            rank: None,
-        };
-        if !has_sidewalks(Some(road)) {
-            return out;
-        }
-        let ground_fn = self
-            .levels
-            .as_ref()
-            .map(|lv| move |x: f64, z: f64| lv.at(x, z));
-        let ground: Option<&dyn Fn(f64, f64) -> f64> =
-            ground_fn.as_ref().map(|g| g as &dyn Fn(f64, f64) -> f64);
-        let mut chunks: Vec<(i64, Parts)> = Vec::new();
-        fn at(chunks: &mut Vec<(i64, Parts)>, x: f64, z: f64) -> &mut Parts {
-            let id = key_of(chunk_at(x, z));
-            let i = match chunks.iter().position(|(k, _)| *k == id) {
-                Some(i) => i,
-                None => {
-                    chunks.push((id, Parts::new()));
-                    chunks.len() - 1
-                }
-            };
-            &mut chunks[i].1
-        }
-        let mut touched = HashSet::new();
-        let mut cells = Vec::new();
-        let kerb = Kerb::new(road, r, side, &self.walk_stops, &self.cuts);
-        let along = |(x, z): (f64, f64)| kerb.along(x, z);
-        struct Front {
-            l: usize,
-            kind: Kind,
-            s0: f64,
-            s1: f64,
-            door: Option<f64>,
-            drive: Option<[f64; 2]>,
-        }
-        let mut row: Vec<Front> = row_ids
-            .iter()
-            .map(|&i| {
-                let li = self.fronting[i].as_ref().unwrap().l;
-                let l = &self.plots[li];
-                let at = |u: f64| town_point(l.turned, u, l.edge);
-                let (a, b) = (along(at(l.plot.x)), along(at(l.plot.x + l.plot.w)));
-                let drive = l.drive.map(|d| {
-                    let (p, q) = (along(at(d.x)), along(at(d.x + d.w)));
-                    if p <= q { [p, q] } else { [q, p] }
-                });
-                Front {
-                    l: li,
-                    kind: self.kind_of(l, focus),
-                    s0: f64::min(a, b),
-                    s1: f64::max(a, b),
-                    door: l.door.map(|d| along(at(d))),
-                    drive,
-                }
-            })
-            .collect();
-        row.sort_by(|a, b| a.s0.partial_cmp(&b.s0).unwrap_or(std::cmp::Ordering::Equal));
-        let mut mouths = self.kerb_mouths(r, side, &kerb);
-        let clear = |mouths: &[(f64, f64)], s: f64, m: f64| {
-            s > 1.0
-                && s < kerb.length - 1.0
-                && kerb.open(s)
-                && !mouths.iter().any(|(a, b)| s > a - m && s < b + m)
-        };
-        let mut used: Vec<f64> = Vec::new();
-        let near = |used: &[f64], s: f64, m: f64| used.iter().any(|u| (u - s).abs() < m);
-        let keep = world
-            .pull_over_streets
-            .iter()
-            .flatten()
-            .find(|b| b.road == r as f64)
-            .map(|b| b.keep);
-        let kerb_d = match keep {
-            None => SIDEWALK - KERB - 0.3,
-            Some(k) => f64::min(SIDEWALK - KERB - 0.3, k - KERBSIDE_REACH),
-        };
-        let on = |s: f64, d: f64| kerb.at(s, d);
-        macro_rules! free {
-            ($r:expr, $m:expr) => {
-                self.free(&$r, $m, focus, Some(&mut touched), Some(&mut cells))
-            };
-        }
-        let mut rank: Option<(f64, Option<f64>)> = None;
-        if !row.is_empty() && self.ranks.iter().any(|(k, _)| *k == (r, side)) {
-            let first = side > 0;
-            let outward = if first { -1.0 } else { 1.0 };
-            let cs = (if first {
-                row[0].s0
-            } else {
-                row[row.len() - 1].s1
-            }) + outward * RANK_OUT;
-            let [cx, cz] = kerb.at(cs, -RANK_BACK);
-            let shelter = Rect {
-                x: cx - 1.6,
-                z: cz - 1.6,
-                w: 3.2,
-                d: 3.2,
-            };
-            if clear(&mouths, cs, 1.6)
-                && free!(shelter, 0.2)
-                && !index.on_road(cx, cz, 1.0, Some(r))
-            {
-                let p = at(&mut chunks, cx, cz);
-                p.put(
-                    has,
-                    ground,
-                    prop::SHELTER,
-                    cx,
-                    cz,
-                    kerb.yaw(cs),
-                    1.0,
-                    1.0,
-                    0.0,
-                );
-                blob(&mut p.shadows, cx, cz, 1.7, 0.6, kerb.yaw(cs), 0.35, 0.02);
-                rank = Some((cs, None));
-                let ss = cs + outward * (RANK_HALF + RANK_GAP + 0.1);
-                if clear(&mouths, ss, 0.3) && !near(&used, ss, RANK_GAP) {
-                    used.push(ss);
-                    let [x, z] = on(ss, kerb_d);
-                    at(&mut chunks, x, z).put(
-                        has,
-                        ground,
-                        prop::TAXI_SIGN,
-                        x,
-                        z,
-                        kerb.yaw(ss),
-                        1.0,
-                        1.0,
-                        0.0,
-                    );
-                    rank = Some((cs, Some(ss)));
-                    mouths.push((ss - RANK_GAP, ss + RANK_GAP));
-                }
-                mouths.push((cs - RANK_HALF - RANK_GAP, cs + RANK_HALF + RANK_GAP));
-            }
-        }
-        // Streetlights, one per plot width, staggered between the two sides.
-        let mut lights: Vec<f64> = row
-            .iter()
-            .map(|f| f.s0 + if side > 0 { 1.2 } else { (f.s1 - f.s0) / 2.0 })
-            .collect();
-        if let Some(last) = row.last() {
-            lights.push(last.s1 + if side > 0 { 1.2 } else { -1.2 });
-        }
-        for s0 in lights {
-            let Some(s) = [0.0, 1.5, -1.5, 3.0, -3.0]
-                .iter()
-                .map(|d| s0 + d)
-                .find(|&s| clear(&mouths, s, 1.2) && !near(&used, s, 1.5))
-            else {
-                continue;
-            };
-            used.push(s);
-            let [x, z] = on(s, kerb_d);
-            let p = at(&mut chunks, x, z);
-            let yaw = kerb.yaw(s);
-            p.props.at_on(x, z, yaw, WALK_Y, ground);
-            p.glow.at_on(x, z, yaw, WALK_Y, ground);
-            streetlight(&mut p.props, &mut p.glow);
-            blob(&mut p.shadows, x, z, 0.32, 0.32, 0.0, 0.45, WALK_Y + 0.004);
-            let [px, pz] = on(s, kerb_d + 0.5);
-            pool(&mut p.pools, px, pz, 4.2, ground);
-        }
-        // Mailboxes in front of every house.
-        for f in &row {
-            let Some(door) = f.door else { continue };
-            if f.kind != Kind::House && f.kind != Kind::Home {
-                continue;
-            }
-            let away = if f.drive.is_some_and(|d| (d[0] + d[1]) / 2.0 > door) {
-                -1.0
-            } else {
-                1.0
-            };
-            let Some(s) = [0.95 * away, -0.95 * away, 1.6 * away]
-                .iter()
-                .map(|d| door + d)
-                .find(|&s| clear(&mouths, s, 0.25) && !near(&used, s, 0.6))
-            else {
-                continue;
-            };
-            used.push(s);
-            let [x, z] = on(s, kerb_d);
-            let p = at(&mut chunks, x, z);
-            let pl = &self.plots[f.l].plot;
-            p.props.at_on(
-                x,
-                z,
-                kerb.yaw(s) + (hash(x, z, 9.0) - 0.5) * 0.5,
-                WALK_Y,
-                ground,
-            );
-            mailbox(&mut p.props, pick(&MAILBOX, pl.x, pl.z, 3.0));
-            blob(
-                &mut p.shadows,
-                x,
-                z,
-                0.2,
-                0.3,
-                kerb.yaw(s),
-                0.35,
-                WALK_Y + 0.004,
-            );
-        }
-        // A hydrant every other plot.
-        for (i, f) in row.iter().enumerate() {
-            if (i + if side > 0 { 0 } else { 1 }) % 2 != 0 {
-                continue;
-            }
-            let Some(s) = [6.0, 8.0, 4.0, 10.0]
-                .iter()
-                .map(|d| f.s0 + d)
-                .find(|&s| s < f.s1 && clear(&mouths, s, 0.8) && !near(&used, s, 1.2))
-            else {
-                continue;
-            };
-            used.push(s);
-            let [x, z] = on(s, kerb_d);
-            let p = at(&mut chunks, x, z);
-            p.props
-                .at_on(x, z, kerb.yaw(s) + hash(x, z, 5.0) * 0.6, WALK_Y, ground);
-            hydrant(
-                &mut p.props,
-                if hash(x, z, 4.0) < 0.75 {
-                    "#B32B24"
-                } else {
-                    "#D9A520"
-                },
-            );
-            blob(&mut p.shadows, x, z, 0.22, 0.22, 0.0, 0.4, WALK_Y + 0.004);
-        }
-        // Bins out by some driveways, on the garden side of the sidewalk.
-        for f in &row {
-            let pl = &self.plots[f.l].plot;
-            let Some(drive) = f.drive else { continue };
-            if (f.kind != Kind::House && f.kind != Kind::Home) || hash(pl.x, pl.z, 12.0) > 0.6 {
-                continue;
-            }
-            let outer = if (drive[0] + drive[1]) / 2.0 > (f.s0 + f.s1) / 2.0 {
-                1.0
-            } else {
-                -1.0
-            };
-            let n = if hash(pl.x, pl.z, 13.0) < 0.5 { 2 } else { 1 };
-            for k in 0..n {
-                let s = (if outer > 0.0 {
-                    drive[1] + 0.45
-                } else {
-                    drive[0] - 0.45
-                }) + outer * k as f64 * 0.7;
-                if !clear(&mouths, s, 0.35)
-                    || near(&used, s, 0.5)
-                    || s > f.s1 - 0.3
-                    || s < f.s0 + 0.3
-                {
-                    continue;
-                }
-                used.push(s);
-                let [x, z] = on(s, 0.4);
-                let p = at(&mut chunks, x, z);
-                p.props.at_on(
-                    x,
-                    z,
-                    kerb.yaw(s) + PI + (hash(x, z, 6.0) - 0.5) * 0.3,
-                    WALK_Y,
-                    ground,
-                );
-                bin(
-                    &mut p.props,
-                    BIN[(k + (hash(pl.x, 1.0, 14.0) * 3.0).floor() as usize) % BIN.len()],
-                );
-                blob(&mut p.shadows, x, z, 0.36, 0.4, 0.0, 0.4, WALK_Y + 0.004);
-            }
-        }
-        // In front of the public places: planters, benches, litter bins.
-        for f in &row {
-            if f.kind != Kind::Park && f.kind != Kind::Shop {
-                continue;
-            }
-            let pl = &self.plots[f.l].plot;
-            let mut k = (hash(pl.x, pl.z, 70.0) * 2.0).floor() as i64;
-            let mut s0 = f.s0 + 2.2;
-            while s0 < f.s1 - 2.0 {
-                let bench = k % 2 == 1;
-                k += 1;
-                let found = [0.0, 0.6, -0.6].iter().map(|d| s0 + d).find(|&s| {
-                    clear(&mouths, s, if bench { 1.3 } else { 0.8 })
-                        && !near(&used, s, if bench { 1.5 } else { 1.0 })
-                });
-                s0 += 3.6;
-                let Some(s) = found else { continue };
-                used.push(s);
-                let [x, z] = on(s, kerb_d);
-                let yaw = kerb.yaw(s);
-                if bench {
-                    let p = at(&mut chunks, x, z);
-                    p.put(has, ground, prop::BENCH, x, z, yaw + PI, 1.0, 1.0, 0.0);
-                    blob(&mut p.shadows, x, z, 0.95, 0.3, yaw, 0.35, WALK_Y + 0.004);
-                    let bs = s + if hash(x, z, 71.0) < 0.5 { -1.2 } else { 1.2 };
-                    if clear(&mouths, bs, 0.3) && !near(&used, bs, 0.5) {
-                        used.push(bs);
-                        let [bx, bz] = on(bs, kerb_d);
-                        p.put(
-                            has,
-                            ground,
-                            prop::LITTER_BIN,
-                            bx,
-                            bz,
-                            kerb.yaw(bs) + (hash(x, z, 72.0) - 0.5) * 0.5,
-                            0.9,
-                            0.9,
-                            0.0,
-                        );
-                    }
-                } else {
-                    let p = at(&mut chunks, x, z);
-                    let sc = 0.9 + hash(x, z, 75.0) * 0.15;
-                    p.put(
-                        has,
-                        ground,
-                        if hash(x, z, 73.0) < 0.75 {
-                            prop::PLANTER
-                        } else {
-                            prop::FLOWER_TUB
-                        },
-                        x,
-                        z,
-                        hash(x, z, 74.0) * 6.28,
-                        sc,
-                        sc,
-                        0.0,
-                    );
-                    blob(&mut p.shadows, x, z, 0.5, 0.5, 0.0, 0.4, WALK_Y + 0.004);
-                }
-            }
-        }
-        // A street-name sign on the corner at the row's ends.
-        if !row.is_empty() && side > 0 {
-            for s in [row[0].s0 - 0.9, row[row.len() - 1].s1 + 0.9] {
-                if !clear(&mouths, s, 0.3) || near(&used, s, 0.8) {
-                    continue;
-                }
-                used.push(s);
-                let [x, z] = on(s, kerb_d);
-                at(&mut chunks, x, z).put(
-                    has,
-                    ground,
-                    prop::SIGN,
-                    x,
-                    z,
-                    kerb.yaw(s) + PI / 4.0,
-                    1.0,
-                    1.0,
-                    0.0,
-                );
-            }
-        }
-        // Where nobody lives along the road: a promenade on the water's side, else now and then a bench with a view.
-        let empty = |s: f64| !row.iter().any(|f| s > f.s0 - 6.0 && s < f.s1 + 6.0);
-        if road.lots.is_some_and(|l| l != 0 && l != side) {
-            let (mut s, mut k) = (6.0, 0);
-            while s < kerb.length - 6.0 {
-                if empty(s) && clear(&mouths, s, 1.4) && !near(&used, s, 2.0) {
-                    if k % 2 == 0 {
-                        self.verge_bench(
-                            &kerb,
-                            r,
-                            s,
-                            -1.1,
-                            focus,
-                            &mut chunks,
-                            &mut used,
-                            &mut touched,
-                            &mut cells,
-                            ground,
-                        );
-                    } else {
-                        let [x, z] = on(s, 0.35);
-                        used.push(s);
-                        let p = at(&mut chunks, x, z);
-                        p.props.at_on(x, z, kerb.yaw(s) + PI, WALK_Y, ground);
-                        p.glow.at_on(x, z, kerb.yaw(s) + PI, WALK_Y, ground);
-                        streetlight(&mut p.props, &mut p.glow);
-                        let [px, pz] = on(s, -0.6);
-                        pool(&mut p.pools, px, pz, 4.2, ground);
-                    }
-                }
-                s += 7.0;
-                k += 1;
-            }
-        } else {
-            let (mut s, mut run) = (12.0, 0i64);
-            while s < kerb.length - 12.0 {
-                run = if empty(s) && kerb.open(s) { run + 1 } else { 0 };
-                if run >= 40
-                    && hash(s, (r * 7) as f64 + side as f64, 81.0) <= 0.6
-                    && self.verge_bench(
-                        &kerb,
-                        r,
-                        s - 20.0,
-                        -1.3,
-                        focus,
-                        &mut chunks,
-                        &mut used,
-                        &mut touched,
-                        &mut cells,
-                        ground,
-                    )
-                {
-                    run = -40;
-                }
-                s += 1.0;
-            }
-        }
-        if let Some((shelter, sign)) = rank {
-            out.rank = Some(RankKerb {
-                shelter,
-                sign,
-                others: used
-                    .iter()
-                    .copied()
-                    .filter(|&s| Some(s) != sign && (s - shelter).abs() < RANK_SPAN)
-                    .collect(),
-            });
-        }
-        out.touched = touched;
-        out.cells = cells;
-        for (id, mut parts) in chunks {
-            parts.drape(ground);
-            let sig = parts.signature();
-            out.chunks.push((id, parts, sig));
-        }
-        out
-    }
-
-    /// A bench with a view on the verge at `s`, `d` in from the sidewalk's edge, if there's room (`planKerb`'s `bench`).
-    #[allow(clippy::too_many_arguments)]
-    fn verge_bench(
-        &self,
-        kerb: &Kerb,
-        r: usize,
-        s: f64,
-        d: f64,
-        focus: f64,
-        chunks: &mut Vec<(i64, Parts)>,
-        used: &mut Vec<f64>,
-        touched: &mut HashSet<i64>,
-        cells: &mut Vec<Rect>,
-        ground: Option<&dyn Fn(f64, f64) -> f64>,
-    ) -> bool {
-        let [x, z] = kerb.at(s, d);
-        let on_verge = x > 1.0
-            && z > 1.0
-            && x < self.world.width - 1.0
-            && z < self.d - 1.0
-            && !self.index.on_road(x, z, 0.4, Some(r))
-            && self.free(
-                &Rect {
-                    x: x - 1.0,
-                    z: z - 1.0,
-                    w: 2.0,
-                    d: 2.0,
-                },
-                0.2,
-                focus,
-                Some(touched),
-                Some(cells),
-            );
-        if !on_verge {
-            return false;
-        }
-        used.push(s);
-        let id = key_of(chunk_at(x, z));
-        let i = match chunks.iter().position(|(k, _)| *k == id) {
-            Some(i) => i,
-            None => {
-                chunks.push((id, Parts::new()));
-                chunks.len() - 1
-            }
-        };
-        let p = &mut chunks[i].1;
-        p.put(
-            self.options.has,
-            ground,
-            prop::BENCH,
-            x,
-            z,
-            kerb.yaw(s) + PI,
-            1.0,
-            1.0,
-            0.0,
-        );
-        blob(
-            &mut p.shadows,
-            x,
-            z,
-            0.95,
-            0.3,
-            kerb.yaw(s),
-            0.35,
-            WALK_Y + 0.004,
-        );
-        true
-    }
-
     /// The world's fences in chunk `id` with lot `focus` in view.
     fn fence_key(&self, id: f64, focus: f64) -> Option<FenceKey> {
         let all = self
@@ -3286,305 +2746,6 @@ impl<'a> TownStreet<'a> {
             self.statics = Some(s);
         }
         self.statics.as_ref().unwrap()
-    }
-
-    fn plan_statics(&self) -> Vec<(i64, StaticPart)> {
-        let mut out: Vec<(i64, StaticPart)> = Vec::new();
-        fn at(out: &mut Vec<(i64, StaticPart)>, x: f64, z: f64) -> &mut StaticPart {
-            let id = key_of(chunk_at(x, z));
-            let i = match out.iter().position(|(k, _)| *k == id) {
-                Some(i) => i,
-                None => {
-                    out.push((id, StaticPart::default()));
-                    out.len() - 1
-                }
-            };
-            &mut out[i].1
-        }
-        let base = self.base;
-        let has = self.options.has;
-        let inner: Option<(&dyn RoadLevels, &[RoadPlan])> = match (&self.levels, &self.deck) {
-            (Some(l), _) => Some((
-                l as &dyn RoadLevels,
-                self.world
-                    .meta
-                    .as_ref()
-                    .and_then(|m| m.roads.as_deref())
-                    .unwrap_or(&[]),
-            )),
-            (None, Some(d)) => Some((d as &dyn RoadLevels, &base.all[..])),
-            _ => None,
-        };
-        let walk_levels = rebase(inner, &base.walk, &base.walk_at);
-        let surf_levels = rebase(inner, &base.surfaced, &base.surfaced_at);
-        let trail_levels = rebase(inner, &base.trail, &base.trail_at);
-        let road_levels = rebase(inner, &base.roads, &base.roads_at);
-        // Sidewalks, kerbs, the junctions' pads, corners and markings, each piece in the chunk its middle is in.
-        let mut into = RoadMeshes::new();
-        into.walk = Geo::routing();
-        into.shadows = Geo::routing();
-        into.shadows.color("#000000", 1.0);
-        if self.options.ground {
-            into.median = Some(Geo::routing());
-        }
-        let m = road_meshes(
-            &base.walk,
-            None,
-            0.0,
-            into,
-            MeshParts::Sidewalks,
-            &self.junctions,
-            None,
-            lv(&walk_levels),
-        );
-        for p in m.walk.routed.iter().flatten() {
-            let (x, z) = p.middle();
-            let target = at(&mut out, x, z);
-            if p.n[1].abs() >= UPRIGHT {
-                p.replay(&mut target.parts.walk);
-            } else {
-                upright(p, &mut target.parts.props.geo);
-            }
-        }
-        route(m.shadows.routed.as_deref(), &mut out, &mut |s| {
-            &mut s.parts.shadows
-        });
-        if let Some(md) = &m.median {
-            route(md.routed.as_deref(), &mut out, &mut |s| &mut s.median);
-        }
-        if self.options.ground {
-            let mut into = RoadMeshes::new();
-            into.surface = Geo::routing();
-            into.marks = Some(Geo::routing());
-            let surfaced = &base.surfaced;
-            let worn = |ri: usize| carriageway(&surfaced[ri]) / 2.0;
-            let m = road_meshes(
-                surfaced,
-                None,
-                0.0,
-                into,
-                MeshParts::Surface,
-                &self.junctions,
-                Some(&worn),
-                lv(&surf_levels),
-            );
-            route(m.surface.routed.as_deref(), &mut out, &mut |s| &mut s.road);
-            route(
-                m.marks.as_ref().and_then(|g| g.routed.as_deref()),
-                &mut out,
-                &mut |s| &mut s.marks,
-            );
-            let mut into = RoadMeshes::new();
-            into.surface = Geo::routing();
-            let m = road_meshes(
-                &base.trail,
-                None,
-                0.0,
-                into,
-                MeshParts::Surface,
-                &[],
-                None,
-                lv(&trail_levels),
-            );
-            route(m.surface.routed.as_deref(), &mut out, &mut |s| &mut s.trail);
-        }
-        // A fountain in the middle of every roundabout, flowers round it.
-        for road in &base.roads {
-            if road.island.as_deref() != Some("fountain") {
-                continue;
-            }
-            let [cx, cz] = centroid(&road.points);
-            let y = match (&self.levels, &road_levels) {
-                (Some(_), Some(l)) => l.road(road, 0.0),
-                _ => 0.0,
-            };
-            let p = &mut at(&mut out, cx, cz).parts;
-            p.put(
-                has,
-                None,
-                prop::FOUNTAIN,
-                cx,
-                cz,
-                hash(cx, cz, 90.0) * 6.28,
-                0.85,
-                0.85,
-                y,
-            );
-            for k in 0..10 {
-                let a = (k as f64 / 10.0) * PI * 2.0;
-                let flower = Inst::new(
-                    cx + client_base::pmath::cos(a) * 2.6,
-                    cz + client_base::pmath::sin(a) * 2.6,
-                    0.9 + hash(cx, k as f64, 91.0) * 0.3,
-                    0.85 + hash(cz, k as f64, 92.0) * 0.3,
-                    a,
-                );
-                p.plants[FLOWERS].push(flower.lifted(y));
-            }
-        }
-        // Trees down the middle of each avenue's median, none near its junctions.
-        for road in &base.roads {
-            if kind_info(road.kind).median == 0.0 || road.points.len() < 2 {
-                continue;
-            }
-            let ls = lengths(&road.points);
-            let total = ls[ls.len() - 1];
-            let cut = junction_stretches(road, &self.junctions, Some(&ls));
-            let mut s = MEDIAN_TREE_EVERY / 2.0;
-            while s < total - 2.0 {
-                if !cut
-                    .iter()
-                    .any(|[a, b]| s > a - MEDIAN_TREE_CLEAR && s < b + MEDIAN_TREE_CLEAR)
-                {
-                    let p = point_at(&road.points, s, &ls).p;
-                    let scale = 0.62 + hash(p[0], p[1], 131.0) * 0.12;
-                    let y = road_levels.as_ref().map_or(0.0, |l| l.road(road, s)) + WALK_Y;
-                    at(&mut out, p[0], p[1]).parts.put(
-                        has,
-                        None,
-                        MEDIAN_TREE,
-                        p[0],
-                        p[1],
-                        hash(p[0], p[1], 132.0) * 6.28,
-                        scale,
-                        scale,
-                        y,
-                    );
-                }
-                s += MEDIAN_TREE_EVERY;
-            }
-        }
-        // The concrete barrier between a motorway's two carriageways, at their height.
-        let all = &base.surfaced;
-        let sl = lv(&surf_levels);
-        for pr in all_barriers(all) {
-            for run in &pr.runs {
-                let mut g = Geo::routing();
-                barrier(
-                    &mut g,
-                    run,
-                    &|q| {
-                        sl.map_or(0.0, |l| {
-                            (l.road(&all[pr.a], q.sa) + l.road(&all[pr.b], q.sb)) / 2.0
-                        }) + ROAD_Y
-                    },
-                    false,
-                );
-                route(g.routed.as_deref(), &mut out, &mut |s| {
-                    &mut s.parts.props.geo
-                });
-            }
-        }
-        for spot in sign_spots(all, sl) {
-            at(&mut out, spot.x, spot.z).parts.put(
-                has,
-                None,
-                MOTORWAY_SIGN,
-                spot.x,
-                spot.z,
-                spot.yaw,
-                1.0,
-                1.0,
-                spot.y,
-            );
-        }
-        // Bridges and causeways, overpasses, a solid ramp's walls.
-        let pairs = motorway_pairs(all);
-        struct Into<'o>(&'o mut Vec<(i64, StaticPart)>);
-        impl PainterAt for Into<'_> {
-            fn painter(&mut self, x: f64, z: f64) -> &mut Painter {
-                let id = key_of(chunk_at(x, z));
-                let i = match self.0.iter().position(|(k, _)| *k == id) {
-                    Some(i) => i,
-                    None => {
-                        self.0.push((id, StaticPart::default()));
-                        self.0.len() - 1
-                    }
-                };
-                &mut self.0[i].1.parts.props
-            }
-        }
-        for (ri, road) in all.iter().enumerate() {
-            let concrete = is_separated(road.kind);
-            let pair = pairs.get(&ri);
-            let deck_fn = |s0: f64| move |u: f64| sl.map_or(0.0, |l| l.road(road, s0 + u));
-            let bed = |x: f64, z: f64| {
-                self.levels
-                    .as_ref()
-                    .map_or(0.0, |l| l.surface.land_at(x, z))
-            };
-            let under = |x: f64, z: f64| self.levels.as_ref().map_or(0.0, |l| l.ground_under(x, z));
-            let stops_from = |s0: f64, s1: f64| -> Vec<f64> {
-                level_stops(road)
-                    .into_iter()
-                    .filter(|&s| s > s0 && s < s0 + 1e9)
-                    .map(|s| s - s0)
-                    .filter(|&u| u < s1 - s0)
-                    .collect()
-            };
-            let deck = |out: &mut Vec<(i64, StaticPart)>, s0: f64, s1: f64, solid: bool| {
-                let clear: Vec<[f64; 2]> = road
-                    .crosses
-                    .iter()
-                    .flatten()
-                    .filter_map(|c| {
-                        let half =
-                            ((all.get(c.road as usize).map_or(7.0, |r| r.width)) / 2.0 + 2.0) * 1.6;
-                        (c.s > s0 && c.s < s1).then_some([c.s - s0 - half, c.s - s0 + half])
-                    })
-                    .collect();
-                let d = deck_fn(s0);
-                let h = sl.map(|_| DeckHeights {
-                    deck: &d,
-                    ground: &under,
-                    stops: stops_from(s0, s1),
-                });
-                overpass(
-                    &stretch_of(road, s0, s1),
-                    road.width,
-                    &mut Into(out),
-                    h.as_ref(),
-                    &OverpassOptions {
-                        inner: pair.map(|p| p.side as f64),
-                        inner_apron: pair.map(|p| p.verge / 2.0),
-                        solid,
-                        clear,
-                    },
-                );
-            };
-            for [s0, s1] in bridge_spans(road) {
-                if concrete {
-                    deck(&mut out, s0, s1, false);
-                } else {
-                    let d = deck_fn(s0);
-                    let h = sl.map(|_| DeckHeights {
-                        deck: &d,
-                        ground: &bed,
-                        stops: stops_from(s0, s1),
-                    });
-                    bridge(
-                        &stretch_of(road, s0, s1),
-                        road.width,
-                        &mut Into(&mut out),
-                        h.as_ref(),
-                    );
-                }
-            }
-            let raised = raised_spans(road);
-            for &[s0, s1] in &raised {
-                deck(&mut out, s0, s1, false);
-            }
-            if self.levels.is_none() {
-                if let Some(l) = sl {
-                    let mut cut = raised.clone();
-                    cut.extend(bridge_spans(road));
-                    for [s0, s1] in without(&lifted_stretches(road, l), &cut, 0.0) {
-                        deck(&mut out, s0, s1, true);
-                    }
-                }
-            }
-        }
-        out
     }
 
     /// The world's own cars, parked, in the menus' town, by chunk.
@@ -4531,6 +3692,55 @@ pub fn merge_plans(chunks: Vec<ChunkPlan>, street: &TownStreet) -> StreetPlan {
         footprints: street.footprints.clone(),
         stand_ins: street.stand_ins.clone(),
     }
+}
+
+/// The town's streets running along x, as rects.
+fn streets_of(world: &WorldStructure) -> Vec<Rect> {
+    let meta = world.meta.as_ref();
+    meta.and_then(|m| m.streets.as_ref())
+        .into_iter()
+        .flatten()
+        .filter(|s| s.w >= s.d)
+        .map(|s| Rect {
+            x: s.x,
+            z: s.z,
+            w: s.w,
+            d: s.d,
+        })
+        .collect()
+}
+
+/// Each plot's neighbours left and right along its street edge, where they touch.
+fn plot_sides(plots: &[PlotLayout]) -> Vec<(Option<usize>, Option<usize>)> {
+    // Rows of plots along one street edge: who is left and right of whom.
+    let mut rows_of: Vec<((bool, i64), Vec<usize>)> = Vec::new();
+    for (i, l) in plots.iter().enumerate() {
+        let k = (l.turned, (l.edge * 1e6).round() as i64);
+        match rows_of.iter_mut().find(|(rk, _)| *rk == k) {
+            Some((_, row)) => row.push(i),
+            None => rows_of.push((k, vec![i])),
+        }
+    }
+    let mut sides = vec![(None, None); plots.len()];
+    for (_, row) in &mut rows_of {
+        row.sort_by(|a, b| {
+            plots[*a]
+                .plot
+                .x
+                .partial_cmp(&plots[*b].plot.x)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        for (k, &i) in row.iter().enumerate() {
+            let p = &plots[i].plot;
+            let left = (k > 0
+                && (plots[row[k - 1]].plot.x + plots[row[k - 1]].plot.w - p.x).abs() < 0.01)
+                .then(|| row[k - 1]);
+            let right = (k + 1 < row.len() && (p.x + p.w - plots[row[k + 1]].plot.x).abs() < 0.01)
+                .then(|| row[k + 1]);
+            sides[i] = (left, right);
+        }
+    }
+    sides
 }
 
 /// Every plot laid out (`PlotLayout`; a plot the town gives no street side is left out). `facing_of`: one plot's, given.
