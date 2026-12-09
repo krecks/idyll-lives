@@ -668,18 +668,6 @@ mod tests {
         v.as_f64().unwrap_or(f64::NAN)
     }
 
-    /// Every number as a float (the golden's integers are JSON integers).
-    fn norm(v: &Value) -> Value {
-        match v {
-            Value::Number(n) => n.as_f64().into(),
-            Value::Array(a) => a.iter().map(norm).collect(),
-            Value::Object(o) => {
-                Value::Object(o.iter().map(|(k, v)| (k.clone(), norm(v))).collect())
-            }
-            v => v.clone(),
-        }
-    }
-
     fn shot_json(s: &GameShot) -> Value {
         let mut o = serde_json::Map::new();
         if let Some(t) = &s.target {
@@ -735,7 +723,8 @@ mod tests {
         let layout: SnapshotLayout = serde_json::from_value(golden["layout"].clone()).unwrap();
         let socials: Vec<SocialDef> = serde_json::from_value(golden["socials"].clone()).unwrap();
         let mut cuts = 0;
-        for run in golden["runs"].as_array().unwrap() {
+        let mut parts = vec![];
+        for (r, run) in golden["runs"].as_array().unwrap().iter().enumerate() {
             let snap = Snap::new(layout.clone());
             // `Math.random` as the golden replaced it (Park-Miller from 1).
             let seed = Rc::new(std::cell::Cell::new(1.0f64));
@@ -748,13 +737,8 @@ mod tests {
             d.set_home(home_of(&run["world"]), Some(num(&run["home"])));
             let width = (layout.header_len + layout.max_sims * layout.sim_stride) as usize;
             let k = &layout.sim;
-            for (n, (step, want)) in run["steps"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .zip(run["out"].as_array().unwrap())
-                .enumerate()
-            {
+            let mut out = vec![];
+            for step in run["steps"].as_array().unwrap() {
                 let t = num(&step["t"]);
                 match step["pace"].as_str() {
                     Some("lively") => d.pace = DirectorPace::Lively,
@@ -817,11 +801,13 @@ mod tests {
                     .into_iter()
                     .collect();
                 cuts += shots.len();
-                assert_eq!(norm(&shots.into()), norm(&want["shots"]), "step {n} at {t}");
-                assert_eq!(Value::from(d.running), want["active"], "step {n} at {t}");
-                assert_eq!(answer, want["answer"], "step {n} at {t}");
+                out.push(
+                    serde_json::json!({ "shots": shots, "active": d.running, "answer": answer }),
+                );
             }
+            parts.push((format!("/runs/{r}/out"), Value::from(out)));
         }
+        client_base::testing::check_golden("crates/client/game/goldens/director.json", parts);
         assert_eq!(cuts, 33);
     }
 }

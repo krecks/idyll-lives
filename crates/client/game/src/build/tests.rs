@@ -1,10 +1,11 @@
-//! Build mode held to a recorded golden trace on the village save's home (`golden_build.json`, never written from
-//! here): the same steps (hovers, presses, drags, clicks, tools, looks, keys), after each the commands sent,
+//! Build mode held to a recorded golden trace on the village save's home (`golden_build.json`; `BLESS=1` re-records
+//! it): the same steps (hovers, presses, drags, clicks, tools, looks, keys), after each the commands sent,
 //! the store's Build fields and what the renderer was given. `editFeedback`'s goldens are pairs of worlds before and
 //! after a command the simulation carried out.
 
 use super::*;
 use crate::session::tests::Rig;
+use client_base::testing::check_golden;
 use serde_json::{Value, json};
 
 /// The world as the golden script reads it.
@@ -132,24 +133,52 @@ fn dump_the_golden_scripts_input() {
     std::fs::write(tmp("g11-input.json"), input.to_string()).unwrap();
 }
 
+const GOLDEN: &str = "crates/client/game/src/build/golden_build.json";
+
 fn golden() -> Value {
-    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/src/build/golden_build.json");
-    serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap()
+    serde_json::from_str(include_str!("golden_build.json")).unwrap()
 }
 
-/// Numbers as floats and absent fields as null-free, as both sides write them.
-fn plain(v: Value) -> Value {
+/// Null fields left out, as the golden script leaves its `undefined` ones.
+fn no_nulls(v: Value) -> Value {
     match v {
-        Value::Number(n) => json!(n.as_f64().unwrap()),
-        Value::Array(a) => Value::Array(a.into_iter().map(plain).collect()),
+        Value::Array(a) => Value::Array(a.into_iter().map(no_nulls).collect()),
         Value::Object(o) => Value::Object(
             o.into_iter()
                 .filter(|(_, v)| !v.is_null())
-                .map(|(k, v)| (k, plain(v)))
+                .map(|(k, v)| (k, no_nulls(v)))
                 .collect(),
         ),
         v => v,
     }
+}
+
+/// The golden script's fields under the top level are absent when unset (`undefined`), not null; `keep` names
+/// those it set to null.
+fn undefined(v: Value, keep: &[&str]) -> Value {
+    let Value::Object(top) = v else {
+        return no_nulls(v);
+    };
+    Value::Object(
+        top.into_iter()
+            .map(|(k, v)| {
+                let mut kept: Vec<(String, Value)> = match &v {
+                    Value::Object(o) => keep
+                        .iter()
+                        .filter_map(|f| f.strip_prefix(&format!("{k}.")))
+                        .filter(|f| o.get(*f) == Some(&Value::Null))
+                        .map(|f| (f.to_string(), Value::Null))
+                        .collect(),
+                    _ => vec![],
+                };
+                let mut v = no_nulls(v);
+                if let Value::Object(o) = &mut v {
+                    o.extend(kept.drain(..));
+                }
+                (k, v)
+            })
+            .collect(),
+    )
 }
 
 fn axis_name(a: PreviewAxis) -> &'static str {
@@ -345,30 +374,6 @@ fn picked_json(p: Option<Picked>) -> Value {
     }
 }
 
-fn differ(what: &str, got: Value, want: Value, wrong: &mut Vec<String>, i: usize, step: &Value) {
-    let (got, want) = (plain(got), plain(want));
-    if got == want {
-        return;
-    }
-    let detail = match (got.as_object(), want.as_object()) {
-        (Some(g), Some(w)) => w
-            .keys()
-            .chain(g.keys())
-            .filter(|k| g.get(k.as_str()) != w.get(k.as_str()))
-            .map(|k| {
-                format!(
-                    "{k}: {} (want {})",
-                    g.get(k.as_str()).unwrap_or(&Value::Null),
-                    w.get(k.as_str()).unwrap_or(&Value::Null)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("; "),
-        _ => format!("{got} (want {want})"),
-    };
-    wrong.push(format!("step {i} {step}: {what}: {detail}"));
-}
-
 // The golden trace: 190-odd hovers, presses, drags, releases, clicks, tools and looks on the village's home, through
 // every tool. After each, the same commands sent, the same store fields, the same previews as recorded.
 #[test]
@@ -381,7 +386,7 @@ fn build_mode_plays_the_golden_trace() {
     let game = &mut rig.session.game;
     // (The golden script's store holds the ground storey in view; the village opens on the first of the household's.)
     game.place.storey = 0.0;
-    let mut wrong = Vec::new();
+    let mut parts = Vec::new();
     let pair = |v: &Value| {
         v.as_array()
             .map(|a| [a[0].as_f64().unwrap(), a[1].as_f64().unwrap()])
@@ -453,34 +458,18 @@ fn build_mode_plays_the_golden_trace() {
                 other => panic!("step {i}: {other:?}"),
             })
             .collect();
-        differ("sent", json!(sent), t["sent"].clone(), &mut wrong, i, step);
-        differ(
-            "build",
-            build_json(game),
-            t["build"].clone(),
-            &mut wrong,
-            i,
-            step,
-        );
-        differ(
-            "shown",
-            shown_json(&b.preview),
-            t["shown"].clone(),
-            &mut wrong,
-            i,
-            step,
-        );
+        parts.push((format!("/trace/{i}/sent"), json!(sent)));
+        let build = undefined(build_json(game), &["placing.objectId", "porchHover.reason"]);
+        parts.push((format!("/trace/{i}/build"), build));
+        parts.push((
+            format!("/trace/{i}/shown"),
+            undefined(shown_json(&b.preview), &["handles.hot"]),
+        ));
         if !step["pick"].is_null() {
-            differ("picked", picked, t["picked"].clone(), &mut wrong, i, step);
+            parts.push((format!("/trace/{i}/picked"), no_nulls(picked)));
         }
     }
-    assert!(
-        wrong.is_empty(),
-        "{} of {} steps differ:\n{}",
-        wrong.len(),
-        traced.len(),
-        wrong.join("\n")
-    );
+    check_golden(GOLDEN, parts);
     assert!(traced.len() > 150);
 }
 
@@ -492,18 +481,19 @@ fn edit_feedback_is_as_recorded() {
     let pairs = carried_out(&mut rig);
     let want = golden["feedback"].as_array().unwrap();
     assert_eq!(want.len(), FEEDBACK.len());
-    for (((name, _), (prev, next)), want) in FEEDBACK.iter().zip(&pairs).zip(want) {
+    let mut parts = Vec::new();
+    for (i, ((name, _), (prev, next))) in FEEDBACK.iter().zip(&pairs).enumerate() {
+        assert_eq!(want[i]["name"], *name);
         let (effects, sound) = edit_feedback(prev, next);
         let kind = |k: client_base::render_types::BuildEffectKind| format!("{k:?}").to_lowercase();
-        let got = json!({
-            "effects": effects.iter().map(|e| json!({ "kind": kind(e.kind), "x": e.x, "z": e.z, "w": e.w, "d": e.d,
-                "objectId": e.object_id })).collect::<Vec<_>>(),
-            "sound": sound,
-        });
-        let mut want = want.clone();
-        want.as_object_mut().unwrap().remove("name");
-        assert_eq!(plain(got), plain(want), "{name}");
+        let effects: Vec<Value> = effects
+            .iter()
+            .map(|e| json!({ "kind": kind(e.kind), "x": e.x, "z": e.z, "w": e.w, "d": e.d, "objectId": e.object_id }))
+            .collect();
+        parts.push((format!("/feedback/{i}/effects"), no_nulls(json!(effects))));
+        parts.push((format!("/feedback/{i}/sound"), json!(sound)));
     }
+    check_golden(GOLDEN, parts);
 }
 
 // `body_box`, `body_edges`, `body_crosses` (sim-core's rules mirrored), on recorded values.
@@ -514,7 +504,8 @@ fn bodies_stand_across_tiles_as_recorded() {
     let cases = golden["bodies"].as_array().unwrap();
     assert!(cases.len() >= 4);
     let f = |v: &Value| v.as_f64().unwrap();
-    for c in cases {
+    let mut parts = Vec::new();
+    for (i, c) in cases.iter().enumerate() {
         let a: Vec<Value> = c["args"].as_array().unwrap().clone();
         let pair = |v: &Value| [f(&v[0]), f(&v[1])];
         let (x, z, w, d, rot, offset, extent) = (
@@ -527,26 +518,28 @@ fn bodies_stand_across_tiles_as_recorded() {
             pair(&a[6]),
         );
         let b = body_box(x, z, w, d, rot, offset, extent);
-        assert_eq!(plain(json!(b)), plain(c["box"].clone()), "{a:?}");
-        assert_eq!(
-            plain(json!(body_edges(x, z, w, d, rot, offset, extent))),
-            plain(c["edges"].clone()),
-            "{a:?}"
-        );
-        for t in c["crosses"].as_array().unwrap() {
-            let (tx, tz) = (f(&t[0]), f(&t[1]));
-            assert_eq!(
-                body_crosses(b, tx, tz, EdgeAxis::Dp),
-                t[2] == true,
-                "{a:?} dp {tx} {tz}"
-            );
-            assert_eq!(
-                body_crosses(b, tx, tz, EdgeAxis::Dn),
-                t[3] == true,
-                "{a:?} dn {tx} {tz}"
-            );
-        }
+        let crosses: Vec<Value> = c["crosses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| {
+                let (tx, tz) = (f(&t[0]), f(&t[1]));
+                json!([
+                    t[0],
+                    t[1],
+                    body_crosses(b, tx, tz, EdgeAxis::Dp),
+                    body_crosses(b, tx, tz, EdgeAxis::Dn)
+                ])
+            })
+            .collect();
+        parts.push((format!("/bodies/{i}/box"), json!(b)));
+        parts.push((
+            format!("/bodies/{i}/edges"),
+            json!(body_edges(x, z, w, d, rot, offset, extent)),
+        ));
+        parts.push((format!("/bodies/{i}/crosses"), json!(crosses)));
     }
+    check_golden(GOLDEN, parts);
 }
 
 // A gate goes onto the edge under the pointer by a click and by a drag: the drag used to preview a gate and build
