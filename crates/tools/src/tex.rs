@@ -1,13 +1,13 @@
-//! `cargo tex`: the texture scripts (was `tools/art/*.py`), one subcommand each, with their arguments and paths.
+//! `cargo tex`: the texture tools, one subcommand each, with their arguments and paths.
 //!
-//! - `clouds <out.png>`: the sky's tileable cloud layer (`clouds.py`).
+//! - `clouds <out.png>`: the sky's tileable cloud layer.
 //! - `synth [set...]`: the procedural albedo/normal/arm maps (`synth.rs`); no downloads.
-//! - `materials`: writes `materials.json` in the current directory (`materials.py`), its finishes held to the
+//! - `materials`: writes `materials.json` in the current directory, its finishes held to the
 //!   ranges real surfaces fall in (`pbr.rs`).
 //!
 //! The numbers follow numpy and Pillow step by step (float64 as numpy evaluates it, numpy's pairwise sums,
 //! Pillow's fixed-point resampling and box blur, libjpeg-turbo's decoder and
-//! encoder), so the outputs are the scripts' to the byte; see `pil` and `jpeg`.
+//! encoder), so the outputs are the committed ones to the byte; see `pil` and `jpeg`.
 
 pub(crate) use ll_dev::tex::jpeg;
 pub mod leafcards;
@@ -103,7 +103,7 @@ pub fn np_mean(a: &[f64]) -> f64 {
     np_sum(a) / a.len() as f64
 }
 
-// --- clouds.py ------------------------------------------------------------------------------------
+// --- clouds ---------------------------------------------------------------------------------------
 
 const CW: usize = 1024;
 const CH: usize = 256;
@@ -327,7 +327,7 @@ mod tests {
         });
     }
 
-    /// `tests/fixtures/tex/materials.json` is what materials.py wrote (but for the sky's URL, since `cargo envconv`'s `.pcenv`,
+    /// `tests/fixtures/tex/materials.json` is the first `materials.json` (but for the sky's URL, since `cargo envconv`'s `.pcenv`,
     /// and the finishes added since: the trees' leaf cards, leather, the plain ones a thing is made of, velvet,
     /// lacquer and cloth's sheen; `metallic` 0 on every textured surface).
     #[test]
@@ -409,7 +409,6 @@ mod tests {
         assert_eq!(finishes(&manifest["entries"]), finishes(&ours));
     }
 
-    /// clouds.py made the committed cloud layer; the port makes the same pixels.
     #[test]
     fn clouds_match_the_committed_layer() {
         let path = crate::repo_root().join("web/public/assets/textures/sky/clouds.png");

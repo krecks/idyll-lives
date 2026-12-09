@@ -1,5 +1,5 @@
 //! numpy's `default_rng(seed)`: PCG64 (XSL-RR 128/64) seeded through `SeedSequence`, so the
-//! tools draw the same numbers the Python scripts did.
+//! tools draw the same numbers numpy does.
 
 const PCG_MULT: u128 = 0x2360_ED05_1FC6_5DA4_4385_DF64_9FCC_F645;
 
