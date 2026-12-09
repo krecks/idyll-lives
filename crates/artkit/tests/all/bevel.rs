@@ -180,3 +180,44 @@ fn a_bevelled_plain_part_joined_first_leaves_the_others_their_texture() {
     assert!(plain.iter().any(|uv| *uv != [0, 0]), "the wood has UVs");
     assert_eq!(plain, bevelled);
 }
+
+#[test]
+fn a_cubes_corner_patches_keep_it_closed_inside_its_box_and_carry_its_uvs() {
+    // two and three segments round every edge: each corner a patch (even, odd), the box still one closed surface
+    // within its own bounds, and the UVs it had carried onto the patches within the faces' own
+    scene::reset();
+    let box_mesh = cube("box", 1.0, Cube::default()).read(|o| o.mesh.clone());
+    // each face's UVs: its corners over the face's other two axes, 0..1 across it
+    let uvs: Vec<[f32; 2]> = (0..box_mesh.faces.len())
+        .flat_map(|f| {
+            let n = box_mesh.face_normal(f);
+            let k = (0..3).find(|&i| n[i].abs() > 0.5).unwrap();
+            let p = |v: &u32| box_mesh.verts[*v as usize];
+            box_mesh
+                .corners(f)
+                .iter()
+                .map(|v| [p(v)[(k + 1) % 3] + 0.5, p(v)[(k + 2) % 3] + 0.5])
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    for segments in [2, 3] {
+        let made = bevelled(&box_mesh, 0.1, segments, 40.0, &EdgeOrder::Faces).unwrap();
+        assert!(!artkit::validate::validate(&mut made.mesh.clone()));
+        assert!(crate::common::closed(&made.mesh), "{segments} segments");
+        for p in &made.mesh.verts {
+            assert!(
+                (0..3).all(|i| p[i].is_finite() && p[i].abs() <= 0.5 + 1e-5),
+                "{p:?}"
+            );
+        }
+        let carried = artkit::bevel::carried(&box_mesh, &uvs, &made.mesh, &made, None);
+        assert_eq!(carried.len(), made.mesh.loops.len());
+        for uv in &carried {
+            assert!(
+                uv.iter()
+                    .all(|t| t.is_finite() && (-1e-4..=1.0 + 1e-4).contains(t)),
+                "{segments}: {uv:?}"
+            );
+        }
+    }
+}
