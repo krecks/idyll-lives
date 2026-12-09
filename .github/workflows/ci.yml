@@ -10,9 +10,9 @@
 #
 # Four jobs (rust, generated, tools, client), on GitHub's runners (the self-hosted one is gone,
 # 2026-12-06: its 30 GB disk filled up); tools/ci-runner.sh readies each: Rust, and the space the
-# runner's unused toolkits take freed for the build. `changes` and `test` only read the trees and the results. `test` waits for the four
-# and passes only when all four did (the generated worlds skipped counts as passed where they don't
-# run): the name the main branch's ruleset requires.
+# runner's unused toolkits take freed for the build. `changes` and `test` only read the trees and the
+# results. `test` waits for the four and passes only when all four did (the generated worlds skipped
+# counts as passed where they don't run): the name the main branch's ruleset requires.
 #
 # The repository is public, so a pull request from a fork runs its own code on that machine: the
 # repository's Actions setting has to ask for approval before outside contributors' runs (Settings,
