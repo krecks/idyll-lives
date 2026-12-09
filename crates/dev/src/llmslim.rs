@@ -8,8 +8,8 @@
 //! - **Rotary tables cut to [`POSITIONS`]:** `cos_cache` and `sin_cache` hold one row per
 //!   position the attention can be at, 128,000 of them (32.8 MB), where a line's prompt and reply
 //!   are under a thousand tokens. The rows kept are the first ones, as they were, so every
-//!   position below the limit reads the same values; `generate.ts` never goes past it
-//!   (`LlmEngine.positions`).
+//!   position below the limit reads the same values; generation never goes past it
+//!   (`client_ml::llm::generate`'s `positions`).
 //!
 //! Works on the protobuf wire format as `fp16.rs` does: only the initializers' dims and
 //! external-data entries change, everything else is copied byte for byte. Deterministic, so the

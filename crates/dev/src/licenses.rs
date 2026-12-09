@@ -1,6 +1,5 @@
 //! `cargo licenses --header <text> --out <file>`: the site's `THIRD-PARTY-LICENSES.txt`, written by `cargo site`:
-//! what the game ships that others made, and their licence texts. (Was tools/release/licenses.mjs; its texts/ are
-//! now crates/dev/texts/.)
+//! what the game ships that others made, and their licence texts.
 //!
 //! - The Rust crates compiled into the client's WebAssembly: `cargo metadata` for the dependencies of the wasm
 //!   modules' crates, the licence files from Cargo's sources.

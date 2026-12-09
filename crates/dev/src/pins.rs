@@ -1,5 +1,5 @@
 //! `cargo pins`: accepted parts of the game held by their SHA-256, so work on something else can't change
-//! them by the way (was `tools/pins/check.ts`). Each pin in
+//! them by the way. Each pin in
 //! `tools/pins/pins.json` names a file and, optionally, a part of it:
 //!
 //! - `region`: the lines between `pin:<region> begin` and `pin:<region> end` comments (exclusive);

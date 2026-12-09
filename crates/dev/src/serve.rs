@@ -1,9 +1,9 @@
-//! `cargo serve [--port <n>] [--dir <site>]`: the dev server without Vite (T-02). Every answer carries the
+//! `cargo serve [--port <n>] [--dir <site>]`: the dev server. Every answer carries the
 //! cross-origin isolation headers (COOP `same-origin`, COEP `require-corp`), so the page is isolated without the
 //! service worker. Listens on localhost (127.0.0.1 and ::1), from port 5173 or the first free one after it.
 //!
 //! Files:
-//! - without `--dir`, as the Vite dev server does: the Rust client from `web/.rs/` (`cargo client-loader --dev`):
+//! - without `--dir`: the client from `web/.rs/` (`cargo client-loader --dev`):
 //!   `/` its page (`/rs/` is sent there), `/rs/<page>.html` the model bench pages, `/assets/<name>.{js,wasm}` its
 //!   hashed files; `/assets/optimized.json` and `/assets/opt/…` from `cargo assets`' output (`web/.assets/out/`), the index
 //!   with its GPU-ready maps only (the client has no decoder for the source images; models stay the sources, so a
@@ -12,8 +12,7 @@
 //!
 //! `no-cache` with an `ETag` (length and modification time), so a reload revalidates and an unchanged file is a 304.
 //!
-//! The debug endpoints (what `debugReports` and `modelWatch` in web/vite.config.ts do; any page on the machine can
-//! reach them, so a name that could leave its folder is refused):
+//! The debug endpoints (any page on the machine can reach them, so a name that could leave its folder is refused):
 //! - POST `/__debug/devlog` `{ id, lines }`: the lines appended to `dev-logs/<id>.jsonl`, `latest.txt` names it;
 //! - POST `/__debug/report` `{ report, save, screenshot, newGame? }`: a new `debug-reports/<time>-<note>/` with
 //!   `report.json`, `save.txt`, `screenshot.jpg`, `newgame.json`; answers `{ path }`;
@@ -23,7 +22,7 @@
 //! - GET `/__debug/gate?key=model.<id>`: `cargo check-glb <key>`'s `{ code, text }`;
 //! - GET `/__debug/events`: an event stream; `inspect:changed` with `{ files }` (paths as the page fetches them,
 //!   `/assets/…`) once a model file or a manifest under the served `assets/` has changed and the writing has stopped
-//!   for 300 ms (OD-18: `cargo art` rebuilds a model, an open inspector page reloads it).
+//!   for 300 ms (`cargo art` rebuilds a model, an open inspector page reloads it).
 
 use regex::Regex;
 use serde_json::Value;
@@ -394,7 +393,7 @@ fn resolve(config: &Config, path: &str) -> Found {
                 Found::NotBuilt
             };
         }
-        // (The client had the `/rs/` of the TS client it was built beside; that path is a redirect now.)
+        // (An old `/rs/` link.)
         "/rs" | "/rs/" | "/rs/index.html" => return Found::Redirect("/".into()),
         _ => {}
     }
@@ -923,8 +922,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn names_are_the_vite_servers() {
-        // Goldens: the names the TS client's Vite dev server gave reports.
+    fn report_names_are_the_time_and_the_note() {
         assert_eq!(
             report_name("2026-11-30T12:34:56.789Z", "Car stuck — at the bridge!"),
             "2026-11-30-12-34-56-car-stuck-at-the-bridge"

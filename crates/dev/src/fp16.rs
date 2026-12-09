@@ -6,8 +6,7 @@
 //!
 //! Works on the protobuf wire format directly: only the graph's initializers and nodes are
 //! touched, every other field is copied byte for byte. Deterministic, so the output can be pinned
-//! by its SHA-256. Used by `cargo fetch-voice`, and its protobuf reading by `llmslim.rs`. (Was
-//! tools/voice/fp16.mjs.)
+//! by its SHA-256. Used by `cargo fetch-voice`, and its protobuf reading by `llmslim.rs`.
 
 /// Weights smaller than this stay float32 (biases, norms: little to gain).
 pub(crate) const MIN_VALUES: usize = 1024;
@@ -331,8 +330,7 @@ pub fn weights_to_fp16(model: &[u8]) -> Result<(Vec<u8>, usize, usize), String> 
 mod tests {
     use super::*;
 
-    /// The float16 bits each float32 goes to, as NumPy's `astype(float16)` gives them (the values
-    /// tools/voice/fp16.mjs was pinned by, before this was Rust).
+    /// The float16 bits each float32 goes to, as NumPy's `astype(float16)` gives them.
     #[test]
     fn halves_as_numpy_does() {
         let cases: [(u32, u16); 15] = [

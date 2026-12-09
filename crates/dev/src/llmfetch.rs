@@ -1,5 +1,5 @@
 //! `cargo fetch-llm`: the language model that writes residents' lines, into `web/public/llm/`
-//! (not in git; see `web/src/llm/models.ts`). (Was tools/llm/fetch.mjs.)
+//! (not in git).
 //!
 //! - LFM2.5-350M (Liquid AI, LFM Open License v1.0), ONNX export by onnx-community, its 4-bit
 //!   build: https://huggingface.co/onnx-community/LFM2.5-350M-ONNX. Repacked smaller without
@@ -12,7 +12,7 @@
 //!
 //! Everything is pinned to a revision and checked against its SHA-256, the repacked files too. The
 //! weights are stored gzipped (`model_q4.onnx_dataz`, about 14 % smaller; the browser unpacks
-//! them, `ml/assets.ts`). Files already present with the right hash (unpacked) are kept. The
+//! them). Files already present with the right hash (unpacked) are kept. The
 //! export is downloaded only when the repacked model isn't there, and deleted once it's made.
 
 use crate::download::{self, agent};

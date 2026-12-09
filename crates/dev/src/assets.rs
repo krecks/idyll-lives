@@ -1,8 +1,7 @@
-//! `cargo assets`: compressed copies of the game's assets for the production build (was
-//! `tools/assets/optimize.mjs`).
+//! `cargo assets`: compressed copies of the game's assets for the production build.
 //!
-//! The sources in `web/public/assets` stay as they are, and are still what `bun run dev` serves;
-//! `vite build` runs this and ships the copies next to them, with an index the asset registry reads
+//! The sources in `web/public/assets` stay as they are, and are still what `cargo serve` serves;
+//! `cargo site` runs this and ships the copies next to them, with an index the asset registry reads
 //! (`assets/optimized.json`: source path -> compressed copy, and each source's content hash). Anything
 //! not in the index, such as a modder's pack, loads as it is.
 //!
@@ -375,9 +374,9 @@ fn build(force: bool, jobs: usize, verbose: bool) -> Result<(), String> {
     let _ = std::fs::remove_dir_all(&d.out);
     let mut index = Map::new();
     // Each source's content hash (its encoding's too): what the game keys things drawn from it by
-    // across releases (the catalog's pictures, `contentHash` in web/src/assets/registry.ts).
+    // across releases (the catalog's pictures, `client_base::assets_registry`'s `content_hash`).
     let mut hashes = Map::new();
-    // Each texture's GPU-ready copy (the Rust client's, OD-10): source path -> [copy, width, height] (the client
+    // Each texture's GPU-ready copy: source path -> [copy, width, height] (the client
     // makes its texture arrays at their final layer counts from the sizes).
     let mut gpu = Map::new();
     let mut totals: BTreeMap<String, (usize, usize, usize)> = BTreeMap::new();
