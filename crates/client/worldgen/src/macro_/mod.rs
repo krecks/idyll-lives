@@ -1,9 +1,9 @@
-//! A big world, laid out from its `WorldSpec`: a port of web/src/game/macro.ts (G-07). See the TS file's top for the
-//! whole story: a place's land first (`land_draft`), its town laid on it (`lay_on`, `generate_from_spec`); a main town,
-//! villages, the motorway, country roads, bridges, lots, the dense pass, parking, outdoor places and trails, zones.
+//! A big world, laid out from its `WorldSpec`: a place's land first (`land_draft`), its town laid on it (`lay_on`,
+//! `generate_from_spec`); a main town, villages, the motorway, country roads, bridges, lots, the dense pass, parking,
+//! outdoor places and trails, zones.
 //!
-//! The TS's closures over the world being laid are `Gen`'s and `Ways`' methods; its object identities are indices (a
-//! port by its road and end, a way by its place in its list). Every draw is the TS's, in its order.
+//! The world being laid is `Gen`'s and `Ways`'; what refers to a part of it holds an index (a port by its road and
+//! end, a way by its place in its list). The draws keep their order: the goldens pin it.
 
 mod land;
 mod pieces;
@@ -261,7 +261,7 @@ pub fn grown(mask: &[u8], w: usize, d: usize, by: usize) -> Vec<u8> {
     out
 }
 
-/// How a town is laid on a land (`generate_from_spec`'s `lay`; see the TS's `LayOptions`).
+/// How a town is laid on a land (`generate_from_spec`'s `lay`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LayOptions {
     pub town_seed: Option<f64>,
@@ -294,7 +294,7 @@ pub fn spec_for(kind: &str, options: &PartialWorldOptions) -> WorldSpec {
     spec_of(place_of(kind), &chosen)
 }
 
-/// A place's land, with no town on it (step 1): `kind` with `options` from `seed` (see the TS's `landDraft`).
+/// A place's land, with no town on it (step 1): `kind` with `options` from `seed`.
 pub fn land_draft(
     content: &Content,
     kind: &str,
@@ -304,7 +304,7 @@ pub fn land_draft(
     bare_draft(content, &spec_for(kind, options), seed)
 }
 
-/// A town laid on `land` (`land_draft`'s, shaped by the player or not; see the TS's `layOn`).
+/// A town laid on `land` (`land_draft`'s, shaped by the player or not).
 pub fn lay_on(
     content: &Content,
     t: &Templates,
@@ -340,7 +340,7 @@ pub fn lay_on(
 }
 
 /// A world of place `kind` with `options` from `seed` as a new game makes it: its land, then its town laid on it from
-/// the same seed; or laid again on `land`, a land the player shaped (town.ts `generateWorld`).
+/// the same seed; or laid again on `land`, a land the player shaped.
 #[allow(clippy::too_many_arguments)]
 pub fn generate_world(
     content: &Content,
@@ -575,7 +575,7 @@ impl Gen<'_> {
         Some(fit)
     }
 
-    /// The villages from the `from`th to the `target`th (see the TS's `villagesFrom`), with `draw`'s draws: where each
+    /// The villages from the `from`th to the `target`th, with `draw`'s draws: where each
     /// goes (laid on a land of their own; the caller puts them on the world, or only counts them).
     fn villages_from(
         &self,
@@ -790,8 +790,8 @@ fn linked_region<'a>(dry: Option<&'a DryPieces>, linked: &[i32]) -> Option<Regio
     })
 }
 
-/// A village on every piece of dry land big enough for one that a crossing reaches from a piece with an area on it
-/// (see the TS's `villagePerPiece`). How many it put down.
+/// A village on every piece of dry land big enough for one that a crossing reaches from a piece with an area on it.
+/// How many it put down.
 #[allow(clippy::too_many_arguments)]
 fn village_per_piece(
     g: &Gen,
@@ -1009,8 +1009,8 @@ fn unique_name(names: &mut Vec<String>, base: &str, alt: &str) -> String {
     name
 }
 
-/// A big world laid out from `spec` and `seed` (the same spec and seed always give the same world; see the TS's
-/// `generateFromSpec`). `step`: told as each part of it is done. Err: no dry land holds the town.
+/// A big world laid out from `spec` and `seed` (the same spec and seed always give the same world). `step`: told as
+/// each part of it is done. Err: no dry land holds the town.
 #[allow(clippy::too_many_arguments)]
 pub fn generate_from_spec(
     content: &Content,
@@ -2704,8 +2704,8 @@ pub fn generate_from_spec(
         .filter(|s| !reaches_road(content, t, &road_idx, &rects, s))
         .map(|s| s.index)
         .collect();
-    // (Listed as they were named before the numbering; numbered with the pathless still among them, as the TS's placed
-    // lots keep them.)
+    // (Listed as they were named before the numbering; numbered with the pathless still among them, as the placed lots
+    // keep them.)
     let gone: Vec<Dropped> = dp
         .lots
         .slots

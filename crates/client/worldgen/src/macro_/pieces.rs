@@ -1,5 +1,4 @@
-//! The generator's pieces a village placed by hand reuses (macro.ts `putArea` to `trailTo`), and town.ts's `joinUp`
-//! and `settleRoads` (the generator's own callers).
+//! The generator's pieces a village placed by hand reuses (`put_area` to `trail_to`, `join_up`, `settle_roads`).
 
 use std::collections::{HashMap, HashSet};
 
@@ -77,8 +76,8 @@ pub struct Laying {
     pub plans: Vec<AreaPlan>,
 }
 
-/// A town's roads as its shape laid them out, joined up (`roads.ts` `connect`), streets out into what of its box
-/// they leave empty (`spec.fill`), and `spec.extend` cross streets between them (town.ts `joinUp`).
+/// A town's roads as its shape laid them out, joined up (`roads_shapes::connect`), streets out into what of its box
+/// they leave empty (`spec.fill`), and `spec.extend` cross streets between them.
 pub fn join_up(
     rand: &mut Rand,
     layout: &RoadLayout,
@@ -110,7 +109,7 @@ pub fn join_up(
 }
 
 /// A town's roads as its shape laid them out in `box_`, settled: dead ends stop short of the edge of the land, and
-/// lanes begin at the kerb of the road they join (town.ts `settleRoads`).
+/// lanes begin at the kerb of the road they join.
 pub fn settle_roads(laid: &[RoadPlan], box_: Box) -> Vec<RoadPlan> {
     let within = |[x, z]: Pt| x > 14.0 && z > 14.0 && x < box_.w - 14.0 && z < box_.d - 14.0;
     let cut: Vec<RoadPlan> = laid
@@ -258,7 +257,7 @@ pub struct Hamlet {
     pub size: SizeSpec,
 }
 
-/// A hamlet of `spec`'s place, from `rand` in the generator's order (see the TS's `hamletOf`). Not yet on the world.
+/// A hamlet of `spec`'s place, from `rand` in the generator's order. Not yet on the world.
 pub fn hamlet_of(
     content: &Content,
     spec: &WorldSpec,
@@ -328,7 +327,7 @@ pub fn put_hamlet(laying: &mut Laying, h: &Hamlet, x: f64, z: f64, swap: bool) -
 /// The land a box may go on (`HamletSite.region`): whether box `r` and `by` m round it stand on it.
 pub type Region<'a> = &'a dyn Fn(&Rect, f64) -> bool;
 
-/// What a hamlet's site is tested against (`hamlet_fits`; see the TS's `HamletSite`).
+/// What a hamlet's site is tested against (`hamlet_fits`).
 pub struct HamletSite<'a> {
     pub water: WaterKind,
     pub boxes: &'a [Rect],
@@ -338,8 +337,8 @@ pub struct HamletSite<'a> {
     pub clear: Option<&'a dyn Fn(&Rect) -> bool>,
 }
 
-/// Whether a hamlet's box `bw` × `bd` round `p` may go there, as the generator tests a site (see the TS's
-/// `hamletFits`): its box (whole metres) and its steepest slope; None if it may not.
+/// Whether a hamlet's box `bw` × `bd` round `p` may go there, as the generator tests a site: its box (whole metres)
+/// and its steepest slope; None if it may not.
 pub fn hamlet_fits(
     land: &Cells,
     p: Pt,
@@ -403,7 +402,7 @@ pub(super) fn js_round(v: f64) -> f64 {
     client_base::js::round(v)
 }
 
-/// Where along each road another meets it (`roads.ts` `roadMeets`), as a map.
+/// Where along each road another meets it (`road_meets`), as a map.
 pub fn meets_of(
     roads: &[RoadPlan],
     own: impl IntoIterator<Item = usize>,
@@ -549,9 +548,9 @@ pub fn put_place(
     None
 }
 
-/// Area `a`'s named places as lots (`placeLots.ts`), each a place of `size`'s, drawn from `rand`: its civic places
+/// Area `a`'s named places as lots, each a place of `size`'s, drawn from `rand`: its civic places
 /// put down along `near`, its other places, its shops and cafés in parades along `street` where they fit. Those not
-/// put down yet (see the TS's `namedLots`).
+/// put down yet.
 #[allow(clippy::too_many_arguments)]
 pub fn named_lots(
     t: &Templates,
@@ -691,8 +690,8 @@ pub fn farm_shops(
     }
 }
 
-/// Every named place's lot of `slots` called as its place is (`placeLots.ts` `lotName`; a farm shop after its farm),
-/// none as another lot is nor twice, drawn from `rand` (see the TS's `nameLots`).
+/// Every named place's lot of `slots` called as its place is (`lot_name`; a farm shop after its farm),
+/// none as another lot is nor twice, drawn from `rand`.
 pub fn name_lots(
     content: &Content,
     slots: &mut [PlotSlot],
@@ -809,7 +808,7 @@ pub(super) fn straight(pts: &[Pt], s: f64, ls: &[f64]) -> bool {
 
 /// Homes along the country roads, on purpose: 2 to 4 cottages where each road leaves an area and where it meets
 /// another out in the country, then a farmstead every `every` m of road, each clear of the areas, the water and
-/// steep land. The farmsteads placed (see the TS's `alongCountryRoads`).
+/// steep land. The farmsteads placed.
 #[allow(clippy::too_many_arguments)]
 pub fn along_country_roads(
     t: &Templates,
@@ -1026,7 +1025,7 @@ pub struct Spot {
     pub d: f64,
 }
 
-/// Where an outdoor place of area `plan` goes (see the TS's `siteFor`).
+/// Where an outdoor place of area `plan` goes.
 #[allow(clippy::too_many_arguments)]
 pub fn site_for(
     place: &PublicTemplate,
@@ -1147,8 +1146,8 @@ pub fn site_for(
     best.map(|b| b.0)
 }
 
-/// A trail to outdoor place `slot` from the nearest of its area's roads, round the lots and the water (see the TS's
-/// `trailTo`). None if there's no way.
+/// A trail to outdoor place `slot` from the nearest of its area's roads, round the lots and the water. None if
+/// there's no way.
 #[allow(clippy::too_many_arguments)]
 pub fn trail_to(
     slot: &PlotSlot,

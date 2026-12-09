@@ -1,6 +1,6 @@
-//! The macro port held to the TS: `goldens/g07.ts` writes `goldens/macro.json` (each world's canonical JSON hash, and
-//! its parts'); every world here is made again in Rust and hashed the same way. `G07_FULL=/tmp/r07` writes each Rust
-//! world's canonical JSON (`/tmp/r07.<label>.json`) to diff with g07.ts's `FULL`.
+//! The big worlds held to `goldens/macro.json` (each world's canonical JSON hash, and its parts'): every world is made
+//! again and hashed the same way. `G07_FULL=/tmp/r07` writes each world's canonical JSON (`/tmp/r07.<label>.json`)
+//! to diff by hand.
 
 use std::sync::OnceLock;
 
@@ -59,7 +59,7 @@ impl Check {
     pub(crate) fn done(self) {
         assert!(
             self.bad.is_empty(),
-            "{} worlds differ from the TS: {:?}",
+            "{} worlds differ from the golden: {:?}",
             self.bad.len(),
             self.bad
         );
@@ -73,7 +73,7 @@ fn classic_kind(s: &str) -> ClassicKind {
         .unwrap()
 }
 
-/// classicWorlds.slow.test.ts's worlds (its 35 pins).
+/// The pinned classic worlds (35).
 const PINS: [(&str, f64); 35] = [
     ("small", 11.0),
     ("small", 22.0),
@@ -138,7 +138,7 @@ fn the_first_classic_world_matches_the_golden() {
     c.done();
 }
 
-/// classicWorlds.slow: every classic world's draft equal to the TS's (whose JSON's SHA-256 is the pin: g07.ts checks).
+/// Every pinned classic world's draft equal to its golden hash.
 #[test]
 #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: --features slow-tests")]
 fn the_classic_worlds_match_the_goldens() {
@@ -338,8 +338,8 @@ fn the_lands_and_their_towns_match_the_goldens() {
     c.done();
 }
 
-/// Worlds with their land settled under them (townJobs.ts `laidOut`): the preview (`preview.rs`) and the settle the
-/// slow tests use, held to the TS's.
+/// Worlds with their land settled under them (as the town job lays them out): the preview (`preview.rs`) and the
+/// settle the slow tests use, held to the goldens.
 #[test]
 #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: --features slow-tests")]
 fn settled_worlds_match_the_goldens() {
@@ -362,7 +362,7 @@ fn settled_worlds_match_the_goldens() {
 }
 
 /// What a world takes to lay out (native; `cargo test -p client-worldgen --release macro_::tests::measure -- --ignored
-/// --nocapture`), beside the TS's time in Bun (macro.json's `ms`, from g07.ts's run). Each world made once first (its
+/// --nocapture`), beside the time recorded with the golden (macro.json's `ms`). Each world made once first (its
 /// houses kept on the templates, as the game's job worker keeps them), then timed.
 #[test]
 #[ignore = "a measure: --ignored --nocapture"]
@@ -390,8 +390,6 @@ fn measure() {
         let ts = goldens()["worlds"][label]["ms"]
             .as_f64()
             .unwrap_or(f64::NAN);
-        println!(
-            "{label}: first {first:.0} ms, again {ms:.0} ms (TS in Bun, in g07.ts's run: {ts} ms)"
-        );
+        println!("{label}: first {first:.0} ms, again {ms:.0} ms (recorded: {ts} ms)");
     }
 }
