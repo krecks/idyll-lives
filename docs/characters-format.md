@@ -951,7 +951,7 @@ See also `tools/characters/README.md`.
 In a dev build (`cargo client-loader --dev`, served by `cargo serve`); each page's flags are listed at the top of
 its file in `crates/client/app/src/dev/`.
 
-- `/rs/?dev=characters`: a grid of residents. `?family=male|female`, `?stage=<id>|all` (default: every
+- `/?dev=characters`: a grid of residents. `?family=male|female`, `?stage=<id>|all` (default: every
   stage), `?hair=all` (or `?hair=long,beard`: only those), `?tops=all`, `?skins=all`, `?builds=all`, `?face=moods`,
   `?faces=all` (each identity channel at -1 and +1 beside the shared face, and eight random faces; `?only=jawWidth,noseLength`,
   `?per=2` channels a line, `?faces=random`, `?faces=ends` for the sliders' corners; `?hairStyle=bob`, `?beard=1`; the
@@ -960,9 +960,9 @@ its file in `crates/client/app/src/dev/`.
   (the page stands after its first second); `?hair=long,ponytail,braid&body=walk&stop=1.5` walks a sheet's residents and stops them
   (hair and hems swinging on; `&sway=0`: rigid, to compare; `&alpha=-1.57` from behind, `&alpha=0` in profile); `?hd=1` draws everyone with the close-up body (the `characters-creator` pages of
   `tools/bench/render.mjs` frame one resident as the creator's face view does, to shoot both).
-- `/rs/?dev=previews&stage=male|female&zoom=1`: the household creator's stage itself (`?hd=0`: with the body, where it
+- `/?dev=previews&stage=male|female&zoom=1`: the household creator's stage itself (`?hd=0`: with the body, where it
   draws the close-up body; the `previews-stage` pages).
-- `/rs/?dev=poses`: residents at real furniture, seats and beds, cooking, carrying, socials.
+- `/?dev=poses`: residents at real furniture, seats and beds, cooking, carrying, socials.
   `?only=<labels>` picks stations,
   `?clip=<name>` plays one clip on everyone, `?clip=<name>&strip=8` shows it held at 8 times on a
   man, a woman and a child; `?top=`, `?bottom=`, `?hair=braid` dress everyone who can wear it;
