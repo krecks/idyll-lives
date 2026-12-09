@@ -1010,8 +1010,11 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
     );
     // The client's warnings and errors kept for debug reports; a dev build's play log.
     crate::debug::log::install();
+    // (Not on a built site, `cargo site --bench`'s too: only the dev server takes the log's lines.)
     #[cfg(feature = "dev")]
-    crate::debug::devlog::start(&client.url, client.worker);
+    if build.is_none() {
+        crate::debug::devlog::start(&client.url, client.worker);
+    }
     let isolated = worker::isolated();
     let thread = if client.worker {
         "worker"
