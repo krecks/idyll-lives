@@ -1,9 +1,8 @@
-//! The speech runtime (ML-02): Supertone's Supertonic 3 as hand-written layers (`plan.rs`) over its pack (`cargo
+//! The speech runtime: Supertone's Supertonic 3 as hand-written layers (`plan.rs`) over its pack (`cargo
 //! ml-pack tts`, `crates/tools/src/mltts.rs`), run by the GPU (`gpu.rs`, one dispatch a layer step) or one CPU thread
-//! (`cpu.rs`). A line as today's `synthesizeLine` (`web/src/voice/supertonic.ts`) makes it: the text cleaned and
-//! indexed, the duration predicted, the text encoded with the voice's style, `STEPS` flow passes from the seeded
-//! noise (classifier-free guidance, 4·with − 3·without), the vocoder; then `crates/voice` finishes it (24 kHz,
-//! trimmed, pitch and size, level, mouth shapes).
+//! (`cpu.rs`). A line is made in steps: the text cleaned and indexed, the duration predicted, the text encoded with
+//! the voice's style, `STEPS` flow passes from the seeded noise (classifier-free guidance, 4·with − 3·without), the
+//! vocoder; then `crates/voice` finishes it (24 kHz, trimmed, pitch and size, level, mouth shapes).
 
 pub mod cpu;
 pub mod gpu;
@@ -372,7 +371,7 @@ pub struct Line {
     pub timing: Timing,
 }
 
-/// The voice of a line (`VoiceParams` in `web/src/voice/voices.ts`).
+/// The voice of a line.
 #[derive(Clone, Debug)]
 pub struct Voice {
     pub style: String,
@@ -381,7 +380,7 @@ pub struct Voice {
     pub speed: f64,
 }
 
-/// A line of text in a voice, finished as today's (`crates/voice` `LineInputs::finish`): empty when there is nothing
+/// A line of text in a voice, finished by `crates/voice` (`LineInputs::finish`): empty when there is nothing
 /// to say.
 pub async fn synthesize<B: Backend>(
     m: &Model,

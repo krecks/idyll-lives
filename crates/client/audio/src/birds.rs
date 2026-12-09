@@ -1,4 +1,4 @@
-//! The birds heard (`audio/world.ts` `Birds`): those the renderer draws near the camera (each sings from where it
+//! The birds heard: those the renderer draws near the camera (each sings from where it
 //! sits, louder nearer, and lifts its head as it does) and a few unseen ones further off, the same every time. Each
 //! sings its song a few times with pauses, then rests; when one sings, another sometimes answers. Busiest in the
 //! dawn chorus, quieter around midday, some evening song, none at night (the drawn birds roost then).

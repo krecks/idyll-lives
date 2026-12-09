@@ -1,7 +1,7 @@
-//! Snapshot layout, tick clock and rates: a port of web/src/core/snapshot.ts:1-220 (W0-010).
+//! Snapshot layout, tick clock and rates.
 //!
-//! The layout is defined in Rust (`sim-core/src/snapshot.rs`) and fetched at startup as JSON. A field the TS marks
-//! optional (missing in older layouts) is an `Option`; a required one that the JSON lacks reads as 0, as `#[serde(default)]`.
+//! The layout is defined in Rust (`sim-core/src/snapshot.rs`) and fetched at startup as JSON. A field missing in older
+//! layouts is an `Option`; a required one that the JSON lacks reads as 0, as `#[serde(default)]`.
 
 use serde::{Deserialize, Serialize};
 
@@ -307,8 +307,7 @@ pub struct TickRates {
 }
 
 /// The running sim's rates for what reads a tick without a layout to hand; before the first game, sim-core's as of
-/// writing. (The TS `tickRates` is a mutable object `SimBridge` sets; here it is the default, and `tick_clock_with`
-/// takes the rates a caller has.)
+/// writing. (`tick_clock_with` takes the rates a caller has.)
 pub const TICK_RATES: TickRates = TickRates {
     ticks_per_second: 60.0,
     ticks_per_minute: 75.0,
@@ -377,9 +376,6 @@ pub fn sim_fields(fields: &[SimField]) -> SimLayout {
     }
     sim
 }
-
-// tickRates "the playback rate ..." and "a snapshot plays at the ticks its step ran" are in lens.rs (gameSpeed).
-// tickRates "the frame clock keeps to real time" is in client-game bridge.rs (A-03).
 
 #[cfg(test)]
 mod tests {

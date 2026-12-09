@@ -1,4 +1,4 @@
-//! Paths (RUST-PLAN.md 4.2 "Drawing"): 2D drawings made of SVG path data, filled (non-zero or even-odd) or stroked
+//! Paths: 2D drawings made of SVG path data, filled (non-zero or even-odd) or stroked
 //! (round or butt ends, dashes), rasterised with full antialiasing by zeno (the glyphs' rasteriser, linked
 //! already). Two ways onto the screen:
 //!

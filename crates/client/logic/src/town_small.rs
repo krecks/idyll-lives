@@ -1,4 +1,4 @@
-//! Day bar, tag fade, today in town, workplaces: a port of web/src/ui/town/dayBar.ts, web/src/ui/town/fade.ts, web/src/ui/town/kinds.ts, web/src/ui/town/today.ts, web/src/ui/town/workplace.ts (W0-118).
+//! Day bar, tag fade, place kinds, today in town, workplaces.
 
 use client_base::js;
 use client_base::protocol_town::PlaceKind;
@@ -6,7 +6,7 @@ use client_base::protocol_ui::Routine;
 use client_scene::environment::{SUNRISE, SUNSET};
 use std::collections::HashSet;
 
-// --- ui/town/dayBar.ts ---
+// --- Day bar ---
 
 /// The top bar's day bar: how far the day is from sunrise to sunset.
 #[derive(Clone, Debug, PartialEq)]
@@ -32,7 +32,7 @@ pub fn day_bar(minute: f64) -> DayBar {
     }
 }
 
-// --- ui/town/fade.ts ---
+// --- Tag fade ---
 
 /// The town tags fade in with `townBlend`: from 0.2, fully at 0.5.
 pub const TAGS_FROM: f64 = 0.2;
@@ -55,7 +55,7 @@ pub fn mine_fade(blend: f64) -> f64 {
     (blend / MINE_FULL).clamp(0.0, 1.0)
 }
 
-// --- ui/town/kinds.ts ---
+// --- Place kinds ---
 
 /// What a tag is for, also its filter (the tag menu).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,7 +76,7 @@ pub const TAG_ORDER: [TagKind; 5] = [
     TagKind::Names,
 ];
 
-// --- ui/town/today.ts ---
+// --- Today in town ---
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TodayKind {
@@ -139,7 +139,7 @@ pub struct TodayRules {
 
 const DAY: f64 = 24.0 * 60.0;
 
-/// `{ inDays, minute }` of the TS.
+/// `(in_days, minute)`.
 type At = (f64, f64);
 
 /// The household's events from now on, soonest first, up to a week ahead (one of each kind per member).
@@ -262,7 +262,7 @@ pub fn event_text(kind: TodayKind) -> &'static str {
     }
 }
 
-// --- ui/town/workplace.ts ---
+// --- Workplaces ---
 
 /// A small integer hash (so neighbours' ids don't all land on the same place).
 fn spread(id: f64) -> u32 {

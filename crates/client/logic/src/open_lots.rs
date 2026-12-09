@@ -1,6 +1,4 @@
-//! Which lots may be drawn open: a port of web/src/game/openLots.ts (W0-109).
-//!
-//! The per-world cache of flats by building (a WeakMap in the TS) is left out: the flats are scanned in order.
+//! Which lots may be drawn open. The flats are scanned in order (no per-world cache by building).
 
 use std::collections::HashSet;
 

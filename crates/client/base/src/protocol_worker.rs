@@ -1,13 +1,12 @@
-//! The sim worker's messages: a port of web/src/core/protocol.ts:1434-1522 (`ToWorker`, `SimThreadStats`,
-//! `FromWorker`), the part wave 0 left out (A-03).
+//! The sim worker's messages (`ToWorker`, `SimThreadStats`, `FromWorker`).
 //!
 //! On the port a message is an array: its JSON (UTF-8 bytes) and then its binary parts, transferred
 //! (`client_web::sab::post`): `init` and `check` the content and the lot or save, `ready` the shared snapshot, `world`
 //! the rooms and the meshes, `saved` the save. Big texts never go inside the JSON as strings.
 //!
-//! `ToWorker` is protocol.ts's shape (`{ "type": ..., ... }`). `FromWorker` is externally tagged (`{ "world": { ...
+//! `ToWorker` is internally tagged (`{ "type": ..., ... }`). `FromWorker` is externally tagged (`{ "world": { ...
 //! } }`): serde reads such a variant straight from the text, where an internally tagged one is first buffered whole
-//! (the village's first world is megabytes) and then fails on maps keyed by numbers (A-03's first browser run).
+//! (the village's first world is megabytes) and then fails on maps keyed by numbers.
 
 use crate::protocol_build::ItemPlacement;
 use crate::protocol_command::Command;
@@ -222,7 +221,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn to_worker_is_protocol_ts_shape() {
+    fn to_worker_is_tagged_by_type() {
         let m: ToWorker = ToWorker::View {
             region: Some([1.0, 2.0, 3.0, 4.0]),
             seq: 7.0,

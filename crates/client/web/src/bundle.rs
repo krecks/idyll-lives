@@ -1,4 +1,4 @@
-//! `bundle.json` and the registry load (port of web/src/assets/bundle.ts and `AssetRegistry.load`, A-05).
+//! `bundle.json` and the registry load.
 //!
 //! The game data every start needs, in one file the build writes: `content/base.json` and what it includes, the house
 //! templates, the asset manifests with their packs and the index of compressed copies, each file's text by its path

@@ -1,8 +1,7 @@
-//! Bench and diag URL flags: a port of web/src/debug/benchFlags.ts (W0-119).
+//! Bench and diag URL flags.
 //!
 //! Everything reads a query string argument (`"?bench=orbit&secs=5"`, the leading `?` optional)
-//! instead of `location.search`; the TS module-level constants `BENCH`, `WORLD_FLAG` and
-//! `CODE_FLAG` are the functions `bench`, `world_flag` and `code_flag`.
+//! instead of `location.search`.
 
 use client_base::js;
 use client_base::lens::TOWN_MAX;
@@ -25,7 +24,7 @@ pub enum BenchCamera {
     Zoom,
 }
 
-/// The diag names (`?diag=…`), in the TS order.
+/// The diag names (`?diag=…`), in their order.
 pub const BENCH_DIAGS: [&str; 32] = [
     "noshadows",
     "noaa",
@@ -369,7 +368,7 @@ pub fn code_flag(search: &str) -> Option<String> {
     Params::new(search).get("code").map(str::to_string)
 }
 
-/// `?random=<n>`: the seed of New game's dice, drawn as the tools seed the TS page's `Math.random` (`seeded`): a tool
+/// `?random=<n>`: the seed of New game's dice, as the tools seed it (`seeded`): a tool
 /// makes the same world twice. Not `?seed=`: that is the simulation's own dice. None: the browser's.
 pub fn random_flag(search: &str) -> Option<u32> {
     Params::new(search).get("random")?.parse().ok()

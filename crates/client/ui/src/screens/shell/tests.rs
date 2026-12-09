@@ -133,7 +133,7 @@ fn the_menu_offers_continue_with_the_newest_playable_save() {
             .iter()
             .any(|(k, v)| *k == "class" && v == "continue")
     );
-    // New game is P4's: shown, not to be picked.
+    // New game is shown, not to be picked.
     let new = page.find("button", "New game").expect("New game");
     assert!(new.attrs.iter().any(|(k, _)| *k == "disabled"));
     page.click("button", "Continue");
@@ -343,7 +343,7 @@ fn the_settings_icon_has_all_its_teeth() {
     assert!(mask.iter().filter(|c| **c > 100).count() > 600);
 }
 
-/// Settings > Voices (`SettingsPanel.svelte`): the voice model's state, and "Hear a sample" and "Speed test" asked of
+/// Settings > Voices: the voice model's state, and "Hear a sample" and "Speed test" asked of
 /// the app, kept whole beside a speed test's long line.
 #[test]
 fn the_voices_page_shows_the_model_and_asks_for_a_sample_and_a_speed_test() {

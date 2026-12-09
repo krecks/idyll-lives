@@ -1,5 +1,5 @@
-//! The rooms' scores as words and colours (`game/roomOverlay.ts`' `ROOM_FACTORS`, `scoreColor`, `roomName`,
-//! `weakest`): the room tags over the lot (`client_game::overlays`) and Build mode's Home tab read them.
+//! The rooms' scores as words and colours: the room tags over the lot (`client_game::overlays`) and Build mode's Home
+//! tab read them.
 
 use client_base::content_index::Content;
 use client_base::protocol_ui::RoomView;

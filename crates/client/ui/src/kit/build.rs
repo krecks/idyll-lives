@@ -1,4 +1,4 @@
-//! Building (RUST-PLAN.md 4.2 "Reactivity"): a screen is a function that says what is on it, element by element;
+//! Building: a screen is a function that says what is on it, element by element;
 //! the kit keeps a node for each (by key, or by its place among its siblings), brings it up to date, removes what
 //! is no longer said, and hands back what happened on each since the last build (`Response`). A handler runs where
 //! the element is built: `if b.button(..).clicked { .. }`.
@@ -354,7 +354,7 @@ impl Build<'_> {
         self.ui.rect(id)
     }
 
-    /// A container's breakpoints (RUST-PLAN.md 4.2 "Layout"): how many of `breaks` (ascending widths) the
+    /// A container's breakpoints: how many of `breaks` (ascending widths) the
     /// element being built is at least as wide as. The screen is built again when a layout moves it across one.
     /// Before the first layout the canvas' width stands in.
     pub fn breakpoint(&mut self, breaks: &[f32]) -> usize {

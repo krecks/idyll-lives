@@ -1,4 +1,4 @@
-//! The pause menu (`PauseMenu.svelte`): Resume, Save game (a name first), Load game, Settings, and Quit to main menu
+//! The pause menu: Resume, Save game (a name first), Load game, Settings, and Quit to main menu
 //! (Save and quit, Quit without saving).
 
 use super::{Ask, Overlay, Pause, Shell};

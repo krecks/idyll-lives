@@ -1,4 +1,4 @@
-//! Wire types: roads, world options, land file, places, plots: a port of web/src/core/protocol.ts:462-870 (W0-004).
+//! Wire types: roads, world options, land file, places, plots.
 
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
@@ -23,7 +23,7 @@ pub enum RoadEnd {
 
 /// `street` (default) · `lane` (narrow) · `country` (between areas) · `trail` (2 m, on foot only) · `avenue` (two lanes each
 /// way about a median) · `motorway` (one carriageway, one-way: a motorway is two) · `ramp` (one lane, one-way, onto
-/// the motorway or off it). Their widths and what each has: `roadKinds.ts` `ROAD_KIND`.
+/// the motorway or off it). Their widths and what each has: `road_kinds::ROAD_KIND`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum RoadKind {
@@ -44,7 +44,7 @@ pub struct RoadCrossing {
     pub s: f64,
 }
 
-/// A town's road (`game/roads.ts`): its middle, a point about every metre (town tiles); its width with the sidewalks.
+/// A town's road: its middle, a point about every metre (town tiles); its width with the sidewalks.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RoadPlan {
@@ -92,7 +92,7 @@ pub enum TownSize {
     City,
 }
 
-/// How much land a new world has, both ways (`game/world.ts` `LAND_SIZE`): small, medium or large.
+/// How much land a new world has, both ways: small, medium or large.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum LandSize {
@@ -129,7 +129,7 @@ pub enum Woods {
     Wooded,
 }
 
-/// What the player chose for a world besides its place (`game/world.ts` `WorldKind`).
+/// What the player chose for a world besides its place.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorldOptions {
@@ -251,7 +251,7 @@ pub struct Rect {
     pub d: f64,
 }
 
-/// A garden path or drive; `look`: what it is laid in (`game/pathLooks.ts`; none: hexagonal pavers).
+/// A garden path or drive; `look`: what it is laid in (none: hexagonal pavers).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PathRect {
@@ -345,12 +345,12 @@ pub struct WorldMeta {
     /// Big worlds: how high the land stands over the level the towns are built at.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relief: Option<Relief>,
-    /// The land as a height field (`game/land.ts`), once there is one.
+    /// The land as a height field, once there is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub land: Option<LandFile>,
 }
 
-/// The land as the town file and saves carry it (`game/land.ts` `encodeLand`): heights and water levels every `cell` m over `cols` x `rows` samples from the world's corner, cut into tiles of `tile` x `tile` samples.
+/// The land as the town file and saves carry it: heights and water levels every `cell` m over `cols` x `rows` samples from the world's corner, cut into tiles of `tile` x `tile` samples.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LandFile {
@@ -558,7 +558,7 @@ pub struct FieldGrid {
     pub angle: f64,
 }
 
-/// The world a town stands in (`game/world.ts`): its kind, its land, and farm fields in town.
+/// The world a town stands in: its kind, its land, and farm fields in town.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorldLook {
@@ -587,7 +587,7 @@ pub struct WorldLook {
     pub edited: Option<bool>,
 }
 
-/// How the land round a town looks (see `render/shared/nature.ts`). `DEFAULT_LANDSCAPE` is the classic valley.
+/// How the land round a town looks. `DEFAULT_LANDSCAPE` is the classic valley.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LandscapeParams {

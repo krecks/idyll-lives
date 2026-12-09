@@ -1,4 +1,4 @@
-//! New game's screens without a browser: what each step shows in the mirror (today's classes), and what a press or
+//! New game's screens without a browser: what each step shows in the mirror (its classes), and what a press or
 //! a key asks for.
 
 use super::*;
@@ -432,7 +432,7 @@ fn the_stage_s_tags_stand_over_their_lots_and_ask_for_them() {
     let tags = page.classed("tag");
     assert_eq!(tags.len(), 3);
     // (Each as large as `tag_size` says, the stage lays the tags out at that size; the selected one drawn 1.06 times
-    // it, as the TS's `scale(1.06)`.)
+    // it.)
     let scale = page.ui.scale();
     for (t, sub) in tags.iter().zip(["Mill Lane", "Mill Lane", ""]) {
         let title = Page::attr(t, "aria-label")

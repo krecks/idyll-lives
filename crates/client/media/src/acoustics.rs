@@ -1,4 +1,4 @@
-//! Distance, walls and room sizes: a port of web/src/audio/acoustics.ts (W0-090).
+//! Distance, walls and room sizes.
 
 use crate::audio_kinds::room_size;
 use client_base::lens::{DEFAULT_ORBIT, RADIUS_LIMITS, town_blend};
@@ -102,12 +102,11 @@ pub struct RoomMap {
 }
 
 /// The world's rooms and the view, for the sounds: which room a point is in, how big it is, and whether it is the one looked into.
-/// (The TS module singleton `acoustics` is a value the caller owns.)
 pub struct Acoustics {
     map: Option<RoomMap>,
     /// Tiles per room id (the world's ids are 16-bit: counted by index, not hashed, over a town's every tile).
     areas: Vec<u32>,
-    /// The version of the rooms last counted (the TS compared the array itself).
+    /// The version of the rooms last counted.
     counted: Option<u64>,
     view_room: u32,
     near: f64,
@@ -216,7 +215,7 @@ mod tests {
     }
 
     #[test]
-    #[allow(clippy::assertions_on_constants)] // the TS test's own check of the constant
+    #[allow(clippy::assertions_on_constants)] // the test checks the constant itself
     fn at_the_games_own_zoom_and_closer_a_sound_is_as_it_was_made() {
         for r in [RADIUS_LIMITS[0], 12.0, DEFAULT_ORBIT.radius] {
             assert_eq!(distance_gain(r), 1.0);

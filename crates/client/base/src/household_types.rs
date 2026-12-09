@@ -1,10 +1,10 @@
-//! Create-a-Sim data shapes and tables: a port of web/src/game/household.ts:12-157,194-236 (W0-012).
+//! Create-a-Sim data shapes and tables.
 
 use crate::js::Record;
 use crate::voices::VoiceChoice;
 use serde::{Deserialize, Serialize};
 
-/// Hairstyles (character parts `hair.<style>`), and bald. Serialised as the TS strings.
+/// Hairstyles (character parts `hair.<style>`), and bald. Serialised as the saves write them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HairStyle {
     #[serde(rename = "short")]
@@ -33,7 +33,7 @@ pub enum HairStyle {
     None,
 }
 
-/// `HAIR_STYLES`, in the TS order.
+/// `HAIR_STYLES`, in the saves' order.
 pub const HAIR_STYLES: [HairStyle; 12] = [
     HairStyle::Short,
     HairStyle::Crop,
@@ -103,7 +103,7 @@ pub enum FaceChannel {
     FaceLength,
 }
 
-/// `FACE_CHANNELS`, in the TS order.
+/// `FACE_CHANNELS`, in the saves' order.
 pub const FACE_CHANNELS: [FaceChannel; 16] = [
     FaceChannel::JawWidth,
     FaceChannel::JawSquare,
@@ -124,7 +124,7 @@ pub const FACE_CHANNELS: [FaceChannel; 16] = [
 ];
 
 impl FaceChannel {
-    /// The channel's name as the TS string (`id.<name>` morph, key of `Appearance.face`).
+    /// The channel's name as the saves write it (`id.<name>` morph, key of `Appearance.face`).
     pub fn name(self) -> &'static str {
         match self {
             FaceChannel::JawWidth => "jawWidth",
@@ -318,7 +318,7 @@ pub struct Appearance {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shoes_color: Option<String>,
     /// Build, slim 0.85 .. broad 1.2 (missing in older saves: 1). After the garments: the key order a random look is
-    /// made in (`household.ts` `randomLook`), which `JSON.stringify` of a town's households keeps.
+    /// made in, which `JSON.stringify` of a town's households keeps.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build: Option<f64>,
     /// Optional model key overriding `model.sim`.
@@ -407,7 +407,6 @@ pub struct SimSpawn {
 mod tests {
     use super::*;
 
-    // not ported: no TS test covers these shapes; one round trip of a draft instead.
     #[test]
     fn draft_round_trips() {
         let json = r##"{"name":"Ash","members":[{"uid":"u1","name":"Kim","gender":"f","attractedTo":["m"],"appearance":{"body":"#fff","skin":"#eee","hair":"#000","hairStyle":"sideSwept","height":1,"voice":{"pitch":1.1},"face":{"jawWidth":0.5,"eyeTilt":-0.25}},"traits":["kind"],"perks":[],"age":31,"job":{"career":"cook","level":0}}],"bonds":[{"a":"u1","b":"u2","preset":"friends"}]}"##;

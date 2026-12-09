@@ -1,5 +1,5 @@
-//! What the interface reads of a game: `ui/state.svelte.ts`'s `game`, `town/townHud.svelte.ts`, `townMap.svelte.ts`,
-//! `moneyFloats.svelte.ts` and what the session reads of `app.svelte.ts`, as plain structs (RUST-PLAN.md 4.3, G-10).
+//! What the interface reads of a game (the game, the town's HUD and map, the money floats) and what the session reads
+//! of the app, as plain structs.
 //! Here, not in `client-game`, so that the screens (`client-ui`, which `client-game` builds on) can read it;
 //! `client_game::state` hands it on.
 //!
@@ -87,7 +87,7 @@ impl GameMode {
     }
 }
 
-/// Build mode's tools (wave 0's, `flat_build.rs`).
+/// Build mode's tools (`flat_build`'s).
 pub use crate::flat_build::BuildTool;
 
 impl BuildTool {
@@ -590,7 +590,7 @@ pub struct Debug {
     pub answer: Option<Result<String, String>>,
 }
 
-/// `ui/state.svelte.ts`'s `game`.
+/// The game as the interface reads it.
 #[derive(Debug)]
 pub struct Game {
     pub clock: Tracked<Clock>,
@@ -788,8 +788,8 @@ pub struct Crash {
     pub detail: String,
 }
 
-/// What the session reads of `app.svelte.ts`: a window over the game, and the crash screen. (The New game's steps
-/// are the menus' flows': G-13, G-14.)
+/// What the session reads of the app: a window over the game, and the crash screen. (The New game's steps are the
+/// menus' flows.)
 #[derive(Debug, Default)]
 pub struct AppView {
     /// A settings, load or credits window is open over the game.
@@ -820,7 +820,7 @@ mod tests {
         assert_eq!(game.live.generation(), 0);
     }
 
-    // `toast` in state.svelte.ts: the same words are shown afresh, a toast with buttons stays.
+    // The same words are shown afresh, a toast with buttons stays.
     #[test]
     fn toasts_are_not_stacked() {
         let mut t = Toasts::default();

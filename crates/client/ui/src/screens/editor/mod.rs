@@ -1,13 +1,11 @@
-//! The town editor's panel (RUST-PLAN.md 4.3 "Town editor and land", U-07D; today's `TownEditor`, `SelectCard`,
-//! `StreetCard`, `LotCard`, `VillageCard`, `ZoneCard`, `RenameField`): in step 2's and step 3's side panel, under the
-//! town's options. The step's tools (one in hand at a time), undo, redo and reset, the card of the tool in hand and of
+//! The town editor's panel: in step 2's and step 3's side panel, under the town's options. The step's tools (one in hand at a time), undo, redo and reset, the card of the tool in hand and of
 //! what is picked, a line on what the tool would do where the pointer is, and the Problems list (those that block the
 //! way on first; a press goes to where one is).
 //!
 //! The panel is a function of `Editor`, already in words; what the player asked goes to `Editor::asks` for the app
-//! (`client_game::editor::cards`) to do. The mirror's classes, roles and names are today's, so `create.mjs`'s
+//! (`client_game::editor::cards`) to do. The mirror's classes, roles and names are what `create.mjs`'s
 //! selectors (`[data-tool]`, `.card button`, `.lot-card [role="radio"]`, `.street-card [role="switch"]`,
-//! `input.rename`...) find the same elements. `land`: the land brushes' palette (U-07E).
+//! `input.rename`...) look for. `land`: the land brushes' palette.
 
 pub mod land;
 #[cfg(test)]
@@ -563,8 +561,7 @@ pub fn panel(b: &mut Build, e: &mut Editor, rule: impl Fn(&mut Build, &str)) {
             match e.tool.and_then(|i| e.tools.get(i)).cloned() {
                 Some(t) => {
                     let words = format!("{} {} Esc puts it down.", t.label, t.does);
-                    // (The TS's line runs inline: its bold label, its words, an `Esc` key cap: here a word an element
-                    // in a row that wraps, a space's width apart.)
+                    // (A word an element in a row that wraps, a space's width apart, so the line runs inline.)
                     let space =
                         b.ui.text
                             .shape(" ", HINT, None, crate::text::Flow::Line)
@@ -767,7 +764,7 @@ fn history(b: &mut Build, e: &mut Editor) {
         ) {
             e.asks.push(EditAsk::Undo);
         }
-        // (Redo's icon is Undo's mirrored, as the TS's.)
+        // (Redo's icon is Undo's mirrored.)
         let redo = "icon.ui.undo|mirrored";
         if b.ui.drawings.named(redo).is_none()
             && let Some(undo) = (b.ui.drawings.named("icon.ui.undo"))

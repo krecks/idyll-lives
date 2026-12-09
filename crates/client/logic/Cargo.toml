@@ -1,6 +1,6 @@
 [package]
 name = "client-logic"
-description = "Small game and interface logic (ported from the TS client). No browser code."
+description = "Small game and interface logic. No browser code."
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -13,6 +13,6 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-# The ported tests read the shipped content and files (`client_base::testing`).
+# The tests read the shipped content and files (`client_base::testing`).
 client-base = { path = "../base", features = ["test-support"] }
 client-worldgen = { path = "../worldgen", features = ["test-support"] }

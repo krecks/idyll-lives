@@ -1,8 +1,8 @@
-//! Chosen speed and holds: a port of web/src/game/speed.ts (W0-104).
+//! Chosen speed and holds.
 
 //! The game's speed: the one the player chose, and what holds time still over it. The simulation
 //! runs at the player's speed when nothing holds it, else at 0; a speed chosen while held is the
-//! one it comes back at. The time (ms, the performance clock) is passed in where the TS read it.
+//! one it comes back at. The time (ms, the performance clock) is passed in.
 
 /// Why time stands still: the game is still loading (until `reveal`), a menu or window is open
 /// (`setMenuPause`), or the player is in Build or Create.

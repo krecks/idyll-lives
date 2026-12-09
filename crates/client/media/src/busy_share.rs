@@ -1,6 +1,6 @@
-//! Is speech making frames worse: a port of web/src/voice/busyShare.ts (W0-097).
+//! Is speech making frames worse.
 
-/// Whether making speech makes something worse (`index.ts`: the frames, the simulation keeping up):
+/// Whether making speech makes something worse (the frames, the simulation keeping up):
 /// moments (frames, the simulation's seconds) counted while speech is being made and while it isn't,
 /// and how many of each went badly (slow, behind).
 #[derive(Debug, Clone)]

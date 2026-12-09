@@ -1,4 +1,4 @@
-//! Seeded streams and value noise: a port of web/src/game/noise.ts (W0-002).
+//! Seeded streams and value noise.
 
 use crate::js;
 use crate::pmath;
@@ -124,7 +124,7 @@ pub fn value_noise(x: f64, z: f64, seed: f64, period: f64) -> f64 {
     a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
 }
 
-/// Fractal noise: `octaves` of `value_noise`, each twice as fine and half as strong (0 .. 1 - 0.5^octaves); with a `period` (cells of the first), tileable. The TS defaults are `octaves` 4, `period` 0.
+/// Fractal noise: `octaves` of `value_noise`, each twice as fine and half as strong (0 .. 1 - 0.5^octaves); with a `period` (cells of the first), tileable.
 pub fn fbm(x: f64, z: f64, seed: f64, octaves: u32, period: f64) -> f64 {
     let mut sum = 0.0;
     let mut amp = 0.5;
@@ -143,7 +143,7 @@ pub fn fbm(x: f64, z: f64, seed: f64, octaves: u32, period: f64) -> f64 {
     sum
 }
 
-/// Ridged noise, 0..1: sharp crests where plain noise crosses its middle (mountain ridges). The TS default is `octaves` 5.
+/// Ridged noise, 0..1: sharp crests where plain noise crosses its middle (mountain ridges).
 pub fn ridged(x: f64, z: f64, seed: f64, octaves: u32) -> f64 {
     let mut sum = 0.0;
     let mut amp = 0.5;
@@ -269,9 +269,9 @@ mod tests {
         assert_eq!(*pick(&mut || 0.99, &[1, 2, 3]), 3);
     }
 
-    /// Values from `bun -e` over web/src/game/noise.ts.
+    /// Recorded values.
     #[test]
-    fn golden_from_ts() {
+    fn values_as_recorded() {
         let m7 = [
             0.011704753153026104,
             0.06195825757458806,

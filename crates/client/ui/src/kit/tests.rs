@@ -255,7 +255,7 @@ fn every_widget_has_its_element_role_and_name_in_the_mirror() {
     ] {
         page.node(role, name);
     }
-    // States and values as today's components give them.
+    // States and values as the tools' selectors read them.
     assert_eq!(
         page.attr("switch", "One-way", "aria-checked").as_deref(),
         Some("false")

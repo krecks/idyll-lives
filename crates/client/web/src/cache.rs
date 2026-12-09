@@ -1,4 +1,4 @@
-//! Cache Storage from any thread (`ml/assets.ts` `openCache`): a versioned cache whose older versions (same prefix)
+//! Cache Storage from any thread: a versioned cache whose older versions (same prefix)
 //! are deleted on open, and entries put and read as bytes with their headers. `None` where the browser keeps no
 //! cache (an insecure page, storage blocked).
 

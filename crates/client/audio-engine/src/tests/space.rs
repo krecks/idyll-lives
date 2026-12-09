@@ -1,7 +1,7 @@
-//! `web/tests/space.test.ts`'s cases through the mixer (RUST-PLAN.md 8.3 AU-02: "`space` cases pass against
-//! `offline`"): each sound as heard in the middle of the picture plays through the engine's graph (wall, room,
-//! the camera's distance) and comes out as `client_media::offline::spaced` works it out on the samples (the same
-//! arithmetic as the browser's nodes; its own cases are in `client-media`), and passes the test's measures.
+//! The `space` cases through the mixer: each sound as heard in the middle of the picture plays through the engine's
+//! graph (wall, room, the camera's distance) and comes out as `client_media::offline::spaced` works it out on the
+//! samples (the same arithmetic as the browser's nodes; its own cases are in `client-media`), and passes the test's
+//! measures.
 
 use super::*;
 use client_base::lens::{DEFAULT_ORBIT, RADIUS_LIMITS};

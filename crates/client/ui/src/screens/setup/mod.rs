@@ -1,13 +1,12 @@
-//! New game (RUST-PLAN.md 4.3 "New game", U-07; today's `SetupShell`, `CreateLand`, `CreateLayout`, `CreateTown`,
-//! `ChooseHousehold`, `ChooseHome`): the five steps in one frame. A slim panel down the left (a head with the way
+//! New game: the five steps in one frame. A slim panel down the left (a head with the way
 //! back, the step and what names the world, then its choices, scrolling when they do not fit), the world in the rest
 //! of the screen, the way on at its top right, the world in figures at its top left, the making panel over it while
 //! a world is made, and in step 4 the households to play down its right.
 //!
 //! The screens are functions of `Setup`, the state they show. The worlds themselves (the drafts, the town worker's
 //! jobs, the people) are the app's (`client/app/src/main_loop/setup.rs`): it fills `Setup` with what each step shows,
-//! already in words, and does what the player asked (`Setup::asks`). The mirror's classes are today's, so the tools'
-//! selectors (`create.mjs`, `land.mjs`) find the same elements.
+//! already in words, and does what the player asked (`Setup::asks`). The mirror's classes are what the tools'
+//! selectors (`create.mjs`, `land.mjs`) look for.
 
 mod create;
 #[cfg(test)]
@@ -272,8 +271,8 @@ pub enum Ask {
     LandUndo,
     LandRedo,
     LandReset,
-    /// Step 4: Creation opened (or the household made there changed), the household made there played. In Creation
-    /// (U-07F): a change to the household, the way back and on, the stage's framing (0 the body, 1 the face), a sample
+    /// Step 4: Creation opened (or the household made there changed), the household made there played. In Creation:
+    /// a change to the household, the way back and on, the stage's framing (0 the body, 1 the face), a sample
     /// of the member's voice.
     Create,
     ChooseOwn,
@@ -337,7 +336,7 @@ pub struct Setup {
     /// The tag under the pointer as last told (`Ask::TagHover`).
     pub tag_hover: Option<usize>,
     pub asks: Vec<Ask>,
-    /// Steps 2 and 3: the town editor (U-07D), what keeps the way on shut (said by it), the way on waiting for the
+    /// Steps 2 and 3: the town editor, what keeps the way on shut (said by it), the way on waiting for the
     /// town to be brought up to date.
     pub editor: Option<super::editor::Editor>,
     pub blocked: String,
@@ -351,7 +350,7 @@ pub struct Setup {
     pub asked: Option<Asked>,
 }
 
-/// A question asked in the panel before a choice throws the player's own work away (`SetupConfirm.svelte`).
+/// A question asked in the panel before a choice throws the player's own work away.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Asked {
     pub text: String,
@@ -366,7 +365,7 @@ const PAD: f32 = 18.0;
 const EYEBROW_INK: Color = rgb(0x4a5163, 1.0);
 const LEDE_INK: Color = rgb(0x3b4254, 1.0);
 const SUB: Style = Style::new(10.5, 650).spaced(0.08);
-/// `.eyebrow`: the kit's small capitals, `letter-spacing: 0.08em` as today's.
+/// `.eyebrow`: the kit's small capitals, `letter-spacing: 0.08em`.
 const EYEBROW: Style = crate::kit::theme::EYEBROW.spaced(0.08);
 
 /// The frame's padding (left, top, right, bottom) and the gap between the side panel and the view.
@@ -476,8 +475,8 @@ pub fn screen(b: &mut Build, s: &mut Setup) {
     hovers(s, from, tag, ROW_HOVER.take());
 }
 
-/// A mountain's ghost while it is dragged out: drawn over the picture and in the page as the TS's `svg.ghost path`
-/// (`kit::ghost`; `Kind::Path`: the tools wait for it).
+/// A mountain's ghost while it is dragged out: drawn over the picture and in the page (`kit::ghost`; `Kind::Path`:
+/// the tools wait for it).
 fn ghost(b: &mut Build, s: &Setup) {
     crate::kit::ghost::ghost(b, &s.shape.ghost);
 }
@@ -516,7 +515,7 @@ const TAG_SHADOW_SELECTED: Shadow = Shadow {
 };
 
 /// The size (interface px, its stem not in it) of the tag saying `title` over `sub`, as `tags` lays it out: what the
-/// stage's tags are laid out at (`menuScene`'s `ResizeObserver` measures the TS's).
+/// stage's tags are laid out at.
 pub fn tag_size(text: &mut Text, title: &str, sub: &str) -> [f32; 2] {
     let [l, t, r, bottom] = TAG_PAD;
     let line = |text: &mut Text, words: &str, style: Style| {
@@ -574,9 +573,9 @@ fn tags(b: &mut Build, s: &mut Setup) -> Option<usize> {
                 } else {
                     (TEXT_STRONG, TEXT_MUTED)
                 };
-                // (The TS's `scale()` about the tag's middle: the selected 1.06, one moved off its lot 0.92, at 86 %
-                // and without its stem. The kit has no transform: the tag laid out at that scale, its bottom moved
-                // as the middle's scaling moves it; the scene places it at its own size, as the TS's.)
+                // (Scaled about the tag's middle: the selected 1.06, one moved off its lot 0.92, at 86 % and
+                // without its stem. The kit has no transform: the tag laid out at that scale, its bottom moved
+                // as the middle's scaling moves it; the scene places it at its own size.)
                 let edge = t.edge && !t.selected;
                 let k = if t.selected {
                     1.06
@@ -623,7 +622,7 @@ fn tags(b: &mut Build, s: &mut Setup) -> Option<usize> {
                         ))
                         .sense(FOCUSABLE);
                     let r = b.with(tag, |b| {
-                        // (The ring is the dot's shadow in the TS: round it, not in the layout.)
+                        // (The ring is the dot's shadow: round it, not in the layout.)
                         let (d, w) = (TAG_DOT * k, TAG_RING * k);
                         let ringed = El::new()
                             .key("dot")
@@ -642,7 +641,7 @@ fn tags(b: &mut Build, s: &mut Setup) -> Option<usize> {
                             }
                         });
                     });
-                    // (Hidden on a tag moved off its lot; its room kept, as the TS's `::after` out of the flow.)
+                    // (Hidden on a tag moved off its lot; its room kept.)
                     b.add(
                         El::new()
                             .key("stem")
@@ -818,7 +817,7 @@ fn stacked_screen(b: &mut Build, s: &mut Setup) {
                 head_of_step(b, s);
             });
             // (The panel's 1 px border each side is in its flex basis: the view's basis holds as much per share, so
-            // the two share the height as the TS's grid rows do.)
+            // the two share the height.)
             let w = if household { 1.8 } else { 1.0 };
             let view = weigh(El::column().key("view"), w)
                 .style(|st| st.flex_basis = Dimension::length(2.0 * w))
@@ -867,7 +866,7 @@ fn side(b: &mut Build, s: &mut Setup, width: f32) {
         // (At `CLOSE` and under it stops short of the stream pill, centred at the window's bottom edge.)
         .max_h(b.canvas()[1] - 44.0 - if b.canvas()[0] <= CLOSE { 72.0 } else { 0.0 })
         .align_self(AlignSelf::FLEX_START)
-        // (The glass' 1 px border takes room as the TS's CSS border: a look's border is only drawn.)
+        // (The glass' 1 px border takes room as a CSS border does: a look's border is only drawn.)
         .pad(1.0)
         .look(glass_menu())
         .clip()
@@ -1042,7 +1041,7 @@ fn land_head(b: &mut Build, s: &mut Setup) {
                 Field::new("World code")
                     .class("code")
                     .style(Style::new(16.0, 650).mono())
-                    // (The TS's has no cap; a code is ~15 letters, and a pasted page would be measured letter by letter.)
+                    // (A code is ~15 letters; a pasted page would be measured letter by letter.)
                     .max(64)
                     .bare(),
                 &mut value,
@@ -1286,7 +1285,7 @@ fn land_panel(b: &mut Build, s: &mut Setup) {
     });
 }
 
-/// The nine places' glyphs (`CreateLand.svelte`'s), in `WORLD_KINDS`' order as `Setup::places` lists them: SVG path
+/// The nine places' glyphs, in `WORLD_KINDS`' order as `Setup::places` lists them: SVG path
 /// data in a 48 × 32 box, stroked 2 wide with round ends.
 const PLACE_GLYPHS: [&str; 9] = [
     // Countryside: rolling hills, a church and a tree on them, a lane winding up. (Each arc with its own letter: the
@@ -2467,7 +2466,7 @@ fn legend(b: &mut Build, h: &Home) {
 }
 
 /// A resident's face (`.face`): their portrait once drawn (an `img` in the mirror), else their initials.
-/// Round and ringed in white over a small shadow, as today's (`size` with the ring).
+/// Round and ringed in white over a small shadow (`size` with the ring).
 fn face(b: &mut Build, m: &Member, size: f32) {
     let el = El::new()
         .key(("face", m.name.as_str()))
@@ -2742,7 +2741,7 @@ fn offer(b: &mut Build, s: &mut Setup, top: Option<f32>) {
     let columns = (((width - 30.0 + 8.0) / (least + 8.0)).floor() as u16).max(1);
     let el = el
         .key("offer")
-        // (The glass' 1 px border, as the TS's.)
+        // (The glass' 1 px border.)
         .pad(1.0)
         .look(glass_menu())
         .clip()
@@ -2843,7 +2842,7 @@ fn own_card(b: &mut Build, own: Option<&Offer>, asks: &mut Vec<Ask>) {
         .align(AlignItems::CENTER)
         .bg(rgb(0x5b7cfa, 0.084), RADIUS_MD);
     card = match own {
-        // (The 1 px border takes room as the TS's: a look's border, or the dashes, are only drawn.)
+        // (The 1 px border takes room: a look's border, or the dashes, are only drawn.)
         Some(_) => card
             .pad(1.0)
             .look(Look::fill(rgb(0x5b7cfa, 0.084), RADIUS_MD).border(1.0, rgb(0x5b7cfa, 0.45)))
@@ -2964,7 +2963,7 @@ fn card(b: &mut Build, s: &mut Setup, i: usize) {
     } else {
         Look::fill(rgb(0xffffff, 0.55), RADIUS_MD).border(1.0, HAIRLINE)
     };
-    // (`min-width: 0`: its column's own width, as the TS's `minmax(…, 1fr)` tracks, its lines cut short within it.)
+    // (`min-width: 0`: its column's own width, its lines cut short within it.)
     // (Its 1 px border takes room as a CSS border does: a look's border is only drawn.)
     let el = El::column()
         .key(o.key.as_str())
@@ -2995,7 +2994,7 @@ fn card(b: &mut Build, s: &mut Setup, i: usize) {
                 .justify(JustifyContent::SPACE_BETWEEN);
             b.with(top, |b| {
                 b.with(El::row().key("faces").class("faces"), |b| {
-                    // (Each over the one before by 12 px, as today's.)
+                    // (Each over the one before by 12 px.)
                     for (k, m) in o.members.iter().enumerate() {
                         let over = El::new().key(k).margin(
                             if k == 0 { 0.0 } else { -12.0 },
@@ -3054,8 +3053,8 @@ fn card(b: &mut Build, s: &mut Setup, i: usize) {
                                 .class("where"),
                         );
                         if o.village {
-                            // (Inline after the words in the TS, the line cut at its end: the badge gives up its
-                            // room before the address does.)
+                            // (Inline after the words, the line cut at its end: the badge gives up its room before
+                            // the address does.)
                             let mut badge =
                                 El::text("village", Style::new(11.0, 550), rgb(0x2f6a3e, 1.0))
                                     .key("village")
@@ -3283,7 +3282,7 @@ fn shape_panel(b: &mut Build, s: &mut Setup) {
         b.with(keys, |b| {
             let style = Style::new(11.5, 400);
             let strong = Style::new(11.5, 650);
-            // (Word by word, so the line wraps between words as today's paragraph does.)
+            // (Word by word, so the line wraps between words.)
             let words = [
                 ("Left", true),
                 ("paints", false),

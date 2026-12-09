@@ -1,4 +1,4 @@
-//! What the ported tests share: the game's files as they ship. Built for this crate's own tests and, for the other
+//! What the tests share: the game's files as they ship. Built for this crate's own tests and, for the other
 //! client crates' tests, with the `test-support` feature (their dev-dependency turns it on).
 
 use std::path::PathBuf;
@@ -13,7 +13,7 @@ pub fn public_file(path: &str) -> String {
 }
 
 /// The shipped content, `content/base.json` merged with the files it includes: the JSON text the content index is
-/// made from (`web/tests/support/content.ts` `loadContent`). Merged by the simulation's own merge, which sorts every
+/// made from. Merged by the simulation's own merge, which sorts every
 /// object's keys: a test that depends on the order of the keys of a content object cannot use it.
 pub fn merged_content() -> &'static str {
     static MERGED: OnceLock<String> = OnceLock::new();

@@ -1,4 +1,4 @@
-// The interface's quads (RUST-PLAN.md 4.2, U-01, U-02), drawn in pass 14 over the composed picture: instanced
+// The interface's quads, drawn in pass 14 over the composed picture: instanced
 // strips, one draw a clip window and image. Kinds (params.z):
 //   0 a rounded rectangle with an inside border, and round it (in the same quad) its soft shadow
 //   1 a glyph or a drawing's mask from the atlas

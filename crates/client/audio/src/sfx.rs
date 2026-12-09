@@ -1,4 +1,4 @@
-//! Little interface sounds (`ui/sfx.ts`): picking things up, putting them down, money changing hands, walls going
+//! Little interface sounds: picking things up, putting them down, money changing hands, walls going
 //! up; and in Live a pie menu opening and an item chosen, the clock's speed, money in and out and the household's
 //! milestones. Quiet by design, and off with the "Sound effects" setting (at the "Effects volume" when on).
 //! `crates/sound/src/blips.rs` makes them.

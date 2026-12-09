@@ -1,4 +1,4 @@
-//! The resident looked at (`SimPanel.svelte`): who they are, their mood and needs, and the tabs (Now, People,
+//! The resident looked at: who they are, their mood and needs, and the tabs (Now, People,
 //! Feelings, Career, Skills, Phone; Career and Phone for the player's household only).
 
 use super::strip::timeline;

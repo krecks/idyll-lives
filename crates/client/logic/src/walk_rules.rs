@@ -1,4 +1,4 @@
-//! Walk mode steering: a port of web/src/game/walk.ts:13-69 (W0-108).
+//! Walk mode steering.
 
 use client_base::pmath;
 use client_base::snapshot_layout::SnapshotLayout;

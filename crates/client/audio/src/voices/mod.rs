@@ -1,6 +1,5 @@
-//! The residents' voices (RUST-PLAN.md 5, `web/src/voice/index.ts`, `web/src/talk/`): `player` plays the clips
-//! (AU-03), `director` decides who says what and when, `writer` asks the language model for a line, `context` puts
-//! the moment in words for it.
+//! The residents' voices: `player` plays the clips, `director` decides who says what and when, `writer` asks the
+//! language model for a line, `context` puts the moment in words for it.
 //!
 //! The director runs on the client's thread and owns no worker: the speech and the model are the ML worker's
 //! (`client_ml::service`), reached through `Speech`; clips, mouths, subtitles and toasts go out through `Out`. Both
@@ -47,7 +46,7 @@ pub struct Reply {
     pub cut: bool,
 }
 
-/// The speech and the language model (`voice/service.svelte.ts`, `llm/`, `ml/schedule.svelte.ts`): the ML worker's
+/// The speech and the language model: the ML worker's
 /// services as the client holds them. Jobs are ids; what they gave comes out of `take_clips` and `take_replies`.
 pub trait Speech {
     /// The voice engine is loaded and takes lines.

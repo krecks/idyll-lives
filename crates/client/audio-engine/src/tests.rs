@@ -413,7 +413,7 @@ fn eased_settings_follow_set_target_at_time() {
     assert!(near(at, 0.5 * 0.368, 0.005), "{at}");
 }
 
-/// GATE-4's load natively on the whole graph: 64 voices (looped, filtered, panned, all three sends), 48 on the
+/// A heavy load natively on the whole graph: 64 voices (looped, filtered, panned, all three sends), 48 on the
 /// world's bus and 16 on the voices', both spaces' three rooms at their real lengths, the distance's filter, the
 /// duck and the limiter at work, at 48 kHz. `cargo test -p audio-engine --release -- --ignored --nocapture`.
 #[test]

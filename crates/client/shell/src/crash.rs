@@ -1,15 +1,15 @@
-//! The crash screen (RUST-PLAN.md 4.2 "Crash screen", U-06; today's `CrashScreen.svelte`): plain DOM made by the
+//! The crash screen: plain DOM made by the
 //! shell, because it must show when the client can no longer draw anything. The shell made the sim worker and keeps
 //! it, so "Save and reload" works after the client stopped (`panic = "abort"`): the shell asks the sim worker to save
 //! (`saveNow` with the game's autosave slot's details, which the client kept it told of: `ToShell::Playing`); the sim
 //! worker writes the save into that slot itself (the game's text never crosses to this thread) and answers `saved`;
 //! the shell reloads. Continue opens it after the reload.
 //!
-//! Kinds (the TS's `interface` kind cannot be told apart inside one wasm): the client panicked (or its worker
+//! Kinds (an interface fault cannot be told apart inside one wasm): the client panicked (or its worker
 //! stopped), the graphics device was lost. Without a game in play only Reload is offered.
 //!
-//! "Save a debug report" (and F8) keeps the report the client made as it stopped (`ToShell::Fatal`: the TS's
-//! `basicReport`, its log with its last words) through the dev server's POST `/__debug/report`, and says where it went.
+//! "Save a debug report" (and F8) keeps the report the client made as it stopped (`ToShell::Fatal`: the
+//! basic report, its log with its last words) through the dev server's POST `/__debug/report`, and says where it went.
 
 use crate::channel;
 use js_sys::Reflect;
@@ -86,7 +86,7 @@ fn reload() {
     }
 }
 
-/// The client stopped with `why`: the screen, once. `sim` is told to save (the TS's `pagehide`-like save now);
+/// The client stopped with `why`: the screen, once. `sim` is told to save now (as on `pagehide`);
 /// its answer is kept for "Save and reload".
 pub fn show(document: &Document, sim: &Worker, why: &str) {
     if SHOWN.replace(true) {

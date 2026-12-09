@@ -1,4 +1,4 @@
-//! Sound names: a port of web/src/audio/kinds.ts (W0-087).
+//! Sound names.
 
 /// Two channels of samples.
 #[derive(Clone, Debug, PartialEq)]

@@ -1,4 +1,4 @@
-//! JavaScript's rules the ports need: rounding, 32-bit integer operations, numbers as text and back, `JSON.stringify`,
+//! JavaScript's rules the client keeps: rounding, 32-bit integer operations, numbers as text and back, `JSON.stringify`,
 //! objects that keep their keys' order, and a field that is missing, `null` or set.
 
 use std::fmt;
@@ -225,7 +225,7 @@ impl serde_json::ser::Formatter for JsNumbers {
 
 /// `JSON.stringify(value)`: no spaces, numbers as JavaScript writes them, `None` fields marked `skip_serializing_if`
 /// left out as `undefined` is. A struct's fields come in their declared order, so a type that is hashed through this
-/// declares them in the order the TypeScript builds the object; a `Record` keeps its own order.
+/// declares them in the order the hashed JSON has its keys; a `Record` keeps its own order.
 pub fn stringify<T: Serialize + ?Sized>(value: &T) -> String {
     let mut out = Vec::new();
     value

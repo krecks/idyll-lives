@@ -1,4 +1,4 @@
-//! The kit (RUST-PLAN.md 4.2, 4.3, U-02): what every screen is made of.
+//! The kit: what every screen is made of.
 //!
 //! - `Ui`: the interface's state between frames: the kept tree, the text, the atlas, the quads, the mirror, where
 //!   the pointer and the focus are, what moves. `Ui::frame` is a frame of it: the screen is built when something

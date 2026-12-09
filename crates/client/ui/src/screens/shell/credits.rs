@@ -1,10 +1,10 @@
-//! Credits (`Credits.svelte`): what the game is made with and under which licences.
+//! Credits: what the game is made with and under which licences.
 
 use crate::kit::theme::*;
 use crate::kit::{Build, El};
 use crate::text::Style;
 
-/// The credits as today's, for the Rust client: the renderer and the interface are its own now.
+/// The credits: the renderer and the interface are the game's own.
 const ROWS: [(&str, &str); 8] = [
     (
         "Browsers",

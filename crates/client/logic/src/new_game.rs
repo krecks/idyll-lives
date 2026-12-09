@@ -1,4 +1,4 @@
-//! The new game's five steps (Land, Streets & zones, Build, Household, Home) as the app keeps them (`ui/newGame.ts`): the
+//! The new game's five steps (Land, Streets & zones, Build, Household, Home) as the app keeps them: the
 //! world's code as the player has chosen it so far, the keys that tell a later step whether what it made still stands, and
 //! step 1's figures for the land. Pure, so the flow's rules can be tested without a page.
 //!
@@ -260,7 +260,7 @@ pub fn options_of(code: &Chosen) -> WorldOptions {
     }
 }
 
-/// A name as the TS writes an enum's value.
+/// An enum's value as its serialized name.
 fn word<T: serde::Serialize>(v: T) -> String {
     serde_json::to_value(v)
         .ok()
@@ -418,7 +418,7 @@ fn road_sig(r: &RoadPlan) -> String {
 /// town's plan after an edit) has that `before` hadn't, added to `layout`'s roads (each once), and those `before` had that
 /// `after` hasn't (a road split or bent by the new one's junction, a street undone or removed) taken out where the layout
 /// has them. A road renamed is renamed where the layout has it (else a street drawn later could take its old name, which
-/// the layout still gave it: "Two roads called …" in step 2, U-07G). The layout itself when that changes none of its roads.
+/// the layout still gave it: "Two roads called …" in step 2). The layout itself when that changes none of its roads.
 pub fn added_streets(
     layout: &NeighbourhoodDraft,
     before: &NeighbourhoodDraft,

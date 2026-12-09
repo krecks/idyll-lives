@@ -1,4 +1,4 @@
-//! The audio context (RUST-PLAN.md 1.2, 5 "Audio lifecycle"; AU-03): the main thread owns it, driven by the rules of
+//! The audio context: the main thread owns it, driven by the rules of
 //! `client_audio::lifecycle` (the same ones the client mirrors). The first gesture makes it, inside the handler, and
 //! resumes it, also after Safari's `interrupted`; a hidden tab suspends it, a shown one resumes it. Once the mixer's
 //! node is connected the client gets the ring and the stage to write into (`ToClient::Sound`); the context's state

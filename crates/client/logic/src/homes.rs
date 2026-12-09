@@ -1,4 +1,4 @@
-//! The homes of a new game's town as steps 4 and 5 see them (`ui/homes.ts`). A home is a house's lot, or one flat of a
+//! The homes of a new game's town as steps 4 and 5 see them. A home is a house's lot, or one flat of a
 //! building of flats or of the flats over a place (`HomeRef`: the building's slot and the flat's index in its template's
 //! `units`, as `NeighbourhoodDraft::households` and the town file's `AssembleOptions::flat` name it). Which homes are for
 //! sale, what each is called and costs, and the list Choose Home shows, a building's flats together. Pure.

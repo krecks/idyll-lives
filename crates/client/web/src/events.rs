@@ -1,4 +1,4 @@
-//! Input as it crosses from the shell to the client (RUST-PLAN.md 1.2): one event is one record of numbers, posted
+//! Input as it crosses from the shell to the client: one event is one record of numbers, posted
 //! as a `Float64Array`. The client keeps the records in a `Queue` (pointer moves: the newest of a frame) and reads
 //! what is held from `Held`. No browser API here: the shell's DOM listeners are `client-shell/src/events.rs`.
 

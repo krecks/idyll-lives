@@ -1,4 +1,4 @@
-//! The manifest stack: a port of web/src/assets/registry.ts (W0-018).
+//! The manifest stack.
 //!
 //! No fetch and no module state: the caller hands over the manifests (already in `fetchManifests`' order: a manifest,
 //! then its packs, depth first) and the text of `optimized.json`. `console.warn` goes to `warnings`.
@@ -375,7 +375,7 @@ mod tests {
         }
     }
 
-    /// Values from `bun -e` (`AssetRegistry.load` over web/public, page http://localhost/, build `b1`).
+    /// Recorded values (the manifest stack over web/public, page http://localhost/, build `b1`).
     #[test]
     fn the_real_manifest_stacks() {
         let mut manifests = Vec::new();

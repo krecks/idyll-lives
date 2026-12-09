@@ -1,4 +1,4 @@
-//! The editor's panel without a browser: today's selectors in the mirror, and what a press asks for.
+//! The editor's panel without a browser: the tools' selectors in the mirror, and what a press asks for.
 
 use super::*;
 use crate::a11y::Node;

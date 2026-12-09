@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
- * ML-01's driver (a dev tool, never shipped): opens a bench page in Chromium with WebGPU as `tools/llm/bench.mjs`
- * does (headed, out of the way) and calls one hook with the options given, printing the report as JSON.
+ * The bench driver (a dev tool, never shipped): opens a bench page in Chromium with WebGPU (headed, out of the way)
+ * and calls one hook with the options given, printing the report as JSON.
  *   PLAYWRIGHT=<playwright/index.mjs> bun crates/client/ml/src/spike/drive.mjs <page url> <hook> '<options json>'
  * e.g. http://localhost:5411/rs/llm-bench.html __llmPerf '{"frameLoad":40,"chain":8}' (frames while writing),
  * '{"device":"cpu","decodeTokens":16}' (one CPU thread), .../rs/voice-bench.html __voicePerf '{}'.

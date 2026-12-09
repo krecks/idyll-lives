@@ -1,4 +1,4 @@
-//! The residents' footsteps (`audio/footsteps.ts`): each one in view walking, jogging or running is heard putting
+//! The residents' footsteps: each one in view walking, jogging or running is heard putting
 //! its feet down, on what it walks on (`ground.rs`: a wooden floor, tiles, carpet, grass, paving) and in what it
 //! wears (shoes, or barefoot when the renderer draws it without: asleep, off to the bath).
 //!

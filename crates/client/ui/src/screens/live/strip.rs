@@ -1,5 +1,5 @@
-//! The household at a glance along the foot of the screen (`HouseholdStrip.svelte`): each member's card (what
-//! they are doing, where, how they feel, their day on a thin bar: `TodayTimeline.svelte`), guests, and an empty
+//! The household at a glance along the foot of the screen: each member's card (what
+//! they are doing, where, how they feel, their day on a thin bar), guests, and an empty
 //! home's way to Creation.
 
 use super::feed::JOURNAL_WIDTH;
@@ -357,7 +357,7 @@ fn card<R: Default>(
     out
 }
 
-/// One resident's day on a thin bar: planned blocks (and how they went), work, and now (`TodayTimeline.svelte`).
+/// One resident's day on a thin bar: planned blocks (and how they went), work, and now.
 /// A press on a block opens the planner.
 pub(super) fn timeline(
     b: &mut Build,

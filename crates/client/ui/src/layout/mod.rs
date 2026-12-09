@@ -1,4 +1,4 @@
-//! Layout (RUST-PLAN.md 4.2, U-01, U-02): the interface as a kept tree of elements laid out by taffy (flex and
+//! Layout: the interface as a kept tree of elements laid out by taffy (flex and
 //! grid) in interface pixels (CSS pixels divided by the interface's scale). An element has a look (what `paint`
 //! draws of its box), maybe a label (measured by `text`), and maybe a side in the ARIA mirror (`a11y`). taffy keeps
 //! each node's layout: a changed label or style lays out its own branch again, nothing else.

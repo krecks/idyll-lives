@@ -1,6 +1,6 @@
 [package]
 name = "client-media"
-description = "Sound, voice and language-model rules (ported from the TS client). No browser code."
+description = "Sound, voice and language-model rules. No browser code."
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -15,5 +15,5 @@ serde_json.workspace = true
 sound = { path = "../../sound" }
 
 [dev-dependencies]
-# The ported tests read the shipped content and files (`client_base::testing`).
+# The tests read the shipped content and files (`client_base::testing`).
 client-base = { path = "../base", features = ["test-support"] }

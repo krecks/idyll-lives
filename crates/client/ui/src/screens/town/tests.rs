@@ -1,5 +1,5 @@
-//! The town tags' words and rules against the TS's (`town_golden.json`, from Bun over `web/src/ui/town/places.ts` and
-//! `tags.ts` with the shipped content: `render-plan/notes/U-03/golden.ts`), and the tags' cost rules.
+//! The town tags' words and rules against the golden (`town_golden.json`, with the shipped content), and the tags'
+//! cost rules.
 
 use super::places::{self, OpenState};
 use super::tags;
@@ -16,9 +16,9 @@ fn time(m: f64) -> String {
     format!("{:02}:{:02}", (m / 60.0).floor(), m % 60.0)
 }
 
-/// `openState`, `openText`, `closedWhy`: always open, a working day, past midnight, one day a week.
+/// `open_state`, `open_text`, `closed_why`: always open, a working day, past midnight, one day a week.
 #[test]
-fn places_open_and_close_as_the_ts_says() {
+fn places_open_and_close_as_recorded() {
     let days = client_logic::format::WEEKDAYS;
     for case in golden()["open"].as_array().unwrap() {
         let hours: Option<Hours> = serde_json::from_value(case["hours"].clone()).unwrap();
@@ -28,7 +28,7 @@ fn places_open_and_close_as_the_ts_says() {
         );
         let state = places::open_state(hours.as_ref(), minute, weekday);
         let want = &case["state"];
-        let ts = if want["open"].as_bool().unwrap() {
+        let want_state = if want["open"].as_bool().unwrap() {
             OpenState::Open {
                 until: want["until"].as_f64(),
             }
@@ -39,7 +39,7 @@ fn places_open_and_close_as_the_ts_says() {
                     .map(|o| (o["inDays"].as_f64().unwrap(), o["minute"].as_f64().unwrap())),
             }
         };
-        assert_eq!(state, ts, "{case}");
+        assert_eq!(state, want_state, "{case}");
         assert_eq!(
             places::open_text(state, weekday, &time, &days),
             case["text"].as_str().unwrap(),
@@ -60,7 +60,7 @@ fn the_town_as_the_tags_read_it() {
     let content = Content::new(merged_content()).unwrap();
     let plots: Vec<PlotInfo> = serde_json::from_value(g["input"]["plots"].clone()).unwrap();
     let flats: Vec<FlatInfo> = serde_json::from_value(g["input"]["flats"].clone()).unwrap();
-    // (A road's ends the TS's script leaves out: the places' words do not read them.)
+    // (A road's ends are left out of the golden: the places' words do not read them.)
     let mut meta = g["input"]["meta"].clone();
     for r in meta["roads"].as_array_mut().unwrap() {
         r["ends"] = serde_json::json!(["dead", "dead"]);
@@ -126,7 +126,7 @@ fn how_many_tags_are_up() {
             .iter()
             .map(|v| v.as_str().unwrap().to_string())
             .collect();
-        // (The TS gives a set: its order is the list's when all fit, the nearest first when not.)
+        // (The golden is a set: the order is the list's when all fit, the nearest first when not.)
         got.sort();
         want.sort();
         assert_eq!(got, want);
@@ -202,7 +202,7 @@ fn tags_lay_out_only_when_something_moved() {
         (counts.tag_layouts, counts.tag_skips, counts.tag_measures),
         (1, 0, 1)
     );
-    // (Once more as the TS does: the tag shown last frame keeps its place first, `held`, which the layout reads.)
+    // (Once more: the tag shown last frame keeps its place first, `held`, which the layout reads.)
     run(at, &mut tags, &mut counts);
     assert_eq!(
         (counts.tag_layouts, counts.tag_skips, counts.tag_measures),

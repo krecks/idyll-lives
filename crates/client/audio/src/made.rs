@@ -1,7 +1,6 @@
-//! The sounds, asked for and made (RUST-PLAN.md 5: "`crates/sound` linked directly, run in a job worker, cached per
-//! (kind, rate)"; `audio/synth.ts`, `water.worker.ts`). A `Want` names a sound; `Want::make` is `sound` called
-//! the way the TS's wasm was, the same function in the job worker as in a native test. A `Maker` takes the asks and
-//! hands the finished sounds back (the job worker's; `Inline` makes at once).
+//! The sounds, asked for and made (`crates/sound` linked directly, run in a job worker, cached per (kind, rate)). A
+//! `Want` names a sound; `Want::make` calls `sound`, the same function in the job worker as in a native test. A
+//! `Maker` takes the asks and hands the finished sounds back (the job worker's; `Inline` makes at once).
 
 use client_media::audio_kinds::{MONO, Voice};
 use std::mem;

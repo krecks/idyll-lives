@@ -1,7 +1,7 @@
-//! The Rust client's main-thread part (RUST-PLAN.md 1.1): the isolation check and reload, the loading bar, the
+//! The Rust client's main-thread part: the isolation check and reload, the loading bar, the
 //! modules' streaming compile, the sim worker and the client (in its worker, or here with `?thread=main`), the DOM's
-//! events and their rules, and what only the main thread has. Later: the text field and the ARIA mirror (U-01), the
-//! crash screen (U-06). The service worker is its own small module (`client-sw`, A-08).
+//! events and their rules, what only the main thread has, the text field, the ARIA mirror and the crash screen. The
+//! service worker is its own small module (`client-sw`).
 //! `index.html`'s one generated line calls `shell_main`.
 
 pub mod boot;

@@ -1,4 +1,4 @@
-//! What to download first: a port of web/src/game/streamPlan.ts (W0-111).
+//! What to download first.
 
 use std::collections::{HashMap, HashSet};
 
@@ -24,7 +24,7 @@ pub struct Rect {
     pub d: f64,
 }
 
-/// `BIRD_MODELS` (`render/shared/birds.ts`): the birds' model keys (`model.bird.<species>`): fetched with the house.
+/// The birds' model keys (`model.bird.<species>`): fetched with the house.
 const BIRD_MODELS: [&str; 5] = [
     "model.bird.blueTit",
     "model.bird.chaffinch",
@@ -33,7 +33,7 @@ const BIRD_MODELS: [&str; 5] = [
     "model.bird.collaredDove",
 ];
 
-/// Garden dressing `natureDecor` may pick (see `render/shared/nature.ts`).
+/// Garden dressing `natureDecor` may pick.
 const NATURE: [&str; 16] = [
     "model.tree",
     "model.tree.maple",
@@ -53,7 +53,7 @@ const NATURE: [&str; 16] = [
     "model.garden.boxwood",
 ];
 
-/// Street props (`render/shared/street.ts`).
+/// Street props.
 const STREET: [&str; 11] = [
     "model.street.bench",
     "model.street.planter",
@@ -140,7 +140,7 @@ pub fn game_data_urls(files: Files, content: &Content, assets: &AssetRegistry) -
 }
 
 /// The viewed house's files, and everything else this session may fetch (`(home, rest)`). `warm`: the lots the
-/// renderer's warm-up builds behind the loading screen (`focus.ts` `warmLots`): their things come with
+/// renderer's warm-up builds behind the loading screen: their things come with
 /// the house too, fetched together rather than one lot's after another's as each is built.
 pub fn game_asset_plan(
     files: Files,
@@ -161,7 +161,7 @@ pub fn game_asset_plan(
     };
 
     // Surfaces (walls, floors, furniture finishes) and the residents. Normal and ARM maps sit
-    // next to the albedo (`materialTextures`), as `materials.ts` loads them.
+    // next to the albedo (`materialTextures`), as the renderer loads them.
     for key in assets.keys(AssetType::Material) {
         let Some(AssetEntry::Material(m)) = assets.get(&key, AssetType::Material) else {
             continue;
@@ -231,7 +231,7 @@ pub fn game_asset_plan(
 }
 
 /// How soon each model file of the town's things should stream in, by where the camera is (the open
-/// world's priorities, `assets/stream.ts` `reprioritize`): 0 for the focus lot's (`view`), 1 and up
+/// world's priorities): 0 for the focus lot's (`view`), 1 and up
 /// for those in the chunks streamed in round the camera (`watch`), 2 and up for the rest, nearer
 /// first within each. Keyed as the stream keys its files (without the build's query). `objects`: the world's, in order.
 pub fn stream_ranks<'a>(
@@ -270,7 +270,7 @@ pub fn stream_ranks<'a>(
     ranks
 }
 
-/// Model files read ahead of time at once at most (`parseAheadFiles`): kept until wanted (`shared/modelFiles.ts` keeps 96 idle ones).
+/// Model files read ahead of time at once at most (`parseAheadFiles`): kept until wanted.
 const PARSE_AHEAD: usize = 24;
 
 /// A model file to read ahead: as its entry names it (`url`, what a build loads) and as the stream keys its download (`file`).

@@ -1,4 +1,4 @@
-//! Wire types: the HUD update (residents, jobs, rooms, funds, socials): a port of web/src/core/protocol.ts:1096-1432 (W0-006).
+//! Wire types: the HUD update (residents, jobs, rooms, funds, socials).
 
 use serde::{Deserialize, Serialize};
 
@@ -630,7 +630,7 @@ pub struct ObjectRules {
     pub max_quality: f64,
     pub quality_bonus: f64,
     pub upgrade_cost: f64,
-    // (These three are in protocol.ts but sim-core's `catalog_json` never sends them: A-03's wire review.)
+    // (sim-core's `catalog_json` never sends these three.)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upgrade_minutes: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

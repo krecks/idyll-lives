@@ -1,5 +1,5 @@
 //! Every browser API the client uses, through web-sys: storage, IndexedDB, fetch, workers, events, the shared
-//! buffers, the audio worklet (RUST-PLAN.md 1.1, 1.2).
+//! buffers, the audio worklet.
 
 pub mod audio;
 pub mod bundle;

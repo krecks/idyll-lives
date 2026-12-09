@@ -1,12 +1,12 @@
-//! What the sim refuses in a flat: a port of web/src/game/flatBuild.ts (W0-110).
+//! What the sim refuses in a flat.
 //!
 //! Building in a flat, as the simulation allows it: inside the flat only. Its building's roof, outside, yard and
-//! stairs are the building's, so Build mode's tools for them do nothing there (`ui/buy/BuildTools.svelte` greys them
-//! out, saying why), and a wall, door or window goes only between two of the flat's own tiles (`buildmode.ts`).
+//! stairs are the building's, so Build mode's tools for them do nothing there (greyed out,
+//! saying why), and a wall, door or window goes only between two of the flat's own tiles.
 
 use client_base::protocol_town::{LotsAndFlats, flat_of};
 
-/// Build mode's tools (`ui/state.svelte.ts` `BuildTool`).
+/// Build mode's tools.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum BuildTool {
     Wall,
@@ -151,5 +151,4 @@ mod tests {
             assert_eq!(flat_refuses(t, None, &w), None);
         }
     }
-    // not ported: flatHome.test.ts "flats for sale" cases need places/tags/price (other modules).
 }

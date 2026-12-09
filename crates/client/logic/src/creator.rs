@@ -1,5 +1,5 @@
-//! The household creator (`ui/screens/CreateHousehold.svelte`'s script, U-07F): the household being made, what the
-//! player changes in it (`Edit`, done by `Creation::apply` as the TS's handlers do it) and what the screen shows of
+//! The household creator : the household being made, what the
+//! player changes in it (`Edit`, done by `Creation::apply`) and what the screen shows of
 //! it in words (`Creation::view`). The dice are the caller's (New game's), so a seeded page makes the same household.
 
 use crate::format::{kin_label, money};
@@ -385,7 +385,7 @@ impl Creation {
         }
     }
 
-    /// `edit` done, as the TS's handler does it (then its `$effect`: a position the age no longer allows comes down).
+    /// `edit` done; then a position the age no longer allows comes down.
     pub fn apply(
         &mut self,
         edit: Edit,

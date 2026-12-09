@@ -1,8 +1,7 @@
-//! Creation (`CreateHousehold.svelte`, U-07F): the household creator over New game's town. Down the left its members
-//! (and the household's savings), in the middle the member edited on R-20's creator stage (`CREATOR_IMAGE`) under
+//! Creation: the household creator over New game's town. Down the left its members
+//! (and the household's savings), in the middle the member edited on the renderer's creator stage (`CREATOR_IMAGE`) under
 //! their nameplate, on the right the editor's tabs (Identity, Look, Traits, Perks, Bonds). The household itself and
 //! every change to it are `client_logic::creator`'s; this draws its `View` and says what was asked (`Ask::Edit`).
-//! The mirror's classes are today's.
 
 use super::{Ask, Setup};
 use crate::a11y::Kind;
@@ -16,7 +15,7 @@ use crate::text::Style;
 use client_base::household_types::FACE_GROUPS;
 use client_logic::creator::{Card, Edit, Garment, Pick, Swatch, TABS, View};
 
-/// The painter's image of the creator's stage (R-20's `CreatorStage` drawn at its box's size).
+/// The painter's image of the creator's stage (the renderer's `CreatorStage` drawn at its box's size).
 pub const CREATOR_IMAGE: u32 = 0x4000_0004;
 
 /// The creator as the app fills it: the household in words, the members' faces (in `PORTRAITS_IMAGE`), the stage
@@ -37,7 +36,7 @@ pub struct Creator {
     pub double: bool,
     /// The age being typed (taken when Enter is pressed or the field left).
     pub age_typed: Option<String>,
-    /// When the stage first showed (ms): its hint fades after 5 s, as today's.
+    /// When the stage first showed (ms): its hint fades after 5 s.
     pub shown_at: Option<f64>,
 }
 

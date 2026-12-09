@@ -1,4 +1,4 @@
-//! Sounds of the world (`audio/world.ts`), synthesised like the interface sounds (no sound files):
+//! Sounds of the world, synthesised like the interface sounds (no sound files):
 //! - ambience by the game clock: a soft outdoor bed, crickets at night, and by day a few neighbourhood birds of
 //!   different species, each with its own song, singing in bouts (most in the dawn chorus: `birds.rs`);
 //! - the street and the weather (`outside.rs`): the cars driving past, the town from above as the camera zooms out,
@@ -1061,7 +1061,7 @@ impl WorldSound {
     }
 }
 
-/// `playOnce` (`space.ts`): a sound once at `level` at its place (`rate`: how fast, and with it how high; `offset`:
+/// A sound once at `level` at its place (`rate`: how fast, and with it how high; `offset`:
 /// from that many seconds into it).
 fn play_once<P: Port, M: Maker>(
     mixer: &mut Mixer<P, M>,

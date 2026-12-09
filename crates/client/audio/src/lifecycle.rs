@@ -1,4 +1,4 @@
-//! The audio context's rules (`mixer.ts`, RUST-PLAN.md 5 "Audio lifecycle"): it starts with the player's first click
+//! The audio context's rules: it starts with the player's first click
 //! or key press (at once when the page has had one already, a reload's), stops while the tab is hidden after the
 //! voices have ended their clips, starts again with the next gesture when the browser stopped it (Safari's
 //! `interrupted`), the master volume fades out in 150 ms while another window has focus (with "Mute in
@@ -13,7 +13,7 @@ use client_base::settings::{DEFAULT_SETTINGS, Settings};
 
 /// Seconds the master volume takes to fade out or back in as the window loses or gets focus.
 pub const FOCUS_FADE: f64 = 0.15;
-/// The interface's bus level (`catalog.ts` `EFFECTS_LEVEL`).
+/// The interface's bus level.
 pub use client_media::audio_catalog::EFFECTS_LEVEL;
 
 /// What the context is doing (`AudioContext.state`; `None`: not made yet).
@@ -160,7 +160,7 @@ impl Lifecycle {
         })
     }
 
-    /// The buses' levels (effects, voices, world) by the settings (`mixer.ts` `level`).
+    /// The buses' levels (effects, voices, world) by the settings.
     pub fn bus_levels(s: &Settings) -> [f64; 3] {
         [
             EFFECTS_LEVEL * clamp01(s.effects_volume),

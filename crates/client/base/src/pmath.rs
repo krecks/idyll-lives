@@ -1,4 +1,4 @@
-//! Deterministic trig, exp, log, pow: a port of web/src/game/pmath.ts (W0-001).
+//! Deterministic trig, exp, log, pow.
 //!
 //! Math for whatever decides a town's layout, the same to the last bit on every machine and engine. These use only `+`,
 //! `-`, `*`, `/` and `f64::sqrt` (all exactly rounded), after FreeBSD's msun (fdlibm), so a world is the same wherever
@@ -31,7 +31,6 @@ fn negative(x: f64) -> bool {
 }
 
 /// √(x² + y² (+ z²)), rounded as written (no scaling: the town's lengths are far from overflow).
-/// The TS `z = 0` default is `hypot` (two arguments); `hypot3` takes the third.
 pub fn hypot(x: f64, y: f64) -> f64 {
     hypot3(x, y, 0.0)
 }
@@ -85,8 +84,7 @@ const PIO2_3T: f64 = 8.47842766036889956997e-32;
 const ROUNDER: f64 = 6755399441055744.0;
 
 /// x − n·π/2 for the nearest n, returned as `(n mod 4, head, tail)`: Cody–Waite, every round taken.
-/// (The TS returns the tail through the module variable `reducedTail`.)
-#[allow(unused_assignments)] // the TS statement order, dead stores included
+#[allow(unused_assignments)] // every round kept as written, dead stores included
 fn reduce(x: f64) -> (i32, f64, f64) {
     let fnn = x * INV_PIO2 + ROUNDER - ROUNDER;
     let mut r = x - fnn * PIO2_1;

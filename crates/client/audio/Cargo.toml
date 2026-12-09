@@ -17,6 +17,6 @@ audio-engine = { path = "../audio-engine" }
 client-base = { path = "../base", features = ["test-support"] }
 sim-core = { path = "../../sim-core" }
 
-# The planned dependencies (RUST-PLAN.md 1.4) are declared before the code that uses them.
+# Some dependencies are declared before the code that uses them.
 [lints.cargo]
 unused_dependencies = "allow"

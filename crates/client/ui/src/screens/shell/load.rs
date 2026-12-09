@@ -1,4 +1,4 @@
-//! Load game (`LoadGame.svelte`): the saves kept in this browser, newest first, each to load, export or delete
+//! Load game: the saves kept in this browser, newest first, each to load, export or delete
 //! (asked first); a save file imported.
 
 use super::{Ask, Screen, Shell};

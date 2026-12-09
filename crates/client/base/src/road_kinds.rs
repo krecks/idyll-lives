@@ -1,4 +1,4 @@
-//! Road kind table: a port of web/src/core/roadKinds.ts (W0-009).
+//! Road kind table.
 //!
 //! What each kind of road is (`RoadKind`): one table, read by the generator, the land's grading, the junctions and
 //! the Street tool alike.
@@ -24,7 +24,7 @@ pub struct RoadKindInfo {
     /// one way along it, whatever `RoadPlan.oneway` says (`oneway_of`); nobody walks along it; it joins only its own kind
     /// (a carriageway its ramps); the generator lays it, the Street tool never draws it.
     pub separated: bool,
-    /// How far (m) from its middle it keeps its land to itself, nothing else laid there (`roads.ts` `keepOf`): a carriageway's embankment and verge, a ramp's own; 0, its edge enough.
+    /// How far (m) from its middle it keeps its land to itself, nothing else laid there: a carriageway's embankment and verge, a ramp's own; 0, its edge enough.
     pub keep: f64,
     /// What it is called on its own ("Country road"), and in a sentence ("a country road").
     pub label: &'static str,
@@ -192,7 +192,4 @@ mod tests {
         assert_eq!(oneway_of(None, None), 0);
         assert_eq!(ROAD_KINDS.len(), ROAD_KIND.len());
     }
-
-    // not ported: roadKinds "the kinds that were keep their widths, sidewalks and grades" needs game/roads, countryRouter, macro, edit/streets, builtSurface
-    // not ported: roadKinds "sidewalks and carriageways as they were" needs render/shared/junctions
 }

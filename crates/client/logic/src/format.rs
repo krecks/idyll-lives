@@ -1,4 +1,4 @@
-//! Clock, money, labels, relationship words: a port of web/src/ui/format.ts, web/src/ui/relationship.ts (W0-112).
+//! Clock, money, labels, relationship words.
 
 use client_base::js;
 use client_base::protocol_ui::{Kin, RelationshipView};
@@ -253,7 +253,7 @@ pub fn kin_label(kin: Option<Kin>, gender: Option<&str>) -> Option<&'static str>
 mod tests {
     use super::*;
 
-    // No TS tests exist; expected values follow the TS by hand.
+    // Expected values worked out by hand.
     #[test]
     fn clock_and_money() {
         assert_eq!(clock(425.0, true), "07:05");
@@ -308,10 +308,10 @@ mod tests {
         }
     }
 
-    /// Goldens from `bun -e` over web/src/ui/format.ts and relationship.ts (not money, not timeAgo past a day).
+    /// Recorded values (not money, not `time_ago` past a day).
     #[test]
     #[rustfmt::skip]
-    fn bun_goldens() {
+    fn words_as_recorded() {
         assert_eq!(clock(0.0, true), "00:00");
         assert_eq!(clock(0.0, false), "12:00 AM");
         assert_eq!(clock(0.9, true), "00:00");

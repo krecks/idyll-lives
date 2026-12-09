@@ -1,4 +1,4 @@
-//! What lies over the screen (RUST-PLAN.md 4.3 "Kit": Modal, popup, SetupConfirm; inventory `ui.md` 0, 2): each is
+//! What lies over the screen (a modal, a popup, a confirm): each is
 //! built into the overlay from where its owner is built, so it goes when its owner stops saying it.
 //!
 //! | Widget | Mirror | Keys |
@@ -142,7 +142,7 @@ impl Build<'_> {
         response.dismissed
     }
 
-    /// A dialog over everything (`kit/Modal.svelte`): a scrim, and on it a panel `width` wide with `title`, a
+    /// A dialog over everything: a scrim, and on it a panel `width` wide with `title`, a
     /// Close button and what `inside` builds (in a scroll area). True when it is to close: Close, the scrim,
     /// Escape. The focus goes into it when it opens and back to where it was when it goes.
     pub fn modal(&mut self, title: &str, width: f32, inside: impl FnOnce(&mut Build)) -> bool {
@@ -228,7 +228,7 @@ impl Build<'_> {
         close | response.dismissed
     }
 
-    /// A question over everything (`SetupConfirm.svelte`): `title`, what it means, and two buttons. Some(true):
+    /// A question over everything: `title`, what it means, and two buttons. Some(true):
     /// confirmed; Some(false): cancelled (Cancel, the scrim, Escape); None: still open. `danger`: the confirming
     /// button is red.
     pub fn confirm(&mut self, title: &str, message: &str, yes: &str, danger: bool) -> Option<bool> {
@@ -321,7 +321,7 @@ impl Build<'_> {
         }
     }
 
-    /// A line that is read out when it changes (`Toasts.svelte`'s entries, a card's status): a dark pill.
+    /// A line that is read out when it changes (a toast, a card's status): a dark pill.
     pub fn toast(&mut self, words: &str) -> Response {
         let toast = El::text(words, Style::new(13.0, 550), TEXT_INVERSE)
             .key(words)

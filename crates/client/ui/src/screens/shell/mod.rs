@@ -1,4 +1,4 @@
-//! The shell's screens (RUST-PLAN.md 4.3 "Shell screens", U-06; today's `ui/screens/*` and `App.svelte`): the main
+//! The shell's screens: the main
 //! menu over its backdrop, the loading screen, the pause menu, Load game, Settings, Credits, and over the game the
 //! stream pill, the performance overlay and the toasts. The crash screen is the shell's own DOM
 //! (`client-shell/src/crash.rs`): it must show when this module can no longer run.
@@ -47,7 +47,7 @@ pub enum Overlay {
     Credits,
 }
 
-/// What the pause menu shows (`PauseMenu.svelte`'s `view`).
+/// What the pause menu shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Pause {
     #[default]
@@ -156,7 +156,7 @@ pub struct LlmTry {
     pub written: String,
 }
 
-/// A line over everything for a while (`state.svelte.ts` `toast`).
+/// A line over everything for a while.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Toast {
     pub id: u32,
@@ -189,7 +189,7 @@ pub struct Game {
 /// Everything the shell's screens show, and what they were asked.
 pub struct Shell {
     pub screen: Screen,
-    /// New game can be picked (the app's `?newgame` until U-07's five steps are in): it asks `Ask::NewGame`.
+    /// New game can be picked (the app's `?newgame`): it asks `Ask::NewGame`.
     pub new_game: bool,
     pub overlay: Option<Overlay>,
     /// The pause menu over the game.
@@ -369,7 +369,7 @@ pub(crate) fn ago(s: &Shell, at: f64) -> String {
 pub fn screen(b: &mut Build, s: &mut Shell) {
     let now = b.now();
     match s.screen {
-        // (Over the menu too, as the TS's: the game's data streams from there.)
+        // (Over the menu too: the game's data streams from there.)
         Screen::Menu => {
             menu::menu(b, s);
             over::stream(b, s, now);

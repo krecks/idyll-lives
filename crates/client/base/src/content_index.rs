@@ -1,4 +1,4 @@
-//! The content index and its rules: a port of web/src/content/content.ts:755-1075,1195-1203 (W0-015).
+//! The content index and its rules.
 
 use std::collections::{HashMap, HashSet};
 
@@ -93,7 +93,7 @@ fn stage_is_adult(s: &LifeStageDef) -> bool {
 }
 
 impl Content {
-    /// The constructor (`new Content(json)`): the content file's text, kept as `json`. (An error where the TS throws.)
+    /// From the content file's text, kept as `json`.
     /// Not `load` (fetch and `location`); the content packs' merge is the caller's.
     pub fn new(json: &str) -> Result<Content, serde_json::Error> {
         let file: ContentFile = serde_json::from_str(json)?;
@@ -525,8 +525,6 @@ mod tests {
         Content::new(crate::testing::merged_content()).unwrap()
     }
 
-    // not ported: catalog.test.ts "a foodie loves a stove" and "every item for sale is summed up" need `buy_catalog`;
-    // events.test.ts and staffUniform.test.ts read content files directly (no `Content` lookup to port).
     // The test content has every object's keys sorted: nothing here depends on the order of a content object's keys.
     #[test]
     fn an_object_without_interactions_has_none() {
@@ -556,10 +554,10 @@ mod tests {
         assert_eq!(json_kind(&a["k"]), "value");
     }
 
-    /// Values from `bun -e` (`Content.load` of the shipped content), the counts re-taken from this port when the 17 new
+    /// Recorded values (the shipped content loaded), the counts re-taken when the 17 new
     /// things came in (2026-12-07). Bond presets compared sorted: the test content's keys are.
     #[test]
-    fn lookups_and_rules_match_the_ts() {
+    fn lookups_and_rules_as_recorded() {
         let c = content();
         let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         assert_eq!(
@@ -787,7 +785,6 @@ mod tests {
         );
     }
 
-    // floorings.test.ts
     #[test]
     fn the_content_has_a_covering_of_every_finish() {
         let c = content();

@@ -1,5 +1,5 @@
-//! What the bench hooks `__osw.sound()`, `.mix()` and `.soundOf()` answer (`game/session.ts`, `render-plan/hooks.md`):
-//! the JSON shapes as the TS gives them.
+//! What the bench hooks `__osw.sound()`, `.mix()` and `.soundOf()` answer: the JSON
+//! shapes the bench reads.
 
 use crate::commands::{Mixer, Port, S_DUCK, S_LIMIT, S_SPEAKING};
 use crate::lifecycle::Lifecycle;

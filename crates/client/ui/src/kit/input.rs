@@ -1,4 +1,4 @@
-//! Input (RUST-PLAN.md 4.2, inventory `ui.md` 13.5): what the pointer, the wheel and the keys do on the interface,
+//! Input: what the pointer, the wheel and the keys do on the interface,
 //! and what the mirror's elements report. Places come in CSS pixels, as the shell sends them.
 //!
 //! - The pointer: the element under it (`hover`), the one it went down on (`press`: it keeps the pointer until

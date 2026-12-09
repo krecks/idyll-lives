@@ -1,6 +1,4 @@
-//! Sound, voice and language-model rules ported from web/src/audio, voice, llm and talk. No browser code.
-//!
-//! Each module is a 1:1 port of the TypeScript it names (`render-plan/wave0.md` has the rules and the list).
+//! Sound, voice and language-model rules. No browser code.
 
 pub mod acoustics;
 pub mod audio_catalog;

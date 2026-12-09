@@ -1,4 +1,4 @@
-//! Chunks, hashes and grids: a port of web/src/render/shared/chunks.ts (W0-024).
+//! Chunks, hashes and grids.
 //!
 //! The renderer's stream chunks: the town cut into 64 m squares in town coordinates, chunk (cx, cz) covering x in
 //! [cx·64, cx·64 + 64) and z in [cz·64, cz·64 + 64) on the ground storey. Engine-neutral: ids, rectangles and a small
@@ -170,7 +170,7 @@ pub struct RectGrid<T: HasRect> {
 }
 
 impl<T: HasRect> RectGrid<T> {
-    /// A grid of `cell` m cells (the TS default is 4).
+    /// A grid of `cell` m cells.
     pub fn new(cell: f64) -> Self {
         RectGrid {
             cell,
@@ -228,9 +228,6 @@ impl<T: HasRect> RectGrid<T> {
         found.into_iter().map(|i| &self.items[i]).collect()
     }
 }
-
-// not ported: roam.test.ts "chunks come in round the camera and go only past the hysteresis", "a preset's share of the
-// stream radius streams fewer chunks", and the other roam cases: they test `Roam` (focus.ts, W0-065), chunks only as ids.
 
 #[cfg(test)]
 mod tests {

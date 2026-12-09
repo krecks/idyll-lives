@@ -1,4 +1,4 @@
-//! The ops on one CPU thread: the reference the GPU is checked against, and the CPU path (OD-19). Its maths is
+//! The ops on one CPU thread: the reference the GPU is checked against, and the CPU path. Its maths is
 //! `libm`'s (not the platform's), so its samples are the same on every machine (check:voice pins them).
 
 use super::plan::{Act, Gemm, Op, Wt};

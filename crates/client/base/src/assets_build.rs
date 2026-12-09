@@ -1,4 +1,4 @@
-//! Cache keys on data URLs: a port of web/src/assets/build.ts (W0-017).
+//! Cache keys on data URLs.
 //!
 //! Keeps one release's files apart from the last one's in the browser's cache: a file the build knows the contents of
 //! is asked for by `?h=<hash>`, anything else by `?v=<build>`; `data:` and `blob:` stay as they are.
@@ -11,7 +11,7 @@ use crate::url::Url;
 /// The state of the module and the globals it reads: `__BUILD_ID__`, `location.href` and what `useHashes` sets.
 #[derive(Clone, Debug)]
 pub struct BuildQuery {
-    /// `__BUILD_ID__`; None outside Vite (every method then leaves its text alone).
+    /// `__BUILD_ID__`; None without a build (every method then leaves its text alone).
     pub build_id: Option<String>,
     /// `location.href`, what a relative URL is resolved against.
     pub page: Url,
@@ -56,7 +56,7 @@ impl BuildQuery {
         }
     }
 
-    /// `v=<build id>`, or empty outside Vite.
+    /// `v=<build id>`, or empty without a build.
     fn query(&self) -> String {
         match &self.build_id {
             Some(id) => format!("v={id}"),
@@ -64,7 +64,7 @@ impl BuildQuery {
         }
     }
 
-    /// The build's content hashes (`bundle.ts`, once it has the bundle): paths below `base`, the site's root.
+    /// The build's content hashes (once it has the bundle): paths below `base`, the site's root.
     pub fn use_hashes(&mut self, index: &[(String, String)], base: Url) {
         self.hashes = index.iter().cloned().collect();
         self.site = Some(base);

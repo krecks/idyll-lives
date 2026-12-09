@@ -1,4 +1,4 @@
-//! Motion (RUST-PLAN.md 4.2 "Animation"): only opacity and place move, never a layout.
+//! Motion: only opacity and place move, never a layout.
 //!
 //! - A value that follows its target (`Build::tween`): a switch's knob, a hover's tint. The screen is built again
 //!   each frame while one moves.

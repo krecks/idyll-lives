@@ -1,4 +1,4 @@
-//! The engine's memory is fixed at start (RUST-PLAN.md 1.1): initial = maximum, so it never grows on the audio
+//! The engine's memory is fixed at start: initial = maximum, so it never grows on the audio
 //! thread (a grow there glitches and detaches the worklet's views of it).
 
 fn main() {

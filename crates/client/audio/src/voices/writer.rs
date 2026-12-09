@@ -1,4 +1,4 @@
-//! Residents' lines written by the language model (`web/src/talk/writer.ts`): the moment in words (`context`), a
+//! Residents' lines written by the language model: the moment in words (`context`), a
 //! prompt (`client_media::talk_prompt`), a reply in time, and the reply made into a line (`talk_clean`). A line that
 //! comes too late, or does not pass, is not said: the hand-written lines only show the model the tone (their first
 //! words are barred, so it does not copy them).
@@ -205,7 +205,7 @@ impl LlmWriter {
     }
 
     /// Walk mode's chat: what the speaker answers to what `other` said to them (`words`, after `before`); `seed`
-    /// varies the sampling (the TS takes the clock's).
+    /// varies the sampling.
     pub fn answer(
         &self,
         moment: Moment,
@@ -273,8 +273,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sentences_by_seed_as_the_ts() {
-        // `lineSentences` of talk/writer.ts for seeds 0..40 (bun -e).
+    fn sentences_by_seed_as_recorded() {
+        // `lineSentences` for seeds 0..40, as recorded.
         let want =
             "1,5,3,5,5,2,3,4,1,4,5,3,4,1,4,2,1,2,2,3,5,3,5,2,1,3,2,2,2,5,1,3,3,2,3,5,5,1,3,3";
         let got: Vec<String> = (0..40)
@@ -286,7 +286,7 @@ mod tests {
     #[test]
     fn examples_are_picked_by_hash_and_wrap() {
         let lines: Vec<String> = ["a", "b", "c"].iter().map(|s| s.to_string()).collect();
-        // `pick(['a','b','c'], seed, 2)` for seeds 7, 8, 9 (its body run in bun -e: it is not exported).
+        // `pick(['a','b','c'], seed, 2)` for seeds 7, 8, 9.
         assert_eq!(pick(&lines, 7.0, 2), ["c", "a"]);
         assert_eq!(pick(&lines, 8.0, 2), ["c", "a"]);
         assert_eq!(pick(&lines, 9.0, 2), ["b", "c"]);
@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn sampling_seeds_wrap_as_uint32() {
-        // `(seed * 2654435761) >>> 0` (bun -e).
+        // `(seed * 2654435761) >>> 0`.
         assert_eq!(sample_seed(79_191.0), 3_132_948_519.0);
         assert_eq!(sample_seed(1.0), 2_654_435_761.0);
     }

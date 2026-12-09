@@ -1,4 +1,4 @@
-//! The sound of what a resident does: a port of web/src/audio/world.ts:60-140 (W0-095), with `knocks` and `shut_sound_of`.
+//! The sound of what a resident does, with `knocks` and `shut_sound_of`.
 
 use std::sync::Mutex;
 
@@ -43,7 +43,7 @@ fn action_sound(tag: &str) -> Option<&'static str> {
 /// Content `sound` that silences a use whose animation would otherwise make one (toast isn't fried).
 const SILENT: &str = "none";
 
-/// Plates eaten with a fork (`render/shared/characters/actions.ts` `EATEN_WITH`): then eating sounds of cutlery.
+/// Plates eaten with a fork: then eating sounds of cutlery.
 const EATEN_WITH_FORK: [&str; 7] = [
     "mealPlate",
     "leftovers",
@@ -54,7 +54,7 @@ const EATEN_WITH_FORK: [&str; 7] = [
     "tastingPlate",
 ];
 
-/// Whether `plate` (content `items`) is eaten with a fork: then eating sounds of cutlery (`audio/world.ts`).
+/// Whether `plate` (content `items`) is eaten with a fork: then eating sounds of cutlery.
 pub fn eaten_with_fork(plate: &str) -> bool {
     EATEN_WITH_FORK.contains(&plate)
 }

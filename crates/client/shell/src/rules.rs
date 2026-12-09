@@ -1,4 +1,4 @@
-//! What the shell decides at once, inside its DOM handlers (RUST-PLAN.md 1.2a): the client's answer would come
+//! What the shell decides at once, inside its DOM handlers: the client's answer would come
 //! after the handler returned, so the client pushes the rules beforehand (`ToShell::Rules`) and these apply them.
 //! No browser API here; `events.rs` asks.
 

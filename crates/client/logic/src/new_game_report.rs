@@ -1,11 +1,10 @@
-//! The new game's state in a debug report (`debug/newGameReport.ts`; F8 on a New game step): the world's code, step 1's land
+//! The new game's state in a debug report (F8 on a New game step): the world's code, step 1's land
 //! and step 2's layout, so `?debugReport=<name>` opens New game again at that step with that land and layout.
 //!
-//! The TS packs a graph of JS objects (typed arrays, objects shared between drafts, `Map`s) into JSON by hand (`pack`:
-//! `{ root, blobs }`). Rust values have no such sharing: written here, the graph is a tree, its height fields as the town
-//! file codes them (`encode_land`), each block once however often it recurs (`Blobs`); read here, the TS's sharing,
-//! typed arrays, `Map`s and `Set`s are taken back to plain JSON (`unpack_graph`). Either client opens the other's file
-//! (U-08E). A step's draft (`Part`: the TS's `MadeLand` or `Layout` but its key) is packed by the app that owns it.
+//! The file is `{ root, blobs }`. Written here, the graph is a tree, its height fields as the town file codes them
+//! (`encode_land`), each block once however often it recurs (`Blobs`); a report whose graph shares objects, typed arrays,
+//! `Map`s and `Set`s is read back as plain JSON (`unpack_graph`). A step's draft (`Part`: the land or layout but its key)
+//! is packed by the app that owns it.
 
 use client_base::protocol_town::LandFile;
 use client_worldgen::land::{Land, decode_land, encode_land};
@@ -120,14 +119,14 @@ struct NewGameFile {
     state: State,
 }
 
-/// The TS's `pack({ land, shown, layout })`: each part its object with its key in it.
+/// The packed state (`land`, `shown`, `layout`): each part its object with its key in it.
 #[derive(Serialize, Deserialize)]
 struct State {
     root: Value,
     blobs: Blobs,
 }
 
-/// A part as the TS's graph has it: its object with `key` in it.
+/// A part as the graph has it: its object with `key` in it.
 fn keyed(part: Option<Part>) -> Value {
     match part {
         Some(Part {
@@ -160,13 +159,13 @@ fn part(v: &mut Value, name: &str) -> Option<Part> {
     Some(Part { key, value })
 }
 
-/// The TS's packed graph (`unpack`) as plain JSON: a shared object (`$id`, `$ref`) copied where it is met, a typed
+/// A packed graph as plain JSON: a shared object (`$id`, `$ref`) copied where it is met, a typed
 /// array (`$ta`, its bytes a block in base64) its numbers, a `Set` an array, a `Map` an object (an array of pairs where a
 /// key is not a string or number), `undefined` and a number JSON has not (`$u`, `$n`) null. A height field (`$land`)
 /// stays packed, for `unpack_land`.
 pub fn unpack_graph(v: &Value, blobs: &Blobs) -> Result<Value, String> {
     use std::collections::HashMap;
-    /// Every object the graph shares, by its `$id` (read here in key order, not the TS's: a `$ref` may come first).
+    /// Every object the graph shares, by its `$id` (read here in key order: a `$ref` may come first).
     fn shared<'a>(v: &'a Value, out: &mut HashMap<u64, &'a Value>) {
         match v {
             Value::Array(a) => a.iter().for_each(|x| shared(x, out)),
@@ -413,10 +412,10 @@ pub fn read_new_game_report(text: &str) -> Result<(RestoredNewGame, Blobs), Stri
 mod tests {
     use super::*;
 
-    /// A TS `newgame.json` (its `pack`'s graph: a shared object, a typed array, a `Set`, a `Map`, `undefined`) opens here;
-    /// a `$ref` read before its object (JSON's key order is not the TS's) too.
+    /// A `newgame.json` packed as a shared graph (a shared object, a typed array, a `Set`, a `Map`, `undefined`) opens here;
+    /// a `$ref` read before its object too.
     #[test]
-    fn a_ts_report_reads_back() {
+    fn a_shared_graph_report_reads_back() {
         let text = r#"{"v":1,"step":"streets","code":"river-x","chosen":{"kind":"river","size":"large","hills":"rolling",
             "woods":"some","seed":4,"town":"town","villages":"few"},"site":[400,520],"townName":"Testbury","buildSeed":5,
             "state":{"root":{"layout":{"draft":{"$id":0,"name":"A","h":{"$ta":"Int16Array","$b":0},"tags":{"$set":["a"]},

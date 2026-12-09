@@ -1,9 +1,7 @@
-//! Naming where the camera looks: a port of web/src/ui/place.ts (W0-113).
+//! Naming where the camera looks.
 
 use client_base::chunks::distance_to_rect;
 use client_base::protocol_town::{FlatInfo, LotsAndFlats, PlotInfo, PlotKind, flat_of};
-
-// (`PlacePlot` is `PlotInfo` here: the TS type is the part of it `placeAt` reads, and `plot_info` needs `PlotInfo` itself.)
 
 /// The town's ground lots and its flats, as the game's views hold them (`game`, a `TagWorld`, the world's
 /// structure): a household's or a resident's plot may be a flat (an id past the ground lots, `flat_of`).

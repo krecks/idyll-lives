@@ -1,5 +1,5 @@
-//! The story: how an event reads (`story.ts`: `storyText`, `storyIcon`, `storyTone`), the feed of the newest ones
-//! (`EventFeed.svelte`) and the journal (`Journal.svelte`).
+//! The story: how an event reads (`story_text`, `story_icon`, `story_tone`), the feed of the newest ones and the
+//! journal.
 
 use super::{Hud, View, tool};
 use crate::a11y::Kind;

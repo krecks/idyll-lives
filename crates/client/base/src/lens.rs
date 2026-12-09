@@ -1,10 +1,10 @@
-//! Lens, angles, wall sizes, game speed: a port of web/src/render/shared/lens.ts, web/src/render/shared/angles.ts, web/src/render/shared/walls.ts, web/src/render/shared/gameSpeed.ts (W0-025).
+//! Lens, angles, wall sizes, game speed.
 
 use crate::js;
 use crate::noise::smoothstep;
 use std::f64::consts::PI;
 
-// --- lens.ts ---
+// --- lens ---
 
 /// The game camera's zoom and tilt limits.
 pub const RADIUS_LIMITS: [f64; 2] = [6.0, 95.0];
@@ -63,7 +63,7 @@ pub fn town_blend(radius: f64) -> f64 {
     smoothstep(TOWN_FROM, TOWN_FULL, radius)
 }
 
-// --- angles.ts ---
+// --- angles ---
 
 /// Ease in and out (cubic): 0 at 0, 1 at 1, slow at both ends.
 pub fn ease(t: f64) -> f64 {
@@ -86,14 +86,14 @@ pub fn angle_delta(a: f64, b: f64) -> f64 {
     d
 }
 
-// --- walls.ts ---
+// --- walls ---
 
 /// A storey's wall height (m).
 pub const WALL_HEIGHT: f64 = 2.8;
 /// Half a wall's thickness (m; sim-core WALL_THICKNESS / 2).
 pub const WALL_HALF: f64 = 0.07;
 
-// --- gameSpeed.ts ---
+// --- game speed ---
 
 /// Seconds of the sim's real time a real second at each game speed: the ticks a step runs (sim-core
 /// `clock::TICKS_PER_STEP`). Super speed's is its most; the snapshot says what it ran (`playbackRate`).
@@ -175,7 +175,4 @@ mod tests {
         assert_eq!(SUPER_SPEED, f64::from(sim_core::clock::SUPER_SPEED));
         assert_eq!(SUPER_SPEED, f64::from(sim_core::clock::MAX_SPEED));
     }
-
-    // not ported: tickRates "SUPER_SPEED vs game/speed" (game/speed is not this crate's), townCamera (the other
-    // cases) need OrbitControls and townCamera.
 }

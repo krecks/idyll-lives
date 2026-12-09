@@ -1,5 +1,4 @@
-//! A resident's life goals, the ones they would like to take on, and what they wish for (places, the home):
-//! `web/src/ui/planner/GoalsPanel.svelte`.
+//! A resident's life goals, the ones they would like to take on, and what they wish for (places, the home).
 
 use super::words::{WishAction, describe_home_wish, goal_text};
 use super::{Broken, Cmd, Data};

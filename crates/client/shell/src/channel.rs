@@ -1,4 +1,4 @@
-//! The shell's threads and its end of the channel (RUST-PLAN.md 1.1, 1.2): the sim worker and the client are made
+//! The shell's threads and its end of the channel: the sim worker and the client are made
 //! here, the client in its worker or, with `?thread=main`, on this thread; then what the client asks of the main
 //! thread is done (`ToShell`). The shell made the sim worker and keeps it, so the game can be saved when the page
 //! goes and after the client stopped.
@@ -257,7 +257,7 @@ fn hear(
     }
 }
 
-/// `text` as a JSON file the browser saves as `name` (an exported save, LoadGame.svelte's `download`).
+/// `text` as a JSON file the browser saves as `name` (an exported save).
 fn download(window: &Window, document: &Document, name: &str, text: &str) -> Result<(), JsValue> {
     let options = web_sys::BlobPropertyBag::new();
     options.set_type("application/json");

@@ -1,7 +1,7 @@
-// The end of a step. `sample` (one workgroup), `generate.ts`'s sampler with its rules on the GPU, so tokens chain
+// The end of a step. `sample` (one workgroup), the sampler with its rules on the GPU, so tokens chain
 // without a readback. The output layer (`head.wgsl`) wrote the logits with the penalty and the barred tokens done;
 // here the likeliest token (temperature 0, from the layer's workgroups' likeliest) or a draw among the top-k by a
-// radix select on the logits' order-keeping bits, cut to top-p, mulberry32 as today's sampler (game/noise); in plain
+// radix select on the logits' order-keeping bits, cut to top-p, mulberry32 as the CPU sampler; in plain
 // speech a sentence's end with a closing quote becomes its plain stand-in (`subs`), and the sentences finished so
 // far move on by the token's transitions (`rules`: st[7] = finished << 2 | the in-a-run state; st[6] the sentences
 // asked for). The token goes where the next embed reads it, its bit is set (st[SEEN..]) and the position moves on.

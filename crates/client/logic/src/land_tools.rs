@@ -1,4 +1,4 @@
-//! Land tool palette logic: a port of web/src/ui/land/landTools.ts (W0-116).
+//! Land tool palette logic.
 
 use client_base::js;
 use client_base::pmath;
@@ -418,7 +418,6 @@ pub fn cost_label(
 
 /// Whether a stroke costing `cost` so far should stop: in Living, once `ahead` more stamps at its
 /// average so far (`stamps` of them) would take it past the funds (a frame may stamp a few times).
-/// `ahead` is 1 in the TypeScript when not given.
 pub fn stops_at_funds(cost: f64, stamps: f64, funds: f64, creative: bool, ahead: f64) -> bool {
     if creative || cost <= 0.0 {
         return false;

@@ -5,10 +5,10 @@
 //!   another, `abort` is a flag the generation loop asks after each token. A lost graphics device is told to the
 //!   service (`restart`), which starts a new worker.
 //! - **On the page or in the client** (`WebWorker`, `Hub`): the services over real workers, one worker a model (each
-//!   its own wasm instance and GPU device, as today's two workers), and `ml_service_page` (`window.__mlService`),
+//!   its own wasm instance and GPU device), and `ml_service_page` (`window.__mlService`),
 //!   which runs the device test through them for `tools/bench`.
 //!
-//! Messages are plain JS objects with a `type` (the TS client's protocol, `web/src/llm/protocol.ts`), samples and
+//! Messages are plain JS objects with a `type`, samples and
 //! visemes as transferred `Float32Array`s.
 
 use super::*;

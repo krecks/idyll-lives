@@ -1,4 +1,4 @@
-//! The job board (`JobBoard.svelte`): every position of every career, by field and track or found by search, with
+//! The job board: every position of every career, by field and track or found by search, with
 //! what the resident can take; and its display mirrors of the career rules (`sim-core/src/life.rs`, the
 //! simulation stays the authority), which the Career and Skills tabs use too.
 

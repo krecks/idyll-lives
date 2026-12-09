@@ -1,5 +1,5 @@
-//! Checks against today's runtime (`fixtures/`, written by `oracle.mjs` with ONNX Runtime on the CPU) and the
-//! check:voice cases (`check_voice`). Without the pack (`cargo ml-pack tts`, after `bun run voice`) they say so and
+//! Checks against ONNX Runtime (`fixtures/`, written by `oracle.mjs` with ONNX Runtime on the CPU) and the
+//! check:voice cases (`check_voice`). Without the pack (`cargo ml-pack tts`, after `cargo fetch-voice`) they say so and
 //! pass. Run them in release (`cargo test -p client-ml --release tts`): the CPU path is a reference, not quick.
 
 use super::plan::{self, Names, Op, Plan};
@@ -69,7 +69,7 @@ fn weights(p: &Pack) -> &[u8] {
 }
 
 #[test]
-fn text_ids_as_todays() {
+fn text_ids_match_the_reference() {
     let Some(p) = pack() else { return };
     let m = Model::new(p.header.clone(), &p.bytes, 0).unwrap();
     for c in cases() {
@@ -87,7 +87,7 @@ fn text_ids_as_todays() {
 
 /// Each graph alone on the CPU against ONNX Runtime's output for the same input.
 #[test]
-fn cpu_graphs_match_todays_runtime() {
+fn cpu_graphs_match_the_reference_runtime() {
     let Some(p) = pack() else { return };
     let m = Model::new(p.header.clone(), &p.bytes, 0).unwrap();
     let nm = Names { header: &m.header };
@@ -124,7 +124,7 @@ fn cpu_graphs_match_todays_runtime() {
         let (max, rel) = diff(emb, &want);
         eprintln!("case {ci}: text_emb max {max:.2e} rel {rel:.2e}");
         assert!(rel < 1e-4, "text_emb rel {rel}");
-        // The vector field from today's text encoding, one step, then all six.
+        // The vector field from the reference's text encoding, one step, then all six.
         b.write(fr.text_emb, &want);
         let f = c["frames"].as_u64().unwrap() as u32;
         pl.ops.clear();
@@ -148,7 +148,7 @@ fn cpu_graphs_match_todays_runtime() {
         let (max, rel) = diff(&lat(&b), &rows(&bin(c["latent"].as_str().unwrap()), 144));
         eprintln!("case {ci}: six steps max {max:.2e} rel {rel:.2e}");
         assert!(rel < 1e-3, "latent rel {rel}");
-        // The vocoder from today's latent.
+        // The vocoder from the reference's latent.
         b.write(bk.lat, &rows(&bin(c["latent"].as_str().unwrap()), 144));
         b.run(&pl.ops[flows[plan::STEPS - 1] + 1..]);
         let wav = &b.arena[bk.wav as usize..(bk.wav + f * 6 * 512) as usize];
@@ -208,8 +208,8 @@ fn gpu_matches_cpu() {
     );
     assert!(rel < 1e-3, "gpu vs cpu rel {rel}");
     let (max, rel) = diff(&wg, &bin(fx["wav"].as_str().unwrap()));
-    eprintln!("gpu vs today's wav: max {max:.2e} rel {rel:.2e}");
-    assert!(rel < 1e-3, "gpu vs today's rel {rel}");
+    eprintln!("gpu vs reference wav: max {max:.2e} rel {rel:.2e}");
+    assert!(rel < 1e-3, "gpu vs reference rel {rel}");
     // The same line again on the same device: the same samples.
     let (again, _) = pollster::block_on(speak(&m, &mut g, text, style, 1.0, &now)).unwrap();
     assert!(
@@ -226,7 +226,7 @@ const LINES: [&str; 3] = [
     "What a lovely garden. I should water the roses before it gets dark.",
 ];
 /// Our runtime's samples for `LINES` as Arlo, then line 2 as a child, on the CPU path (SHA-256 of the f32 bytes,
-/// first 12 hex digits; the CPU's maths is `libm`'s, so they hold on every machine). Re-blessed once for ML-02 (today's
+/// first 12 hex digits; the CPU's maths is `libm`'s, so they hold on every machine). Re-blessed once (the first
 /// were ONNX Runtime's: `f9ec54c85ba9`, `4eff218932c5`, `454ef4ab922f`, `573822a4f37d`); update only on purpose (a new
 /// model, noise, steps, shaping or phonemizer rule).
 const GOLDEN: [&str; 4] = [

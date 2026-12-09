@@ -32,8 +32,8 @@ pub fn header_len(first: &[u8]) -> Result<usize, String> {
     Ok(12 + u32::from_le_bytes(first[8..12].try_into().unwrap()) as usize)
 }
 
-// shortcut: reads only the header mlpack.rs writes (its fixed key order, no escapes), not any JSON; ML-04 takes
-// serde_json once T-05 adds it here.
+// shortcut: reads only the header mlpack.rs writes (its fixed key order, no escapes), not any JSON;
+// serde_json if the header ever needs more.
 fn field<'a>(s: &'a str, key: &str) -> Option<&'a str> {
     let at = s.find(&format!("\"{key}\":"))? + key.len() + 3;
     let rest = &s[at..];

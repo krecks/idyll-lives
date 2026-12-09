@@ -1,4 +1,4 @@
-//! `fetch` and gunzip through web-sys (RUST-PLAN.md 8.3, A-05): a response by priority with a stall timer, a file's
+//! `fetch` and gunzip through web-sys: a response by priority with a stall timer, a file's
 //! text, bytes through `DecompressionStream`, and the "a new version is out" flag a missing data file raises.
 
 use std::cell::Cell;

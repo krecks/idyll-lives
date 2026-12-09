@@ -1,4 +1,4 @@
-//! Placing tags on screen: a port of web/src/game/tagLayout.ts (W0-106).
+//! Placing tags on screen.
 
 /// A rectangle on screen (CSS pixels): left, top, right, bottom.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -531,11 +531,4 @@ mod tests {
         assert!(crowded > 400, "{crowded}");
         assert!(moved > 400, "{moved}");
     }
-
-    // not ported: townTags "ranks: ..." needs ui/town/tags (tagRank, TAG_RANK)
-    // not ported: townTags "the household's own always show ..." needs ui/town/tags (tagRank)
-    // not ported: townTags "a tag at the screen's edge ..." needs ui/town/tags (tagRank)
-    // not ported: townTags "your people take the room before the places ..." needs ui/town/tags (tagRank)
-    // not ported: townTags "a tag shown last frame keeps its place ..." needs ui/town/tags (tagRank)
-    // not ported: townTags "the winners in their order ..." needs ui/town/tags (tagRank)
 }

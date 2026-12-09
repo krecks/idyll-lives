@@ -1,4 +1,4 @@
-//! Manifest entry shapes and paint slots: a port of web/src/assets/types.ts, web/src/assets/paint.ts (W0-016).
+//! Manifest entry shapes and paint slots.
 
 use crate::js::Record;
 use serde::{Deserialize, Serialize};
@@ -337,8 +337,6 @@ pub fn paint_slots(entry: Option<&ModelEntry>) -> Vec<PaintSlot> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // not ported: no test file covers paint.ts or types.ts.
 
     #[test]
     fn paint_slots_names_and_slots() {

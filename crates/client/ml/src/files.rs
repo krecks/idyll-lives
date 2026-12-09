@@ -1,8 +1,8 @@
-//! Model files and their cache (`web/src/ml/assets.ts`): fetched once with progress and kept in the Cache API, so
+//! Model files and their cache: fetched once with progress and kept in the Cache API, so
 //! the next session starts without downloading. Each worker kind has its own versioned cache (`prefix` + version);
 //! older versions of the same prefix are deleted, and files the version no longer uses are pruned.
 //!
-//! Different from today: the bytes never gather in memory. A file is handed to a sink chunk by chunk (the weights'
+//! The bytes never gather in memory. A file is handed to a sink chunk by chunk (the weights'
 //! loader writes them to the GPU as they come), unpacked on the way when it is `packed`, and checked by an
 //! incremental SHA-256 of the unpacked bytes. A file whose SHA-256 differs is an error and is not kept in the cache.
 //! The ONNX runtime's shared cache is gone with the runtime.
@@ -30,7 +30,7 @@ pub fn packed(url: &str) -> bool {
 }
 
 /// A model's file: where, its download size in bytes (progress bars), and the SHA-256 of the unpacked file if
-/// known. `built`: a file Vite makes (unhashed in dev), fetched fresh there instead of from the cache.
+/// known. `built`: a file the site build makes (unhashed in dev), fetched fresh there instead of from the cache.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModelFile {
     pub url: String,
@@ -117,7 +117,7 @@ pub fn hex(digest: &[u8]) -> String {
 }
 
 /// The file's bytes from the cache, or downloaded, chunk by chunk to `sink` (which may fail: the load is then
-/// dropped), with `progress` the bytes so far. Checked against the file's SHA-256 (downloads only, as today) and
+/// dropped), with `progress` the bytes so far. Checked against the file's SHA-256 (downloads only) and
 /// then cached; a mismatch is an error and nothing is cached. `cache`: None for no cache (or a `built` file in dev).
 pub async fn fetch_cached<B: Backend>(
     b: &B,
@@ -307,7 +307,7 @@ mod tests {
         hex(&Sha256::digest(b))
     }
 
-    /// `talkClean.test.ts` "fetchCached": a file whose SHA-256 differs throws and is not cached.
+    /// A file whose SHA-256 differs throws and is not cached.
     #[test]
     fn a_file_whose_sha256_differs_throws_and_is_not_cached() {
         let mut f = Fake::default();

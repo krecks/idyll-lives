@@ -1,5 +1,4 @@
-//! The planner's words: a goal's text (`web/src/ui/story.ts` `goalText`) and the home wishes
-//! (`web/src/ui/planner/homeWishes.ts`), as the Goals panel shows them.
+//! The planner's words: a goal's text and the home wishes, as the Goals panel shows them.
 
 use client_base::content_index::Content;
 use client_base::js::{group_en_us, round};

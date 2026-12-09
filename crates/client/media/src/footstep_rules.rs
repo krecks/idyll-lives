@@ -1,4 +1,4 @@
-//! Heel strike timing: a port of web/src/audio/footsteps.ts:29-63 (W0-094).
+//! Heel strike timing.
 
 use crate::audio_catalog::STEPS;
 
@@ -27,7 +27,7 @@ pub struct StepDue {
 /// (0 left, 1 right), if it comes within `horizon` s; None if not (or the stride stands still).
 #[allow(clippy::neg_cmp_op_on_partial_ord, clippy::manual_range_contains)]
 pub fn next_strike(phase: f64, rate: f64, horizon: f64) -> Option<Strike> {
-    // Written as negated comparisons so that NaN falls out, as in the TS.
+    // Written as negated comparisons so that NaN falls out.
     if !(rate > 0.0) || !(phase >= 0.0 && phase < 1.0) {
         return None;
     }
@@ -46,7 +46,7 @@ pub fn next_strike(phase: f64, rate: f64, horizon: f64) -> Option<Strike> {
 /// A look at a walker, `phase` through its stride at time `t` (s) and going `rate` cycles a second: the step to
 /// start now, if a heel strikes within `horizon` s (before the next look: when, and which foot). One step a strike
 /// (the same strike can be due on two looks), and never two of a walker's closer than `STEPS.apart` (a sprint in a
-/// sped-up game is not a rattle). `horizon` defaults to `STEPS.ahead` in the TS.
+/// sped-up game is not a rattle). `horizon` is usually `STEPS.ahead`.
 pub fn step_due(
     w: &mut Walker,
     phase: f64,
@@ -69,8 +69,6 @@ pub fn step_due(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // not ported: footsteps "what is underfoot" cases need audio/surfaces.ts (`Ground`), not in wave 0.
 
     #[test]
     fn levels_tiles_in_shoes_the_loudest_bare_feet_under_shoes() {

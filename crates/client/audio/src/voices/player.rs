@@ -1,4 +1,4 @@
-//! Plays the residents' voice clips (`voice/player.ts`): the voices' bus ("Voice volume"), each clip at its place: a
+//! Plays the residents' voice clips: the voices' bus ("Voice volume"), each clip at its place: a
 //! pan so a voice comes from where the resident is on screen, the reverb of the room they speak in, and a wall's
 //! muffling when the camera is in on another room. A voice is not made quieter by the camera's distance. While a clip
 //! plays the world's sounds give way to it (the mixer's duck follows the voices' bus, so no count is kept here).
@@ -10,7 +10,7 @@ use crate::commands::{Mixer, Place, Port, SPEECH};
 use crate::made::Maker;
 use crate::wire;
 
-/// The clips' sample rate (`voice/protocol.ts` `SAMPLE_RATE`).
+/// The clips' sample rate.
 pub const SAMPLE_RATE: f32 = 24_000.0;
 
 struct Clip {

@@ -1,4 +1,4 @@
-//! The DOM's events, forwarded to the client (RUST-PLAN.md 1.1, 1.2): pointer, wheel and click on the canvas, keys,
+//! The DOM's events, forwarded to the client: pointer, wheel and click on the canvas, keys,
 //! focus, visibility, the canvas' size and pixel ratio, and the main thread's own state as it changes (`storage`
 //! events, reduced motion, the first gesture, `pagehide`, dropped files). What must be decided before a handler
 //! returns is decided here by `rules.rs` (1.2a). The shell does nothing per frame: every handler posts and returns.

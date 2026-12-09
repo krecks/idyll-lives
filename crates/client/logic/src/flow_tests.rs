@@ -1,5 +1,5 @@
-//! The tests of `ui/homes.ts` and `ui/newGame.ts`: `homes.test.ts` (4), `householdOffer.test.ts` (5), `moveIn.test.ts` (9).
-//! The same cases and values, on the shipped content and the same worlds (`generate_world`, the same seeds).
+//! The tests of `homes` and `new_game`: homes, household offers, moving in, the land plan and the New game report, on
+//! the shipped content and generated worlds (`generate_world`, fixed seeds).
 
 use std::sync::{Arc, OnceLock};
 
@@ -59,7 +59,7 @@ fn populated(town: &NeighbourhoodDraft, count: Option<f64>, seed: f64) -> Neighb
     )
 }
 
-// ---- homes.test.ts ----------------------------------------------------------------------------------
+// ---- homes -----------------------------------------------------------------------------------------
 
 fn lot(index: usize, area: f64) -> PlotSlot {
     PlotSlot {
@@ -306,7 +306,7 @@ mod homes {
     }
 }
 
-// ---- householdOffer.test.ts -------------------------------------------------------------------------
+// ---- household offers -------------------------------------------------------------------------------
 
 mod household_offer {
     use super::*;
@@ -519,7 +519,7 @@ mod household_offer {
     }
 }
 
-// ---- moveIn.test.ts ---------------------------------------------------------------------------------
+// ---- moving in -------------------------------------------------------------------------------------
 
 mod move_in {
     use super::*;
@@ -1119,7 +1119,7 @@ mod move_in {
     }
 }
 
-// ---- landPlan.test.ts -------------------------------------------------------------------------------
+// ---- land plan --------------------------------------------------------------------------------------
 
 /// A place's land before its town (step 1: `plan_land`, `land_draft`): the same place, options and seed make the same
 /// land, byte for byte; it has no town on it; the town and the villages chosen change none of it (its size, hills and
@@ -1307,11 +1307,11 @@ mod land_plan {
     }
 }
 
-// ---- newGameReport.test.ts --------------------------------------------------------------------------
+// ---- New game report --------------------------------------------------------------------------------
 
 /// New game's state in a debug report: packed and read back it is the same state (the land's height field, the keys), so
 /// `?debugReport=` opens New game again with nothing made again; later steps open at the streets, step 1 with its land as on
-/// screen. (The graph packer's typed arrays, shared objects, `Map`s and `Set`s are JS's: the lands are the blocks, each once.)
+/// screen. (The lands are the blocks, each once.)
 mod report {
     use super::*;
     use crate::new_game_report::*;
