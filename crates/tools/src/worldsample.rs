@@ -1,13 +1,12 @@
-//! `cargo world-sample`: sample worlds of every place, made with the shipped content the way a new game makes them
-//! (was `tools/worlds/sample.ts`): its land (step 1's `land` job), its town laid on that and its land settled under
+//! `cargo world-sample`: sample worlds of every place, made with the shipped content the way a new game makes them:
+//! its land (step 1's `land` job), its town laid on that and its land settled under
 //! it (step 2's), its neighbours, a player household moving into an empty house. Writes their town files for the
 //! simulation to check (`cargo test -p sim-core --test sim generated_worlds:: -- --ignored`, reading WORLDS), and
 //! checks each world's layout (`town_problems`), the neighbours' savings against their homes' prices, the file's
 //! size and the time a big world takes, and the land's slopes on the surface the renderer works out. Problems are
 //! listed (and the exit code is 1).
 //!
-//! The same arguments make the same files, byte for byte (the player's household is drawn from `mulberry32(seed)`,
-//! the TS's seeded `Math.random`). `--seed-base n` (or `WORLDS_SEED_BASE`) draws other worlds.
+//! The same arguments make the same files, byte for byte (the player's household is drawn from `mulberry32(seed)`). `--seed-base n` (or `WORLDS_SEED_BASE`) draws other worlds.
 //!
 //! `cargo world-sample worlds.json [worlds per kind] [--kinds farm,forest] [--options town=city,...] [--no-extremes]
 //! [--seed-base n] [--no-timing] [--tier full|half|near]`
@@ -197,7 +196,7 @@ fn pad_end(s: &str, n: usize) -> String {
     format!("{s:<n$}")
 }
 
-/// A town file as the checks read it (`CheckedTown`: the TS hands `townProblems` the parsed file itself).
+/// A town file as the checks read it (`CheckedTown`, which `town_problems` takes).
 fn checked_of_file(f: &Value) -> CheckedTown<'static> {
     let of = |v: &Value| -> Option<Vec<f64>> {
         v.as_array()
@@ -921,7 +920,7 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
             fixed(furnished_ms, 0),
             fixed(assemble, 0),
         );
-        // What a full town would hold: every home but the few kept for sale, each household as `householdFor` sizes it.
+        // What a full town would hold: every home but the few kept for sale, each household as `household_for` sizes it.
         let homes: Vec<&client_worldgen::town_types::PlotSlot> =
             slots.iter().filter(|s| s.kind == SlotKind::House).collect();
         let bedrooms_of = |s: &client_worldgen::town_types::PlotSlot| {

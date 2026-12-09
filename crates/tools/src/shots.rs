@@ -1,5 +1,5 @@
 //! `cargo shots`: numbers from pictures, so that "the lawn is less even" or "the shade is deeper" is
-//! measured and not only said (was `tools/bench/stats.mjs` and `render.mjs --compare`). For the PNGs of
+//! measured and not only said. For the PNGs of
 //! shot folders (`tools/bench/render.mjs --shots`, `play.mjs`):
 //!
 //! ```text

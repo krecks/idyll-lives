@@ -1,4 +1,4 @@
-//! `cargo house-sample`: sample houses made with the shipped config and content (was `tools/housegen/sample.ts`),
+//! `cargo house-sample`: sample houses made with the shipped config and content,
 //! written as small town files, one building each, for the simulation to check
 //! (`cargo test -p sim-core --test sim generated_houses:: -- --ignored`, reading HOUSES).
 //!

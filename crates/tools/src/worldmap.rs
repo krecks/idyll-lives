@@ -1,5 +1,5 @@
-//! `cargo world-map`: draws the sample worlds (`tools/worlds/sample.ts`'s output) from above, one SVG
-//! each, to see how a kind of world is laid out (was `tools/worlds/map.ts`): its roads (or an older
+//! `cargo world-map`: draws the sample worlds (`cargo world-sample`'s output) from above, one SVG
+//! each, to see how a kind of world is laid out: its roads (or an older
 //! town's streets) and greens, the lots (public ones blue, farms' fields yellow, outdoor places orange;
 //! a tick on the side they face), garden paths and driveways, the ground floor's walls, the things
 //! standing about and the ways out of town (red). A big world also shows its land (water, woods, hills,
@@ -75,7 +75,7 @@ fn line(points: &J) -> String {
         .join(" ")
 }
 
-/// An avenue's median (m, `roadKinds.ts` `ROAD_KIND.avenue.median`).
+/// An avenue's median (m, sim-core's `AVENUE_MEDIAN`).
 const MEDIAN: f64 = 2.6;
 /// A one-way road's arrows: one every so far along it (m), the first half that in, each so long and wide (m).
 const ARROW_EVERY: f64 = 30.0;

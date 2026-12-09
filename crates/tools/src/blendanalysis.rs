@@ -1,4 +1,4 @@
-//! `cargo blend-analysis` (was `tools/characters/blend_analysis.ts`): exploratory, prints numbers. What the runtime's
+//! `cargo blend-analysis`: exploratory, prints numbers. What the runtime's
 //! crossfade pipeline does to the baked clips: how wide the transitions it starts are, the clips that bake a big pelvis
 //! yaw, the pop when a fade is interrupted under the 0.5 rule, the upper-body clip swapped at full weight, nlerp against
 //! slerp, and (section 6) how far a foot on the floor travels over a start and a stop (`transitions`).
@@ -12,8 +12,8 @@ use client_scene::characters::pose::sample_clip;
 use crate::transitions::{PHASES, STAGES, TRAVEL_LIMIT, measure, summarise};
 use crate::worldsample::fixed;
 
-/// The `ACTIONS` the TS tool reads, in the table's order, with whether `stand` is a plain list and whether `sit` is a clip name (a
-/// function of the object is skipped by that tool); and the keys of `STEP_IN`, in its order.
+/// The actions read (`client_scene::characters::actions`), in the table's order, with whether `stand` is a plain
+/// list and whether `sit` is a clip name (a function of the object is skipped); and the keys of `STEP_IN`, in its order.
 const TAGS: [(&str, bool, bool); 33] = [
     ("eat", true, false),
     ("cook", false, true),

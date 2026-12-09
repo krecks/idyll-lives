@@ -1,5 +1,4 @@
-//! `cargo check-clips`: checks the residents' clips (`client-scene`'s `characters::clips`) baked on the built rig (was
-//! `tools/characters/check_clips.ts`):
+//! `cargo check-clips`: checks the residents' clips (`client-scene`'s `characters::clips`) baked on the built rig:
 //!
 //! ```text
 //! cargo check-clips [rig.json] [--body male|female|all] [--stage <stage>[,<stage>...]|all] [--update-baseline] [--reach]
@@ -21,7 +20,7 @@
 //! (body and stage `*`). A failure listed in the baseline is printed as known and doesn't fail; a listed one that
 //! no longer fails is printed as fixed (remove it). Exits non-zero on a new failure.
 //!
-//! Not here: how far a foot on the floor travels while a resident starts or stops walking (`transitions.ts`, which runs
+//! Not here: how far a foot on the floor travels while a resident starts or stops walking (which runs
 //! the residents' runtime on a scripted snapshot): see `crate::transitions`.
 
 use std::collections::{BTreeSet, HashMap};
@@ -67,7 +66,7 @@ const BABY_REACH: f64 = 0.6;
 type Q = [f64; 4];
 type P = [f64; 3];
 
-/// An insertion-ordered map (the TS's object: a later key of the same name replaces the value where it stood).
+/// An insertion-ordered map (a later key of the same name replaces the value where it stood).
 #[derive(Default)]
 struct Ordered<T>(Vec<(String, T)>);
 
@@ -178,7 +177,7 @@ fn sized() -> Vec<(Sized, bool, f64)> {
     list
 }
 
-/// The socials' clips (clips/social.ts) and their lengths (s).
+/// The socials' clips (`client_scene::characters::clips::social`) and their lengths (s).
 const SOCIAL: [(&str, f64); 17] = [
     ("compliment", 3.0),
     ("deepTalk", 4.0),
@@ -333,8 +332,8 @@ impl Check {
         self.failures.push((f, msg));
     }
 
-    /// World joint positions of frame `f` on `sk` (rest rotations are the identity), as pose.ts `skin` at scale 1;
-    /// `add`: model-space rotations per bone, as the runtime's `addRotation`.
+    /// World joint positions of frame `f` on `sk` (rest rotations are the identity), as the runtime skins at scale 1;
+    /// `add`: model-space rotations per bone, as the runtime's `add_rotation`.
     fn fk(&self, c: &Clip, f: usize, sk: &Skeleton, add: Option<&HashMap<usize, Q>>) -> Vec<P> {
         let (n, cb) = (self.rig.bones.len(), self.rig.clip_bones);
         let mut wq: Vec<Q> = Vec::with_capacity(n);
@@ -427,7 +426,7 @@ impl Check {
         add
     }
 
-    /// The clips a resident of `sk`'s height plays (of the sized ones, the size `stepFit` picks; a baby only its own).
+    /// The clips a resident of `sk`'s height plays (of the sized ones, the size the runtime's `sized` picks; a baby only its own).
     fn clips_at(&self, sk: &Skeleton) -> Vec<&(String, Clip)> {
         let mut other: BTreeSet<&str> = BTreeSet::new();
         for (sizes, _, _) in &self.sized {
@@ -874,7 +873,7 @@ fn run(args: Vec<String>) -> Result<i32, String> {
     } else {
         body_arg.split(',').map(String::from).collect()
     };
-    // (The bodies in the file's order, as the TS's `Object.keys`.)
+    // (The bodies in the file's order.)
     if body_arg == "all" {
         let order: Node = serde_json::from_str(&rig_text).map_err(|e| e.to_string())?;
         if let Some(Node::Object(b)) = order.get("bodies") {
