@@ -17,7 +17,7 @@
 //!                                          find (`COUNTED`; it only lowers counts and takes keys out)
 //!   cargo check-glb --against <rev|dir>    not the gate: whether this build of the models is that one (`against`)
 //!   cargo check-glb --built <dir>          the same rules over what the game builds as it runs, dumped there by
-//!                                          tools/built/dump.ts (`built`)
+//!                                          `cargo built-dump` (`built`)
 //!
 //! What it prints keeps one form: JSON objects are read in file order, numbers as Python
 //! has them (an int stays an int), and formatted, `repr`'d and `math.hypot`'d as Python does (`py`); and
@@ -75,7 +75,7 @@ const WALL: f64 = 0.07;
 const FLOOR_TOP: f64 = 0.012;
 /// A use's clip longer than this (s) reads as slow ("about 1 s"); loops and ambient clips keep their own pace.
 const USE_CLIP: f64 = 3.0;
-/// The game samples a clip 60 times a second and blends the samples' matrices (modelClips.ts `clipPose`), which
+/// The game samples a clip 60 times a second and blends the samples' matrices (`clip_pose`), which
 /// shrinks a part turning fast between them (1 - cos of half the turn): degrees a part may turn in 1/60 s (12°: two
 /// turns a second, 0.5 %).
 const TURN_STEP: f64 = 12.5;

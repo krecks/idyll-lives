@@ -1,4 +1,4 @@
-//! `cargo simtick`: the simulation's speed as the game runs it (was `tools/bench/simtick.mjs`): sim-core ticking a
+//! `cargo simtick`: the simulation's speed as the game runs it: sim-core ticking a
 //! town step by step as the worker does (`World::advance` at 10x, speed 3, the snapshot written each step), with no
 //! renderer.
 //!

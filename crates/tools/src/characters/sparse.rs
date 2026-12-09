@@ -1,4 +1,4 @@
-//! Compressed sparse rows (scipy's `csr_matrix` as subdiv.py and body.py use it): built from
+//! Compressed sparse rows (as scipy's `csr_matrix`): built from
 //! triplets with duplicates summed, products, and application to per-vertex attributes.
 
 use nalgebra::DMatrix;

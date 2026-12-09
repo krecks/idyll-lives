@@ -1,4 +1,4 @@
-//! Supertonic 3's pack for our own speech runtime (`crates/client/ml/src/tts`, ML-02; `cargo ml-pack tts`): every
+//! Supertonic 3's pack for our own speech runtime (`crates/client/ml/src/tts`; `cargo ml-pack tts`): every
 //! weight of the four shipped graphs under its module's name, in the forms the hand-written layers read, then what
 //! only the CPU side reads (character tables, the duration head, the time encoder, the voice styles, the text
 //! indexer, the NFKD table). No graph: the layers are written by hand for this one architecture.
@@ -259,7 +259,7 @@ fn stack(ts: &mut Vec<Packed>, to: &str, parts: &[String]) -> Result<(), String>
 }
 
 /// The pack: `graphs` (each graph's prefix and its unpacked ONNX file), `config` (`tts.json`), the voice styles
-/// (id, file text), `indexer` (`unicode_indexer.json`) and `nfkd` (the NFKD table `tts/oracle.mjs` writes).
+/// (id, file text), `indexer` (`unicode_indexer.json`) and `nfkd` (the NFKD table).
 pub fn tts(
     graphs: &[(&str, &[u8])],
     config: &str,

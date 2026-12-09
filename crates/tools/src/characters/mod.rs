@@ -1,4 +1,4 @@
-//! `cargo characters`: the residents generator and its checks (was `tools/characters/prim/`).
+//! `cargo characters`: the residents generator and its checks.
 //!
 //! Builds the residents' character set from code (rig.json version 5 and its binaries; see
 //! docs/characters-format.md): per family and life stage the head interface (head.rs) says where
@@ -6,9 +6,7 @@
 //! (clothes/) are made (the ears are pieces set into the head, ear.rs), and write.rs writes the base stage whole and the other stages as deltas.
 //! identity.rs makes the identity channels (a face per resident) as differences of two builds.
 //! check.rs holds a set to the contract; diff.rs compares two sets. Everything is deterministic.
-//!
-//! The port keeps the Python's structure, one module per file, and its arithmetic order where
-//! it is cheap to (the numpy and scipy pieces are in np.rs, kdtree.rs and sparse.rs).
+//! The numpy and scipy pieces are in np.rs, kdtree.rs and sparse.rs.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -125,7 +123,7 @@ pub fn skin(n: usize, bone: &str) -> Vec<Dense> {
     vec![d; n]
 }
 
-/// A memo table (the Python's `lru_cache`s and module caches), keyed by (family, stage) and the like.
+/// A memo table, keyed by (family, stage) and the like.
 pub struct Cache<K, V>(Mutex<BTreeMap<K, Arc<V>>>);
 
 impl<K: Ord, V> Cache<K, V> {

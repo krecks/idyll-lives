@@ -1,12 +1,12 @@
 //! Names the runtime and the generator agree on (docs/characters-format.md): morph channels,
 //! hairstyles, garments and the parts every body has. `check` holds the build to them.
 
-/// The 15 visemes in the voice engine's order (crates/voice/src/visemes.rs = web/src/voice/visemes.ts).
+/// The 15 visemes in the voice engine's order (crates/voice/src/visemes.rs).
 pub const VISEMES: [&str; 15] = [
     "sil", "PP", "FF", "TH", "DD", "kk", "CH", "SS", "nn", "RR", "aa", "E", "I", "O", "U",
 ];
 
-/// ARKit face units (the subset face.ts uses: `UNITS` and the names in `MOODS`).
+/// ARKit face units (the subset the runtime's face uses: its `UNITS` and the names in `MOODS`).
 pub const UNITS: [&str; 43] = [
     "browDownLeft",
     "browDownRight",
@@ -53,7 +53,7 @@ pub const UNITS: [&str; 43] = [
     "noseSneerRight",
 ];
 
-/// A face of one's own (identity.rs, household.ts `FACE_CHANNELS`): what a resident's face has more or
+/// A face of one's own (identity.rs, `FACE_CHANNELS`): what a resident's face has more or
 /// less of than its family's shared one, each -1..1. Morph channels after the expressions', which the
 /// runtime sets once per resident.
 pub const IDENTITY: [&str; 16] = [
@@ -85,7 +85,7 @@ pub fn channels() -> Vec<&'static str> {
     expressions().into_iter().chain(IDENTITY).collect()
 }
 
-/// Hairstyles (household.ts HAIR_STYLES): each but `none` is a part `hair.<style>`; `hair.beard`
+/// Hairstyles (`HAIR_STYLES`): each but `none` is a part `hair.<style>`; `hair.beard`
 /// is the facial hair of the families that have it. Each has its soft edges in a part of their own
 /// (`wisps_part`).
 pub const HAIR_STYLES: [&str; 12] = [
@@ -104,7 +104,7 @@ pub const HAIR_STYLES: [&str; 12] = [
 ];
 pub const BEARD_FAMILIES: [&str; 1] = ["male"];
 
-/// Garments per family, in the creator's order (outfit.ts TOPS / BOTTOMS / SHOE_PARTS).
+/// Garments per family, in the creator's order.
 pub fn garments(family: &str) -> &'static [&'static str] {
     if family == "male" {
         &[
@@ -145,7 +145,7 @@ pub fn garments(family: &str) -> &'static [&'static str] {
     }
 }
 
-/// Parts every body has (the face parts are characters.ts FACE_PARTS).
+/// Parts every body has (the face parts are `FACE_PARTS`).
 /// The close-up body: the whole body one subdivision finer than `body` (level 2 for its level 1), with the
 /// same lids, lips and ears after its skin. Drawn only where one resident fills the view (the creator's
 /// stage), where `body`'s outline shows its edges; in play nothing of it is visible.
@@ -161,7 +161,7 @@ pub fn required_parts() -> Vec<String> {
         .collect()
 }
 
-/// The part of a hair part's wisps (parts.ts `wispsOf`): `hair.<style>.wisps`.
+/// The part of a hair part's wisps (`wisps_of`): `hair.<style>.wisps`.
 pub fn wisps_part(hair: &str) -> String {
     format!("{hair}.wisps")
 }

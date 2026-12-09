@@ -53,8 +53,7 @@ impl Role {
     }
 
     /// A colour map is encoded for the eye and carries the sRGB transfer function (the renderer loads it
-    /// in a linear format as it does the JPEG it replaces, and decodes it itself: `textureWithFallback`
-    /// in `web/src/render/pc/materials.ts`); a normal map and data are linear.
+    /// in a linear format as it does the JPEG it replaces, and decodes it itself); a normal map and data are linear.
     fn srgb(self) -> bool {
         self == Role::Color
     }
@@ -154,7 +153,7 @@ pub fn levels(ktx2: &[u8]) -> Result<Vec<(u32, u32, Vec<u8>)>, String> {
     Ok(out)
 }
 
-/// The GPU-ready copy of a KTX2 (ETC1S) texture for the Rust client (OD-10): its levels transcoded to BC7 here,
+/// The GPU-ready copy of a KTX2 (ETC1S) texture for the client: its levels transcoded to BC7 here,
 /// so the browser uploads blocks as they are (no transcoder in the client), in a KTX2 of its own whose levels are
 /// each zstd-supercompressed. Always BC7, never BC5 (the normal maps are encoded RGB) and never an sRGB format
 /// (the game decodes colour with `pow 2.2`).

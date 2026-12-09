@@ -1,4 +1,4 @@
-//! `cargo site [--bench] [--dev] [--no-build] [--out <dir>]`: the game's site (T-02), into `web/.site/` (or `--out`),
+//! `cargo site [--bench] [--dev] [--no-build] [--out <dir>]`: the game's site, into `web/.site/` (or `--out`),
 //! laid out as Pages serves it:
 //!
 //! - the Rust client's files (`loader`, below): the page `index.html` and the hashed modules, glue and generated
@@ -7,11 +7,11 @@
 //! - the compressed copies of `cargo assets` in `assets/`, the sources they replace dropped (`LL_ASSETS=source`:
 //!   sources only), and every `manifest.json` without its spaces;
 //! - `bundle.json`: the texts every start reads, the content hash of every data file, the build's hashed files;
-//! - `isolation-sw.js`, the Rust service worker (`client-sw`'s `sw_main`, A-08; `loader` writes it), stamped with
-//!   this build's id, so a returning browser installs it and drops the last build's cache; the page's `bundle.json` entry stamped with the same id (the client reads `bundle.json?v=<id>`, A-05B);
+//! - `isolation-sw.js`, the Rust service worker (`client-sw`'s `sw_main`; `loader` writes it), stamped with
+//!   this build's id, so a returning browser installs it and drops the last build's cache; the page's `bundle.json` entry stamped with the same id (the client reads `bundle.json?v=<id>`);
 //! - `THIRD-PARTY-LICENSES.txt` (`cargo licenses`).
 //!
-//! `loader` is what `cargo client-loader` was (A-01): it writes `web/.rs/`, which `cargo serve` serves at `/`.
+//! `loader` is `cargo client-loader`: it writes `web/.rs/`, which `cargo serve` serves at `/`.
 
 use regex::Regex;
 use sha2::{Digest, Sha256};
@@ -42,7 +42,7 @@ const AUDIO: (&str, &str, &str, &str) = (
 );
 /// The service worker's module (`client-sw`): its package and library stem; inlined in `isolation-sw.js`, not shipped.
 const SW: (&str, &str) = ("sw", "client_sw");
-/// The audio worklet's processor (RUST-PLAN.md 1.2): the engine instantiated from the compiled module in
+/// The audio worklet's processor: the engine instantiated from the compiled module in
 /// `processorOptions` (the scope has no `TextDecoder` for wasm-bindgen's glue, and no `fetch`); each quantum the
 /// ring's new records copied in with one `set` (two across its end), `process` called, the channels copied out,
 /// the one stage slice the engine asks for copied into its memory, its stats copied to the ring's header. Views
@@ -84,13 +84,13 @@ const WORKLET: &str = r#"class Mixer extends AudioWorkletProcessor {
 }
 registerProcessor('mixer', Mixer);
 "#;
-/// The model bench pages (ML-01): `web/pages/<name>.html`, each with the ML module's line.
+/// The model bench pages: `web/pages/<name>.html`, each with the ML module's line.
 const BENCH_PAGES: [&str; 3] = ["llm-bench", "voice-bench", "ml-service"];
 /// Where the page's generated line goes in `web/pages/index.html`.
 const MARKER: &str = "<!-- client-loader -->";
 /// The page's `bundle.json` entry before `build` stamps the build's id into it.
 const BUNDLE_DEV: &str = "bundle.json?v=dev";
-/// The folders below the site whose files the game fetches through `withBuild`: hashed in `bundle.json`.
+/// The folders below the site whose files the game fetches through `with_build`: hashed in `bundle.json`.
 const DATA_DIRS: [&str; 2] = ["assets", "content"];
 /// The folders of `public/` a bench site leaves out (290 MB a bench never asks for).
 const BENCH_LEFT_OUT: [&str; 2] = ["llm", "voice"];
@@ -168,7 +168,7 @@ pub fn main_with(args: &[String]) -> i32 {
     }
 }
 
-/// The Rust client's site in `web/.rs/` (RUST-PLAN.md 1.5), laid out as it is deployed: the page `index.html` and
+/// The client's site in `web/.rs/`, laid out as it is deployed: the page `index.html` and
 /// the hashed files `assets/<name>-<8 hex>.{js,wasm}`.
 ///
 /// - Builds the shell's, the client's, the sim worker's, the ML's, the audio engine's and the service worker's wasm
@@ -192,7 +192,7 @@ pub fn loader(root: &Path, opts: Loader) -> Result<(), String> {
                 "LL_RS_PROFILE",
                 if opts.dev { "client-dev" } else { "release" },
             );
-            // (`dev` has the client's dev feature too: its pages and the dev play log, D-02.)
+            // (`dev` has the client's dev feature too: its pages and the dev play log.)
             let features = match (opts.bench, opts.dev) {
                 (true, _) => "bench,dev",
                 (false, true) => "dev",
@@ -254,7 +254,7 @@ pub fn loader(root: &Path, opts: Loader) -> Result<(), String> {
     }
 
     // (The engine and its processor are in the page's line by their plain names: the shell's sound module makes the
-    // context and connects them at the first gesture, AU-03.)
+    // context and connects them at the first gesture.)
     let audio = site.join("pkg").join(AUDIO.0).join(AUDIO.1);
     let audio = [
         put(&assets, AUDIO.2, "wasm", &read(&audio)?)?,
@@ -376,7 +376,7 @@ pub fn build(root: &Path, out: &Path, opts: Loader, source: bool) -> Result<Stri
         }
     }
     copy_tree(&root.join("web/.rs"), out, &["pkg"])?;
-    // (The client had the `/rs/` of the TS client it was built beside: a page there sends an old link on to it.)
+    // (A page at `/rs/` sends an old link on.)
     std::fs::create_dir_all(out.join("rs")).map_err(|e| format!("rs/: {e}"))?;
     std::fs::write(
         out.join("rs/index.html"),
@@ -435,7 +435,7 @@ fn bundle(out: &Path, hashed: &Regex, source: bool) -> Result<String, String> {
     let mut manifests = vec!["assets/manifest.json".to_string()];
     while let Some(path) = manifests.pop() {
         let manifest = add(&path)?;
-        // (Depth first, in the listed order, as the TS build reads them.)
+        // (Depth first, in the listed order.)
         let packs: Vec<String> = manifest["packs"]
             .as_array()
             .into_iter()
@@ -724,7 +724,7 @@ fn worker_entry(glue: &str, entry: &str) -> String {
     )
 }
 
-/// The service worker's script (A-08, OD-17): `client-sw`'s classic glue (wasm-bindgen's no-modules target;
+/// The service worker's script: `client-sw`'s classic glue (wasm-bindgen's no-modules target;
 /// `tools/wasm-cache.sh` makes it), the build's id as `isolation-sw.js` spells it (so `stamp` writes it), and its
 /// module compiled at once from its inlined bytes, then `sw_main`. A service
 /// worker counts only the handlers added in its first evaluation, so nothing may be fetched or awaited first.

@@ -1,8 +1,7 @@
 //! Mesh primitives for the generated residents: lofts (cross-sections along a curve, with rounded
 //! or flat ends; along a smooth spline they make bent capsules), ellipsoids, tori, sheets through
 //! grids of points, seeded value noise. Each has a fixed vertex layout for given counts, so the
-//! same call at every life stage gives the same topology (stage deltas need it). (prims.py's lathe,
-//! transform and rot_y had no callers and are not ported.)
+//! same call at every life stage gives the same topology (stage deltas need it).
 //!
 //! Winding: every primitive is counter-clockwise seen from outside (`cross(b - a, c - a)` points
 //! out, as `meshops::smooth_normals` expects); write.rs turns faces round for the game
@@ -181,7 +180,6 @@ pub fn loft(points: &[V3], rx: &[f64], rz: &[f64], segs: usize, hint: V3, cp: Ca
 }
 
 /// An ellipsoid of `lat` rings x `lon` segments, with poles. `t` is 0 at the top, 1 at the bottom.
-/// (Every caller wanted the whole one; the Python's `top` / `bottom` band was never used.)
 pub fn ellipsoid(c: V3, r: V3, lat: usize, lon: usize) -> Prim {
     // Rings from the bottom up (the loft axis is +y, so faces wind outward).
     let lo = PI - PI / (lat + 1) as f64;

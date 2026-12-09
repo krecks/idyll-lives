@@ -91,7 +91,7 @@ fn runtime_names() -> Runtime {
         BOTTOMS_FEMALE, BOTTOMS_MALE, SHOE_PARTS, TOPS_FEMALE, TOPS_MALE,
     };
     let names = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    // (A serde name: the hair styles and face channels as the content and the TS spelled them.)
+    // (A serde name: the hair styles and face channels as the content spells them.)
     let serde_name = |v: serde_json::Value| v.as_str().expect("a serde name").to_string();
     let fam_ids = |tops: &[&str], bottoms: &[&str]| -> BTreeSet<String> {
         // Workwear (the staff's apron) is a garment of every body but is not offered in the creator.
@@ -413,8 +413,8 @@ pub fn check(out: &Path) -> bool {
             {
                 fail(format!("{fam}:{name} has {tris} triangles (budget {bg})"));
             }
-            // The game's front faces are clockwise in its left-handed space (kept under PlayCanvas's
-            // mirrored root): cross(b - a, c - a) points against the normals.
+            // The game's front faces are clockwise in its left-handed space: cross(b - a, c - a) points
+            // against the normals.
             let nrm = i16s(buf, e.at("normals").usize(), n * 4);
             let pt = |i: u16| -> [f32; 3] {
                 [

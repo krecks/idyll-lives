@@ -16,7 +16,7 @@
 //!
 //! The output keeps the filenames and sizes the game expects: the 31 texture sets under
 //! `textures/<set>/`, the sidewalk under `street/sidewalk/`. Everything is original and CC0; there are
-//! no downloads and no Python.
+//! no downloads.
 
 mod organic;
 

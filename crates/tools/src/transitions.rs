@@ -1,5 +1,5 @@
-//! How far a foot on the floor travels while a resident starts or stops walking, measured on the runtime itself (was
-//! `tools/characters/transitions.ts`): `client-scene`'s `Characters` pose residents frame by frame from a scripted
+//! How far a foot on the floor travels while a resident starts or stops walking, measured on the runtime itself:
+//! `client-scene`'s `Characters` pose residents frame by frame from a scripted
 //! snapshot over a view that draws nothing (`NoView`), and the pose texture's data is read.
 //!
 //! The script: on each body at each stage, `PHASES` residents stand a second, walk straight for two seconds and a

@@ -1,7 +1,6 @@
 //! `cargo content` against what is expected of it: each case in `fixtures/content/cases.json` runs the binary on a
 //! fresh copy of `fixtures/content/{content,plan}` and must print the same stdout, stderr and exit code, and leave
-//! the same files, as `fixtures/content/expected/<case>/` (first written by `tools/content/validate.py`, which the
-//! tool replaced; since then its own command line, and new JSON strings written as UTF-8, as the files are).
+//! the same files, as `fixtures/content/expected/<case>/`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -35,7 +34,7 @@ fn files(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 #[test]
-fn same_as_the_python_script() {
+fn every_case_gives_its_expected_files() {
     let fx = fixtures();
     let cases: Vec<serde_json::Value> =
         serde_json::from_str(&std::fs::read_to_string(fx.join("cases.json")).unwrap()).unwrap();
@@ -99,8 +98,7 @@ fn same_as_the_python_script() {
     );
 }
 
-/// The Python script failed on an empty `groups` (the state a new Validate category starts from); the port puts
-/// the first group between the brackets.
+/// An empty `groups` (the state a new Validate category starts from) takes the first group between the brackets.
 #[test]
 fn first_group_into_an_empty_validate() {
     let fx = fixtures();

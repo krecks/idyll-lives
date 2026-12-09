@@ -81,7 +81,7 @@ pub struct Material {
     pub roughness: f64,
     /// Multiplies the arm map's metalness (default 1 with an arm map).
     pub metallic: f64,
-    /// The normal map's strength (PlayCanvas `bumpiness`, default 1).
+    /// The normal map's strength (default 1).
     pub normal_strength: f64,
 }
 

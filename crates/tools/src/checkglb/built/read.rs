@@ -51,7 +51,7 @@ pub struct Part {
     pub shadow_only: bool,
 }
 
-/// What a material is to the rules: a manifest's, or one of the dump's own (tools/built/samples.ts `BUILT_MATERIALS`).
+/// What a material is to the rules: a manifest's, or one of the dump's own (built.rs's `BUILT_*`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Surface {
     /// How often its texture repeats over a metre of UV, and the texture's file (None: no texture).
@@ -177,7 +177,7 @@ impl Pictures {
 /// sRGB (0..1) as linear light, and back.
 pub use crate::tex::{to_lin as linear, to_srgb as srgb};
 
-/// A sample's parts, read from its `.glb` as the dump writes one (tools/built/glb.ts): a node a part, its mesh's one
+/// A sample's parts, read from its `.glb` as the dump writes one (built.rs `glb_of`): a node a part, its mesh's one
 /// primitive, the node's `extras`.
 pub fn read(g: &Glb) -> R<Vec<Part>> {
     let gltf = &g.gltf;

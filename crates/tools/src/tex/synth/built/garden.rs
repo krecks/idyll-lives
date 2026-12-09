@@ -1,6 +1,6 @@
-//! The garden paths' and drives' own surfaces (`material.path.*`, `game/town.ts` `pathLooks`): broom-finished
-//! concrete, riven flagstones and pea gravel. The concrete has no joints of its own: the path's geometry draws them
-//! square to its run (`render/shared/paving.ts`), where a texture laid by world position could not.
+//! The garden paths' and drives' own surfaces (`material.path.*`, `client_worldgen::floorings::path_looks`):
+//! broom-finished concrete, riven flagstones and pea gravel. The concrete has no joints of its own: the path's geometry
+//! draws them square to its run (`client_scene::roads::paving`), where a texture laid by world position could not.
 
 use super::tiles::voronoi;
 use super::*;

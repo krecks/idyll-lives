@@ -236,7 +236,7 @@ fn rgbe_codec() {
 }
 
 #[test]
-fn harmonics_are_the_polynomial_seen_from_playcanvas() {
+fn harmonics_are_the_polynomial_in_pcenv_space() {
     let p = [
         [0.06, 0.07, 0.08],
         [0.37, 0.4, 0.5],
@@ -257,10 +257,10 @@ fn harmonics_are_the_polynomial_seen_from_playcanvas() {
     }
 }
 
-/// A synthetic sky (a bright lobe and a gradient) through the whole conversion: the PlayCanvas
+/// A synthetic sky (a bright lobe and a gradient) through the whole conversion: the `.pcenv`'s
 /// cube shows at `e` what the source shows at `source_dir_for_cube(e)`.
 #[test]
-fn faces_are_the_sky_seen_from_playcanvas() {
+fn faces_are_the_sky_in_pcenv_space() {
     let sun = normalize([0.6, 0.5, -0.62]);
     let sky = |d: [f64; 3]| {
         let k = cos(d, sun).max(0.0).powi(8);
@@ -335,13 +335,12 @@ fn horizontal(v: [f64; 3]) -> [f64; 3] {
     normalize([v[0], 0.0, v[2]])
 }
 
-/// The committed `.pcenv`: its faces and its harmonics agree on where the light comes from, as
-/// PlayCanvas reads them.
+/// The committed `.pcenv`: its faces and its harmonics agree on where the light comes from.
 #[test]
 fn committed_sky_faces_and_harmonics_agree() {
     let pc = read_pcenv(&std::fs::read(pcenv_path()).expect("the .pcenv (cargo envconv)")).unwrap();
     assert_eq!(pc.cube.size, OUT_SIZE);
-    // PlayCanvas's environment lookup for world direction d reads its cube at (-d.x, d.y, d.z),
+    // A lookup for direction d reads the cube at (-d.x, d.y, d.z),
     // so cube direction e is world direction (-e.x, e.y, e.z).
     let atlas = mean_light(&pc.cube, &|e| [-e[0], e[1], e[2]]);
     let sh = light_dir([pc.sh[1], pc.sh[2], pc.sh[3]]);

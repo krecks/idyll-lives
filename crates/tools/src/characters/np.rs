@@ -1,5 +1,5 @@
-//! The numpy and scipy pieces the generator used, with numpy's edge rules (so the port draws what
-//! the Python did): `linspace`, `interp` (with `period=`), `gradient`, `percentile`, `median`,
+//! The numpy and scipy pieces the generator uses, with numpy's edge rules: `linspace`, `interp`
+//! (with `period=`), `gradient`, `percentile`, `median`,
 //! `unique` by rows, a stable `argsort`, `lstsq`, pairwise sums, Python's `%` and `round`.
 
 use nalgebra::{DMatrix, DVector};
@@ -35,7 +35,7 @@ pub fn clip(x: f64, lo: f64, hi: f64) -> f64 {
     x.max(lo).min(hi)
 }
 
-/// `t * t * (3 - 2 t)` of `(x - a) / (b - a)` clipped to 0..1 (garments.py and prims.py).
+/// `t * t * (3 - 2 t)` of `(x - a) / (b - a)` clipped to 0..1.
 pub fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
     let t = clip((x - a) / (b - a), 0.0, 1.0);
     t * t * (3.0 - 2.0 * t)

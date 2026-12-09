@@ -230,7 +230,7 @@ pub(super) struct Facts {
     pub(super) layer: J,
     pub(super) outside: bool,
     pub(super) stairs: bool,
-    /// The disc a thing on a top takes (content.ts `radius`: default 0.12, kept within 0.02-0.45).
+    /// The disc a thing on a top takes (the content's `radius`: default 0.12, kept within 0.02-0.45).
     pub(super) radius: f64,
     /// The content object itself, for its functional heights (`seat`, `surface`, `light`, its uses' poses: `heights`).
     pub(super) object: J,

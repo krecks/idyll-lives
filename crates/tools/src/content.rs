@@ -1,4 +1,4 @@
-//! `cargo content`: moves catalog items into the Validate category and back (was `tools/content/validate.py`).
+//! `cargo content`: moves catalog items into the Validate category and back.
 //!
 //! Every edit keeps the files' own formatting (only the values it changes, and the lines it adds or removes,
 //! differ), and a file is written only once its new text is built and parses (and says what was meant). Several
@@ -154,8 +154,8 @@ impl<'a> Editor<'a> {
         }
     }
 
-    /// Adds an element after the last, in the style of the ones there. (An empty array, where the
-    /// Python script failed, gets the one-line form between its brackets.)
+    /// Adds an element after the last, in the style of the ones there (in an empty array, the one-line
+    /// form between its brackets).
     pub fn append_item(&mut self, arr: &Node, one_line: &str, lines: impl Fn(&str) -> String) {
         let Some(last) = arr.items.last() else {
             self.edits

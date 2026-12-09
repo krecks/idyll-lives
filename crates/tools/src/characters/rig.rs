@@ -54,7 +54,7 @@ pub const NB: usize = BONES.len();
 pub const CLIP_BONES: usize = 31;
 pub const FACE_BONES: [&str; 2] = ["eye_l", "eye_r"];
 
-/// Bones the runtime looks up by name (characters.ts, reactions.ts, data.ts).
+/// Bones the runtime looks up by name.
 pub const RUNTIME_BONES: [&str; 22] = [
     "pelvis",
     "spine_01",
@@ -98,7 +98,7 @@ pub fn head() -> usize {
     b("Head")
 }
 
-/// Each bone's parent (`PARENT` in rig.py), in `BONES` order.
+/// Each bone's parent, in `BONES` order.
 const PARENT: [&str; NB] = [
     "",
     "root",

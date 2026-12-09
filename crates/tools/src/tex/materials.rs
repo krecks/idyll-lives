@@ -1,9 +1,9 @@
-//! `materials.py`: the PBR material and environment entries (`materials.json`), and the JSON
+//! `materials`: the PBR material and environment entries (`materials.json`), and the JSON
 //! writer Python's `json.dump(..., indent=2)` matches.
 
 use super::*;
 
-// --- materials.py ---------------------------------------------------------------------------------
+// --- materials ------------------------------------------------------------------------------------
 
 /// A JSON value written the way Python's `json.dump(..., indent=2)` writes it, keys in insertion order.
 #[derive(Clone, Debug)]
@@ -100,7 +100,7 @@ fn plain(color: &'static str, kw: &[(&'static str, J)]) -> J {
 const FABRIC_SHEEN: (&str, f64) = ("#595959", 0.5);
 const VELVET_SHEEN: (&str, f64) = ("#A6A6A6", 0.55);
 
-/// materials.py's entries, in its order, and the finishes added since.
+/// The first entries, in their order, and the finishes added since.
 pub fn materials() -> J {
     let f = J::Float;
     let i = J::Int;
@@ -165,8 +165,8 @@ pub fn materials() -> J {
                 &[("projection", s("xz")), ("metallic", i(0))],
             ),
         ),
-        // A house's own front path and drive (`game/town.ts` `pathLooks`): concrete (its joints the path's own,
-        // `render/shared/paving.ts`), flagstones, gravel and brick pavers in herringbone (the floor's set).
+        // A house's own front path and drive (`client_worldgen::floorings::path_looks`): concrete (its joints the path's
+        // own, `client_scene::roads::paving`), flagstones, gravel and brick pavers in herringbone (the floor's set).
         (
             "material.path.concrete",
             surf(
@@ -203,7 +203,7 @@ pub fn materials() -> J {
                 &[("projection", s("xz")), ("metallic", i(0))],
             ),
         ),
-        // Farm fields (town.ts `farmstead`): tilled earth, the greyscale grain tinted; furrows darker.
+        // Farm fields (`client_worldgen::town`'s `farmstead`): tilled earth, the greyscale grain tinted; furrows darker.
         (
             "material.soil",
             surf(

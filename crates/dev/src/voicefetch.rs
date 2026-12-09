@@ -1,5 +1,5 @@
 //! `cargo fetch-voice`: the resident voice model and the pronunciation dictionary, into
-//! `web/public/voice/` (not in git). (Was tools/voice/fetch.mjs.)
+//! `web/public/voice/` (not in git).
 //!
 //! - Supertone's Supertonic 3 (BigScience OpenRAIL-M: its licence, with its use restrictions, is
 //!   fetched with it and goes along), its config, text indexer and ten voice styles as published,
@@ -15,7 +15,7 @@
 //!
 //! Everything is pinned to a revision and checked against its SHA-256 (the converted graphs too:
 //! the conversion is deterministic), so every build speaks the same. Files already present with
-//! the right hash (unpacked) are kept. `bun run voice` builds the voice WASM, then runs this.
+//! the right hash (unpacked) are kept.
 
 use crate::download::{self, agent, gzip9, sha256_hex};
 use crate::fp16::weights_to_fp16;
@@ -37,7 +37,6 @@ enum Store {
 }
 
 /// Supertonic 3's graphs: as published, and as stored (saved gzipped as `<name>.onnxz`).
-/// The browser checks the stored ones and the other files' (`web/src/voice/tts.worker.ts`): change them there too.
 const GRAPHS: [(&str, &str, &str, Store); 4] = [
     (
         "duration_predictor",
@@ -148,7 +147,7 @@ const LEXICON_LICENSE: (&str, &str, &str) = (
 );
 
 /// The dictionary's SHA-256, unpacked (gzip's bytes may differ from build to build, the text doesn't).
-/// The browser checks its size (`web/src/voice/tts.worker.ts`): change it there too.
+/// The browser checks it (`client_ml::service::voice_files`): change it there too.
 const LEXICON_SHA256: &str = "7d33f53aed4e1d6946ab726cda27cef897bbeb17911cbf70e01b63d5b581206b";
 
 const LEXICON: [(&str, &str); 2] = [

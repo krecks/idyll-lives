@@ -1,4 +1,4 @@
-//! `cargo state`: makes a game state without a browser (was `tools/bench/state.mjs` and `lib/stateMake.mjs`): the new
+//! `cargo state`: makes a game state without a browser: the new
 //! game a world's code (or the bench scene's recipe) starts, or a save, run to an exact tick by the simulation itself
 //! (`sim-core`, the same code the sim worker runs), and saved paused. What `?state=<name>` (`debug-states/`) and
 //! `?bench=<name>` (`web/public/bench/<name>.json.gz`) open.
@@ -185,7 +185,7 @@ fn tier_of(name: &str) -> Result<FillTier, String> {
     }
 }
 
-/// The home of `kind` that `scene` has the household move into (`sceneHome`): the first house for sale, the one halfway
+/// The home of `kind` that `scene` has the household move into: the first house for sale, the one halfway
 /// out among the houses for sale in the main town, or the flat for sale nearest the main town's middle, upstairs if one is.
 fn scene_home(town: &NeighbourhoodDraft, kind: &str) -> Result<HomeOffer, String> {
     let vacant = homes_for_sale(content(), templates(), town);

@@ -1,6 +1,6 @@
 //! `cargo release-version`: one version for the whole game. `web/package.json` (shown in the menu and
 //! Credits), the Rust workspace (`Cargo.toml`) and its crates' entries in `Cargo.lock` must always
-//! match. (Was tools/release/version.mjs.)
+//! match.
 //!
 //!   cargo release-version          print the version, fail if they differ (CI runs this)
 //!   cargo release-version 0.3.0    set all three to 0.3.0 (then: commit, `git tag v0.3.0`; pushing the tag
@@ -162,11 +162,11 @@ mod tests {
 
     #[test]
     fn the_lock_entry_is_found_and_set() {
-        let lock = "[[package]]\nname = \"sim-core\"\nversion = \"0.3.2\"\n\n[[package]]\nname = \"sim-wasm\"\nversion = \"0.3.2\"\n";
-        let re = entry_re("sim-wasm");
+        let lock = "[[package]]\nname = \"sim-core\"\nversion = \"0.3.2\"\n\n[[package]]\nname = \"sim-worker\"\nversion = \"0.3.2\"\n";
+        let re = entry_re("sim-worker");
         assert_eq!(&re.captures(lock).expect("an entry")[2], "0.3.2");
         let next = re.replace(lock, "${1}0.4.0${3}").to_string();
-        assert!(next.contains("name = \"sim-wasm\"\nversion = \"0.4.0\""));
+        assert!(next.contains("name = \"sim-worker\"\nversion = \"0.4.0\""));
         assert!(next.contains("name = \"sim-core\"\nversion = \"0.3.2\""));
     }
 

@@ -1,6 +1,5 @@
-//! `cargo sounds` and `cargo sounds-time`: the game's synthesised sounds, listened to and timed (were
-//! `tools/audio/listen.ts` and `tools/audio/time.ts`). The sounds are made in Rust (`crates/sound`), so they are
-//! made here exactly as the game makes them, off the browser.
+//! `cargo sounds` and `cargo sounds-time`: the game's synthesised sounds, listened to and timed. The sounds are made in
+//! Rust (`crates/sound`), so they are made here exactly as the game makes them, off the browser.
 //!
 //! `cargo sounds [--out <folder>] [--against <folder>]`: every sound to `bench-results/sounds/<name>.wav` (16-bit
 //! stereo) with a line in `index.md`: its length, its level (peak and RMS, dBFS; its loudness to the ear, LUFS), where

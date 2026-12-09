@@ -23,7 +23,7 @@ fn plain_source(c: [f32; 3]) -> Source {
     Source { levels }
 }
 
-// Goldens: PlayCanvas 2.23.3's own code, run in web/ (the functions cut out of its reproject-texture.js as they are):
+// Goldens: PlayCanvas 2.23.3's own code, npm `playcanvas` (the functions cut out of its reproject-texture.js as they are):
 //   const { random } = await import(process.cwd() + '/node_modules/playcanvas/build/playcanvas.dbg/src/core/math/random.js');
 //   const { Vec3 } = await import(process.cwd() + '/node_modules/playcanvas/build/playcanvas.dbg/src/core/math/vec3.js');
 //   const src = await Bun.file('node_modules/playcanvas/build/playcanvas.dbg/src/scene/graphics/reproject-texture.js').text();
@@ -34,7 +34,7 @@ fn plain_source(c: [f32; 3]) -> Source {
 //   for (const [n, p] of [[1024, 512], [1024, 2], [1024, 1]]) { const s = f(n, p, 98304);
 //     console.log(n, p, s.slice(0, 8), s.slice(400, 404), s.slice(4000, 4004)); }
 #[test]
-fn radical_inverse_is_playcanvas() {
+fn radical_inverse_matches_the_goldens() {
     let want = [
         (0, 0.0),
         (1, 0.5),
@@ -51,7 +51,7 @@ fn radical_inverse_is_playcanvas() {
 }
 
 #[test]
-fn ggx_samples_are_playcanvas() {
+fn ggx_samples_match_the_goldens() {
     type Row = (u32, [[f64; 4]; 4]);
     let want: [Row; 3] = [
         (
@@ -159,7 +159,7 @@ fn rgbp_codec() {
     ] {
         let back = from_rgbp(to_rgbp(c));
         // (8 bits of the square root over the stored range; and `encodeRGBP` rounds its range up by up to 1/255 of
-        // 7, so the largest channel above 1 loses up to that much, clipped: PlayCanvas's own atlas does.)
+        // 7, so the largest channel above 1 loses up to that much, clipped, as the reference atlas does.)
         let max = c.iter().fold(1.0f64, |m, v| m.max(v.sqrt()));
         for i in 0..3 {
             assert!(
@@ -178,7 +178,7 @@ fn rgbp_codec() {
 }
 
 #[test]
-fn rectangles_are_playcanvas_atlas() {
+fn rectangles_are_the_reference_atlas_layout() {
     let (shiny, rough) = rects();
     let r = |x, y, w, h| Rect { x, y, w, h };
     assert_eq!(
@@ -246,7 +246,7 @@ fn a_plain_sky_stays_plain() {
     }
 }
 
-/// The atlas is in game space: PlayCanvas's cube direction `e` is game direction `(-e.x, e.y, -e.z)`.
+/// The atlas is in game space: the `.pcenv`'s cube direction `e` is game direction `(-e.x, e.y, -e.z)`.
 #[test]
 fn the_atlas_is_in_game_space() {
     // The cube's +x face bright: game -x.
@@ -321,12 +321,12 @@ fn committed_sky_file_is_the_pcenv() {
     }
 }
 
-/// The atlas is PlayCanvas's own (TS-made goldens: texels of the atlas PlayCanvas makes of the committed `.pcenv`
+/// The atlas matches PlayCanvas 2.23.3's (goldens: texels of the atlas it made of the committed `.pcenv`
 /// on the GPU, `tests/fixtures/envconv/pc-atlas-samples.txt`). The rough levels and the larger shiny ones agree
 /// within a few per cent; the two smallest shiny levels (32 × 16 and 16 × 8, read only by far or tightly curved
 /// mirror-like surfaces) take the source's mipmap by a footprint worked out on the CPU, not the GPU's own.
 #[test]
-fn the_atlas_is_playcanvas() {
+fn the_atlas_matches_the_gpu_goldens() {
     let pcenv = std::fs::read(super::super::pcenv_path()).expect("the .pcenv");
     let env = read_pcenv(&pcenv).unwrap();
     let source = lighting_source(&env.cube);

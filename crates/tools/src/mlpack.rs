@@ -1,4 +1,4 @@
-//! The model files our own runtime reads (`crates/client/ml`, RUST-PLAN.md 5): a shipped ONNX graph's weights pulled
+//! The model files our own runtime reads (`crates/client/ml`): a shipped ONNX graph's weights pulled
 //! out by name into one flat file, every tensor on a 256-byte boundary so it goes to a GPU buffer as it is (or in
 //! chunks, streamed). No graph: the runtime is hand-written for the one architecture. Used by `cargo ml-pack`.
 //!
@@ -369,7 +369,7 @@ fn byte_level() -> HashMap<char, u8> {
 }
 
 /// The vocabulary as bytes (`vocab`, every token's bytes one after another, and `vocab_at`, `n + 1` u32 starts):
-/// enough to show the spike's text (ML-03 brings the tokenizer). Added tokens are kept as their text.
+/// enough to show the spike's text. Added tokens are kept as their text.
 pub fn vocab(tokenizer_json: &str, n: usize) -> Result<Vec<Packed>, String> {
     let j: serde_json::Value =
         serde_json::from_str(tokenizer_json).map_err(|e| format!("tokenizer.json: {e}"))?;
@@ -416,7 +416,7 @@ pub fn vocab(tokenizer_json: &str, n: usize) -> Result<Vec<Packed>, String> {
     ])
 }
 
-/// The tokenizer's binary rank table (`client_ml::llm::tokenizer` reads it; RUST-PLAN.md 5: parsing the 3.3 MB
+/// The tokenizer's binary rank table (`client_ml::llm::tokenizer` reads it: parsing the 3.3 MB
 /// `tokenizer.json` at run time costs time and memory). Little-endian: `b"LLTK"`, u32 version, u32 ids (at most
 /// 65,536); 256 × u16 the byte-level ids of the bytes; u32 merges, each u16 left, u16 right, u16 merged (the rank is
 /// the index);

@@ -65,7 +65,7 @@ pub fn points_on_a_line(text: &str) -> String {
 
 /// Writes the override pack `packs/<pack>/manifest.json` and lists it in the base manifest's `packs`; its path.
 /// `entries` is [(key, fields)], e.g. {url, materials, motions, paint}. The game keeps the `vary` of the
-/// entry it overrides (registry.ts `extended`); any other fields of that entry are copied, read from the
+/// entry it overrides (`client_base::assets_registry`'s `extended`); any other fields of that entry are copied, read from the
 /// manifests now so the copy can't go stale. A key with no entry below is written as it is. Entries of the
 /// pack that aren't given are kept. A key must be `known` (`build_keys`) or one of `code`.
 pub fn write_pack(

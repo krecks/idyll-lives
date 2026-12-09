@@ -1,4 +1,4 @@
-//! `cargo built-dump <out dir>` (was `tools/built/{dump,samples,glb}.ts`): the built world's samples, made by the game's
+//! `cargo built-dump <out dir>`: the built world's samples, made by the game's
 //! own generators (`client-scene`: `HousePlanner::build`, the street's silhouettes, `far_house` and `far_look`,
 //! `TownStreet`, `dress_building`, `write_fences`, `paint_car`), each as the meshes one frame draws of it, written as a
 //! `.glb` a sample and `built.json`, which lists them, for `cargo check-glb --built <out dir>`.
@@ -50,7 +50,7 @@ use serde_json::{Value, json};
 pub const USAGE: &str =
     "usage: cargo built-dump <out dir>   (then cargo check-glb --built <out dir>)";
 
-// ---- the glb writer (was glb.ts) ------------------------------------------------------------------------
+// ---- the glb writer ------------------------------------------------------------------------------------
 
 #[derive(Clone, PartialEq)]
 pub enum Extra {
@@ -289,7 +289,7 @@ struct Placed {
 }
 
 /// A geometry as a dumped mesh: its vertices placed, then mirrored in z as the world root mirrors them (the geometry is
-/// first rounded to float32, as the TS's is).
+/// first rounded to float32).
 fn mesh_of(name: &str, material: &str, geo: &Geo, extras: Extras, cut: bool, at: Placed) -> Mesh {
     let n = geo.vertex_count();
     let (mut positions, mut normals) = (vec![0f32; n * 3], vec![0f32; n * 3]);
@@ -1301,7 +1301,7 @@ fn house_samples(plan: &Plan, c: &Content) -> Result<Vec<Sample>, String> {
         for part in &built.parts {
             near.push(part_mesh(part, vec![storey.clone()], at));
         }
-        // (The TS lists each door leaf's parts in `parts` after the others: here they are the doors'.)
+        // (Each door leaf's parts in `parts` after the others.)
         for door in &built.doors {
             for part in &door.parts {
                 near.push(part_mesh(

@@ -20,5 +20,5 @@ meshopt = "0.7"
 regex = "1"
 sha2 = "0.10"
 ureq = "3"
-# The GPU-ready texture copies (BC7 in KTX2) are zstd-supercompressed; the client reads them with `ruzstd` (OD-10).
+# The GPU-ready texture copies (BC7 in KTX2) are zstd-supercompressed; the client reads them with `ruzstd`.
 zstd = { version = "0.13", default-features = false }
