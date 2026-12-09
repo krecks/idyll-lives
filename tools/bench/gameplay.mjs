@@ -67,7 +67,7 @@
  *                              bench-results/.dist and reused while its inputs are the same), served by `cargo serve --dir`;
  *                              its textures are the sources unless `--assets prod`
  *
- * The client's page (`/rs/`, a bench build: `cargo client-loader --dev --bench`, or `--prod`; its models served from
+ * The client's page (`/`, a bench build: `cargo client-loader --dev --bench`, or `--prod`; its models served from
  * `web/.assets/out`). The steady stage reads `.hud-root`, `.speeds button`, the speed keys, `__gameStats`, `__osw` and
  * `__memCensus`.
  */
@@ -806,7 +806,7 @@ async function runOnce(n) {
     raw({ type: 'net', ...r, failed: e.errorText });
   });
 
-  const url = `${base.replace(/\/rs\/?$/, '')}/rs/?${new URLSearchParams({ opt: rs.opt })}&gpustats`;
+  const url = `${base.replace(/\/rs\/?$/, '')}/?${new URLSearchParams({ opt: rs.opt })}&gpustats`;
   const menuUp = () => page.waitForFunction(() => !!document.querySelector('.main-menu, .menu') && !document.querySelector('.loading'), null, { timeout: startupTimeout * 1000, polling: 100 });
 
   try {

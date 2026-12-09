@@ -1,7 +1,7 @@
 /**
  * A site built for the benchmark (`cargo site --bench`: the Rust client with the bench hooks; no voice or language
  * model copied, no licence file), built once per content and reused:
- * `bench-results/.dist/<key>/`, the key a hash of the tree's crates/, patches/, Cargo.*, web/public and web/rs (their
+ * `bench-results/.dist/<key>/`, the key a hash of the tree's crates/, patches/, Cargo.*, web/public and web/pages (their
  * git trees, the uncommitted changes, the untracked files), the git-ignored bench scenes and how it was built. The
  * textures stay as their sources by default (`LL_ASSETS=source`, `assets: 'source'`): pictures compare pixel for pixel
  * with the dev server's, and a worktree with no `web/.assets` cache doesn't encode every texture first; `assets: 'prod'`
@@ -28,7 +28,7 @@ const MAX_AGE_DAYS = 7;
 /** What the key is made of besides the tree: bump it when what a build holds changes. */
 const RECIPE = 'bench-3';
 /** The tree's folders and files a build is made from: the Rust client with everything it builds on, and the files it ships. */
-const INPUTS = ['crates', 'patches', 'Cargo.toml', 'Cargo.lock', 'web/public', 'web/rs'];
+const INPUTS = ['crates', 'patches', 'Cargo.toml', 'Cargo.lock', 'web/public', 'web/pages'];
 
 const git = (tree, args) => {
   const r = spawnSync('git', ['-C', tree, ...args], { encoding: 'buffer', maxBuffer: 1 << 30 });

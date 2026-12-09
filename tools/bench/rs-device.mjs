@@ -101,7 +101,7 @@ for (const thread of threads) {
   page.on('console', (m) => logs.push(m.text()));
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
 
-  await page.goto(`${server.url}/rs/?probe=device${suffix}`);
+  await page.goto(`${server.url}/?probe=device${suffix}`);
   let p = await until(page, 'p.frames >= 1', 20_000);
   if (!p) {
     ok('the client starts and draws', false, logs);
@@ -163,7 +163,7 @@ for (const thread of threads) {
   {
     const hi = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
     const hp = await hi.newPage();
-    await hp.goto(`${server.url}/rs/?probe=device${suffix}`);
+    await hp.goto(`${server.url}/?probe=device${suffix}`);
     let q = await until(hp, 'p.canvas[0] === 2560', 20_000);
     ok('a 1440-line canvas at the 1080 setting draws 1920 × 1080', q && q.stats.renderWidth === 1920 && q.stats.renderHeight === 1080 && q.stats.renderScale === 0.75, q?.stats);
     await hp.keyboard.press('KeyC');
@@ -178,7 +178,7 @@ for (const thread of threads) {
     const errors = [];
     dp.on('pageerror', (e) => errors.push(e.message));
     dp.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-    await dp.goto(`${server.url}/rs/?probe=device&diag=${d}${suffix}`);
+    await dp.goto(`${server.url}/?probe=device&diag=${d}${suffix}`);
     let q = await until(dp, 'p.frames >= 1', 20_000);
     const expect = d === 'nowarm' ? [] : d.split(',');
     let pass = q && JSON.stringify(q.diag) === JSON.stringify(expect) && errors.length === 0;
@@ -209,7 +209,7 @@ if (threads.includes('main')) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined }));
   const page = await context.newPage();
-  await page.goto(`${server.url}/rs/?probe=device&thread=main`);
+  await page.goto(`${server.url}/?probe=device&thread=main`);
   const said = await page
     .waitForFunction(() => document.getElementById('boot')?.className === 'refused' && document.body.innerText, null, { timeout: 20_000 })
     .then((h) => h.jsonValue())

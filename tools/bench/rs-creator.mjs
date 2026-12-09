@@ -63,7 +63,7 @@ async function run(client) {
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
   const query = [`code=${encodeURIComponent(code)}`, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`];
   if (thread === 'main') query.push('thread=main');
-  await page.goto(`${base}/rs/?${query.join('&')}`);
+  await page.goto(`${base}/?${query.join('&')}`);
   await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 200 });
   await page.waitForTimeout(1000);
   await page.getByText('New game', { exact: true }).click();

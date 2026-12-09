@@ -55,7 +55,7 @@
  *     --thread main            the client on the page's main thread (default its worker)
  *     --newgame                through New game's five steps (U-07), `--world`, `--options`, `--code` taken
  *
- * The page is `/rs/` (a bench build). Where the camera opens the game is kept per run (`camera`, `__camera`); the
+ * The page is `/` (a bench build). Where the camera opens the game is kept per run (`camera`, `__camera`); the
  * residents and their homes from the session (`__osw`), the homes for sale not said.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -135,7 +135,7 @@ const rsInGame = (page) =>
 /** One visit by Continue: boot to the menu, a save imported, Continue to the game (ms each). */
 async function visitRs(page, cdp) {
   const now = () => page.evaluate(() => performance.now());
-  await page.goto(`${base}/rs/?${new URLSearchParams({ opt: rs.opt })}`);
+  await page.goto(`${base}/?${new URLSearchParams({ opt: rs.opt })}`);
   await page.waitForFunction(() => !!document.querySelector('.menu') && !!document.querySelector('.backdrop') && !document.querySelector('#boot') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 100 });
   const boot = await now();
   await page.waitForTimeout(1500);
@@ -173,7 +173,7 @@ async function visit(page, cdp) {
     for (const e of (await page.evaluate(async () => (await window.__perfReport?.()).entries).catch(() => null)) ?? []) entries.set(`${e.name}@${e.start}`, e);
   };
   const polling = setInterval(() => void keep(), 1000);
-  await page.goto(`${base}/rs/?${[query, `random=${seed}`, `opt=${encodeURIComponent(rs.opt)}`, flag('thread', 'worker') === 'main' ? 'thread=main' : ''].filter(Boolean).join('&')}`);
+  await page.goto(`${base}/?${[query, `random=${seed}`, `opt=${encodeURIComponent(rs.opt)}`, flag('thread', 'worker') === 'main' ? 'thread=main' : ''].filter(Boolean).join('&')}`);
   await page.waitForFunction(() => !!document.querySelector('.menu') && !!document.querySelector('.backdrop') && !document.querySelector('#boot') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 100 });
   const boot = await now();
   await keep();

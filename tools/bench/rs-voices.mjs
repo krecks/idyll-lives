@@ -63,7 +63,7 @@ if (llm) {
 await page.evaluate((writer) => {
   localStorage.setItem('open-sims-wasm.settings', JSON.stringify({ voices: true, voiceDevice: 'auto', subtitles: true, voiceWriter: writer, settingsVersion: 3 }));
 }, llm ? 'llm' : 'lines');
-await page.goto(`${server.url}/rs/?lot=1${flag('thread', 'worker') === 'main' ? '&thread=main' : ''}`);
+await page.goto(`${server.url}/?lot=1${flag('thread', 'worker') === 'main' ? '&thread=main' : ''}`);
 let revealed = false;
 for (const end = Date.now() + 120_000; Date.now() < end && !revealed; ) {
   revealed = await page.evaluate(async () => typeof window.__voices?.stats === 'function' && (await window.__gameStats()).session?.revealed === true).catch(() => false);

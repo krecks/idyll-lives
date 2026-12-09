@@ -4563,7 +4563,14 @@ fn layout(
                 }
             }
         }
-        let Some(facing) = facing else { continue };
+        let facing = match facing {
+            Some(f) => f,
+            // (A town with no street at all — a lone lot, the bench states' — faces -z: its share, the porch and the
+            // dressing of the lot in view, is drawn for it as for any other. A town with streets leaves a plot none
+            // of them gives a side to out, as before.)
+            None if streets.is_empty() => 0.0,
+            None => continue,
+        };
         let turned = facing % 2.0 == 1.0;
         let lr = local_rect(turned, rect_of(info));
         let plot = PlotInfo {

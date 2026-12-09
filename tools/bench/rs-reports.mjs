@@ -1,5 +1,5 @@
 /**
- * Debug reports off the game on the Rust client (D-02C; `/rs/`, a bench build: `cargo client-loader --dev --bench`; `cargo
+ * Debug reports off the game on the Rust client (D-02C; `/`, a bench build: `cargo client-loader --dev --bench`; `cargo
  * assets`' output in web/.assets/out; a server with the `/__debug/*` endpoints: `cargo serve`): F8 on the main menu (a
  * basic report: no save, no `newgame.json`), F8 on each of New game's five steps (`newgame.json` with that step),
  * each step's report reopened with `?debugReport=<name>` (step 1 at step 1 with its land, the others at step 2 with
@@ -54,7 +54,7 @@ const open = async (query) => {
   page = await context.newPage();
   page.on('console', (m) => logs.push(m.text()));
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
-  await page.goto(`${server.url}/rs/?${opt}${query ? `&${query}` : ''}`);
+  await page.goto(`${server.url}/?${opt}${query ? `&${query}` : ''}`);
 };
 /** F8 pressed; the new report's folder, its report and its `newgame.json` (null: none) once its toast says where. */
 const report = async (press = () => page.keyboard.press('F8')) => {

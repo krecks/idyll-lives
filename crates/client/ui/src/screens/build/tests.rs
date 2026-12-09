@@ -473,6 +473,15 @@ fn the_catalog_is_in_the_mirror_and_a_tile_picks_its_item() {
     });
     page.step(50.0);
     page.node("In hand");
+    // Its card's turntable: an image named "Preview", the one the bench's tools drag to turn it (and the one a
+    // screen reader reads: the mirror's element takes its name from this attribute).
+    let preview = page.node("Preview");
+    assert_eq!(page.attr("Preview", "role").as_deref(), Some("img"));
+    assert!(
+        preview.rect[2] > 0.0 && preview.rect[3] > 0.0,
+        "{:?}",
+        preview.rect
+    );
     page.click("Put it back");
     assert!(page.called("cancel_placing"));
 }

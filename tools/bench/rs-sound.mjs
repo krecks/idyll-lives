@@ -38,7 +38,7 @@ for (const thread of threads) {
     if (!pass) failed++;
     console.log(`${pass ? 'ok  ' : 'FAIL'} ${thread.padEnd(6)} ${name}${pass ? '' : `: ${JSON.stringify(got)?.slice(0, 900)}`}`);
   };
-  const url = `${server.url}/rs/?lot=1${thread === 'main' ? '&thread=main' : ''}`;
+  const url = `${server.url}/?lot=1${thread === 'main' ? '&thread=main' : ''}`;
   const sound = () => page.evaluate(async () => (await window.__gameStats()).session?.sound ?? null);
   async function until(test, ms = 20_000) {
     let s = null;

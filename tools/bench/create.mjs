@@ -79,7 +79,7 @@
  *     --port 5184 | --url <u>                a dev server on the port (started if none answers), or one already running
  *     --out <dir>                            default bench-results/create-<time>/
  *
- * The page is `/rs/` (a bench build: `cargo client-loader --dev --bench`), its models from `cargo assets`' output
+ * The page is `/` (a bench build: `cargo client-loader --dev --bench`), its models from `cargo assets`' output
  * (web/.assets/out) as `rs-newgame.mjs` serves them. Its stage (steps 3 to 5) is moved by the player's own drags, wheel
  * and Home key (`closeTo`). Needs Playwright like render.mjs (`PLAYWRIGHT=<path to playwright/index.mjs>`).
  */
@@ -1165,7 +1165,7 @@ try {
     page.on('pageerror', (e) => console.error(`page error: ${e.message}`));
     const query = worldQuery.filter(Boolean).join('&');
     const thread = flag('thread', 'worker') === 'main' ? 'thread=main' : '';
-    await page.goto(`${base}/rs/?${[query, thread, `random=${seed}`, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}`);
+    await page.goto(`${base}/?${[query, thread, `random=${seed}`, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}`);
     await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 200 });
     await page.waitForTimeout(1500);
     await page.getByText('New game', { exact: true }).click();

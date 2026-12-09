@@ -60,7 +60,7 @@ for (let run = 0; run < runs; run++) {
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
   const base = `http://localhost:${files.port}/`;
   const query = new URLSearchParams({ probe: 'assets', base, list: list === 'all' ? 'all' : `${base}list.json`, ...(thread === 'main' ? { thread: 'main' } : {}) });
-  await page.goto(`${server.url}/rs/?${query}`);
+  await page.goto(`${server.url}/?${query}`);
   await page.waitForFunction(() => { try { return JSON.parse(document.title).ready; } catch { return false; } }, null, { timeout: 180_000, polling: 100 }).catch(() => {});
   const p = await page.evaluate(() => JSON.parse(document.title)).catch(() => null);
   await page.close();

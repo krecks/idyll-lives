@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Profiles the game itself (not the fixed-camera render bench): opens `/rs/?lot=1&state=<name>&profile` (a
+ * Profiles the game itself (not the fixed-camera render bench): opens `/?lot=1&state=<name>&profile` (a
  * `cargo client-loader --dev --bench` build; WebGPU only; its compressed assets by `?opt=`),
  * plays for `--secs` seconds at a game speed, and collects `window.__perfReport()` (spans, long
  * tasks, frames the display dropped, each named by the phase it happened in) plus its own frame
@@ -66,8 +66,8 @@ const query = [
 ]
   .filter(Boolean)
   .join('&');
-console.log(`opening ${base}/rs/?${query} …`);
-await page.goto(`${base}/rs/?${query}`);
+console.log(`opening ${base}/?${query} …`);
+await page.goto(`${base}/?${query}`);
 
 // The game screen is up once its session is shown (polled: Playwright takes an async test's Promise as true at once).
 for (const end = Date.now() + 180_000; ; await page.waitForTimeout(250)) {

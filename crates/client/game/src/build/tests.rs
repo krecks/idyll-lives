@@ -549,3 +549,84 @@ fn bodies_stand_across_tiles_as_the_ts() {
         }
     }
 }
+
+// A gate goes onto the edge under the pointer by a click and by a drag: the drag used to preview a gate and build
+// nothing (and, taken by nobody, it panned the camera instead).
+#[test]
+fn a_gate_goes_down_on_release_by_a_click_and_by_a_drag() {
+    let mut rig = village();
+    let world = rig.session.world.clone().unwrap();
+    let mut b = BuildBuy::new(rig.session.content.clone());
+    b.set_structure(&world);
+    let game = &mut rig.session.game;
+    game.place.storey = 0.0;
+    set(
+        game,
+        &json!({ "mode": "build", "buildTab": "build", "buildTool": "gate" }),
+    );
+    let mut out = Vec::new();
+    let (from, to) = ([608.5, 545.0], [610.5, 545.0]);
+    assert!(
+        b.press(Some(from), [0.0, 0.0], game, &mut out),
+        "the press is taken"
+    );
+    assert!(out.is_empty(), "the press builds nothing");
+    b.release(Some(to), true, game, &mut out);
+    let edits: Vec<Value> = out
+        .iter()
+        .flat_map(|e| match e {
+            Effect::Send(Command::Build { edits, .. }) => serde_json::to_value(edits)
+                .unwrap()
+                .as_array()
+                .cloned()
+                .unwrap(),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(edits.len(), 1, "{edits:?}");
+    assert_eq!(edits[0]["kind"], "gate", "{edits:?}");
+}
+
+// The eyedropper over a wall takes its covering, from the ground beside it; a pointer whose ground point is
+// further off than PICK_WALL takes the floor instead (the ported rule: aim at the wall's foot, not its face).
+#[test]
+fn the_eyedropper_takes_a_walls_covering() {
+    let mut rig = village();
+    let mut world = (*rig.session.world.clone().unwrap()).clone();
+    // A wall of the home, given a covering on both faces here (the village's own walls carry none).
+    let mut walls: Vec<_> = world.walls.to_vec();
+    let wall = walls
+        .iter_mut()
+        .find(|w| matches!(w.axis, Axis::H | Axis::V) && w.z > 500.0)
+        .expect("a wall");
+    wall.faces = Some([3.0, 3.0]);
+    let (axis, x, z) = (wall.axis, wall.x, wall.z);
+    world.walls = std::rc::Rc::new(walls);
+    let mut b = BuildBuy::new(rig.session.content.clone());
+    b.set_structure(&world);
+    let near = if axis == Axis::H {
+        [x + 0.5, z + 0.2]
+    } else {
+        [x + 0.2, z + 0.5]
+    };
+    let far = if axis == Axis::H {
+        [x + 0.5, z + 2.0]
+    } else {
+        [x + 2.0, z + 0.5]
+    };
+    let pick = |b: &mut BuildBuy, at: [f64; 2], game: &mut Game| {
+        set(
+            game,
+            &json!({ "mode": "build", "buildTab": "build", "buildTool": "wall", "eyedropper": true }),
+        );
+        game.build.build_look.cover = 0.0;
+        let picked = BuildMode::pick(b, Some(at), None, game);
+        (picked, game.build.build_look.cover)
+    };
+    let (picked, cover) = pick(&mut b, near, &mut rig.session.game);
+    assert!(picked.is_some(), "nothing picked at {near:?}");
+    assert_eq!(cover, 3.0, "{near:?} {axis:?} {x} {z}");
+    // A pointer well away from the wall's foot: not the wall, and the covering left alone.
+    let (_, cover) = pick(&mut b, far, &mut rig.session.game);
+    assert_eq!(cover, 0.0, "{far:?}");
+}

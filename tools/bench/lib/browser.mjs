@@ -31,7 +31,7 @@ export async function playwright() {
 }
 
 /**
- * The client a result row says it measured (the Rust client's page, `/rs/`, from a build with the bench hooks: the only
+ * The client a result row says it measured (the Rust client's page, `/`, from a build with the bench hooks: the only
  * client since X-02); `SCHEMA` is what a row says it was made under (1: before `client` and `schema` existed, absent
  * from the row; 2: `client`, `schema`, no `backend` axis by default).
  */
@@ -208,14 +208,14 @@ export async function serveBuild(where, { prod = false, port } = {}) {
 }
 
 /**
- * A save of the village bench game written by the client itself (`/rs/?lot=1`, the session's `__osw.save`): what a
+ * A save of the village bench game written by the client itself (`/?lot=1`, the session's `__osw.save`): what a
  * check continues from the menu. Resolves the slot's id.
  */
 export async function villageSave(page, base, slot = 'village') {
-  await page.goto(`${base.replace(/\/rs\/?$/, '')}/rs/?lot=1`);
+  await page.goto(`${base.replace(/\/rs\/?$/, '')}/?lot=1`);
   for (const end = Date.now() + 240_000; ; await page.waitForTimeout(250)) {
     if (await page.evaluate(async () => typeof window.__osw?.session === 'function' && (await window.__gameStats()).session?.revealed === true).catch(() => false)) break;
-    if (Date.now() > end) throw new Error('the village game did not come up on /rs/?lot=1');
+    if (Date.now() > end) throw new Error('the village game did not come up on /?lot=1');
   }
   return page.evaluate((s) => window.__osw.save(s), slot);
 }
@@ -236,9 +236,9 @@ function pageKey(url) {
  * done); otherwise a new page, the site's storage cleared first (each a new player's). `done()` closes or resets it.
  */
 export async function openBench(context, base, query, { attached = false, timeoutMs = 240_000, path = '/', key = '__benchReady', newPage = null } = {}) {
-  // (The client's page is `/rs/`; a `base` that already names it is used as it is.)
+  // (The client's page is `/`; a `base` that already names it is used as it is.)
   base = base.replace(/\/rs\/?$/, '');
-  const url = `${base}${path === '/' ? '/rs/' : path}?${query}`;
+  const url = `${base}${path === '/' ? '/' : path}?${query}`;
   if (attached) {
     const want = pageKey(url);
     const kept = context.pages().find((p) => p.url().startsWith(base) && pageKey(p.url()) === want);

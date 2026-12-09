@@ -69,7 +69,7 @@ async function open({ query = '', width = 1500, height = 1000, ratio = 1 }) {
   const logs = [];
   page.on('console', (m) => logs.push(m.text()));
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
-  await page.goto(`${server.url}/rs/?probe=planner${query}`);
+  await page.goto(`${server.url}/?probe=planner${query}`);
   const p = await until(page, 'p.planner && p.planner.open && p.frames >= 3 && p.canvas[0] > 300', 240_000);
   await wait(1200);
   return { context, page, logs, p };

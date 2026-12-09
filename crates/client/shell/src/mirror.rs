@@ -471,7 +471,10 @@ impl Mirror {
                 entry.options = name;
             }
             PATH => {}
-            _ => element.set_attribute("aria-label", &name)?,
+            // (A node that names itself in its attributes (`El::named`, the kit's images and portraits) has said it
+            // above: an empty name must not take that name back, or the element loses it in the browser too.)
+            _ if !name.is_empty() => element.set_attribute("aria-label", &name)?,
+            _ => {}
         }
         if kind == SELECT {
             let chosen = || {

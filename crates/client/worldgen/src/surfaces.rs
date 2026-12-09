@@ -610,6 +610,81 @@ mod tests {
         );
     }
 
+    /// Object types by id, for a handful of shapes.
+    struct Few(Vec<(&'static str, Shape)>);
+
+    impl Shapes for Few {
+        fn object(&self, id: &str) -> Option<std::borrow::Cow<'_, Shape>> {
+            self.0
+                .iter()
+                .find(|(k, _)| *k == id)
+                .map(|(_, s)| std::borrow::Cow::Borrowed(s))
+        }
+        fn radius(&self, def: Option<&Shape>) -> f64 {
+            def.and_then(|d| d.radius).unwrap_or(0.12)
+        }
+    }
+
+    fn top(kind: SurfaceKind, size: (f64, f64), at: (f64, f64)) -> Shape {
+        Shape {
+            footprint: Some((2.0, 1.0)),
+            surface: Some(Surface {
+                height: 0.75,
+                kind: Some(kind),
+                inset: None,
+                size: Some(size),
+                at: Some(at),
+                dressed: None,
+            }),
+            ..Shape::default()
+        }
+    }
+
+    fn kettle() -> Shape {
+        Shape {
+            footprint: Some((1.0, 1.0)),
+            layer: Some(Layer::Surface),
+            radius: Some(0.13),
+            ..Shape::default()
+        }
+    }
+
+    // A thing on a top stands on its middle whatever the top is (a desk's top is shallow, so only its middle band
+    // takes a disc: 0.5 m deep, 0.04 m of margin and a 0.13 m radius leave 8 cm each way).
+    #[test]
+    fn a_kettle_stands_on_the_middle_of_a_desk_and_of_a_table() {
+        let content = Few(vec![
+            ("desk", top(SurfaceKind::Desk, (1.54, 0.5), (0.0, 0.2))),
+            ("table", top(SurfaceKind::Table, (0.84, 0.75), (0.0, 0.1))),
+            ("kettle", kettle()),
+        ]);
+        let desk = Placed {
+            def: "desk".into(),
+            x: 21.0,
+            z: 24.0,
+            ..Placed::default()
+        };
+        let table = Placed {
+            def: "table".into(),
+            x: 21.0,
+            z: 26.0,
+            ..Placed::default()
+        };
+        let objects = vec![desk, table];
+        let kettle = content.object("kettle").unwrap().into_owned();
+        let r = content.radius(Some(&kettle));
+        let desk_top = top_of(&content, &objects[0]).unwrap();
+        let table_top = top_of(&content, &objects[1]).unwrap();
+        let mid = |t: &Top| (t.cx, t.cz);
+        let (dx, dz) = mid(&desk_top);
+        let (tx, tz) = mid(&table_top);
+        assert_eq!(
+            fit_on_top(&content, &objects, dx, dz, r, None).map(|t| (t.hw, t.hd)),
+            Ok((desk_top.hw, desk_top.hd))
+        );
+        assert!(fit_on_top(&content, &objects, tx, tz, r, None).is_ok());
+    }
+
     #[test]
     fn overhang_tiles_none_without_an_overhang() {
         assert!(overhang_tiles(None, 5.0, 5.0, 0.0).is_empty());

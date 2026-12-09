@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Build mode's pictures at a held pose (RUST-PLAN.md R-11): the Rust client's `/rs/?build=<scene>` stages one of
+ * Build mode's pictures at a held pose (RUST-PLAN.md R-11): the Rust client's `/?build=<scene>` stages one of
  * Build mode's previews in the village save's home lot (`lot_view/build_mode.rs`) and says in its title the renderer
  * calls that make it. A picture per scene to judge by eye; checks that the page drew with no WebGPU message, panic or
  * page error.
@@ -64,7 +64,7 @@ for (const scene of scenes) {
   const logs = [];
   page.on('console', (m) => logs.push(m.text()));
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
-  await page.goto(`${server.url}/rs/?${new URLSearchParams({ opt: `http://localhost:${files.port}/`, ...POSE, ...extra, build: scene })}`);
+  await page.goto(`${server.url}/?${new URLSearchParams({ opt: `http://localhost:${files.port}/`, ...POSE, ...extra, build: scene })}`);
   await page.waitForFunction(() => { try { return JSON.parse(document.title).lot.frames > 0; } catch { return false; } }, null, { timeout: 180_000, polling: 100 }).catch(() => {});
   await page.waitForTimeout(1500);
   const said = await title(page);

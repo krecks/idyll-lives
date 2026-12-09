@@ -1,6 +1,6 @@
 //! Start-up (RUST-PLAN.md 1.3, 1.5): isolation first (the client needs `SharedArrayBuffer`; OD-5, no second path),
 //! then the canvas, the threads (`channel.rs`: the modules compiled while they download, the sim worker, the client)
-//! and the page's listeners (`events.rs`). The loading bar in `rs/index.html` shows the steps.
+//! and the page's listeners (`events.rs`). The loading bar in `index.html` shows the steps.
 
 use crate::{channel, events};
 use js_sys::Reflect;
@@ -62,10 +62,9 @@ async fn isolate(window: &Window, document: &Document) -> Result<(), JsValue> {
         return Ok(());
     }
     let workers = navigator.service_worker();
-    let script = web_sys::Url::new_with_base(
-        "../isolation-sw.js",
-        &document.base_uri()?.unwrap_or_default(),
-    )?;
+    // (The page's own folder: the site's root, so the worker's scope covers it under any base.)
+    let script =
+        web_sys::Url::new_with_base("isolation-sw.js", &document.base_uri()?.unwrap_or_default())?;
     if let Err(err) = JsFuture::from(workers.register(&script.href())).await {
         web_sys::console::warn_2(&"[shell] service worker not registered".into(), &err);
         refuse(

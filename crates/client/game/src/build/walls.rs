@@ -1158,6 +1158,16 @@ impl BuildBuy {
             self.hover_move(g, game);
             return true;
         }
+        if building && tool == BuildTool::Gate {
+            // A gate goes onto the edge under the pointer, by a click or by a drag: the press is taken (a drag
+            // that previews a gate never pans the camera) and `release_at` puts it down.
+            (self.pressed, self.dropped) = (true, false);
+            self.fresh = true;
+            self.last_ground = Some(g);
+            self.set_left_drag(false);
+            self.hover_build(g, game);
+            return true;
+        }
         if !Self::drawing(game) {
             return false;
         }
@@ -1193,6 +1203,24 @@ impl BuildBuy {
             self.painting = None;
             self.floor_start = None;
             self.carrying = None;
+            return;
+        }
+        // A gate goes onto the edge under the pointer on release (the press took the gesture, so a click's own
+        // click never comes: a click and a drag both build here).
+        if game.build.build_tool == BuildTool::Gate {
+            if let Some(g) = ground.or(self.last_ground) {
+                self.opening_sel = None;
+                let edits = self.edits(g, game);
+                send(
+                    out,
+                    Command::Build {
+                        household: game.people.home,
+                        edits,
+                    },
+                );
+                self.clear(game);
+                self.hover_build(g, game);
+            }
             return;
         }
         if let Some((tiles, at)) = self.carrying.take() {

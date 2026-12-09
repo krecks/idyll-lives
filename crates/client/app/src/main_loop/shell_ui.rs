@@ -1,5 +1,5 @@
 //! The shell's screens in the game (U-06): `client_ui::screens::shell` driven by the client's loop. On the game's own
-//! page (`/rs/` without a probe's or the bench's keys) the main menu shows first; Continue or Load opens a stored
+//! page (`/` without a probe's or the bench's keys) the main menu shows first; Continue or Load opens a stored
 //! save into the lot view (the session's stand-in until G-10), behind the loading screen; Escape pauses; the pause
 //! menu saves, loads and quits; the game's autosave runs on the setting's timer. Pass 14 draws the interface over
 //! the game's picture (`Lot::draw_top`), its glass from the composed picture; on the menu over the backdrop alone.

@@ -1,4 +1,4 @@
-//! The clips bench (`debug/clips.ts`, `/rs/?dev=clips`): models side by side, each part posed by the clips of its file
+//! The clips bench (`debug/clips.ts`, `/?dev=clips`): models side by side, each part posed by the clips of its file
 //! as the game plays them (`clipBench.ts`'s rules, `client_scene::object_motion::bench`), held at `t` for pictures.
 //! `Spec` is the page's flags and its layout (pure, tested natively); `lot_view::dev_page` places the parts.
 //!

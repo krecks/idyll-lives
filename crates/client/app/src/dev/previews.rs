@@ -1,4 +1,4 @@
-//! The previews bench (`debug/previews.ts`, `/rs/?dev=previews`): eight portraits of looks from fixed seeds and the
+//! The previews bench (`debug/previews.ts`, `/?dev=previews`): eight portraits of looks from fixed seeds and the
 //! catalog's pictures of the shop's first `count` things (or those `ids` names), drawn by the game's own preview
 //! engine (R-20, `lot_view/previews.rs`) and laid out as the TS page's HTML lays them (`previews.html`'s rules).
 //! `Spec` is the flags, `cells` the layout (pure, tested natively).

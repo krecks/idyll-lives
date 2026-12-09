@@ -3,11 +3,11 @@
  * Checks G-12 in Chromium on the Rust client (RUST-PLAN.md 8.3): the director, walk mode, the bubbles and Build
  * mode's room tags over the village save.
  *
- * 1. `/rs/?lot=1` (the game at once): left alone, the director takes the camera (a shot); any key gives it back.
+ * 1. `/?lot=1` (the game at once): left alone, the director takes the camera (a shot); any key gives it back.
  *    Walk mode as the first of the household: W held steers them (they move), a drag looks round (the picture
  *    turns), Escape leaves it. Build mode's Home tab tints the rooms' floors and tags them. Time runs on until a
  *    resident has a bubble over them.
- * 2. `/rs/` (the menu, U-06's screens): the village save imported and continued; the bubbles drawn by the interface
+ * 2. `/` (the menu, U-06's screens): the village save imported and continued; the bubbles drawn by the interface
  *    over the game, and the room tags in Build mode's Home tab (pictures with `--out`).
  *
  *   cargo client-loader --dev --bench && bun tools/bench/rs-overlays.mjs [--port 5633] [--url http://…] [--out <dir>] [--headed]
@@ -75,7 +75,7 @@ await page.goto(`${server.url}/menu/still.jpg`);
 }
 
 // ---- 1. The game at once ----
-await page.goto(`${server.url}/rs/?lot=1`);
+await page.goto(`${server.url}/?lot=1`);
 let s = await until((s) => s?.revealed === true, 120_000);
 ok('the village save is shown', s?.revealed === true, logs.slice(-10));
 // Left alone (no input since the reveal), the director takes the camera.
@@ -159,7 +159,7 @@ await context.close();
 context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2 });
 page = await context.newPage();
 listen();
-await page.goto(`${server.url}/rs/?measure=1`);
+await page.goto(`${server.url}/?measure=1`);
 await page.getByRole('button', { name: 'Load game' }).waitFor({ timeout: 120_000 });
 await page.getByRole('button', { name: 'Load game' }).click();
 const chooser = page.waitForEvent('filechooser', { timeout: 20_000 });

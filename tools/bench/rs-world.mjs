@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * The Rust client's world build pipeline (RUST-PLAN.md R-19) in Chromium's WebGPU: on `/rs/` with the village save,
+ * The Rust client's world build pipeline (RUST-PLAN.md R-19) in Chromium's WebGPU: on `/` with the village save,
  * a world the simulation sends for an opened door is patched into the lot on screen (no build), and the roaming
  * camera settling on another lot has that lot built in the first one's place (`?focus=any`: any lot opens). Reads
  * the lot's report in the title (bench build): `world.built`, `patched`, `patchedThings`, `focusSwitches`
@@ -63,7 +63,7 @@ const query = new URLSearchParams({
   focus: 'any',
   ...(flag('thread', 'worker') === 'main' ? { thread: 'main' } : {}),
 });
-await page.goto(`${server.url}/rs/?${query}`);
+await page.goto(`${server.url}/?${query}`);
 const title = () => page.evaluate(() => { try { return JSON.parse(document.title); } catch { return null; } });
 const until = async (test, ms) => {
   const end = Date.now() + ms;
@@ -131,7 +131,7 @@ await page.close();
 const idle = await browser.newPage({ viewport: { width, height } });
 idle.on('console', (m) => logs.push(m.text()));
 idle.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
-await idle.goto(`${server.url}/rs/?${new URLSearchParams({ opt: `http://localhost:${files.port}/`, lot: '1', diag: 'nosims' })}`);
+await idle.goto(`${server.url}/?${new URLSearchParams({ opt: `http://localhost:${files.port}/`, lot: '1', diag: 'nosims' })}`);
 const read = () => idle.evaluate(() => { try { return JSON.parse(document.title); } catch { return null; } });
 await idle.waitForFunction(() => { try { return JSON.parse(document.title).lot.frames > 0; } catch { return false; } }, null, { timeout: 180_000, polling: 100 });
 await idle.waitForTimeout(3000);

@@ -56,7 +56,7 @@ rustup toolchain install       # in the repo: the pinned toolchain, as CI does
 cargo install wasm-bindgen-cli --version 0.2.130
 cargo fetch-voice && cargo fetch-llm   # the voice and language models (not in git)
 cargo client-loader --dev     # the client's wasm into web/.rs (--dev: no fat LTO, no wasm-opt; drop it for release)
-cargo serve                   # http://localhost:5173/rs/, with the isolation headers and the /__debug endpoints
+cargo serve                   # http://localhost:5173/, with the isolation headers and the /__debug endpoints
 ```
 
 `cargo fetch-voice` and `cargo fetch-llm` download the voice model (398 MB as published, its weights stored in 8 bits as 99 MB) and the language model (294 MB of weights as published, repacked to 228 MB without changing what it computes, stored gzipped as 196 MB) into `web/public/voice/` and `web/public/llm/`; `cargo ml-pack llm|tokenizer|tts` packs them for the client. Every file is pinned and checked by SHA-256, and files already there are kept.
@@ -110,7 +110,7 @@ From the repo root: `cargo fmt --all` (CI checks the code is formatted) and `car
 | `?lightmix=sun,sky,env` | Bench builds only: scales the look's sun, sky fill and environment light (1 each), to compare one at a time |
 | `?state=<name>`, `?debugReport=<name>` | `cargo serve` only: starts in a game state written by the simulation's tests (`DUMP_STATES=1 cargo test`), or in a saved debug report |
 
-Dev builds also have pages of their own: `/rs/?gallery=1` (every model) and `/rs/?dev=characters|clips|poses|previews` (the residents, their animations, portraits and catalog pictures); the main menu's Inspect models opens one model at a time with the glTF gate's report. Their flags are in [tools/bench/README.md](tools/bench/README.md).
+Dev builds also have pages of their own: `/?gallery=1` (every model) and `/?dev=characters|clips|poses|previews` (the residents, their animations, portraits and catalog pictures); the main menu's Inspect models opens one model at a time with the glTF gate's report. Their flags are in [tools/bench/README.md](tools/bench/README.md).
 
 ## Architecture
 

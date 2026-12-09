@@ -61,7 +61,7 @@ async function open({ width = 1600, height = 1000, ratio = 1, query = '' }) {
   const logs = [];
   page.on('console', (m) => logs.push(m.text()));
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
-  await page.goto(`${server.url}/rs/?probe=kit${query}`);
+  await page.goto(`${server.url}/?probe=kit${query}`);
   const p = await until(page, 'p.kit && p.frames >= 1 && p.canvas[0] > 300 && k.icons > 0', 60_000);
   await wait(600);
   return { context, page, logs, p };

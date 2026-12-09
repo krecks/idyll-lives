@@ -2,6 +2,12 @@
 
 All notable changes to Idyll Lives. Versions follow [semantic versioning](https://semver.org); each release is a git tag `vX.Y.Z`.
 
+## Unreleased
+
+- **The game is at the site's root:** https://krecks.github.io/idyll-lives/ opens the game; the old `/rs/` address sends you on to it.
+- **Build mode fixes:** a moved thing shows its ghost again when picked up a second time, a gate goes down by a drag as well as a click (a drag had only panned the camera), and named pictures in the menus keep their names for screen readers.
+- **A porch and garage on a lone lot:** a lot the town gives no street side now draws its porch and garage.
+
 ## 0.10.2 — 2026-12-07
 
 - **The renderer is all the game's own:** the camera controls, matrix maths, mesh builders, particles, image processing, FXAA and the sky's lighting are rewritten from scratch from the textbook methods, so no third-party engine code is left in the game.

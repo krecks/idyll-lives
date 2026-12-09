@@ -3,7 +3,7 @@
  * Checks the Rust client's persistence (RUST-PLAN.md A-06) in Chromium:
  *
  * 1. A round trip: a save of the village (`lib/browser.mjs` `villageSave`), two settings and a tag filter as the
- *    game stores them and a key a later build would add written into them. The client's probe (`/rs/?probe=persist`,
+ *    game stores them and a key a later build would add written into them. The client's probe (`/?probe=persist`,
  *    a bench build: `crates/client/app/src/main_loop/persist_probe.rs`) reports what it read of them, continues that
  *    save, plays it, saves it into a new slot and the game's autosave, keeps the home as a blueprint, changes two
  *    settings and a filter, exports the save and keeps a menu still; the unknown keys are kept, and a reloaded page
@@ -30,7 +30,7 @@ const { browser } = await launch({ headless: !args.includes('--headed') });
 const base = server.url;
 const threads = flag('threads', 'worker,main').split(',');
 /** The Rust client's page in a thread mode. */
-const rsPage = (thread, query) => `${base}/rs/?${query}${thread === 'main' ? '&thread=main' : ''}`;
+const rsPage = (thread, query) => `${base}/?${query}${thread === 'main' ? '&thread=main' : ''}`;
 
 let failed = 0;
 const checkOne = (name, ok, got) => {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * The Rust client's street streaming on the roam camera (RUST-PLAN.md R-17): `/rs/?bench=village&cam=roam` (the
+ * The Rust client's street streaming on the roam camera (RUST-PLAN.md R-17): `/?bench=village&cam=roam` (the
  * village is a big world: its street streams round the camera; `?focus=any` also opens the lots it stops over), the
  * page's title sampled every 100 ms for `--secs` (default 40): the street's chunks, groups, far groups, swaps, uploads
  * (bytes of the last frame that uploaded, the most a frame took), the planning's longest chunk, the focus switches,
@@ -35,7 +35,7 @@ page.on('console', (m) => {
 });
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 const query = new URLSearchParams({ bench: 'village', cam: flag('cam', 'roam'), hour: '13', quality: 'medium', opt: flag('opt', 'http://localhost:5399/'), ...extra });
-await page.goto(`${server.url}/rs/?${query}`);
+await page.goto(`${server.url}/?${query}`);
 const title = () => page.evaluate(() => { try { return JSON.parse(document.title); } catch { return null; } });
 await page.waitForFunction(() => { try { return JSON.parse(document.title).lot.frames > 0; } catch { return false; } }, null, { timeout: 180_000, polling: 100 });
 const t0 = Date.now();

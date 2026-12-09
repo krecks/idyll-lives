@@ -37,7 +37,7 @@ for (const thread of threads) {
   page.on('console', (m) => logs.push(m.text()));
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
   const ok = (name, pass, got) => check(thread, name, pass, got);
-  await page.goto(`${server.url}/rs/?probe=jobs${thread === 'main' ? '&thread=main' : ''}`);
+  await page.goto(`${server.url}/?probe=jobs${thread === 'main' ? '&thread=main' : ''}`);
   await page.waitForFunction(() => document.title.includes('"done"') || document.title.includes('"error"'), null, { timeout: 60_000, polling: 100 }).catch(() => {});
   let p;
   try {

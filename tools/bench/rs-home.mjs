@@ -50,7 +50,7 @@ const enabled = (re) =>
   });
 const shell = () => page.evaluate(() => (window.__shell ? { fills: window.__shell.setup?.fills, m: window.__shell.measure } : null));
 try {
-  const q = `/rs/?${['measure=1', main ? 'thread=main' : '', 'random=7', `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}`;
+  const q = `/?${['measure=1', main ? 'thread=main' : '', 'random=7', `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}`;
   await page.goto(`${server.url}${q}`);
   await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 200 });
   await page.waitForTimeout(1500);

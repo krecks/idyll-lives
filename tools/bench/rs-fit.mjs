@@ -3,7 +3,7 @@
  * P3 end to end on the Rust client (RUST-PLAN.md 8.1, milestone P3: "a saved game plays from Continue"), in one page
  * as a player goes, through the ARIA mirror with the real mouse and keyboard:
  *
- * 1. A save of the village (`lib/browser.mjs` `villageSave`). On `/rs/` the menu offers Continue for it; Continue
+ * 1. A save of the village (`lib/browser.mjs` `villageSave`). On `/` the menu offers Continue for it; Continue
  *    goes through the loading screen to the game.
  * 2. Session and HUD: the clock runs, a speed key moves `.speeds button[aria-pressed]`, Space holds time; a card opens
  *    its resident's panel; P opens the planner over the game, a block put on the week reaches the simulation, Escape
@@ -50,7 +50,7 @@ const files = Bun.serve({
 const server = await devServer({ url: flag('url', null), port: Number(flag('port', '5560')) });
 const { browser } = await launch({ headless: !args.includes('--headed') });
 const query = new URLSearchParams({ opt: `http://localhost:${files.port}/`, ...(thread === 'main' ? { thread: 'main' } : {}) });
-const PAGE = `${server.url}/rs/?${query}`;
+const PAGE = `${server.url}/?${query}`;
 
 let failed = 0;
 const check = (name, ok, got) => {

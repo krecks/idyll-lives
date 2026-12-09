@@ -75,7 +75,7 @@ async function open({ width, height, ratio, query }) {
   const logs = [];
   page.on('console', (m) => logs.push(m.text()));
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
-  await page.goto(`${server.url}/rs/?probe=ui${query}`);
+  await page.goto(`${server.url}/?probe=ui${query}`);
   const p = await until(page, 'p.ui && p.frames >= 1 && p.canvas[0] > 300', 30_000);
   return { context, page, logs, p };
 }
@@ -380,7 +380,7 @@ if (only.includes('pass14')) {
   {
     const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2 });
     const page = await context.newPage();
-    await page.goto(`${server.url}/rs/?probe=device`);
+    await page.goto(`${server.url}/?probe=device`);
     await until(page, 'p.frames >= 1 && p.canvas[0] > 300', 30_000);
     await wait(1500);
     for (let run = 0; run < 3; run++) {

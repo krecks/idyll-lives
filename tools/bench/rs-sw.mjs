@@ -8,14 +8,14 @@
  * "Allow remote automation"), so steps 1 and 2 only; it keeps the site's worker and caches, so each run needs a new
  * `--port` (a new origin). In each:
  *
- * 1. First visit to `/rs/`: the page, the worker, the page again with `?isolate=1`, then the client's module (the
+ * 1. First visit to `/`: the page, the worker, the page again with `?isolate=1`, then the client's module (the
  *    shell fetches it only once isolated); the page isolated (`crossOriginIsolated`) under the worker
  *    (`navigator.serviceWorker.controller`), the tries let go from its URL.
  * 2. Second load: the build's hashed files (`assets/<name>-<8>.{js,wasm}`) come from its cache: the server is not
  *    asked again for any of those it served.
  * 3. Sweep from the client (A-05B): a stale hashed file planted in `littlelives-data`, the worker stopped (Chromium:
  *    DevTools' `ServiceWorker.stopAllWorkers`; Firefox: the page left 40 s for the browser to stop the idle
- *    worker), `/rs/` opened again: the client's own `bundle.json?v=<build>` is the new worker start's first, which
+ *    worker), `/` opened again: the client's own `bundle.json?v=<build>` is the new worker start's first, which
  *    lets the stale file go and keeps this build's. Step 1 also checks that the client asked for
  *    `bundle.json?v=<build>`. Not in WebKit: its Playwright context drops the site's caches once no page of it is open.
  * 4. Hard reload (Chromium only: DevTools' `Page.reload` with `ignoreCache`, the Shift+reload that bypasses the
@@ -175,7 +175,7 @@ function safariDriver() {
     version: 'Safari (installed)',
     goto: open,
     // (Opening the same URL again only shows its tab: a new load needs another URL.)
-    reload: () => open(`${base}rs/?load=${Date.now()}`),
+    reload: () => open(`${base}?load=${Date.now()}`),
     evaluate: null,
     hard: null,
     // (Its tabs closed by AppleScript; given up after 15 s, when macOS asks the user whether it may.)
@@ -194,14 +194,14 @@ const isolatedSoon = (d) =>
   d.evaluate
     ? until(async () => (await state(d)).isolated && (await state(d)).controller !== null, 'isolated under the worker')
     : // (Safari: the client's module is fetched only once the page is isolated.)
-      until(async () => hashedAsked().some((p) => /^\/assets\/client-[\w-]{8}\.wasm$/.test(p)) || asked.some((p) => p.startsWith('/rs/')), 'the page asked for');
+      until(async () => hashedAsked().some((p) => /^\/assets\/client-[\w-]{8}\.wasm$/.test(p)) || asked.some((p) => p === '/' || p.startsWith('/?')), 'the page asked for');
 
 async function streamChecks(d) {
   const { page, close } = await d.stream();
   asked.length = 0;
   Object.assign(hold, { on: true, path: null, at: [] });
   try {
-    await page.goto(`${base}rs/`);
+    await page.goto(`${base}`);
     const pill = page.locator('.stream[role=status]');
     const seen = await until(async () => (await pill.count()) > 0, 'the stream pill').then(() => true, () => false);
     check('stream: the pill shows on the menu', seen, seen ? await pill.first().textContent() : '');
@@ -230,9 +230,9 @@ for (const name of browsers) {
   const d = name === 'firefox' ? await firefoxDriver() : name === 'safari' ? safariDriver() : await playwrightDriver(name);
   console.log(`-- ${name} ${d.version}`);
   try {
-    // 1. First visit: `/rs/`, the worker, `/rs/?isolate=1`, then the client's module (only fetched once isolated).
+    // 1. First visit: `/`, the worker, `/?isolate=1`, then the client's module (only fetched once isolated).
     asked.length = 0;
-    await d.goto(`${base}rs/`);
+    await d.goto(`${base}`);
     await until(async () => hashedAsked().some((p) => /^\/assets\/client-[\w-]{8}\.wasm$/.test(p)), "the client's module asked for");
     // (The client reads `bundle.json` by the build's id, A-05B: the request the service worker sweeps by.)
     const bundleAsked = await until(async () => asked.includes(`/bundle.json?v=${build}`), 'the client asking for bundle.json').then(
@@ -240,8 +240,8 @@ for (const name of browsers) {
       () => false,
     );
     check(`first visit: the client asked for bundle.json?v=${build}`, bundleAsked, asked.filter((p) => p.startsWith('/bundle')).join(' ') || 'never');
-    const order = ['/rs/', '/isolation-sw.js', '/rs/?isolate=1'].map((p) => asked.indexOf(p));
-    check('first visit: registered, reloaded once, the client started', order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])) && !asked.includes('/rs/?isolate=2'), asked.slice(0, 6).join(' '));
+    const order = ['/', '/isolation-sw.js', '/?isolate=1'].map((p) => asked.indexOf(p));
+    check('first visit: registered, reloaded once, the client started', order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])) && !asked.includes('/?isolate=2'), asked.slice(0, 6).join(' '));
     if (d.evaluate) {
       await isolatedSoon(d);
       const first = await state(d);
@@ -254,7 +254,7 @@ for (const name of browsers) {
     // 2. Second load.
     asked.length = 0;
     await d.reload();
-    await until(async () => asked.some((p) => p.startsWith('/rs/')), 'the page asked for again');
+    await until(async () => asked.some((p) => p === '/' || p.startsWith('/?')), 'the page asked for again');
     await sleep(5000);
     // (A file the first visit did not ask for may come now: WebKit starts the sound only on the reload.)
     const again = hashedAsked().filter((p) => served.has(p));
@@ -281,7 +281,7 @@ for (const name of browsers) {
           await sleep(40_000);
         }
         asked.length = 0;
-        await d.goto(`${base}rs/`);
+        await d.goto(`${base}`);
         const gone = await until(
           async () => !(await d.evaluate(async () => !!(await (await caches.open('littlelives-data')).match('/assets/stale-AAAAAAAA.js')))),
           'the stale file let go',
@@ -300,7 +300,7 @@ for (const name of browsers) {
     if (d.hard) {
       asked.length = 0;
       await d.hard();
-      await until(async () => asked.includes('/rs/?isolate=1'), 'the reload for isolation');
+      await until(async () => asked.includes('/?isolate=1'), 'the reload for isolation');
       await isolatedSoon(d);
       const hard = await state(d);
       check('hard reload: not controlled, reloaded once, isolated again', hard.isolated && hard.controller !== null && !hard.url.includes('isolate='), JSON.stringify(hard));

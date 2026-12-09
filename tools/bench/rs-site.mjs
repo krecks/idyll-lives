@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * The built site (`cargo site`) as Pages serves it: only what `web/.site` holds, by a plain static server that counts
- * what it could not answer. `/rs/?lot=1` plays the village save; checks that the server was asked for nothing it
+ * what it could not answer. `/?lot=1` plays the village save; checks that the server was asked for nothing it
  * does not have (a file the client asks for by its source path while the site ships only its compressed copy, as the
  * residents' `characters/*.bin` once did), that the residents' files came, that the console never said "did not
  * load", and on a bench site (`--bench`) that residents were drawn (the lot's report in the title). A screenshot.
@@ -56,7 +56,7 @@ try {
   const said = [];
   page.on('console', (m) => said.push(m.text()));
   page.on('pageerror', (e) => said.push(`pageerror: ${e.message}`));
-  await page.goto(`http://localhost:${server.port}/rs/?lot=1`);
+  await page.goto(`http://localhost:${server.port}/?lot=1`);
   // (A bench site says what the lot drew in the title; a release site has no hooks: wait the time out.)
   const drawn = () =>
     page.evaluate(() => {

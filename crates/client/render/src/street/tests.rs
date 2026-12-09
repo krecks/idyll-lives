@@ -618,6 +618,39 @@ fn the_lots_pools_stay_hidden_with_the_basement_in_view_when_night_falls() {
     );
 }
 
+/// A lot the town gives no street side (a lone plot, the bench states' `review-stage`): it is laid out all the same, so
+/// the viewed lot's share — its porch, its dressing — is planned and drawn. The street had left such a plot out, and
+/// with it the only thing that draws a porch in game mode.
+#[test]
+fn a_lone_plot_with_no_street_side_still_gets_its_share_planned() {
+    let mut world = town();
+    world.plots.truncate(1);
+    // (No roads and nothing said of a facing: as the bench states' worlds have it.)
+    world.meta = None;
+    world.porches = Some(
+        serde_json::from_value(json!([{ "plot": 0, "axis": "h", "x": 8, "z": 14, "out": 1 }]))
+            .expect("a porch"),
+    );
+    let world = Rc::new(world);
+    let mut street = Street::new(Options::default());
+    planned(&mut street, &world, 0.0);
+    let id = street
+        .layout
+        .as_ref()
+        .and_then(|l| l.town.focus_chunk(0.0))
+        .expect("the lone lot's chunk");
+    let plan = street
+        .planned
+        .get(&(id as i64))
+        .and_then(|l| l.first())
+        .expect("its chunk planned");
+    let lot = plan.lot.as_ref().expect("the viewed lot's share planned");
+    assert!(
+        !lot.parts.is_empty(),
+        "the porch and the dressing are in the share"
+    );
+}
+
 /// A big mesh is cut into one a 32 m square, every triangle kept with its corners and its wall cuts; a small one
 /// stays whole.
 #[test]
@@ -972,4 +1005,35 @@ fn a_gate_swings_open_for_one_going_through_and_shuts_after() {
     assert_eq!(heard, [(false, true), (true, true)]);
     let (pos, _) = swung_gate(&s.leaf, smooth(0.0), s.towards);
     assert_eq!(pos, s.leaf.rest);
+}
+
+#[test]
+fn a_porch_built_after_the_lot_is_up_is_drawn_too() {
+    // The client's case: the street is up without a porch, then the world comes again with one on the viewed lot.
+    let first = Rc::new(town());
+    let mut street = Street::new(Options::default());
+    planned(&mut street, &first, 0.0);
+    // (No GPU, no shot: nothing to count, as the other shot tests.)
+    if shot().is_none() {
+        return;
+    }
+    let count = |street: &mut Street| {
+        let mut s = shot()?;
+        let lot = lot_with(&mut s, street);
+        let share = street.lot_share.as_ref()?;
+        Some((share.added.meshes.len(), lot.draws.0))
+    };
+    let before = count(&mut street);
+    let mut world = town();
+    world.porches = Some(
+        serde_json::from_value(json!([{ "plot": 0, "axis": "h", "x": 8, "z": 14, "out": 1 }]))
+            .expect("a porch"),
+    );
+    let second = Rc::new(world);
+    planned(&mut street, &second, 0.0);
+    let after = count(&mut street);
+    assert!(
+        after.is_some() && before.is_some() && after.unwrap().0 > before.unwrap().0,
+        "the porch built later is drawn: {before:?} then {after:?}"
+    );
 }
