@@ -1,6 +1,5 @@
-//! Bridges the land's water brushes make in the game (Build mode's Land tab): a port of web/src/game/landBridges.ts
-//! (G-04). Where a stroke's water now crosses a road, the road is bridged there along it as it runs, if it may be
-//! (`bridges::bridgeable`); else the stroke is refused with why.
+//! Bridges the land's water brushes make in the game (Build mode's Land tab). Where a stroke's water now crosses a
+//! road, the road is bridged there along it as it runs, if it may be (`bridges::bridgeable`); else the stroke is refused with why.
 
 use std::collections::BTreeMap;
 
@@ -19,7 +18,7 @@ pub struct BridgeChange {
 
 /// The bridges the water in `wet` (1 m tiles, `w` × `d`, the walkers' mask) asks of `roads`: for each road it crosses
 /// where it has no deck, a deck over the water and `DECK_PAST` m either side; or why one may not be bridged.
-/// Trails are left: a footpath through water is a ford. (The TS's `bridgesOrWhy`.)
+/// Trails are left: a footpath through water is a ford.
 pub fn bridges_or_why(
     roads: &[RoadPlan],
     plots: &[Rect],
@@ -104,7 +103,6 @@ pub fn bridges_meta(changes: &[BridgeChange], after: bool) -> BTreeMap<usize, Ve
 
 #[cfg(test)]
 mod tests {
-    //! web/tests/landBridges.test.ts, the same cases and values.
     use super::*;
     use crate::roads::RoadEnd;
 

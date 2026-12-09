@@ -1,5 +1,5 @@
-//! A main town's centre: a port of web/src/game/centre.ts (G-02), and the land a town's lots take (`Ground`, from
-//! web/src/game/town.ts:546-610, which `chooseCentre` and `parking` need before `town` is ported: G-06 re-exports it).
+//! A main town's centre, and the land a town's lots take (`Ground`, which `choose_centre` and `parking` need; `town`
+//! re-exports it).
 //!
 //! `choose_centre` picks the high street and a square off it, kept clear of lots; `outline` is its outline
 //! (`WorldMeta.centre`), `narrow_centre`/`densest_centre` narrow it to where it is the densest, `centre_density` measures it.
@@ -11,11 +11,11 @@ pub use crate::open_draft::{Centre, CentreAt};
 use crate::roads::{Pt, dist, inside, left_of, lengths, nearest, point_at, road_mask};
 use crate::town_types::Rect;
 
-/// How far in from the land's edge a lot must keep (m, `town.ts` `MARGIN`).
+/// How far in from the land's edge a lot must keep (m).
 pub const MARGIN: f64 = 8.0;
 
-/// The land of a town's tiles a lot may still take: not a road, not a green, not taken yet (`town.ts` `Ground`).
-/// (The TS shares the roads' and greens' mask between grounds of the same roads in a `WeakMap`: left out; `edit::ground` keeps the base ground per thread.)
+/// The land of a town's tiles a lot may still take: not a road, not a green, not taken yet.
+/// (`edit::ground` keeps the base ground per thread.)
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ground {
     pub w: usize,
@@ -628,8 +628,8 @@ pub(crate) mod tests {
         })
     }
 
-    /// No TS test covers `centre.ts`: three towns' centres (`choose_centre`, the ground it takes, `densest_centre`,
-    /// `centre_density`, `outline`) against `goldens/centre.json` (`goldens/g02.ts`).
+    /// Three towns' centres (`choose_centre`, the ground it takes, `densest_centre`,
+    /// `centre_density`, `outline`) against `goldens/centre.json`.
     #[test]
     fn centres_match_the_goldens() {
         for c in goldens().as_array().unwrap() {

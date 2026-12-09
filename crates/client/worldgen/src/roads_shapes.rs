@@ -1,8 +1,7 @@
-//! Road shapes, rules, joins and rasters: a port of web/src/game/roads.ts:384-904,1050-1094,1114-1176 (W0-029).
+//! Road shapes, rules, joins and rasters.
 //!
-//! Notes on the port: `loop` is `loop_` (a keyword); `Fit.box` is `box_`; the `RoadPlan | null` and `-1: none` of the
-//! TS are `Option` and `i64`; TS default arguments are explicit parameters (named in each doc comment) except the two
-//! option objects (`ThroughOpts`, `BranchOpts`); `roadIndex`'s `WeakMap` is left out (the caller keeps the `RoadIndex`).
+//! `loop_` and `box_` dodge keywords; a parameter's usual value is named in its doc comment; the caller keeps the
+//! `RoadIndex`.
 
 use std::collections::HashMap;
 use std::f64::consts::PI;
@@ -63,7 +62,7 @@ pub enum Along {
     Z,
 }
 
-/// `through`'s options (TS defaults: `along` x, `at` 0.5, `amp` 10, `bends` 2, `width` `MAIN_WIDTH`).
+/// `through`'s options (usually: `along` x, `at` 0.5, `amp` 10, `bends` 2, `width` `MAIN_WIDTH`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ThroughOpts {
     pub along: Along,
@@ -122,7 +121,7 @@ pub fn through(rand: Rand, box_: roads_basics::Box, opts: ThroughOpts) -> RoadPl
     )
 }
 
-/// `branch`'s options (TS defaults: `width` `LANE_WIDTH`, `end` dead).
+/// `branch`'s options (usually: `width` `LANE_WIDTH`, `end` dead).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BranchOpts {
     pub width: f64,
@@ -182,7 +181,7 @@ pub struct Loop {
 }
 
 /// A crescent off `parent`: leaves it at arc length `s0` and comes back at `s1`, bowing out `depth`
-/// m on its `side` round a green (the green: what it encloses with the parent, `green`). (`width`: TS default `LANE_WIDTH`.)
+/// m on its `side` round a green (the green: what it encloses with the parent, `green`). (`width`: usually `LANE_WIDTH`.)
 pub fn loop_(parent: &RoadPlan, s0: f64, s1: f64, side: f64, depth: f64, width: f64) -> Loop {
     let pls = lengths(&parent.points);
     let a = point_at(&parent.points, s0, &pls);
@@ -213,7 +212,7 @@ pub fn loop_(parent: &RoadPlan, s0: f64, s1: f64, side: f64, depth: f64, width: 
     }
 }
 
-/// A lane round a clearing: a closed loop round (`cx`, `cz`), `rx` by `rz` m, wobbling a little. (`width`: TS default `LANE_WIDTH`.)
+/// A lane round a clearing: a closed loop round (`cx`, `cz`), `rx` by `rz` m, wobbling a little. (`width`: usually `LANE_WIDTH`.)
 pub fn ring(rand: Rand, cx: f64, cz: f64, rx: f64, rz: f64, width: f64) -> RoadPlan {
     let n = 7.0;
     let turn = rand() * PI * 2.0;
@@ -232,7 +231,7 @@ pub fn ring(rand: Rand, cx: f64, cz: f64, rx: f64, rz: f64, width: f64) -> RoadP
     )
 }
 
-/// A roundabout: a small ring round (`cx`, `cz`), `r` m to the middle of its lane, a fountain in the middle. (`width`: TS default `LANE_WIDTH`.)
+/// A roundabout: a small ring round (`cx`, `cz`), `r` m to the middle of its lane, a fountain in the middle. (`width`: usually `LANE_WIDTH`.)
 pub fn roundabout(cx: f64, cz: f64, r: f64, width: f64) -> RoadPlan {
     let n = f64::max(12.0, client_base::js::round((2.0 * PI * r) / 1.5));
     let ctrl: Vec<Pt> = (0..n as usize)
@@ -253,7 +252,7 @@ pub fn roundabout(cx: f64, cz: f64, r: f64, width: f64) -> RoadPlan {
     road
 }
 
-/// Where two roads cross (nearest the middle of each, if they cross more than once): None if they don't come within `within` m. (TS default `within` 2.)
+/// Where two roads cross (nearest the middle of each, if they cross more than once): None if they don't come within `within` m. (`within`: usually 2.)
 pub fn crossing(a: &RoadPlan, b: &RoadPlan, within: f64) -> Option<Pt> {
     let mut best: Option<(f64, Pt)> = None;
     for p in &a.points {
@@ -291,7 +290,7 @@ pub fn cut_around(road: &RoadPlan, c: Pt, r: f64) -> Vec<RoadPlan> {
     pieces
 }
 
-/// A lane through points of the caller's choosing (`ends`: what is at each end). (`width`: TS default `LANE_WIDTH`.)
+/// A lane through points of the caller's choosing (`ends`: what is at each end). (`width`: usually `LANE_WIDTH`.)
 pub fn lane(ctrl: &[Pt], ends: [RoadEnd; 2], width: f64) -> RoadPlan {
     plan(curve(ctrl, 1.0, false), width, ends)
 }
@@ -432,8 +431,8 @@ pub fn bends(pts: &[Pt]) -> Bends {
 
 /// Whether a new stretch of road (`pts`, `width` wide) fits among `roads`: inside the box and off
 /// the greens, touching no road but road `from` at its start and road `to` at its end (-1: none),
-/// and nowhere running alongside another nearer than `apart` (m, from its edge; TS default `APART`). `skip`: roads it
-/// may cross (step 2's street over a footpath, which it then cuts: `edit/streets.ts`); none, else.
+/// and nowhere running alongside another nearer than `apart` (m, from its edge; usually `APART`). `skip`: roads it
+/// may cross (step 2's street over a footpath, which it then cuts); none, else.
 #[allow(clippy::too_many_arguments)]
 pub fn clear_of(
     pts: &[Pt],
@@ -727,7 +726,7 @@ fn cut_at(r: &RoadPlan, s: f64) -> Vec<Pt> {
 /// dead end, the two lanes made one), by a smooth stretch of road with one bend at most, crossing
 /// nothing, meeting the other road at 35° or more and keeping clear of the roads alongside it
 /// (`Fit`: inside the box, off the greens). Those it can't stay courts, the shortest `courts` of
-/// them (TS default 2; cut to `COURT` m past the last road they meet); the others are taken back to that road.
+/// them (usually 2; cut to `COURT` m past the last road they meet); the others are taken back to that road.
 pub fn connect(laid: &[RoadPlan], fit: &Fit, courts: usize) -> Vec<RoadPlan> {
     // Each lane's dead end at its end.
     let mut roads: Vec<RoadPlan> = laid
@@ -878,7 +877,7 @@ fn turn_corner(roads: &[RoadPlan], i: usize, s: f64) -> Vec<RoadPlan> {
 }
 
 /// A cross street from road `from` at `p` (leaving along `dir`) to the first road ahead of it,
-/// 30 to `reach` m away (TS default 110), if one fits as `connect`'s lanes do; None if not. (`width`: TS default `LANE_WIDTH`.)
+/// 30 to `reach` m away (usually 110), if one fits as `connect`'s lanes do; None if not. (`width`: usually `LANE_WIDTH`.)
 #[allow(clippy::too_many_arguments)]
 pub fn cross_street(
     roads: &[RoadPlan],
@@ -1025,12 +1024,11 @@ pub fn raster_roads<'a>(
 pub const MOTORWAY_KEEP: f64 = ROAD_KIND[RoadKind::Motorway as usize].keep;
 
 /// How far (m) past a road's edge its kind keeps lots, woods and fields off (`RoadKindInfo.keep`), 0 for most (its edge is enough: `road_mask`'s `clear`).
-/// (The TS takes `Pick<RoadPlan, 'kind' | 'width'>`.)
 pub fn keep_of(kind: Option<RoadKind>, width: f64) -> f64 {
     f64::max(0.0, kind_info(kind).keep - width / 2.0)
 }
 
-/// Tiles of a `w` × `d` area within `clear` m (TS default 0.5) of a road's edge (1), else 0: where no lot may lie. A motorway's or a ramp's
+/// Tiles of a `w` × `d` area within `clear` m (usually 0.5) of a road's edge (1), else 0: where no lot may lie. A motorway's or a ramp's
 /// reach is its kept land's (`keep_of`), deck and all: under an overpass the land is the road's below, not a lot's, and
 /// between a motorway's two carriageways nothing is laid.
 pub fn road_mask(roads: &[RoadPlan], w: usize, d: usize, clear: f64) -> Vec<u8> {
@@ -1109,8 +1107,8 @@ pub fn walker_blocked(roads: &[RoadPlan], w: usize, d: usize) -> Option<Vec<u8>>
 
 /// Where along each of the roads `own` (indices into `roads`; arc lengths) another road meets it: its joined ends, and
 /// where another road's end joins it or another runs by it close enough to touch (within half their widths and 2 m).
-/// The other roads are looked along every `step` m (TS default 2; 0: at their points only), those `skip` names left out.
-/// A `Map` in the TS: here the entries in insertion order.
+/// The other roads are looked along every `step` m (usually 2; 0: at their points only), those `skip` names left out.
+/// The entries in insertion order.
 pub fn road_meets(
     roads: &[RoadPlan],
     own: impl IntoIterator<Item = usize>,
@@ -1315,7 +1313,6 @@ pub fn road_exits(roads: &[RoadPlan], w: f64, d: f64) -> Vec<Pt> {
         .collect()
 }
 
-// not ported: roads.test.ts tests render/shared/roads (its `roads as drawn` cases need other modules); the cases below are this unit's own.
 #[cfg(test)]
 mod tests {
     use super::*;

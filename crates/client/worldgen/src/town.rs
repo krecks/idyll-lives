@@ -1,10 +1,9 @@
-//! Neighbourhood generation and assembly: a port of web/src/game/town.ts (G-06). A town's lots go down along its roads
+//! Neighbourhood generation and assembly. A town's lots go down along its roads
 //! (`LotPlacer`), each with a house layout (generated: `house_template`) or a public place, turned to face its road
 //! (`turner`); `layout_town` stamps every lot onto the town and `assemble_town` writes the simulation's town file.
 //!
-//! `generateWorld` is macro.ts's (`landDraft`, `layOn`, `generateFromSpec`): it comes with G-07. `joinUp` and
-//! `settleRoads` (the generator's) come with it too. The town file is built as a `serde_json::Value`, so its keys are
-//! sorted where the TS keeps its insertion order: the same JSON, read by keys.
+//! Whole worlds are `macro_`'s (`land_draft`, `lay_on`, `generate_from_spec`, `join_up`, `settle_roads`). The town
+//! file is built as a `serde_json::Value`, so its keys are sorted: the same JSON, read by keys.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -116,7 +115,7 @@ pub fn shuffled<T: Clone>(list: &[T], rand: &mut Rand) -> Vec<T> {
 }
 
 /// A house layout by id; a generated one furnished for `residents` (None: nobody lives there; `Shell`: a shell). The
-/// generated ones are kept on the templates (`Templates.flats`), as the TS keeps them.
+/// generated ones are kept on the templates (`Templates.flats`).
 pub fn house_template(
     t: &Templates,
     id: &str,
@@ -804,8 +803,8 @@ fn rect_at(
 
 /// Puts lots down along roads on a town's `Ground`: the park on the green if there is one, the public places round
 /// the middle, farms out on the edge, the houses from the middle out, each turned to face its road, with a gap or a
-/// stretch of meadow after some (`gaps`). Lots with no room anywhere are listed in `dropped`. The TS's `rand` is
-/// handed to each call that draws (`put`, `place`), so a stream shared with the caller stays one stream.
+/// stretch of meadow after some (`gaps`). Lots with no room anywhere are listed in `dropped`. The caller's `rand`
+/// is handed to each call that draws (`put`, `place`), so a stream shared with the caller stays one stream.
 pub struct LotPlacer<'a> {
     pub slots: Vec<PlotSlot>,
     /// Each placed lot's frontage, by its index in `slots`, in the order placed.
@@ -1096,7 +1095,7 @@ impl<'a> LotPlacer<'a> {
     }
 
     /// House numbers along each road (odd on its left, even on its right), by `names` (by road; those without one are
-    /// left as they are). The TS names the roads too (`road.name = name`): the caller does, its roads lent here.
+    /// left as they are). The caller names the roads, its roads lent here.
     pub fn number(&mut self, names: &[Option<String>]) {
         for (r, name) in names.iter().enumerate() {
             let Some(name) = name else { continue };
@@ -1416,7 +1415,7 @@ pub fn vacant_slots(town: &NeighbourhoodDraft) -> Vec<&PlotSlot> {
         .collect()
 }
 
-// ---- the household's car and garage (`render/shared/cars.ts`, client-scene `cars.rs`) ----
+// ---- the household's car and garage (client-scene `cars.rs`) ----
 
 /// The family cars' sizes (client-scene `CARS[..FAMILY_CARS]`: length, width), and how many paints there are.
 pub const FAMILY_CAR_SIZES: [(f64, f64); 4] = [(4.4, 1.78), (4.0, 1.74), (4.6, 1.88), (4.6, 1.8)];
@@ -3411,7 +3410,7 @@ fn open_world_fields(
         .map(|[x, z]| json!({ "x": x, "z": z, "kind": "road" }))
         .collect();
     let paving = lot_paving(t, town, built);
-    // The bays as the draft lays them, but any by a driveway as laid now: sim-core `by_a_mouth`, `parking.ts` `clearOf`.
+    // The bays as the draft lays them, but any by a driveway as laid now: sim-core `by_a_mouth`, `parking::Drives`.
     let lines = crate::parking::Drives::new(
         drives
             .iter()
@@ -3502,8 +3501,8 @@ fn value_of<T: serde::de::DeserializeOwned>(v: Value) -> T {
     serde_json::from_value(v).expect("a town file part")
 }
 
-/// What the G-06 tests share: the shipped content and templates, the palettes, the TS's goldens and its generated
-/// worlds (`goldens/g06.ts`), and the hashes both sides take.
+/// What the town tests share: the shipped content and templates, the palettes, the goldens and their generated
+/// worlds, and the hashes they pin.
 #[cfg(test)]
 pub(crate) mod fixtures {
     use super::*;
@@ -3517,7 +3516,7 @@ pub(crate) mod fixtures {
 
     pub(crate) use crate::housegen::tests::{content, fnv};
 
-    /// Keys sorted, `None` left out: the form both sides hash (`canon` in g06.ts). As `JSON.stringify` writes an object,
+    /// Keys sorted, `None` left out: the form the goldens hash. As `JSON.stringify` writes an object,
     /// its keys that are array indices come first, in number order.
     pub(crate) fn canon<T: serde::Serialize>(v: &T) -> String {
         let mut out = String::new();
@@ -3610,7 +3609,7 @@ pub(crate) mod fixtures {
         (!v.is_null()).then(|| of(v))
     }
 
-    /// One of the TS's generated worlds (`hamlet`, `village`, or a classic `kind seed`), as its draft.
+    /// One of the goldens' generated worlds (`hamlet`, `village`, or a classic `kind seed`), as its draft.
     pub(crate) fn draft(name: &str) -> NeighbourhoodDraft {
         let v = &drafts()[name];
         let o = &v["open"];
@@ -3655,7 +3654,7 @@ pub(crate) mod fixtures {
         }
     }
 
-    /// `JSON.stringify` of a town's households as the TS built them: the first wave's (`{ household, slot, flat }`)
+    /// `JSON.stringify` of a town's households as the goldens hash them: the first wave's (`{ household, slot, flat }`)
     /// before `first`, the second wave's (`{ slot, flat, household }`) after.
     pub(crate) fn households_text(list: &[DraftHousehold], first: usize) -> String {
         let parts: Vec<String> = list
@@ -3694,7 +3693,7 @@ pub(crate) mod fixtures {
         pub(crate) fn canon<T: serde::Serialize>(&mut self, label: &str, v: &T, want: &Value) {
             self.text(label, canon(v), want);
         }
-        /// A text's hash (`JSON.stringify` as the TS made it).
+        /// A text's hash (the text as `JSON.stringify` writes it).
         pub(crate) fn text(&mut self, label: &str, s: String, want: &Value) {
             if fnv(&s) != want.as_str().unwrap() {
                 self.bad.push(label.to_string());
@@ -3717,7 +3716,7 @@ pub(crate) mod fixtures {
             }
             assert!(
                 self.bad.is_empty(),
-                "{} differ from the TS, first: {:?}",
+                "{} differ from the golden, first: {:?}",
                 self.bad.len(),
                 &self.bad[..self.bad.len().min(8)]
             );
@@ -4012,7 +4011,7 @@ mod tests {
             .join(",")
     }
 
-    // ---- driveways.slow.test.ts, on the TS generator's drafts (`generateFromSpec` is G-07's) ----
+    // ---- driveways, on the goldens' drafts ----
 
     /// sim-core `cars::OBLIQUE`: the least cosine of a driveway's line to its road's side.
     const OBLIQUE: f64 = 0.5;
@@ -4118,7 +4117,7 @@ mod tests {
         problems
     }
 
-    /// A world's town file as `tools/worlds/sample.ts` makes it: its households and the player from `Math.random` seeded
+    /// A sample world's town file: its households and the player from `Math.random` seeded
     /// by its seed (past the draws the generator took), the player in the first empty house.
     fn sample_file(c: &mut Check, g: &Value) -> Value {
         let (cn, t, p) = (content(), templates(), palettes());
@@ -4280,7 +4279,7 @@ mod tests {
 #[cfg(test)]
 mod measure {
     // `cargo test -p client-worldgen --release measure -- --ignored --nocapture`: the first wave, the second and a town
-    // file of the TS's hamlet and of a classic dense world (the same loop in bun, for the notes).
+    // file of the golden hamlet and of a classic dense world.
     use super::fixtures::*;
     use super::*;
     use crate::household::random_household;

@@ -1,4 +1,4 @@
-//! The junctions of `roads` as the simulation joins them up, for tests (`web/tests/fixtures/junctions.ts` `deriveJunctions`).
+//! The junctions of `roads` as the simulation joins them up, for tests.
 
 use crate::junctions::*;
 use crate::roads_basics::*;

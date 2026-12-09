@@ -1,11 +1,10 @@
-//! Flats: a port of web/src/game/flats.ts (G-05). A building of several homes on one lot, each a plot of its own on
-//! one storey: a walk-up of 2 or 3 storeys round a stair hall (`flats:<seed>:<storeys>:<wide>[:p]`), the flats over a
-//! named place (`over:<place>:<seed>:<storeys>`) and the real storeys above an office or a hall
+//! Flats: a building of several homes on one lot, each a plot of its own on one storey: a walk-up of 2 or 3 storeys
+//! round a stair hall (`flats:<seed>:<storeys>:<wide>[:p]`), the flats over a named place
+//! (`over:<place>:<seed>:<storeys>`) and the real storeys above an office or a hall
 //! (`floors:<place>:<seed>:<storeys>:<use>`). Each id is seeded: the same id always gives the same building.
 //!
-//! Everything is in plot coordinates (its street at z = 0) on the ground's rows, as a house layout is. The TS keeps
-//! what it made in module maps (`buildings`, `plans`, `withFloors`, and `flatBases` per config and content); here
-//! they are `FlatsCache`, kept with the `Templates` they were made from.
+//! Everything is in plot coordinates (its street at z = 0) on the ground's rows, as a house layout is. What is
+//! made is kept in `FlatsCache`, with the `Templates` it was made from.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -70,7 +69,7 @@ pub struct Bay {
     pub unit: f64,
 }
 
-/// A building of flats on its lot, or the flats over a named place (see the TS's `FlatsTemplate`).
+/// A building of flats on its lot, or the flats over a named place.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FlatsTemplate {
     pub id: String,
@@ -130,7 +129,7 @@ fn hrect(r: &Rect) -> housegen::Rect {
     housegen::Rect::new(r.x, r.z, r.w, r.d)
 }
 
-/// A plot's coordinates onto the town (`town.ts` `turner`): turned to face `facing` (0 north, 1 west, 2 south, 3
+/// A plot's coordinates onto the town: turned to face `facing` (0 north, 1 west, 2 south, 3
 /// east), its corner at (`x`, `z`), `width` × `depth` before turning.
 #[derive(Clone, Copy, Debug)]
 pub struct Turner {
@@ -141,7 +140,7 @@ pub struct Turner {
     pub facing: u8,
 }
 
-/// `town.ts` `turner` (G-06 re-exports it from `town.rs`).
+/// A plot's `Turner` (`town.rs` re-exports it).
 pub fn turner(x: f64, z: f64, width: f64, depth: f64, facing: u8) -> Turner {
     Turner {
         x,
@@ -368,7 +367,7 @@ pub fn floors_for(
 const KEEP_BUILDINGS: usize = 1024;
 const KEEP_PLANS: usize = 4096;
 
-/// A map that keeps the `most` latest asked for (`kept` in the TS).
+/// A map that keeps the `most` latest asked for.
 struct Lru<V> {
     map: HashMap<String, (V, u64)>,
     clock: u64,
@@ -411,7 +410,7 @@ struct Caches {
     buildings: Lru<Option<FlatsTemplate>>,
     plans: Lru<Option<FlatPlan>>,
     floors: Lru<Option<PlaceFloors>>,
-    /// `town.ts`'s generated houses (`houseTemplate`), by id and residents.
+    /// The generated houses (`town::house_template`), by id and residents.
     houses: Lru<Option<Arc<HouseTemplate>>>,
 }
 
@@ -430,11 +429,11 @@ impl Default for FlatsCache {
     }
 }
 
-/// The generated houses kept (`town.ts` `KEEP_HOUSES`): a whole world twice over (empty and lived in).
+/// The generated houses kept: a whole world twice over (empty and lived in).
 const KEEP_HOUSES: usize = 2048;
 
 impl FlatsCache {
-    /// `town.ts` `houseTemplate`'s cache: the house `key` names, made by `make` if it isn't kept.
+    /// `town::house_template`'s cache: the house `key` names, made by `make` if it isn't kept.
     pub fn kept_house(
         &self,
         key: String,
@@ -1580,7 +1579,7 @@ fn floors_above(
 
 #[cfg(test)]
 mod tests {
-    // web/tests/flats.test.ts: buildings of flats round a stair hall, the flats over a shop and the real storeys
+    // Buildings of flats round a stair hall, the flats over a shop and the real storeys
     // above an office, each laid out the same whoever lives there, every flat behind its own door off the hall, a
     // shell nobody has moved into, and flats the cheapest homes.
     use super::*;
@@ -2131,9 +2130,9 @@ mod tests {
         assert!(mean(&flats) < mean(&cottages));
     }
 
-    // ---- tools/housegen/sample.ts: its town file for 20 houses per lot size and 20 buildings of flats, byte for byte ----
+    // ---- the sample town file for 20 houses per lot size and 20 buildings of flats, byte for byte ----
 
-    /// `{"k":v,...}` from fields already written as JSON, in the order the TS builds the object.
+    /// `{"k":v,...}` from fields already written as JSON, in the golden's key order.
     fn obj(fields: &[(&str, String)]) -> String {
         format!(
             "{{{}}}",
@@ -2341,7 +2340,7 @@ mod tests {
         vec![("rooms", rooms), ("town", town)]
     }
 
-    /// `tools/housegen/sample.ts out.json 20 20`'s town file.
+    /// The sample town file, `per_size` houses per lot size and `per_flats` buildings of flats.
     fn sample(per_size: usize, per_flats: usize) -> String {
         let t = templates();
         let (cfg, info) = (t.r#gen.as_ref().unwrap(), t.info.as_ref().unwrap());
@@ -2783,10 +2782,10 @@ mod tests {
         arr(towns)
     }
 
-    // The acceptance of G-05: `tools/housegen/sample.ts`'s town file for 20 seeds (houses on every lot size, buildings
-    // of flats, flats over places, places with floors above), byte for byte.
+    // The sample town file for 20 seeds (houses on every lot size, buildings of flats, flats over places, places with
+    // floors above), byte for byte.
     #[test]
-    fn the_sample_tools_towns_match_the_goldens() {
+    fn the_sample_towns_match_the_goldens() {
         let want = &crate::housegen::tests::goldens()["sample"];
         let got = sample(
             want["houses"].as_u64().unwrap() as usize,
@@ -2806,7 +2805,7 @@ mod tests {
     }
 
     // How long a building of flats and a house take to make (`cargo test -p client-worldgen measure -- --ignored
-    // --nocapture`): the TS's sample checks a building's median against 15 ms.
+    // --nocapture`): a building's median is meant to stay under 15 ms.
     #[test]
     #[ignore]
     fn measure() {

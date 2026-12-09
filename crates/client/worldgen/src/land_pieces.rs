@@ -1,4 +1,4 @@
-//! Dry-land pieces and bridge sites: a port of web/src/game/landPieces.ts (W0-039).
+//! Dry-land pieces and bridge sites.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -9,7 +9,7 @@ use client_base::pmath;
 use crate::roads_basics::Pt;
 use crate::town_types::Rect;
 
-/// The generator's cells (m), as `countryRouter.ts` `CELL`.
+/// The generator's cells (m), as `country_cells::CELL`.
 const CELL: f64 = 8.0;
 
 /// Where a box's corner may go: [x0, z0, x1, z1] (m).
@@ -36,7 +36,7 @@ struct Found {
 
 /// `Pick<Cells, 'gw' | 'gd' | 'water'>` as its three parts.
 ///
-/// The pieces of dry land on the land's 8 m cells (the generator's: `macro.ts` `fillFrom`), found by
+/// The pieces of dry land on the land's 8 m cells (the generator's: `fill_from`), found by
 /// flooding from each dry cell not yet on one, read from the corner. Whether a box stands on one
 /// is told from a sum of the cells off it (made for a piece when first asked about).
 pub fn dry_pieces(gw: usize, gd: usize, water: &[u8]) -> DryPieces {
@@ -192,7 +192,7 @@ impl DryPieces {
         let least = (r.w / CELL).floor() * (r.d / CELL).floor();
         let mut best: Option<(Found, i32)> = None;
         for &id in ids {
-            // (An id off the pieces has size undefined in the TS: the comparison is false.)
+            // (An id off the pieces has no size: the comparison is false.)
             if id >= 0
                 && (id as usize) < self.sizes.len()
                 && (self.sizes[id as usize] as f64) < least
@@ -240,7 +240,7 @@ fn round2(v: f64) -> f64 {
 }
 
 /// The places a straight bridge could cross the water of `wet` (`W` × `D` tiles of 1 m, 1 wet;
-/// `landEdit.ts` `wetTiles`), whatever the water is (a painted river, a lake's neck): from points
+/// `wet_tiles`), whatever the water is (a painted river, a lake's neck): from points
 /// on a `SEED` m lattice by the water, across it the way its bank faces (from the wet tiles round
 /// the point), to the far bank; where that faces back within `PARALLEL`, the line square to both
 /// banks through the water's middle, `most` m across at most, with `landing` m of dry land in the

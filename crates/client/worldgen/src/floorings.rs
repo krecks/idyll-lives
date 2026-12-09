@@ -1,4 +1,4 @@
-//! Floor coverings and path looks by weight: a port of web/src/game/floorings.ts, web/src/game/pathLooks.ts (W0-047).
+//! Floor coverings and path looks by weight.
 
 use std::collections::{HashMap, HashSet};
 
@@ -20,10 +20,10 @@ pub struct LaidFloor {
 /// The rooms' kinds whose covering must not be the one beside them: the entrance hall's, the living room's.
 const APART: [(&str, &str); 1] = [("entry", "living")];
 
-/// The surfaces a garden path or drive is laid in (`pathLooks.ts`).
+/// The surfaces a garden path or drive is laid in.
 pub const PATH_LOOKS: [&str; 6] = ["hex", "concrete", "brick", "flagstone", "gravel", "asphalt"];
 
-/// One of `PATH_LOOKS` (`pathLooks.ts`).
+/// One of `PATH_LOOKS`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PathLook {
     Hex,
@@ -334,7 +334,7 @@ mod tests {
         assert_eq!(laid[2].covering, laid[3].covering);
     }
 
-    // paving.test.ts: "each house's path and drive are drawn by its class, the drive now and then laid as the path".
+    // "Each house's path and drive are drawn by its class, the drive now and then laid as the path".
     #[test]
     fn each_houses_path_and_drive_are_drawn_by_its_class() {
         let spec: PavingSpec = serde_json::from_str(
@@ -362,7 +362,7 @@ mod tests {
         assert_eq!(path_looks(None, Some("villa"), &mut rand), None);
     }
 
-    /// `floor_picker`, `laid_floors` and `path_looks` on 3 seeds against `goldens/floorings.json` (from `bun` on the TS).
+    /// `floor_picker`, `laid_floors` and `path_looks` on 3 seeds against `goldens/floorings.json`.
     #[test]
     fn goldens() {
         #[derive(serde::Deserialize)]

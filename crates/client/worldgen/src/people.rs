@@ -1,4 +1,4 @@
-//! The town's people: a port of web/src/game/people.ts. The households that live in its homes, drawn from seeded
+//! The town's people: the households that live in its homes, drawn from seeded
 //! streams so the world code's people seed makes the same people every time (`people_streams`).
 //!
 //! Two waves: `populate` (on entering step 3) fills the homes as the town has always been filled, leaving a quarter of
@@ -784,7 +784,7 @@ pub fn neighbour_bonds(
             let p = 1f64.min(
                 ((ties * near[sims[a] * hh + sims[b]]) / 2.0) * (1.0 / weight[a] + 1.0 / weight[b]),
             );
-            // (Not `roll >= p`: a pair whose chance is NaN is passed over, as in the TS.)
+            // (Not `roll >= p`: a pair whose chance is NaN is passed over.)
             #[allow(clippy::neg_cmp_op_on_partial_ord)]
             if !(roll < p) {
                 continue;
@@ -903,7 +903,7 @@ pub fn rehouse(
 
 #[cfg(test)]
 mod tests {
-    // web/tests/seededPeople.test.ts, and the TS's own households for the same seeds (`goldens/g06.ts`), to the byte.
+    // Seeded people, and the households of the same seeds held to `goldens/town.json`, to the byte.
     use super::*;
     use crate::household::random_household;
     use crate::town::fixtures::{
@@ -1233,7 +1233,7 @@ mod tests {
         check.done("grid");
     }
 
-    // ---- seededPeople.test.ts ----
+    // ---- seeded people ----
 
     #[test]
     fn the_same_seed_makes_the_same_households_offer_and_fill_twice_another_seed_others() {
@@ -1252,8 +1252,7 @@ mod tests {
 
     #[test]
     fn one_seeds_households_are_as_pinned() {
-        // (The TS test's sha256 pins of `JSON.stringify` are those of the TS's own text, which `the_grid_towns_people_match_the_goldens`
-        // holds this one to byte for byte: its counts and first name here.)
+        // (`the_grid_towns_people_match_the_goldens` holds this byte for byte: its counts and first name here.)
         let w = people(&grid(48), 7.0, None);
         assert_eq!(w.first.households.len(), 45);
         assert_eq!(w.filled.households.len(), 56);
@@ -1767,9 +1766,7 @@ mod tests {
         assert!(sizes.len() > 1);
     }
 
-    // ---- householdOffer.test.ts, moveIn.test.ts and homes.test.ts: what of them is the people's (the screens' own
-    // helpers, `ui/newGame.ts` and `ui/homes.ts`, are G-13's: `moveInRequest`, `townOnMoveIn` (`fill_town` with the
-    // player's name avoided), `householdsAhead` (`fill_plan` with no home chosen), `offerPage`, `homeRows`, `homeOnLot`) ----
+    // ---- household offers, moving in and homes: the people's part ----
 
     type Key = (i64, Option<i64>);
     fn key(slot: f64, flat: Option<f64>) -> Key {
@@ -2180,6 +2177,5 @@ mod tests {
         );
     }
 
-    // seededPeople's "the worker's town file is the page's" and "the furnish job furnishes ..." run the town job
-    // (`runTownJob`): they are `client_game::jobs`'s tests, on a town held to the TS there.
+    // The town job's own file and furnishing are `client_game::jobs`'s tests.
 }

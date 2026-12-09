@@ -1,4 +1,4 @@
-//! The open world round a town as its draft holds it: a port of the shapes in web/src/game/macro.ts, centre.ts, landFollow.ts and uses.ts (W0-120).
+//! The open world round a town as its draft holds it.
 
 use crate::land::Land;
 use crate::roads_basics::Pt;
@@ -44,7 +44,7 @@ pub struct CentreAt {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GentlePlane {
     pub area: GentleArea,
-    /// (The TS's `box`, a word Rust keeps.)
+    /// `box` on the wire (a Rust keyword).
     #[serde(rename = "box")]
     pub bbox: GentleBox,
     pub a: f64,
@@ -171,9 +171,9 @@ pub struct OpenWorldDraft {
     pub water: Rle,
     /// The height (m) each outdoor plot is levelled to, by plot index.
     pub pads: BTreeMap<u32, f64>,
-    /// The public parking's bays (`parking.ts`): where a car parked in each stands and faces, by area.
+    /// The public parking's bays: where a car parked in each stands and faces, by area.
     pub parking: Vec<ParkingBay>,
-    /// The car parks the bays make up (`parking.ts` `carParkAt`).
+    /// The car parks the bays make up (`parking::car_park_at`).
     pub car_parks: Option<Vec<CarPark>>,
     /// The places the tags name, and the main town's centre (its outline and its square).
     pub places: Option<Vec<TownPlace>>,
@@ -194,7 +194,7 @@ pub struct OpenWorldDraft {
     pub site: Option<Pt>,
     /// The gentle ground the town was laid with, an area's plane each; not in the town file nor the world's code.
     pub gentle: Option<Vec<GentlePlane>>,
-    /// What the player painted the land to be used for in step 2 (`uses.ts`), while the new game is set up.
+    /// What the player painted the land to be used for in step 2, while the new game is set up.
     pub uses: Option<UseLayer>,
 }
 

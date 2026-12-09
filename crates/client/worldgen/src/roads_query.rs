@@ -1,4 +1,4 @@
-//! Nearest point, crossings, side-by-side, sharpest turn: a port of web/src/game/roads.ts:136-383 (W0-027).
+//! Nearest point, crossings, side-by-side, sharpest turn.
 
 use std::collections::HashMap;
 
@@ -21,7 +21,7 @@ pub struct SideBySide {
 /// more than `same` m apart (on one middle line the simulation takes them for one road there) and
 /// less than their widths' mean (their lanes overlap: cars on them meet nose to nose). Those
 /// longer than `longest` m, the longest first; `only`: pairs one of which is of that kind.
-/// (TS defaults: `longest` 0, `only` none, `same` 0.1.)
+/// (Usual: `longest` 0, `only` none, `same` 0.1.)
 pub fn side_by_side(
     roads: &[RoadPlan],
     longest: f64,
@@ -79,7 +79,7 @@ pub fn side_by_side(
 
 /// The longest stretch (m) of `road` that runs side by side with any of `others` (not trails), as
 /// `side_by_side` measures it against one: a stretch beside one road and then straight on beside the
-/// next counts whole. (TS default: `same` 0.1.)
+/// next counts whole. (Usual `same`: 0.1.)
 pub fn beside_any(road: &RoadPlan, others: &[RoadPlan], same: f64) -> f64 {
     let a_pts = metres(&road.points);
     let bx = box_of(road);
@@ -251,7 +251,7 @@ pub struct Turn {
 
 /// The sharpest a polyline turns over two spans of `span` m: at each arc length `s` (a metre
 /// apart), the angle (radians) between its chords from `s - span` to `s` and from `s` to
-/// `s + span`. The worst, and where (`s`); 0 for a line shorter than two spans. (TS default: `span` 20.)
+/// `s + span`. The worst, and where (`s`); 0 for a line shorter than two spans. (Usual `span`: 20.)
 pub fn sharpest_turn(pts: &[Pt], span: f64) -> Turn {
     let ls = crate::roads_basics::lengths(pts);
     let l_total = ls[ls.len() - 1];
@@ -327,7 +327,7 @@ pub fn nearest(pts: &[Pt], x: f64, z: f64, ls: Option<&[f64]>) -> Nearest {
 
 /// A long polyline's segments in runs of `NEAR_RUN`, each with its bounds (`nearest_on`).
 const NEAR_RUN: usize = 16;
-// cache: roads.ts:323 (`nearRuns` WeakMap left out; the runs' bounds are recomputed per call).
+// The runs' bounds are worked out per call, not cached.
 
 /// `nearest` for a long polyline (`pts`, its arc lengths `ls`) asked many times: the same answer, looking only at
 /// the runs of its segments whose bounds come nearer than the nearest found yet.
@@ -406,7 +406,6 @@ pub fn segment_angle(p: Pt, q: Pt, a: Pt, b: Pt) -> f64 {
     ))
 }
 
-// not ported: roads.test.ts "grass down its middle ..." (the one case using `nearest`) needs the road meshes (render/shared/roads).
 #[cfg(test)]
 mod tests {
     use super::*;

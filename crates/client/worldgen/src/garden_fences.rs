@@ -1,13 +1,12 @@
-//! The garden fences, hedges and farm field fences a town puts up, on the grid: a port of web/src/game/gardenFences.ts
-//! (`townFences` and its `joinPockets` by S-06, moved here from client-scene's street by G-05, which added
-//! `fenceRuns`). The street draws them for a town from before real fences (client-scene `shown_fences`).
+//! The garden fences, hedges and farm field fences a town puts up, on the grid (`town_fences`), and their runs
+//! (`fence_runs`). The street draws them for a town from before real fences (client-scene `shown_fences`).
 
 use crate::garage::Rect;
 use client_base::protocol_build::Axis;
 use client_base::{js, noise};
 use std::collections::{HashMap, HashSet};
 
-/// A number 0..1 from a spot and a salt (`render/shared/cars.ts` `hash`, client-scene `cars::hash`): the spot to 0.1 m.
+/// A number 0..1 from a spot and a salt (as client-scene `cars::hash`): the spot to 0.1 m.
 pub fn hash(x: f64, z: f64, salt: f64) -> f64 {
     noise::hash(js::round(x * 10.0), js::round(z * 10.0), salt)
 }
@@ -132,7 +131,7 @@ impl Out {
     }
 }
 
-/// Every fence and gate the town puts up (see the TS's rules).
+/// Every fence and gate the town puts up.
 pub fn town_fences(input: &FenceInput) -> Vec<TownFence> {
     let mut out = Out::default();
     let mut cells: HashMap<(i64, i64), Vec<Blocker>> = HashMap::new();
@@ -771,7 +770,7 @@ fn join_pockets(out: &mut Out, plots: &[FencePlot], fields: &[Rect]) {
             });
         }
     }
-    // (The TS deletes as it goes; the fence grids `look` reads were made before, so the order makes no difference.)
+    // (Deleting after the loop: the fence grids `look` reads were made before, so the order makes no difference.)
     for k in gone {
         out.delete(&k);
     }
@@ -863,7 +862,7 @@ mod tests {
     use super::*;
     use serde_json::Value;
 
-    // `fenceRuns` over seeded fences (g05.ts `rides.json` `runs`): runs of one style along both axes, gates on their own.
+    // `fence_runs` over seeded fences (`rides.json` `runs`): runs of one style along both axes, gates on their own.
     #[test]
     fn fence_runs_match_the_goldens() {
         let g: Value = serde_json::from_str(include_str!("../goldens/rides.json")).unwrap();

@@ -1,5 +1,5 @@
 //! The shipped content, house templates and palettes, for the tests of the crates built on this one (feature
-//! `test-support`): what `loadContent`, `templatesOf` and `AssetRegistry.load(manifest, [])` give the TS tests.
+//! `test-support`).
 
 use std::sync::OnceLock;
 

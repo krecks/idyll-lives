@@ -1,5 +1,5 @@
-//! Generated houses (0.18): a port of web/src/game/housegen.ts (G-05). Every neighbour's home is laid out from
-//! `content/housegen.json`; the config shapes and `weighted` are `housegen_types` (W0-034).
+//! Generated houses. Every neighbour's home is laid out from `content/housegen.json`; the config shapes and
+//! `weighted` are `housegen_types`.
 //!
 //! A house class is picked by lot size, then: the footprint is split into rooms (a guillotine plan), doors join them
 //! (a tree from the entrance), two-storey houses get stairs and an upstairs hall, some a basement; windows, a counter
@@ -7,10 +7,9 @@
 //! garden. The furniture is for whoever lives there (`Residents`), the layout the same for anyone. Seeded: the same
 //! seed, lot size and config always give the same house, to the last bit.
 //!
-//! The TS's string keys are values here: a tile is `(x, z)`, a unit edge an `Edge` (`h:x:z` / `v:x:z`); a floor's
-//! edges keep the order they were first set in (a JS `Map`: the windows' spacing and the wall runs walk it). The
-//! TS's identity maps are indices: a room's furnishing plans by (floor, room index), a lamp at head height's floor
-//! tiles in a list beside the floor's things (`hungLow`).
+//! A tile is `(x, z)`, a unit edge an `Edge`; a floor's edges keep the order they were first set in (the windows'
+//! spacing and the wall runs walk it). A room's furnishing plans are keyed by (floor, room index), a lamp at head
+//! height's floor tiles kept in a list beside the floor's things (`hungLow`).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -49,7 +48,7 @@ fn weigh(rng: &mut Rng, weights: &Record<f64>) -> Option<String> {
     weighted(&mut || rng(), weights)
 }
 
-/// `list` shuffled in place (Fisher-Yates), as the TS's `shuffle`.
+/// `list` shuffled in place (Fisher-Yates).
 pub fn shuffle<T>(rng: &mut Rng, mut list: Vec<T>) -> Vec<T> {
     let mut i = list.len();
     while i > 1 {
@@ -71,7 +70,7 @@ fn seed_of(rng: &mut Rng) -> f64 {
     js::to_uint32(rng() * 4294967296.0) as f64
 }
 
-/// A tile: `x:z` in the TS.
+/// A tile.
 pub type Tile = (i32, i32);
 
 fn key(x: f64, z: f64) -> Tile {
@@ -342,7 +341,7 @@ enum Attempt {
 }
 
 /// A generated house (`generateHouse`). `lamp_tiles`: tiles a lamp lights at night unless its `light.tiles` says
-/// (content `roomRules.lampTiles`, the TS's default 10); `window_tiles`: tiles one window lights by day (6).
+/// (content `roomRules.lampTiles`, else 10); `window_tiles`: tiles one window lights by day (6).
 #[allow(clippy::too_many_arguments)]
 pub fn generate_house(
     cfg: &HouseGenConfig,
@@ -4406,8 +4405,8 @@ struct FlatBase {
     out: FlatPlan,
 }
 
-/// Flats laid out (`flatBase`) by frame and seed: kept for the config and content they were made with (the TS's
-/// `flatBases`, a map per config and content: whoever holds one keeps it with them).
+/// Flats laid out (`flatBase`) by frame and seed: kept for the config and content they were made with (whoever
+/// holds one keeps it with them).
 #[derive(Default)]
 pub struct FlatBases {
     map: HashMap<String, Option<FlatBase>>,
@@ -4812,7 +4811,7 @@ pub struct StairHallSpec {
     pub back: bool,
 }
 
-/// A stair hall of a building of flats (`flats.ts`): `rect` (its first row at the street), `storeys` high. On the
+/// A stair hall of a building of flats: `rect` (its first row at the street), `storeys` high. On the
 /// ground its street door and (`back`) a door to the yard behind, both in column `door`; windows in its front and back
 /// walls elsewhere. Its flights stand in columns `up[0]` (from the ground, climbing away from the street) and `up[1]`
 /// (from storey 1, climbing back); every storey lit from its ceiling, nothing over the stairs.
@@ -5028,10 +5027,10 @@ pub fn place_floor(
     None
 }
 
-/// Unit edges merged into wall runs, the lines in order (`flats.ts` `wallRuns`).
+/// Unit edges merged into wall runs, the lines in order.
 pub fn wall_runs(edges: &HashSet<Edge>) -> Vec<Wall> {
     let mut list: Vec<Edge> = edges.iter().copied().collect();
-    // (Sorted by line and then along it: the same runs as the TS, which sorts its lines by number.)
+    // (Sorted by line and then along it: the goldens pin the runs' order.)
     list.sort_by_key(|e| {
         (
             !e.h,
@@ -5074,12 +5073,12 @@ pub(crate) mod tests {
         t
     }
 
-    /// Keys sorted, `None` left out: the form both sides hash (`canon` in g05.ts).
+    /// Keys sorted, `None` left out: the form the goldens hash.
     pub(crate) fn canon<T: serde::Serialize>(v: &T) -> String {
         js::stringify(&serde_json::to_value(v).unwrap())
     }
 
-    /// FNV-1a 64 over the UTF-8 bytes, as hex (`fnv` in g05.ts).
+    /// FNV-1a 64 over the UTF-8 bytes, as hex (the goldens' hash).
     pub(crate) fn fnv(s: &str) -> String {
         let mut h: u64 = 0xcbf29ce484222325;
         for b in s.bytes() {
@@ -5094,7 +5093,7 @@ pub(crate) mod tests {
     }
 
     /// Each item's hash against the golden's; with `G05_FULL` set, every item's canonical JSON written there too (to
-    /// diff with g05.ts's `FULL`).
+    /// diff by hand).
     pub(crate) struct Check {
         bad: Vec<String>,
         full: Vec<String>,
@@ -5120,7 +5119,7 @@ pub(crate) mod tests {
             }
             assert!(
                 self.bad.is_empty(),
-                "{} differ from the TS, first: {:?}",
+                "{} differ from the golden, first: {:?}",
                 self.bad.len(),
                 &self.bad[..self.bad.len().min(8)]
             );
@@ -5154,8 +5153,8 @@ pub(crate) mod tests {
         serde_json::from_value(v.clone()).ok()
     }
 
-    // Every house of g05.ts (each lot size but the farm's, 20 seeds, seven households, garden sizes, no garden) is
-    // the TS's to the last bit.
+    // Every house of the golden (each lot size but the farm's, 20 seeds, seven households, garden sizes, no garden),
+    // to the last bit.
     #[test]
     fn houses_match_the_goldens() {
         let t = templates();
@@ -5189,7 +5188,7 @@ pub(crate) mod tests {
         check.done("houses");
     }
 
-    // Every building of flats, flats over a place and place with floors of g05.ts, bare and lived in.
+    // Every building of flats, flats over a place and place with floors of the golden, bare and lived in.
     #[test]
     fn flats_match_the_goldens() {
         let t = templates();
@@ -5270,7 +5269,7 @@ pub(crate) mod tests {
         );
     }
 
-    // `town.ts` `turner`, as flats and the sample turn plots.
+    // `turner`, as flats and the sample turn plots.
     #[test]
     fn turner_matches_the_golden() {
         for (facing, want) in goldens()["turned"].as_array().unwrap().iter().enumerate() {

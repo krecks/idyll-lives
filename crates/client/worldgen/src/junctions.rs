@@ -1,4 +1,4 @@
-//! Junction plans: a port of web/src/render/shared/junctions.ts (W0-040).
+//! Junction plans.
 //!
 //! The town's junctions as drawn (engine-neutral): where three roads for cars or more meet, each
 //! junction's arms (the way out along each, its carriageway, where its crosswalk and stop line are,
@@ -6,7 +6,7 @@
 //! sim-core `traffic::Signal`), and from them what the renderer draws (`plan_junctions`): the pad of
 //! asphalt joining the arms with a kerb return of `KERB_RETURN` m round each corner between two of
 //! them, the sidewalk turning that corner, and where the roads' own sidewalks stop for it
-//! (`JunctionCuts`). The meshes: `render/shared/roads.ts` `roadMeshes`.
+//! (`JunctionCuts`). The meshes: client-scene `road_meshes`.
 //!
 //! Roundabouts keep their own look (a ring round a fountain): no pad, no markings, no corners.
 
@@ -106,8 +106,6 @@ pub fn turned_on([x, z]: Pt) -> Pt {
 pub fn turned_back([x, z]: Pt) -> Pt {
     [z, -x]
 }
-
-// cache: junctions.ts `plans` (WeakMap left out; the plans are worked out per call).
 
 /// The junctions in `list` as drawn (`roads`: the town's, the arms' `road` indexing them), roundabouts left out.
 pub fn plan_junctions(list: &[Junction], roads: &[RoadPlan]) -> Vec<JunctionPlan> {
@@ -320,8 +318,6 @@ struct Cut {
     to: f64,
     wide: f64,
 }
-
-// cache: junctions.ts `cutsOf` (WeakMap left out; `JunctionCuts::of` builds a new one per call).
 
 /// Where the roads' own sidewalks stop for the junctions' corners: along each arm on a corner's
 /// side, out from the junction's middle to where its kerb meets the corner's arc (the corner's
@@ -686,7 +682,4 @@ mod tests {
         assert!(!arm.walks);
         assert_eq!(c.arms.iter().filter(|a| a.walks).count(), 2);
     }
-
-    // not ported: "junctions as drawn", "road markings" and "stop lines across every lane coming in" need
-    // `roadMeshes`, `Kerb`, `walkStops`, `roadIndex` (render/shared/roads.ts) and `Geo`.
 }

@@ -1,4 +1,4 @@
-//! One-way pairs and strong connection: a port of web/src/game/oneway.ts (W0-037).
+//! One-way pairs and strong connection.
 //!
 //! Whether one-way roads leave every car road reachable: from anywhere a car drives, a car can get anywhere else and
 //! back. The generator's one-way pairs and the editor's one-way streets are kept only where this holds.
@@ -11,7 +11,7 @@
 //! carriageways only reach the town so).
 //!
 //! The generator gives a few pairs of streets in a town's or a city's dense middle opposite ways (`one_way_pairs`), each
-//! pair only if this still holds; the town's check (`townCheck.ts`), the editor's Street tool and its problems ask the
+//! pair only if this still holds; the town's check (`town_check`), the editor's Street tool and its problems ask the
 //! same.
 
 use std::collections::{HashMap, HashSet};
@@ -469,10 +469,10 @@ fn alongside(a: &RoadPlan, b: &RoadPlan) -> (f64, bool) {
     (along, dots >= 0.0)
 }
 
-/// `roads` with road `i` made wider than its `was` m: each road joining it in a T begun at its new kerb again (as `roads.ts`
-/// `trimJoins` begins one; what it keeps by arc length, its decks and crossings, moved with its start); None where it is
-/// no longer clear of the roads but those meeting or crossing it (`clear_of`, its new kerbs only, as `edit/streets.ts`
-/// `changeKind` asks).
+/// `roads` with road `i` made wider than its `was` m: each road joining it in a T begun at its new kerb again (as `trim_joins`
+/// begins one; what it keeps by arc length, its decks and crossings, moved with its start); None where it is
+/// no longer clear of the roads but those meeting or crossing it (`clear_of`, its new kerbs only, as `change_kind`
+/// asks).
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
 fn widened_on(roads: &[RoadPlan], i: usize, was: f64) -> Option<Vec<RoadPlan>> {
     let r = &roads[i];

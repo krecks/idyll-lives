@@ -1,9 +1,9 @@
-//! Step 3's Build (the `build` job): a port of web/src/game/build.ts. The town made from step 2's layout, its streets
+//! Step 3's Build (the `build` job). The town made from step 2's layout, its streets
 //! and the uses the player painted, on the land: an untouched layout with the proposal's own seed is the generator's
-//! town as it is; else the town is built again where the layout changed (see the TS's note for every rule).
+//! town as it is; else the town is built again where the layout changed.
 //!
-//! The TS's lot placers share one `Ground` with the dense pass; here the ground lives in the pass's placer and is lent
-//! to each other placer while it lays (`lend`).
+//! The lot placers share one `Ground` with the dense pass: the ground lives in the pass's placer and is lent to each
+//! other placer while it lays (`lend`).
 #![allow(clippy::needless_range_loop)]
 
 use std::collections::{BTreeSet, HashMap};
@@ -89,7 +89,7 @@ const INFILL_NUDGE: [Pt; 9] = [
     [0.0, 4.0],
 ];
 
-/// A town laid out (`townJobs.ts` `LaidTown`): its draft, the menus' preview of it, the houses made for its lots, and
+/// A town laid out: its draft, the menus' preview of it, the houses made for its lots, and
 /// (a land whose town follows its slopes) its plan (the land as laid) and what in it is over a slope limit.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct LaidTown {
@@ -134,7 +134,7 @@ fn use_of(u: BuildingUse) -> Option<UseKind> {
     })
 }
 
-/// One 32-bit seed from a seed and words (numbers written as the TS writes them).
+/// One 32-bit seed from a seed and words (numbers written as JavaScript writes them).
 fn mix(seed: f64, words: &[&str]) -> f64 {
     crate::edit::mix(seed, words)
 }
@@ -236,7 +236,7 @@ fn bounds(pts: &[Pt]) -> Rect {
     rect(lo(0), lo(1), hi(0) - lo(0), hi(1) - lo(1))
 }
 
-/// `draft`'s areas as Build makes them (see the TS's `areasFor`): the draft and the new villages' indices.
+/// `draft`'s areas as Build makes them: the draft and the new villages' indices.
 pub fn areas_for(
     draft: &NeighbourhoodDraft,
     content: &Content,
@@ -502,7 +502,7 @@ fn own_trail(roads: &[RoadPlan], t: &Templates, s: &PlotSlot) -> Option<usize> {
     })
 }
 
-/// What of the proposal's town is cleared for the layout `plan` (see the TS's `clearedFor`): lots, and the footpaths
+/// What of the proposal's town is cleared for the layout `plan`: lots, and the footpaths
 /// that led to the outdoor spots cleared (by their index in `plan`).
 fn cleared_for(
     town: &NeighbourhoodDraft,
@@ -648,7 +648,7 @@ fn place_painted(
     n
 }
 
-/// Puts each of `wanted` (named places' lots) along `frontage` as `macro.ts` `putPlace` puts one, only where painted
+/// Puts each of `wanted` (named places' lots) along `frontage` as the generator puts one, only where painted
 /// `kind`; `fit`: moved up to `FIT_REACH` m along its road to where most of the cells under it are. How many went down.
 #[allow(clippy::too_many_arguments)]
 fn place_named(
@@ -785,7 +785,7 @@ fn cell_mid(k: usize, cols: usize) -> Pt {
     ]
 }
 
-/// Where outdoor place `place` goes on a patch of green, as `macro.ts` `siteFor` scores a site (see the TS's `siteIn`).
+/// Where outdoor place `place` goes on a patch of green, scored as the generator scores a site.
 #[allow(clippy::too_many_arguments)]
 fn site_in(
     place: &PublicTemplate,
@@ -954,7 +954,7 @@ fn placer_on<'a>(content: &'a Content, t: &'a Templates, roads: &'a [RoadPlan]) 
     )
 }
 
-/// The town `plan` (step 2's layout) builds, before its land is settled (see the TS's `layOutUses`). `base`: the
+/// The town `plan` (step 2's layout) builds, before its land is settled. `base`: the
 /// proposal it was laid out from (None: everything zoned is built from the uses).
 pub fn lay_out_uses(
     base: Option<&Proposal>,
@@ -1723,7 +1723,8 @@ pub fn lay_out_uses(
             k += 1;
         }
         lend(&mut pass, &mut placer);
-        // The town's shops and work along its roads (`dense.ts`), on the land painted shops and work, before its named places.
+        // The town's shops and work along its roads (the dense pass), on the land painted shops and work, before its
+        // named places.
         for &r in &fronted_roads {
             let ra = roads[r].area.map_or_else(
                 || {
@@ -1827,7 +1828,7 @@ pub fn lay_out_uses(
         placers.push(placer);
         placers.push(named);
     }
-    // ---- the town's buildings, as the generator lays them (`dense.ts`) ----
+    // ---- the town's buildings, as the generator lays them (the dense pass) ----
     for &r in &fronted_roads {
         if !built_along.contains(&r) {
             continue;
@@ -2174,7 +2175,7 @@ pub fn lay_out_uses(
     renumber(&next, t, &every)
 }
 
-/// Where the blocks are filled in (see the TS's `infillSpots`).
+/// Where the blocks are filled in.
 fn infill_spots(codes: &[u8], cols: usize, rows: usize, built: &[Vec<usize>]) -> Vec<Pt> {
     let mut taken = vec![0u8; codes.len()];
     for cells in built {
@@ -2236,8 +2237,7 @@ fn infill_spots(codes: &[u8], cols: usize, rows: usize, built: &[Vec<usize>]) ->
     out
 }
 
-/// `draft` with each of `villages` that has fewer than `VILLAGE_LOTS` lots folded into the nearest other area (see the
-/// TS's `foldSmallVillages`).
+/// `draft` with each of `villages` that has fewer than `VILLAGE_LOTS` lots folded into the nearest other area.
 fn fold_small_villages(
     draft: &NeighbourhoodDraft,
     villages: &[usize],
@@ -2342,7 +2342,7 @@ fn fold_small_villages(
     draft
 }
 
-/// `draft` with the parking of each area of `areas` laid again as the generator lays it (see the TS's `parkedAgain`).
+/// `draft` with the parking of each area of `areas` laid again as the generator lays it.
 fn parked_again(
     draft: &NeighbourhoodDraft,
     t: &Templates,
@@ -2507,7 +2507,7 @@ fn parked_again(
 
 // ---- the job ----------------------------------------------------------------------------------------
 
-/// The town step 2's layout `plan` builds (see the TS's `buildFromUses`): its draft (no uses), its preview, the houses
+/// The town step 2's layout `plan` builds: its draft (no uses), its preview, the houses
 /// its lots use, and (a land whose town follows its slopes) its plan and marks.
 pub fn build_from_uses(
     base: Option<&Proposal>,

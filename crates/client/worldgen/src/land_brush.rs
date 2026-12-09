@@ -1,4 +1,4 @@
-//! Land brushes: one stamp of each tool: a port of web/src/game/landBrush.ts (W0-033).
+//! Land brushes: one stamp of each tool.
 
 use crate::land::{
     COVER, COVER_CELL, LAND_CELL, Land, LandRect, NONE, SEA_CM, cover_span, flow_code, flow_of,
@@ -29,7 +29,7 @@ pub enum LandTool {
 }
 
 impl LandTool {
-    /// The tool's name as the TypeScript spells it.
+    /// The tool's name (its strings' key, `setup.land.<name>`).
     pub fn name(self) -> &'static str {
         match self {
             LandTool::Raise => "raise",
@@ -115,7 +115,7 @@ pub type Free<'a> = dyn Fn(f64, f64) -> f64 + 'a;
 /// Whether sample (i, j) may be under water.
 pub type Wettable<'a> = dyn Fn(f64, f64) -> bool + 'a;
 
-/// What a tool changes, and what it is charged at (`landEdit.ts` `cost`).
+/// What a tool changes, and what it is charged at (`LandEditor::cost`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToolKind {
     Earth,
@@ -124,7 +124,7 @@ pub enum ToolKind {
     Mountain,
 }
 
-/// The tools' groups: what they change, and what they are charged at (`landEdit.ts` `cost`).
+/// The tools' groups: what they change, and what they are charged at (`LandEditor::cost`).
 pub fn tool_kind(tool: LandTool) -> ToolKind {
     match tool {
         LandTool::Raise | LandTool::Lower | LandTool::Smooth | LandTool::Flatten => ToolKind::Earth,
@@ -1189,7 +1189,7 @@ pub struct MountainGhost {
     pub lift: Vec<f32>,
 }
 
-/// The ghost of the mountain a `peak` or `range` stroke would raise (`mountain_of`), every `step` m (the TS default: 4); None before it has a point.
+/// The ghost of the mountain a `peak` or `range` stroke would raise (`mountain_of`), every `step` m (default 4); None before it has a point.
 pub fn mountain_ghost(stroke: &StrokeState, step: Option<f64>) -> Option<MountainGhost> {
     let step = step.unwrap_or(4.0);
     let m = mountain_of(stroke)?;
@@ -1258,12 +1258,7 @@ pub fn place_mountain(
     Some(rect)
 }
 
-// not ported: landBrush.test.ts "raise lifts the middle most ...", "smooth evens rough land ...", every case of
-// 'water tools', "dry takes the water away ...", "a river runs along the drag ...", "a river drawn into another ...",
-// "a river drawn back over another ...", "the water settles ...", "the cover tools paint 4 m cells ...",
-// "a peak and a range go up on release ..." (the editor part; its bare-stroke ghost is ported below), every case of
-// 'undo', 'the built land' and 'cost', the point-brush cases that stroke through the editor, and 'time'
-// need `landEdit` (`LandEditor`, `applyLand`, `landZones`) or `townCheck`.
+// The tools' cases that stroke through the editor are `land_edit`'s tests.
 
 #[cfg(test)]
 mod tests {

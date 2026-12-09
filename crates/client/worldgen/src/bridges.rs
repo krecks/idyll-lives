@@ -1,12 +1,12 @@
-//! Bridges over the water a world's land has (its wet mask: 1 m tiles, row-major over the world): a port of
-//! web/src/game/bridges.ts (G-04). Where a line crosses the water, whether it may be bridged there, and the road split
-//! so the crossing is a straight `country` road with one deck span, its deck kept dry for walkers. A street drawn over
-//! the water (`cross_water`) is let off more: a longer deck, a straight through the water's middle turned squarer,
-//! its deck carried on over a river's dip (`grown_deck`).
+//! Bridges over the water a world's land has (its wet mask: 1 m tiles, row-major over the world). Where a line
+//! crosses the water, whether it may be bridged there, and the road split so the crossing is a straight `country` road
+//! with one deck span, its deck kept dry for walkers. A street drawn over the water (`cross_water`) is let off more: a
+//! longer deck, a straight through the water's middle turned squarer, its deck carried on over a river's dip
+//! (`grown_deck`).
 //!
-//! The generator's bridge limits and `deckOf` are macro.ts's (G-07): until it lands they live here (`BRIDGE_IN`,
-//! `BRIDGE_SPAN`, `deck_of`; `DECK_PAST` and `deck_tiles` are `land_edit.rs`'s copies). "Another road" in `bridgeable`
-//! is one whose points are not the line itself: the TS asks `r.points === points`, here the same slice in memory.
+//! The generator's bridge limits and deck live here (`BRIDGE_IN`, `BRIDGE_SPAN`, `deck_of`; `DECK_PAST` and
+//! `deck_tiles` are `land_edit.rs`'s copies). "Another road" in `bridgeable` is one whose points are not the line's
+//! own slice in memory.
 
 use client_base::js;
 use client_base::pmath;
@@ -20,7 +20,7 @@ use crate::roads::{RoadEnd, RoadPlan, bends, connector, lengths, nearest, point_
 use crate::roads_basics::Pt;
 use crate::town_types::Rect;
 
-/// The generator's bridge limits (`macro.ts`): how far before the bank a bridge runs straight, how far past the water
+/// The generator's bridge limits: how far before the bank a bridge runs straight, how far past the water
 /// its deck reaches, its longest deck (m).
 pub const BRIDGE_IN: f64 = 12.0;
 pub const DECK_PAST: f64 = 2.0;
@@ -141,7 +141,7 @@ fn to_segment(p: Pt, a: Pt, b: Pt) -> (f64, f64) {
 }
 
 /// Why the stretch `span` of `points` may not be bridged (too long, a bend, a junction or a lot on it, among `roads`
-/// and `plots`); None: it may be. (TS defaults: `most` `BRIDGE_SPAN`, `bend` 4.)
+/// and `plots`); None: it may be. (Defaults: `most` `BRIDGE_SPAN`, `bend` 4.)
 pub fn bridgeable(
     points: &[Pt],
     span: [f64; 2],
@@ -279,7 +279,7 @@ fn rounded(pts: &[Pt]) -> Vec<Pt> {
     pts.iter().map(|&[x, z]| [round2(x), round2(z)]).collect()
 }
 
-/// Where a bridge over a line's crossing is laid (see the TS's `BridgeFit`).
+/// Where a bridge over a line's crossing is laid.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct BridgeFit {
     pub a: f64,
@@ -368,7 +368,7 @@ pub fn deck_span_of(points: &[Pt], wet: &[u8], w: f64, d: f64, ls: &[f64]) -> [f
     ]
 }
 
-/// A bridge's or a causeway's deck (`RoadPlan.bridge`), its tiles cleared in `walk` (macro.ts's `deckOf`).
+/// A bridge's or a causeway's deck (`RoadPlan.bridge`), its tiles cleared in `walk`.
 pub fn deck_of(road: &RoadPlan, water: &[u8], walk: &mut [u8], w: f64, d: f64) -> [f64; 2] {
     let span = deck_span_of(&road.points, water, w, d, &lengths(&road.points));
     if road.points.iter().any(|&p| deck_wet(water, w, d, p)) {
@@ -399,7 +399,7 @@ fn ground_at(land: &Land, x: f64, z: f64) -> f64 {
 }
 
 /// `deck` (along the bridge's straight `points`) reaching on over the dip its water lies in, then centred on its
-/// water (see the TS's `grownDeck`); per end, whether it would have reached on past that.
+/// water; per end, whether it would have reached on past that.
 pub fn grown_deck(
     points: &[Pt],
     deck: [f64; 2],
@@ -466,7 +466,7 @@ pub fn grown_deck(
         let mut k = 0.0;
         while k < want {
             let s = end + step;
-            // (NaN under: no further, as the TS's `!(a < b)`.)
+            // (NaN under: no further, `!(a < b)`.)
             if at(s) >= under || at(s).is_nan() || under.is_nan() {
                 break;
             }
@@ -487,7 +487,7 @@ pub fn grown_deck(
 }
 
 /// What `cross_water` lays a bridge with: the water (the walkers' mask), the roads and lots a bridge keeps off, the
-/// land (its dips), and the longest deck (m; TS default `DRAWN_SPAN`).
+/// land (its dips), and the longest deck (m; default `DRAWN_SPAN`).
 pub struct WaterWay<'a> {
     pub wet: &'a [u8],
     pub w: f64,
@@ -506,8 +506,8 @@ fn turned(v: Pt, deg: f64) -> Pt {
     [v[0] * c - v[1] * s, v[0] * s + v[1] * c]
 }
 
-/// The fits `cross_water` tries for a bridge over `span` of `points`, in order (see the TS's `bridgeFits`). (TS
-/// default: `most` `DRAWN_SPAN`.)
+/// The fits `cross_water` tries for a bridge over `span` of `points`, in order. (Default
+/// `most` `DRAWN_SPAN`.)
 pub fn bridge_fits(
     points: &[Pt],
     span: [f64; 2],
@@ -663,8 +663,7 @@ pub struct Crossed {
     pub after: Option<Vec<Pt>>,
 }
 
-/// The bridge a drawn street (`points`, its `ends`) is laid over the crossing `span` with, or why it may not be (see
-/// the TS's `crossWater`).
+/// The bridge a drawn street (`points`, its `ends`) is laid over the crossing `span` with, or why it may not be.
 pub fn cross_water(
     points: &[Pt],
     ends: [RoadEnd; 2],
@@ -763,7 +762,7 @@ pub fn cross_water(
     Err(first.unwrap_or_else(|| "it can not be bridged there".into()))
 }
 
-/// `roads` with road `road` bridged over `span` (see the TS's `withBridge`): the road before (at `road`), a straight
+/// `roads` with road `road` bridged over `span`: the road before (at `road`), a straight
 /// `country` bridge with its deck and the road after (at the end); and the walkers' mask with the deck dry.
 #[allow(clippy::too_many_arguments)]
 pub fn with_bridge(
@@ -881,7 +880,6 @@ pub fn without_deck(
 
 #[cfg(test)]
 mod tests {
-    //! web/tests/bridgeSpans.test.ts, the same cases and values.
     use super::*;
     use crate::land::blank_land;
 

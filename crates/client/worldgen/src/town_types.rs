@@ -1,4 +1,4 @@
-//! Town draft shapes and plot rectangles: a port of web/src/game/town.ts:42-306,378-396,540-548,613-623,748-753 (W0-035).
+//! Town draft shapes and plot rectangles.
 
 use crate::housegen_types::{GardenSize, HouseGenConfig, ObjectInfos};
 use crate::open_draft::OpenWorldDraft;
@@ -102,7 +102,7 @@ pub struct HouseTemplate {
     /// Generated houses: what kind of house it is (its class's label in housegen.json: cottage, villa...).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub class: Option<String>,
-    /// Generated houses with a garden size: the lot cut to fit the house, the layout in its frame (see `housegen.ts` `fitLot`).
+    /// Generated houses with a garden size: the lot cut to fit the house, the layout in its frame.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lot: Option<Dims>,
 }
@@ -119,8 +119,8 @@ pub struct PlannedRoom {
 }
 
 /// `PublicTemplate.kind`: `park` (default), `shop` (labels, and which ones a town gets), `outdoor`: a place out in the
-/// countryside of a big world, reached by a trail (`macro.ts`), or `place`: the building of one of
-/// the town's named places (a town hall, a school, a shop on the high street: `placeLots.ts`), on a
+/// countryside of a big world, reached by a trail, or `place`: the building of one of
+/// the town's named places (a town hall, a school, a shop on the high street), on a
 /// lot of its own size, never drawn among the places a town's lot mix wants (`wantedLots`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -187,7 +187,7 @@ pub struct PublicTemplate {
 
 /// `farm`: a large lot's house with fields and a farmyard (farm worlds only; not offered to resize
 /// to). `terrace`: a narrow lot in a main town's terrace row or semi-detached pair, its house a
-/// terraced house (`housegen.ts` `HouseClass.row`, `LotPlacer.placeRow`).
+/// terraced house (`LotPlacer::place_row`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LotSize {
@@ -241,7 +241,7 @@ pub struct Templates {
     /// Tiles one window lights by day (content `roomRules.windowTiles`): generated rooms get daylight enough.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window_tiles: Option<f64>,
-    /// The buildings of flats made from these (`flats.ts`'s module maps): a clone starts with none.
+    /// The buildings of flats made from these: a clone starts with none.
     #[serde(skip)]
     pub flats: crate::flats::FlatsCache,
 }
@@ -289,8 +289,8 @@ pub enum OldTownSize {
     Large,
 }
 
-/// `PlotSlot.kind`: `park`, `shop` and `outdoor` are public places (see `PublicTemplate`); a named place's lot is a `shop` (`placeLots.ts`).
-/// `flats`: a flats building (`flats.ts`), its template a flats template's id, each of its flats a home of its own.
+/// `PlotSlot.kind`: `park`, `shop` and `outdoor` are public places (see `PublicTemplate`); a named place's lot is a `shop`.
+/// `flats`: a flats building, its template a flats template's id, each of its flats a home of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SlotKind {
@@ -374,7 +374,7 @@ pub struct PlotSlot {
     pub w: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub d: Option<f64>,
-    /// How much garden a generated house's lot has round it (see `housegen.ts` `fitLot`).
+    /// How much garden a generated house's lot has round it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub garden: Option<GardenSize>,
     /// The middle of its front along its road (x, or z for a plot turned a quarter), where its lot is cut again round it (`withGarden`).
@@ -382,10 +382,10 @@ pub struct PlotSlot {
     pub anchor: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub farm: Option<Farm>,
-    /// A named place's lot (`placeLots.ts`) or a flats building: how it looks from outside (the town file's `meta.lotLooks`).
+    /// A named place's lot or a flats building: how it looks from outside (the town file's `meta.lotLooks`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dress: Option<LotLook>,
-    /// What stands over a named place's ground floor: flats over a shop, an office's own floors (`flats.ts` `upperFor`'s id).
+    /// What stands over a named place's ground floor: flats over a shop, an office's own floors (`flats_over_for`'s id).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upper: Option<String>,
 }
@@ -398,7 +398,7 @@ pub struct Rect {
     pub z: f64,
     pub w: f64,
     pub d: f64,
-    /// A path's: what it is laid in (a `PathLook`, `pathLooks.ts`; none: hexagonal pavers).
+    /// A path's: what it is laid in (a `PathLook`; none: hexagonal pavers).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<String>,
 }
@@ -422,7 +422,7 @@ pub struct Shell {
     pub flat: Option<f64>,
 }
 
-/// A lot with no room anywhere (`place`: a named place's, `macro.ts` `namedLots`).
+/// A lot with no room anywhere (`place`: a named place's, `named_lots`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Dropped {
@@ -435,7 +435,7 @@ pub struct Dropped {
     pub place: Option<bool>,
 }
 
-/// Among a place's mountains, the hamlets left out for want of a site a country road could reach (`macro.ts`), and the homes they would have brought.
+/// Among a place's mountains, the hamlets left out for want of a site a country road could reach, and the homes they would have brought.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VillagesLeft {
@@ -443,7 +443,7 @@ pub struct VillagesLeft {
     pub homes: f64,
 }
 
-/// Lots, roads out and courts given up so the world's built land keeps within its slope limits (`landFollow.ts` `settleLand`).
+/// Lots, roads out and courts given up so the world's built land keeps within its slope limits (`settle_land`).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SlopesGivenUp {
@@ -462,17 +462,17 @@ pub struct Diagnostics {
     pub roads: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub villages: Option<VillagesLeft>,
-    /// On a shaped land cut into pieces by its water, the pieces big enough for a village that got none (no bridge reaches them, or no site on them a bridge could): a line about each (`macro.ts`).
+    /// On a shaped land cut into pieces by its water, the pieces big enough for a village that got none (no bridge reaches them, or no site on them a bridge could): a line about each.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pieces: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slopes: Option<SlopesGivenUp>,
-    /// Why the world has no motorway (`macro.ts`, `motorway.ts`): none of its courses fits, or nowhere for its junction.
+    /// Why the world has no motorway: none of its courses fits, or nowhere for its junction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motorway: Option<String>,
 }
 
-/// A town draft. Its serde form is the town jobs' wire only (`client_game::jobs`), not the TS's JSON; the fields are in the declared order the world pins hash them in.
+/// A town draft. Its serde form is the town jobs' wire only (`client_game::jobs`), not the town file's JSON; the fields are in the declared order the world pins hash them in.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct NeighbourhoodDraft {
     pub name: String,
@@ -481,17 +481,17 @@ pub struct NeighbourhoodDraft {
     pub width: f64,
     pub depth: f64,
     pub slots: Vec<PlotSlot>,
-    /// The town's roads (`roads.ts`), each plot facing one.
+    /// The town's roads, each plot facing one.
     pub roads: Vec<RoadPlan>,
     /// Greens the roads go round (polygons).
     pub greens: Vec<Vec<Pt>>,
     /// Neighbour households and the slot each lives in.
     pub households: Vec<DraftHousehold>,
-    /// The homes nobody moved into once the town was filled, but those kept for sale (`people.ts` `fillTown`): each
-    /// stamped as a shell (walls, doors, windows, its kitchen and bathroom, no loose furniture: `housegen.ts` `Furnishing`), for the
+    /// The homes nobody moved into once the town was filled, but those kept for sale (`fill_town`): each
+    /// stamped as a shell (walls, doors, windows, its kitchen and bathroom, no loose furniture: `Furnishing`), for the
     /// player to buy and furnish. A slot, and a flat of it.
     pub shells: Option<Vec<Shell>>,
-    /// The most residents the town grows to by births and newcomers, as `people.ts` `fillTown` filled it (its town file's `residentsMost`); missing: `defaultResidentsMost`.
+    /// The most residents the town grows to by births and newcomers, as `fill_town` filled it (its town file's `residentsMost`); missing: `default_residents_most`.
     pub residents_most: Option<f64>,
     /// Landscape seed (hills, woods, lawn detail). Kept while the draft is edited, so the 3D preview
     /// in the menus and the game itself show the same valley. Missing in drafts from older code.
@@ -499,7 +499,7 @@ pub struct NeighbourhoodDraft {
     pub seed: Option<f64>,
     /// The world the town is in (missing in drafts from older code: the classic valley).
     pub world: Option<WorldInfo>,
-    /// The world's hamlets, land and parking (`macro.ts`); missing in drafts from older code.
+    /// The world's hamlets, land and parking; missing in drafts from older code.
     pub open: Option<OpenWorldDraft>,
     pub diagnostics: Option<Diagnostics>,
 }
@@ -508,7 +508,7 @@ pub struct NeighbourhoodDraft {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorldInfo {
-    /// Its place (`world.ts` `WorldKind`); a classic world's kind, or an older draft's (`LEGACY_KINDS`).
+    /// Its place (`WorldKind`); a classic world's kind, or an older draft's (`LEGACY_KINDS`).
     pub kind: String,
     /// How big the world is (always `big`; missing in drafts from older code).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -518,7 +518,7 @@ pub struct WorldInfo {
     /// What the player chose besides the place (missing in a classic world and in drafts from older code).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<WorldOptions>,
-    /// The seed its town was laid from, where it is not the land's (`macro.ts` `LayOptions.townSeed`; `WorldLook.townSeed`).
+    /// The seed its town was laid from, where it is not the land's (`LayOptions::town_seed`; `WorldLook::town_seed`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub town_seed: Option<f64>,
     /// Its town was laid on a land the player shaped (`WorldLook.shaped`); always `true` when present.

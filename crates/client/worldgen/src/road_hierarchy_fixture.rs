@@ -1,4 +1,4 @@
-//! The road-hierarchy test town: a port of web/src/render/roadHierarchyFixture.ts (W0-030).
+//! The road-hierarchy test town.
 //!
 //! The road hierarchy's fixture: a small world of every kind of road, the same layout as the simulation's
 //! (`crates/sim-core/tests/sim/travel_hierarchy.rs` `hierarchy()`), road for road in the same order:
@@ -227,7 +227,7 @@ pub fn road_hierarchy() -> RoadHierarchy {
 mod tests {
     use super::*;
 
-    // No TS test of its own (it is data used by oneway and junctions): a shape check.
+    // Data used by oneway and junctions: a shape check.
     #[test]
     fn the_fixture_has_its_thirteen_roads() {
         let h = road_hierarchy();

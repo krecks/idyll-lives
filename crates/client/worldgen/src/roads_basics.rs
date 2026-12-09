@@ -1,4 +1,4 @@
-//! Road points, curves and lengths: a port of web/src/game/roads.ts:17-135,1095-1113 (W0-026).
+//! Road points, curves and lengths.
 
 use client_base::{js, noise::lerp, pmath};
 
@@ -81,7 +81,7 @@ pub fn lengths(pts: &[Pt]) -> Vec<f64> {
     out
 }
 
-// cache: roads.ts:69 (`roadLengths` and its WeakMap are left out; call `lengths(&road.points)`).
+// A road's arc lengths are not cached: call `lengths(&road.points)`.
 
 /// The unit direction along a polyline at point `i` (over `span` points either side).
 pub fn tangent(pts: &[Pt], i: usize, span: usize) -> Pt {
@@ -198,7 +198,6 @@ pub fn inside(poly: &[Pt], x: f64, z: f64) -> bool {
     hit
 }
 
-// not ported: roads.test.ts has no case of its own for these functions (it tests render/shared/roads and needs other modules).
 #[cfg(test)]
 mod tests {
     use super::*;

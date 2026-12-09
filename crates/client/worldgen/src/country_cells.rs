@@ -1,4 +1,4 @@
-//! The country router's cell grid: a port of web/src/game/countryRouter.ts:60-185 (W0-038).
+//! The country router's cell grid.
 
 use crate::roads_basics::Pt;
 use crate::town_types::Rect;
@@ -143,7 +143,7 @@ impl Cells {
 mod tests {
     use super::*;
 
-    /// No TS test covers `Cells`: against `goldens/country_cells.json` (from `bun` on game/countryRouter.ts).
+    /// `Cells` against `goldens/country_cells.json`.
     #[test]
     fn goldens() {
         #[derive(serde::Deserialize)]

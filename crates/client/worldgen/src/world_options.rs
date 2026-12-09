@@ -1,4 +1,4 @@
-//! World option rows and the bench flag parser: a port of web/src/game/worldOptions.ts (W0-048).
+//! World option rows and the bench flag parser.
 
 use client_base::js::number_to_string;
 use client_base::protocol_town::{Hills, LandSize, TownSize, Villages, Woods, WorldOptions};
@@ -25,7 +25,7 @@ impl From<&WorldOptions> for PartialWorldOptions {
     }
 }
 
-/// The options step 1 offers as a row of choices (the land's size is not among them: some of its choices may be ruled out, `world.ts` `townFits`).
+/// The options step 1 offers as a row of choices (the land's size is not among them: some of its choices may be ruled out, `town_fits`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChoiceKey {
     Town,
@@ -107,8 +107,8 @@ pub struct SizeField {
     pub choices: &'static [Choice],
 }
 
-/// The land's size as step 1 offers it, apart from the rows of choices (`world.ts` `LAND_SIZE`: a
-/// town and villages too big for a size rule it out, `townFits`).
+/// The land's size as step 1 offers it, apart from the rows of choices (a town and
+/// villages too big for a size rule it out, `town_fits`).
 pub const SIZE_FIELD: SizeField = SizeField {
     key: "size",
     label: "Size",

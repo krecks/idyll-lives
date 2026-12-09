@@ -1,9 +1,8 @@
-//! Households (code): a port of web/src/game/household.ts. Random residents and households drawn from a stream (the
+//! Households (code): random residents and households drawn from a stream (the
 //! creator's dice, or a lot's own: `people.rs`), looks made from a seed (`look_from_seed`), a look at a life stage,
 //! who sleeps where (`residents_of`), what blocks moving in, and a household's spawns and bonds in the town file.
-//! The creator's voice dice (`draftVoice`, `randomVoice`: `Math.random` only) wait for the creator's port (G-13).
 //!
-//! Garments a random outfit draws from (`outfit.ts` `pickOutfit`) live here too: client-scene re-exports them.
+//! Garments a random outfit draws from live here too: client-scene re-exports them.
 
 use client_base::assets_registry::AssetRegistry;
 use client_base::assets_types::{AssetEntry, AssetType};
@@ -21,7 +20,7 @@ use crate::wealth::job_for;
 /// A stream of numbers 0..1 (`() => number`).
 pub type Rand<'a> = dyn FnMut() -> f64 + 'a;
 
-// ---- garments (`render/shared/characters/outfit.ts`) ----
+// ---- garments ----
 
 pub const TROUSERS: [&str; 8] = [
     "#33415C", "#2B2D33", "#4A5568", "#B9A27E", "#6B5A48", "#3E4A3A", "#E8E2D6", "#5C3B3B",
@@ -989,7 +988,7 @@ pub fn household_problems(content: &Content, h: &HouseholdDraft) -> Vec<String> 
 
 #[cfg(test)]
 mod tests {
-    // web/tests/householdBeds.test.ts: a generated house is furnished for who lives there (`housegen.rs` `fit_for`,
+    // A generated house is furnished for who lives there (`housegen.rs` `fit_for`,
     // `residents_of`): a couple gets a bed for two, and a child a bed their life stage may sleep in, so a couple's
     // seventeen-year-old gets no race car bed (a child's) and no toys only a child may use; a little one may.
     use super::*;
@@ -1157,7 +1156,7 @@ mod tests {
 
 #[cfg(test)]
 mod golden {
-    // The households, looks and uids the TS draws from the same streams (`goldens/g06.ts`), to the byte.
+    // The households, looks and uids drawn from the same streams, held to `goldens/town.json` to the byte.
     use super::*;
     use crate::town::fixtures::{Check, content, goldens, palettes};
     use client_base::noise::mulberry32;

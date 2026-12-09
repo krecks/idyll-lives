@@ -1,10 +1,10 @@
-//! Step 2's proposed layout: a port of web/src/game/proposal.ts. The generator's town as the `town` job lays and settles
+//! Step 2's proposed layout: the generator's town as the `town` job lays and settles
 //! it, and the layout step 2 starts from, its streets with the land painted for what the town built there (`uses_of`).
 //! Also what step 2 and Build read of a layout's uses: its frontage stretch by stretch (`stretches_of`), the greens that
 //! become outdoor spots (`green_spots`), the cells zoned too far from a street (`hatched`), and how much a layout would
 //! build (`uses_summary`).
 #![allow(clippy::needless_range_loop)]
-// (`!(a <= b)` as the TS writes it: true where `a` is NaN.)
+// (`!(a <= b)` on purpose: true where `a` is NaN.)
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 use std::collections::{BTreeSet, HashMap};
@@ -43,7 +43,7 @@ const STEP: f64 = 2.0;
 const SHORTEST: f64 = 8.0;
 const CLOSE: usize = 2;
 
-/// Step 2's proposed layout (the `layout` job's; see `townJobs.ts` `Proposal`).
+/// Step 2's proposed layout (the `layout` job's).
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Proposal {
     pub plan: NeighbourhoodDraft,
@@ -78,7 +78,7 @@ enum Shape<'a> {
     Poly(&'a [Pt]),
 }
 
-/// The uses a town built shows (`draft`, a big world's): see the TS's `usesOf`.
+/// The uses a town built shows (`draft`, a big world's).
 pub fn uses_of(draft: &NeighbourhoodDraft, t: &Templates) -> UseLayer {
     let layer = uses_of_draft(draft);
     let (cols, rows) = (layer.cols as usize, layer.rows as usize);
@@ -175,7 +175,7 @@ fn paint_rect(codes: &mut [u8], cols: usize, rows: usize, r: &Rect, c: u8) {
     }
 }
 
-/// The cells whose middles are in `poly` (`centre`: the cell under this if none; the TS's mean of its points or
+/// The cells whose middles are in `poly` (`centre`: the cell under this if none; the mean of its points or
 /// `centroid`).
 fn poly_cells_at(poly: &[Pt], cols: usize, rows: usize, centre: Pt) -> Vec<usize> {
     let mut out = Vec::new();
@@ -259,8 +259,7 @@ fn with_layer(draft: &NeighbourhoodDraft, layer: &UseLayer) -> NeighbourhoodDraf
     out
 }
 
-/// The proposal of a town the `town` job laid and settled (`draft`, its `plan` and `marks`; see the TS's
-/// `proposalOf`).
+/// The proposal of a town the `town` job laid and settled (`draft`, its `plan` and `marks`).
 pub fn proposal_of(
     draft: &NeighbourhoodDraft,
     plan: Option<&NeighbourhoodDraft>,
@@ -318,7 +317,7 @@ pub struct Stretch {
     pub mid: Pt,
 }
 
-/// Per road and side lots may front, where its frontage is read (kept as the TS's `Float32Array`s).
+/// Per road and side lots may front, where its frontage is read (`f32`s).
 struct Reads {
     road: usize,
     side: i8,
@@ -397,7 +396,7 @@ fn frontage_reads(roads: &[RoadPlan], cols: usize, rows: usize) -> Vec<Reads> {
     reads
 }
 
-/// `draft`'s frontage, stretch by stretch (see the TS's `stretchesOf`). `dirty`: a cell each, set where the land is to
+/// `draft`'s frontage, stretch by stretch. `dirty`: a cell each, set where the land is to
 /// be built again; `fresh`: roads all of whose frontage is dirty.
 pub fn stretches_of(
     draft: &NeighbourhoodDraft,
@@ -656,7 +655,7 @@ pub fn town_summary(draft: &NeighbourhoodDraft) -> UsesSummary {
     }
 }
 
-/// How much `draft`'s layout would build (see the TS's `usesSummary`): given the proposal it was laid out from, the
+/// How much `draft`'s layout would build: given the proposal it was laid out from, the
 /// layout untouched, what its town has; edited, the estimate scaled towards the proposal's town as far as its zones are
 /// as they were.
 pub fn uses_summary(draft: &NeighbourhoodDraft, proposal: Option<&Proposal>) -> UsesSummary {
