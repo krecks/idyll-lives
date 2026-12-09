@@ -68,7 +68,7 @@ What Living mode should feel like: a working household saves about a room's wort
   - The dense pass's approaches along country roads into town keep their own corner rule (`dense.rs` `COUNTRY_CORNER`), apart from `road_meets`.
   - The childcare check counts using the building's shared things as leaving home; `lifecycle::arrive` doesn't check `is_home` itself.
   - Villages with lots out along the country road into them can't be moved in step 2 (their outskirts reach the town only through them).
-  - The bench: the town view's spots are stepped home first; `create.mjs`, `check.mjs` still load a page per job and sleep fixed times; why the sun's still-caster picture is drawn again twice a sun step over the home is not looked into; the birds' poses differ run to run.
+  - The bench: the town view's spots are stepped home first; `cargo webbench check` still loads a page per job and sleeps fixed times; why the sun's still-caster picture is drawn again twice a sun step over the home is not looked into; the birds' poses differ run to run.
 - **Left open by 0.7.0** (for the owner): the money balance after faster promotions, the 30-minute late grace, only four idea toasts at once, nothing to drink for a host to serve, Big towns' rush-hour traffic (a preview), and coarse parked-car tiles.
 
 ### Open from the Rust port
@@ -186,6 +186,7 @@ idyll-lives/
 │  │                   #   audio, audio-engine (worklet mixer), ml (speech and language model)
 │  ├─ artkit/          # the models' kernel: shapes, forms, parts, clips, botany, shading, the .glb writer
 │  ├─ art/             # the item models: cargo art and its families (nature, outside, packs, rooms, things, wet)
+│  ├─ bench/           # ll-bench: the browser benches (cargo webbench), Chromium over CDP
 │  └─ tools/           # ll-tools: the Rust tools behind the cargo aliases in .cargo/config.toml
 ├─ patches/wgpu/       # the carried wgpu patch (async pipeline creation, subgroups on the web)
 ├─ web/

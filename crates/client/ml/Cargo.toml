@@ -10,8 +10,8 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 default = ["entries"]
-# The module's own entries (`ml_main`, `ml_page_main`): off where another module links the services (the client),
-# so they and the runtime behind them stay out of it.
+# The module's own entry (`ml_main`): off where another module links the services (the client),
+# so it and the runtime behind it stay out of it.
 entries = []
 
 [dependencies]

@@ -9,8 +9,6 @@ use client_base::lens::WALL_HEIGHT;
 use client_base::render_types::ViewRect;
 use client_game::bridge::World;
 use client_render::frame::Renderer;
-#[cfg(feature = "bench")]
-use client_render::gpu::instances::flags;
 use client_render::haze::LandHaze;
 use client_render::lamp_shadow::LampShadow;
 use client_render::lamps;
@@ -37,17 +35,6 @@ impl LotView {
             l.scene.take().expect("there");
         scene.mirror_quality =
             client_render::mirrors::Quality::of(&renderer.quality.settings, renderer.diag);
-        #[cfg(feature = "bench")]
-        for thing in scene
-            .placed
-            .iter_mut()
-            .filter(|p| p.flags & flags::CASTS_SUN != 0 && p.flags & flags::SHOWN != 0)
-            // (After the floors, the first that casts and is shown.)
-            .skip(1)
-            .take(self.movers)
-        {
-            thing.flags |= flags::MOVER;
-        }
         let made = l.made.take();
         let began = (renderer.gpu.hooks.now)();
         // A lot built again takes the last one's place in this frame, with what a session makes once: the

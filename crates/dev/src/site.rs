@@ -84,8 +84,6 @@ const WORKLET: &str = r#"class Mixer extends AudioWorkletProcessor {
 }
 registerProcessor('mixer', Mixer);
 "#;
-/// The model bench pages: `web/pages/<name>.html`, each with the ML module's line.
-const BENCH_PAGES: [&str; 3] = ["llm-bench", "voice-bench", "ml-service"];
 /// Where the page's generated line goes in `web/pages/index.html`.
 const MARKER: &str = "<!-- client-loader -->";
 /// The page's `bundle.json` entry before `build` stamps the build's id into it.
@@ -180,9 +178,7 @@ pub fn main_with(args: &[String]) -> i32 {
 ///   the glue, take the shell's compiled module, call the entry with the first message), the audio worklet's
 ///   processor (`WORKLET`: the engine has no glue) beside the engine's bare module, and the page's one line
 ///   (import the shell's glue, start it, call `shell_main` with the site's other files by plain name), put in place
-///   of `<!-- client-loader -->` in the static page `web/pages/index.html`; the model bench pages likewise (under `rs/`,
-///   one level down, so their paths stay `../assets/`); and the service worker `web/.rs/isolation-sw.js`
-///   (`service_worker`).
+///   of `<!-- client-loader -->` in the static page `web/pages/index.html`; and the service worker `web/.rs/isolation-sw.js` (`service_worker`).
 pub fn loader(root: &Path, opts: Loader) -> Result<(), String> {
     if !opts.no_build {
         for pkg in MODULES.map(|m| m.0).into_iter().chain([AUDIO.0, SW.0]) {
@@ -280,16 +276,6 @@ pub fn loader(root: &Path, opts: Loader) -> Result<(), String> {
         .collect();
     let page = page(&text(&template)?, &glue[0], &wasm[0], &files)?;
     std::fs::write(site.join("index.html"), page).map_err(|e| format!("index.html: {e}"))?;
-    for name in BENCH_PAGES {
-        let html = bench_page(
-            &text(&root.join(format!("web/pages/{name}.html")))?,
-            &glue[3],
-            &wasm[3],
-            &workers[3],
-        )?;
-        std::fs::write(site.join(format!("rs/{name}.html")), html)
-            .map_err(|e| format!("rs/{name}.html: {e}"))?;
-    }
     for file in glue.iter().chain(&wasm).chain(&workers).chain(&audio) {
         let size = std::fs::metadata(assets.join(file))
             .map(|m| m.len())
@@ -787,17 +773,6 @@ fn page(
     Ok(template.replace(MARKER, &line))
 }
 
-/// A model bench page: its one line starts the ML module on the page, which sets the hooks and starts ML workers.
-fn bench_page(template: &str, glue: &str, wasm: &str, worker: &str) -> Result<String, String> {
-    if template.matches(MARKER).count() != 1 {
-        return Err(format!("a bench page needs exactly one {MARKER}"));
-    }
-    let line = format!(
-        "<script type=\"module\">import init, {{ ml_page_main }} from '../assets/{glue}'; await init({{ module_or_path: '../assets/{wasm}' }}); ml_page_main(new URL('../assets/{worker}', location.href).href);</script>"
-    );
-    Ok(template.replace(MARKER, &line))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -872,22 +847,6 @@ mod tests {
         assert!(WORKLET.contains("h.set(this.st, 64)"));
         assert!(WORKLET.contains("Atomics.load(h, 0)"));
         assert!(WORKLET.contains("Atomics.store(h, 1, at + n)"));
-    }
-
-    #[test]
-    fn a_bench_page_starts_the_ml_module_with_its_worker() {
-        let page = bench_page(
-            "<body><!-- client-loader --></body>",
-            "client-ml-1.js",
-            "client-ml-2.wasm",
-            "ml-worker-3.js",
-        )
-        .unwrap();
-        assert!(page.contains("import init, { ml_page_main } from '../assets/client-ml-1.js'"));
-        assert!(
-            page.contains("ml_page_main(new URL('../assets/ml-worker-3.js', location.href).href)")
-        );
-        assert!(bench_page("<body></body>", "a", "b", "c").is_err());
     }
 
     #[test]

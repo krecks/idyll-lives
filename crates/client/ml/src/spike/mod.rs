@@ -1,28 +1,23 @@
-//! The model bench: LFM2.5's decode on our own WGSL kernels (4-bit GEMV,
-//! attention over a KV cache, short convolutions, chained on-GPU sampling, 8 tokens a submit), its weights streamed
-//! to the GPU, one Supertonic ConvNeXt block, and the same on one CPU thread; the `llm-bench` and `voice-bench`
-//! pages with their hooks (`__llmPerf`, `__voicePerf`).
+//! What the models' runtimes share: the pack format (`pack`), LFM2.5 on one CPU thread (`cpu`: the shape, and the
+//! reference the GPU path is checked against), the ML worker's entry and helpers (`web`), and the fixtures and prompts
+//! the tests check with.
 
 pub mod cpu;
 /// The GPU helpers the voice block shares with the language model.
 pub use crate::llm::gpu;
 pub mod pack;
-pub mod voice;
 
 #[cfg(test)]
 pub(crate) mod tests;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 
-/// What the bench is checked and timed with: written by `oracle.mjs` from ONNX Runtime and its tokenizer.
+/// What the tests check with: written by `oracle.mjs` from ONNX Runtime and its tokenizer.
+#[cfg(test)]
 pub(crate) const FIXTURES: &str = include_str!("fixtures.json");
 
-/// `"key":[1,2,3]` out of the fixtures (the first such key).
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn fixture_ids(key: &str) -> Vec<usize> {
-    fixture_ids_in(FIXTURES, key)
-}
-
+/// `"key":[1,2,3]` out of `json` (the first such key).
+#[cfg(test)]
 pub(crate) fn fixture_ids_in(json: &str, key: &str) -> Vec<usize> {
     let at = json.find(&format!("\"{key}\":[")).unwrap() + key.len() + 4;
     let end = at + json[at..].find(']').unwrap();
@@ -148,17 +143,4 @@ pub fn long_prompt() -> Vec<String> {
         ),
     ];
     format_chat(&MODEL.chat, &messages, "", "").parts
-}
-
-/// Token ids as text, through the pack's vocabulary (the CPU bench's text).
-pub fn text(p: &pack::Pack, ids: &[u32]) -> String {
-    let (Ok(v), Ok(at)) = (p.u8("vocab"), p.u8("vocab_at")) else {
-        return String::new();
-    };
-    let at = |i: usize| u32::from_le_bytes(at[i * 4..i * 4 + 4].try_into().unwrap()) as usize;
-    let bytes: Vec<u8> = ids
-        .iter()
-        .flat_map(|&i| v[at(i as usize)..at(i as usize + 1)].to_vec())
-        .collect();
-    String::from_utf8_lossy(&bytes).into_owned()
 }

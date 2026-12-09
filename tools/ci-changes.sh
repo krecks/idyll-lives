@@ -35,8 +35,7 @@
 # runner's Rust) and this script run every job. Read by no step (checked by grep), so no job:
 # README.md, CHANGELOG.md (pages.yml's version check reads it, on a tag), PLAN.md, LICENSE, docs/ but review/reference.json, .gitignore,
 # .git-blame-ignore-revs, pages.yml, crates/tools/README.md, the models' guides and notes (crates/art's
-# .md files), tools/characters/README.md, tools/art/README.md, and the tools no job runs: tools/bench,
-# tools/render (the pipeline probe).
+# .md files), tools/characters/README.md, tools/art/README.md, and the tools no job runs: tools/bench.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -60,7 +59,7 @@ jobs_for() {
     tools/characters/* | tools/pins/* | tools/art/* | docs/review/reference.json) J="tools" ;;
     tools/ci-wasm-size.sh | tools/ci-binaryen.sh | tools/wasm-size-baseline.txt) J="client" ;;
     README.md | CHANGELOG.md | PLAN.md | LICENSE | docs/* | .gitignore | .git-blame-ignore-revs | \
-      .github/workflows/pages.yml | tools/bench/* | tools/render/*)
+      .github/workflows/pages.yml | tools/bench/*)
       J="" ;;
     # Anything else: every job, until the map says otherwise.
     *) J="rust tools client" ;;

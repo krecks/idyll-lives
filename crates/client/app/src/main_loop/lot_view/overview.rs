@@ -265,12 +265,6 @@ impl super::LotView {
         self.drafted
     }
 
-    /// A draft on screen whose game's town is not yet in, or a town being taken on in place.
-    #[cfg(feature = "bench")]
-    pub fn stage_behind(&self) -> bool {
-        self.drafted || self.relay || self.relaying.is_some() || self.stage_draft.is_some()
-    }
-
     /// New game's stage's lots laid otherwise than its simulation has them (step 5's empty lot, a garden of
     /// another size), all of them (none: the simulation's town): taken on in place at the next frame as an edited town
     /// is (`relay_town`: the lots' ground, the street's chunks there and the lawn drawn again, the camera kept).

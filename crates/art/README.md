@@ -72,7 +72,7 @@ copy for a new one (`cargo art template --preview`; nothing registers it).
 5. **Wire it in** when the object is new (below), and run `cargo test -p sim-core --test sim shipped_content::`
    (`cargo test -p sim-core` if you touched the sim).
 6. **Look in the game.** The gallery and the clips bench, then your own server driven headless (below): at rest and
-   with each clip playing, by day and at night. Judge it at the play camera (`check.mjs play`), where a player sees it; objects.md, "What reads at the play camera", says
+   with each clip playing, by day and at night. Judge it at the play camera (`cargo webbench check play`), where a player sees it; objects.md, "What reads at the play camera", says
    what shows there and what does not.
 7. **Finish up.** `cargo art <family> --check` (the same bytes again), `cargo review sizes --check` and
    `cargo review uses --check`; the model's line in `NOTES.md` and in `web/public/assets/CREDITS.md`. A build gives
@@ -374,18 +374,17 @@ How the parts work:
 
 ## Checking in the game (headless)
 
-`tools/bench/check.mjs play` takes the usual pictures of a model in use in one go, headless on the real GPU and at
+`cargo webbench check play` takes the usual pictures of a model in use in one go, headless on the real GPU and at
 1 % volume, with its own `cargo serve` on a port you give it (a bench build: `cargo client-loader --dev --bench`;
 options and the rules for ports and scratch folders: [tools/bench/README.md](../../tools/bench/README.md)). Pictures
 go to `bench-results/check-<time>/` or `--out`:
 
 ```sh
-bun tools/bench/check.mjs play --port 5227 --object <id> --at 23,14,0 --use <interaction> --shots 6
+cargo webbench check play --port 5227 --object <id> --at 23,14,0 --use <interaction> --shots 6
 ```
 
 Add `--quality low` for the Low preset. By hand, start your own server from your checkout (`cargo serve --port
-<free port>`, never one that's already running) and drive Playwright headless with full Chrome for Testing, at 1 %
-volume (`page.addInitScript(quiet)` from `tools/bench/quiet.mjs`):
+<free port>`, never one that's already running) and open these pages (`cargo webbench render --shots <dir> --pages …` shoots them headless):
 
 - **Gallery.** `/?gallery=1&keys=model.<id>&cols=4`, from the front right; `&alpha`, `&beta`, `&radius`,
   `&target=1.4` (or `x,y,z`) move the camera; `&scale=adult` (`child`, `all`; a `--dev` build) stands residents
