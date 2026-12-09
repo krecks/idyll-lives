@@ -94,18 +94,7 @@ pub struct BlockView {
     pub done: f64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum GoalKind {
-    HasJob,
-    JobLevel,
-    Promoted,
-    Skill,
-    Friends,
-    Partner,
-    Funds,
-    Own,
-}
+pub use sim_types::GoalKind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -239,16 +228,7 @@ pub struct ActionView {
     pub active: bool,
 }
 
-/// How fast residents age: off, or 1, 2 or 4 game days a year (short, normal, long).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Lifespan {
-    Off,
-    Short,
-    #[default]
-    Normal,
-    Long,
-}
+pub use sim_types::Lifespan;
 
 /// On their way somewhere: the plot, and about when they're there (minute of day, in 5-minute steps).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

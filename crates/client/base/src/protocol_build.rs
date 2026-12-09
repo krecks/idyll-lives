@@ -314,8 +314,8 @@ pub struct FormerResident {
     pub household: String,
 }
 
-/// Event references with this bit name a former resident (sim-core `social::FORMER`).
-pub const FORMER: f64 = 2147483648.0;
+/// Event references with this bit name a former resident (the ids the client holds are `f64`).
+pub const FORMER: f64 = sim_types::FORMER as f64;
 
 /// What is at the end of a road: the way out of town, a dead end (a turning circle), another road it joins, itself (a
 /// ring), or another road it runs into alongside, lane to lane (`merge`: a ramp's end on the motorway).
