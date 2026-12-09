@@ -15,7 +15,6 @@
 )]
 
 pub mod decor;
-pub mod fixture;
 pub mod grass;
 pub mod lawn_mask;
 pub mod layout;
