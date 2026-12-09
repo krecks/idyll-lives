@@ -23,7 +23,7 @@
 //!   `town-street-night` the same at 22:00, the town's lamps and windows lit.
 //! - `review-stage`: an empty home lot with one walled room of 12 × 12 tiles (a door, two
 //!   windows, a crib and a counter, the rest free floor and wall) and a garden behind it, for
-//!   buying one thing after another to look at in use (`check.mjs play --objects`). One resident
+//!   buying one thing after another to look at in use (`webbench check play --objects`). One resident
 //!   per life stage, free will off, needs at 0.5, on a Saturday morning (the children home).
 //!   Its free spots are at `STAGE_ROOM` below and in `tools/bench/README.md`. A small kitchen
 //!   along the right wall (the counter, a fridge and a coffee machine) for cooking and coffee.
@@ -31,16 +31,16 @@
 //!   the game leaves them (with free will off nobody switches one; a lamp bought comes on).
 //! - `review-garden`: the same stage with every crop kind (content `grows`) in a row at the back
 //!   of the garden, ripe (a crop comes ripe with a lot), for their "when ripe" uses
-//!   (`check.mjs play --use-existing <def>`).
+//!   (`webbench check play --use-existing <def>`).
 //! - `review-baby`: the same stage with a dining table (`tableDining4`) and the high chair pulled up to it (at
 //!   `BABY_TABLE`), for the baby's care: Ada (0) feeding Eve (5) from the crib carries her
 //!   to the high chair and feeds her there, and changes her at the crib's changing table
-//!   (`check.mjs play --use-existing crib --use feed`, `--use change`). Eve's hunger and bladder low.
+//!   (`webbench check play --use-existing crib --use feed`, `--use change`). Eve's hunger and bladder low.
 //! - `crowded-garden`: `common::garden_home()` (two parents and two children in the front yard,
 //!   Saturday noon, free will off, needs at 0.5) with its back garden from (5, 14) to (15, 22)
 //!   packed with garden things at random (`garden_cluster`, `Packed(31)`: what buying allowed).
 //!   The first sun lounger, at (10, 16) facing −z, has both its sides shut in by the beds round
-//!   it and only its foot free: `check.mjs play --use-existing sunLounger`.
+//!   it and only its foot free: `webbench check play --use-existing sunLounger`.
 //! - `review-resized`: `garden_home()` with things that have moving parts bought resized, each
 //!   against a wall of the room (`RESIZED`: a fridge two tiles wide and 30 cm taller, a toilet,
 //!   a filing cabinet, a washing machine, a wall bed three by three): their clips with the
@@ -338,7 +338,7 @@ fn town_things_world(street: i64, hour: f32) -> World {
 
 /// `review-stage`'s room: walls from `(x0, z0)` to `(x1, z1)`, a door in the front wall (low z,
 /// toward the street) and two windows in the left one. Free spots for a thing of footprint
-/// `[w, d]` (as `tools/bench/check.mjs` places them by default and the README lists): the floor in
+/// `[w, d]` (as `cargo webbench check` places them by default and the README lists): the floor in
 /// the middle `(10 - w/2, 12 - d/2, 0)`, the back wall inside `(10 - w/2, 18 - d, 2)`, the left
 /// wall `(4, 8..=12, 1)` and its windows `(4, 14..=15, 1)`, the right wall `(16 - d, 10..=16, 3)`,
 /// the front wall `(7..=12, 6, 0)`, the back wall outside `(4..=15, 18, 0)`, and the garden
@@ -479,7 +479,7 @@ fn review_stage() {
     // The kitchen works without anything bought: a coffee from the machine, a meal from the fridge.
     takes(&mut world, 0, "coffeeMachine", "espresso");
     takes(&mut world, 0, "fridge", "meal");
-    // `check.mjs play --skills`: a skill set for a check (`Command::SetSkill`), within its range.
+    // `webbench check play --skills`: a skill set for a check (`Command::SetSkill`), within its range.
     let cooking = world.content.skill_index("cooking").unwrap();
     let max = world.content.skill_rules.max_level;
     world

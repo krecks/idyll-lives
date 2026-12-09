@@ -101,7 +101,7 @@ cargo art civic --preview  # previews/civic/<id>.png
 cargo art civic --check    # the committed bytes, nothing written
 ```
 
-`bun tools/bench/check.mjs gallery --keys model.<id> --each --scale adult` shows the glass as the game does.
+`/?gallery=1&keys=model.<id>&scale=adult` shows the glass as the game does.
 
 ## The port (2026-11-18)
 

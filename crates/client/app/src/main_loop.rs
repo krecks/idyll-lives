@@ -16,16 +16,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
-#[cfg(feature = "bench")]
-mod assets_probe;
-#[cfg(feature = "bench")]
-#[cfg(feature = "bench")]
-mod jobs_probe;
-#[cfg(feature = "bench")]
-mod kit_page;
 mod lot_view;
-#[cfg(feature = "bench")]
-mod persist_probe;
 mod setup;
 mod shell_ui;
 pub(crate) mod sound;
@@ -133,18 +124,9 @@ pub struct Client {
     lot: Option<lot_view::LotView>,
     /// The shell's screens: the menu, loading, pause, Load game, Settings, on the game's page.
     shell: Option<shell_ui::ShellUi>,
-    /// When the last frame was (the frame callback's clock), for the step between frames.
-    last: f64,
-    #[cfg(feature = "bench")]
-    probe: Option<probe::Probe>,
-    #[cfg(feature = "bench")]
-    sim_probe: Option<sim_probe::SimProbe>,
     /// The bench's hooks (`window.__bench`...).
     #[cfg(feature = "bench")]
     bench: crate::bench::Bench,
-    /// The kit page (`?probe=kit`, `?probe=ui`), once its font and pipelines are in.
-    #[cfg(feature = "bench")]
-    ui: Option<kit_page::Page>,
     /// A dev page's labels and buttons over its scene (`dev::labels`), once their font and pipelines are in.
     #[cfg(feature = "dev")]
     dev_words: Option<crate::dev::labels::Overlay>,
@@ -182,13 +164,7 @@ impl Client {
         }
         Client {
             #[cfg(feature = "bench")]
-            probe: probe::Probe::asked(&start.url),
-            #[cfg(feature = "bench")]
-            sim_probe: None,
-            #[cfg(feature = "bench")]
             bench: crate::bench::Bench::new(&start.link, &start.url),
-            #[cfg(feature = "bench")]
-            ui: None,
             #[cfg(feature = "dev")]
             dev_words: None,
             prefs,
@@ -216,7 +192,6 @@ impl Client {
             pipelines: None,
             lot: None,
             shell: None,
-            last: 0.0,
         }
     }
 
@@ -225,10 +200,6 @@ impl Client {
         match FromShell::from_js(data) {
             Some(FromShell::Input(event)) => self.queue.push(event),
             Some(FromShell::State(state)) => {
-                #[cfg(feature = "bench")]
-                if let Some(probe) = &mut self.probe {
-                    probe.state(&state);
-                }
                 if self.prefs.heard(&state).is_some() {
                     return;
                 }
@@ -241,14 +212,10 @@ impl Client {
                             sound::connect(&ring, &stage, rate, &self.files, wake);
                         }
                     }
-                    // (The interface's ARIA mirror: the shell's screens', or the kit page's.)
+                    // (The interface's ARIA mirror: the shell's screens'.)
                     ToClient::Aria(event) => {
                         if let Some(shell) = &mut self.shell {
                             shell.hear(&event);
-                        }
-                        #[cfg(feature = "bench")]
-                        if let Some(ui) = &mut self.ui {
-                            ui.hear(&event);
                         }
                     }
                     ToClient::File { id, name, bytes } => {
@@ -268,27 +235,6 @@ impl Client {
                     #[cfg(feature = "bench")]
                     ToClient::Hook { id, name, args } => {
                         if self.debug_hook(id, &name) {
-                            return;
-                        }
-                        // (New game's town editor's.)
-                        if name.starts_with("__townEditor.") {
-                            let answer = match &mut self.shell {
-                                Some(shell) => shell.editor_hook(&name, &args),
-                                None => Err("no shell".into()),
-                            };
-                            let (ok, json) = match answer {
-                                Ok(v) => (true, v.to_string()),
-                                Err(why) => (false, why),
-                            };
-                            self.link.to_shell(&ToShell::Answer { id, ok, json });
-                            return;
-                        }
-                        if name.starts_with("__land")
-                            && self
-                                .shell
-                                .as_mut()
-                                .is_some_and(|s| s.land_hook(id, &name, &args))
-                        {
                             return;
                         }
                         let lot = self.lot.as_mut();
@@ -387,10 +333,8 @@ impl Client {
         if crate::hooks::FAIL_FRAMES.get() {
             panic!("a frame failed on purpose (__crash)");
         }
-        let step = ((now - self.last) / 1000.0).clamp(0.0, 0.1);
-        self.last = now;
         for event in self.queue.drain() {
-            let pressed = self.held.take(&event);
+            self.held.take(&event);
             match event {
                 Input::Resize {
                     width,
@@ -432,10 +376,6 @@ impl Client {
                 }
                 _ => {}
             }
-            #[cfg(feature = "bench")]
-            if let Some(probe) = &mut self.probe {
-                probe.event(&self.link, &event, pressed);
-            }
             // (The shell's screens first: what they take, and all while a menu holds the game, is not the game's.)
             // (The page hidden: the game autosaves as it is left.)
             if let (Input::Visible(false), Some(shell), Some(lot)) =
@@ -453,57 +393,11 @@ impl Client {
             }
             #[cfg(feature = "bench")]
             self.bench.event(&event, self.renderer.as_mut());
-            #[cfg(feature = "bench")]
-            if let (Some(renderer), true) = (&mut self.renderer, device_probe::asked(&self.url)) {
-                device_probe::event(renderer, &event);
-            }
-            #[cfg(feature = "bench")]
-            if let (Some(renderer), Some(ui)) = (&mut self.renderer, &mut self.ui) {
-                ui.event(&event, renderer);
-            }
-            #[cfg(feature = "bench")]
-            if let (
-                Some(probe),
-                Input::Key {
-                    down: true, key, ..
-                },
-            ) = (&mut self.sim_probe, &event)
-            {
-                probe.key(key);
-            }
-            let _ = pressed;
         }
         let mut more = false;
-        #[cfg(feature = "bench")]
-        if let Some(probe) = &mut self.sim_probe {
-            return probe.frame(now, &self.link);
-        }
-        #[cfg(feature = "bench")]
-        if let Some(mut probe) = self.probe.take() {
-            more = probe.frame(self, step);
-            self.probe = Some(probe);
-        }
         // (The game and the interface take their frame here, before the renderer's.)
-        let _ = step;
         sound::with(|h| h.tick(&self.prefs.settings));
         if let Some(renderer) = &mut self.renderer {
-            #[cfg(feature = "bench")]
-            let drawn = renderer.stats.frames;
-            // The kit page takes the frame: pass 14 over its stand-in picture.
-            #[cfg(feature = "bench")]
-            if let Some(ui) = &mut self.ui {
-                more |= ui.frame(now, &self.size, renderer, &self.link);
-                let (width, height, _) = renderer.render_size();
-                let ratio = self.size.pixel_ratio;
-                more |= renderer.frame(now, start, |frame| ui.draw(frame, (width, height), ratio));
-                ui.report(
-                    &self.link,
-                    renderer,
-                    &self.size,
-                    renderer.stats.frames != drawn,
-                );
-                return more;
-            }
             #[cfg(feature = "bench")]
             let mut draws = self.bench.before(renderer, now);
             // The bench's `load`: its state started as Continue starts a save (the game's page: through its screens).
@@ -743,10 +637,6 @@ impl Client {
                 self.bench.census_start(reads, commands);
             }
             #[cfg(feature = "bench")]
-            if renderer.stats.frames != drawn && device_probe::asked(&self.url) {
-                more |= device_probe::report(&self.link, renderer);
-            }
-            #[cfg(feature = "bench")]
             {
                 more |= self.bench.after(renderer, now, start, updated, more);
                 // (The next counted frame's ticks asked for at once: the game has read this frame's. A run starting
@@ -975,7 +865,7 @@ async fn start_renderer(looped: Rc<Loop>) {
         .into(),
     );
     #[cfg(feature = "bench")]
-    if device_probe::asked(&url) || query.split('&').any(|p| p == "measure=1") {
+    if query.split('&').any(|p| p == "measure=1") {
         renderer.measure_gpu(true);
     }
     // Every pipeline of the session's set, made in parallel while the rest starts (`?diag=shaders` logs each).
@@ -1010,27 +900,7 @@ async fn start_renderer(looped: Rc<Loop>) {
         }
     };
     wasm_bindgen_futures::spawn_local(fill);
-    // The kit page: its font (beside the hashed files, `assets/fonts/Inter.ttf`) and its pipelines.
-    #[cfg(feature = "bench")]
-    let ui = if kit_page::asked(&url) {
-        renderer.measure_gpu(true);
-        let (link, assets) = {
-            let client = looped.client.borrow();
-            let module = worker::get(&client.files, "client.wasm").as_string();
-            let assets = module
-                .as_deref()
-                .and_then(|m| m.rsplit_once('/'))
-                .map_or("", |m| m.0);
-            (client.link.clone(), assets.to_string())
-        };
-        match kit_page::Page::new(&renderer.gpu, &link, &url, &assets).await {
-            Ok(ui) => Some(ui),
-            Err(why) => return fatal(&why),
-        }
-    } else {
-        None
-    };
-    // A dev page's labels: the interface's font (as the kit page's) and a painter.
+    // A dev page's labels: the interface's font (beside the hashed files, `assets/fonts/Inter.ttf`) and a painter.
     #[cfg(feature = "dev")]
     let dev_words = if stage_page(query) {
         let assets = {
@@ -1093,10 +963,6 @@ async fn start_renderer(looped: Rc<Loop>) {
     let mut client = looped.client.borrow_mut();
     client.pipelines = Some((layouts, set));
     client.shell = shell;
-    #[cfg(feature = "bench")]
-    {
-        client.ui = ui;
-    }
     #[cfg(feature = "dev")]
     {
         client.dev_words = dev_words;
@@ -1114,10 +980,6 @@ async fn start_renderer(looped: Rc<Loop>) {
     client.renderer = Some(renderer);
     drop(client);
     wake(&looped);
-    #[cfg(feature = "bench")]
-    if assets_probe::asked(&url) {
-        wasm_bindgen_futures::spawn_local(assets_probe::load(looped, url));
-    }
 }
 
 /// The client started with the shell's first message: it says it is alive and whether its thread is isolated, pushes
@@ -1225,27 +1087,9 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
     let _ = looped.frame.set(frame.into_js_value().unchecked_into());
     #[cfg(feature = "bench")]
     {
-        let weak = Rc::downgrade(&looped);
-        let woken: Rc<dyn Fn()> = Rc::new(move || {
-            if let Some(looped) = weak.upgrade() {
-                wake(&looped);
-            }
-        });
         let mut client = looped.client.borrow_mut();
         // A fixed step's frame, drawn off the refresh (`Bench::direct`).
         client.bench.direct = client.direct.clone();
-        client.sim_probe = sim_probe::SimProbe::asked(&client.url, &client.sim, woken);
-        if jobs_probe::asked(&client.url) {
-            let (link, files, url) = (
-                client.link.clone(),
-                client.files.clone(),
-                client.url.clone(),
-            );
-            wasm_bindgen_futures::spawn_local(jobs_probe::run(link, files, url));
-        }
-        if persist_probe::asked(&client.url) {
-            wasm_bindgen_futures::spawn_local(persist_probe::run(looped.clone()));
-        }
     }
     let heard = looped.clone();
     let message =
@@ -1263,290 +1107,8 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
     Ok(())
 }
 
-/// `?probe=input` in a bench build: a stand-in for the screens that are not there yet, to check the threads from a
-/// browser (`tools/bench/rs-threads.mjs`). It acts on input the way New game's town stage does (a camera moved
-/// by held keys frame by frame, a stroke under the left button that a right press cancels), asks the shell for
-/// each main-thread service on a digit key, and says what the client knows as JSON in the page's title.
-#[cfg(feature = "bench")]
-mod probe {
-    use super::Client;
-    use client_web::events::{Input, LEFT, PointerKind, RIGHT};
-    use client_web::worker::{Link, ToClient, ToShell};
-    use serde_json::{Value, json};
-
-    /// The camera's held keys, as the town stage's: a share of the view a second, radians a second.
-    const PAN_RATE: f64 = 0.9;
-    const TURN_RATE: f64 = 1.4;
-    const TILT_RATE: f64 = 0.9;
-
-    pub struct Probe {
-        pan: [f64; 2],
-        turn: f64,
-        tilt: f64,
-        stroke: &'static str,
-        counts: [u32; 3],
-        last: Value,
-        clipboard: Value,
-        file: Value,
-        page_hide: bool,
-        frames: u32,
-        /// From a pointer event made by the browser to the frame that acts on it, in milliseconds: how many, their
-        /// sum, the longest.
-        waits: [f64; 3],
-    }
-
-    impl Probe {
-        pub fn asked(url: &str) -> Option<Probe> {
-            let query = url.split_once('?')?.1;
-            query
-                .split('&')
-                .any(|p| p == "probe=input")
-                .then_some(Probe {
-                    pan: [0.0; 2],
-                    turn: 0.0,
-                    tilt: 0.0,
-                    stroke: "none",
-                    counts: [0; 3],
-                    last: Value::Null,
-                    clipboard: Value::Null,
-                    file: Value::Null,
-                    page_hide: false,
-                    frames: 0,
-                    waits: [0.0; 3],
-                })
-        }
-
-        pub fn state(&mut self, state: &ToClient) {
-            match state {
-                ToClient::Clipboard { id, text } => self.clipboard = json!([id, text]),
-                ToClient::File { id, name, bytes } => {
-                    self.file = json!([id, name, bytes.byte_length()]);
-                }
-                ToClient::PageHide => self.page_hide = true,
-                _ => {}
-            }
-        }
-
-        pub fn event(&mut self, link: &Link, event: &Input, pressed: u8) {
-            match event {
-                Input::Pointer {
-                    kind,
-                    x,
-                    y,
-                    button,
-                    buttons,
-                    mods,
-                    pointer_type,
-                    clicks,
-                    time,
-                    ..
-                } => {
-                    self.counts[0] += 1;
-                    let wait = client_web::worker::now() - time;
-                    self.waits = [
-                        self.waits[0] + 1.0,
-                        self.waits[1] + wait,
-                        self.waits[2].max(wait),
-                    ];
-                    self.last = json!({ "pointer": format!("{kind:?}"), "x": x, "y": y, "button": button,
-                        "buttons": buttons, "mods": mods, "type": format!("{pointer_type:?}"), "clicks": clicks });
-                    let held = self.stroke == "held";
-                    match kind {
-                        _ if held && pressed & RIGHT != 0 => self.stroke = "cancelled",
-                        PointerKind::Down if pressed & LEFT != 0 => self.stroke = "held",
-                        PointerKind::Up if held && *button == 0 => self.stroke = "done",
-                        PointerKind::Cancel if held => self.stroke = "cancelled",
-                        _ => {}
-                    }
-                }
-                Input::Wheel {
-                    dx,
-                    dy,
-                    delta_mode,
-                    mods,
-                    ..
-                } => {
-                    self.counts[2] += 1;
-                    self.last = json!({ "wheel": [dx, dy], "deltaMode": delta_mode, "mods": mods });
-                }
-                Input::Key {
-                    down,
-                    key,
-                    code,
-                    repeat,
-                    mods,
-                    editable,
-                    ..
-                } => {
-                    self.counts[1] += 1;
-                    self.last = json!({ "key": key, "code": code, "down": down, "repeat": repeat, "mods": mods,
-                        "editable": editable });
-                    if *down && !*repeat {
-                        self.ask(link, key);
-                    }
-                }
-                Input::Focus(false) if self.stroke == "held" => self.stroke = "cancelled",
-                _ => {}
-            }
-        }
-
-        /// The main thread's services, one a digit key.
-        fn ask(&self, link: &Link, key: &str) {
-            match key {
-                "1" => link.to_shell(&ToShell::StorageSet {
-                    key: "ll.probe".into(),
-                    value: "written".into(),
-                }),
-                "2" => link.to_shell(&ToShell::StorageRemove("ll.probe".into())),
-                "3" => {
-                    link.to_shell(&ToShell::ClipboardWrite("from the client".into()));
-                    link.to_shell(&ToShell::ClipboardRead(7));
-                }
-                "4" => link.to_shell(&ToShell::Cursor("grabbing".into())),
-                "5" => link.to_shell(&ToShell::PickFile {
-                    id: 9,
-                    accept: ".txt".into(),
-                }),
-                "9" => panic!("the probe's panic"),
-                _ => {}
-            }
-        }
-
-        /// The held keys' frame; the report; whether the camera is moving (another frame wanted).
-        pub fn frame(&mut self, client: &Client, step: f64) -> bool {
-            let axis = |plus: [&str; 2], minus: [&str; 2]| {
-                let held = |codes: [&str; 2]| codes.iter().any(|c| client.held.key(c));
-                f64::from(i8::from(held(plus)) - i8::from(held(minus)))
-            };
-            let right = axis(["KeyD", "ArrowRight"], ["KeyA", "ArrowLeft"]);
-            let forward = axis(["KeyW", "ArrowUp"], ["KeyS", "ArrowDown"]);
-            let turn = axis(["KeyQ", ""], ["KeyE", ""]);
-            let tilt = axis(["KeyF", ""], ["KeyR", ""]);
-            self.pan[0] += right * PAN_RATE * step;
-            self.pan[1] += forward * PAN_RATE * step;
-            self.turn += turn * TURN_RATE * step;
-            self.tilt += tilt * TILT_RATE * step;
-            self.frames += 1;
-            let (width, height) = client.canvas.size();
-            let report = json!({
-                "thread": if client.worker { "worker" } else { "main" },
-                "isolated": client_web::worker::isolated(),
-                "canvas": [width, height],
-                "css": [client.size.width, client.size.height],
-                "ratio": client.size.pixel_ratio,
-                "visible": client.visible,
-                "focused": client.focused,
-                "activated": client.activated,
-                "reducedMotion": client.reduced_motion,
-                "stored": client.prefs.local.get("ll.probe.seed"),
-                "held": client.held.keys(),
-                "buttons": client.held.buttons(),
-                "pan": self.pan,
-                "turn": self.turn,
-                "tilt": self.tilt,
-                "stroke": self.stroke,
-                "pointers": self.counts[0],
-                "keys": self.counts[1],
-                "wheels": self.counts[2],
-                "last": self.last,
-                "clipboard": self.clipboard,
-                "file": self.file,
-                "pageHide": self.page_hide,
-                "frames": self.frames,
-                "waits": self.waits,
-            });
-            client.link.to_shell(&ToShell::Title(report.to_string()));
-            right != 0.0 || forward != 0.0 || turn != 0.0 || tilt != 0.0
-        }
-    }
-}
-
-/// `?probe=device` in a bench build: the renderer's numbers, as
-/// JSON in the page's title after each drawn frame (never on a held refresh: the report must not wake the loop).
-/// Keys: C changes the scene once, U the interface once, R moves the scene for 60 frames, L loses the device.
-#[cfg(feature = "bench")]
-mod device_probe {
-    use client_render::frame::Renderer;
-    use client_web::events::Input;
-    use client_web::worker::{Link, ToShell};
-    use serde_json::json;
-    use std::cell::Cell;
-
-    thread_local! {
-        /// Frames the scene still moves for (R).
-        static RUNNING: Cell<u32> = const { Cell::new(0) };
-    }
-
-    pub fn asked(url: &str) -> bool {
-        url.split_once('?')
-            .is_some_and(|(_, q)| q.split(['&', '#']).any(|p| p == "probe=device"))
-    }
-
-    pub fn event(renderer: &mut Renderer, event: &Input) {
-        let Input::Key {
-            down: true,
-            repeat: false,
-            code,
-            ..
-        } = event
-        else {
-            return;
-        };
-        match code.as_str() {
-            "KeyC" => renderer.gate.scene_changed(),
-            "KeyU" => renderer.gate.interface_changed(),
-            "KeyR" => {
-                RUNNING.set(60);
-                renderer.gate.scene_changed();
-            }
-            "KeyL" => renderer.gpu.lose(),
-            _ => {}
-        }
-    }
-
-    /// The report after a drawn frame; whether the scene moves on (another frame wanted).
-    pub fn report(link: &Link, renderer: &mut Renderer) -> bool {
-        let running = RUNNING.get();
-        if running > 0 {
-            RUNNING.set(running - 1);
-            renderer.gate.scene_changed();
-        }
-        let s = renderer.stats();
-        let gpu = &renderer.gpu;
-        let report = json!({
-            "frames": renderer.stats.frames,
-            "submits": renderer.stats.submits,
-            "held": renderer.stats.held,
-            "running": running,
-            "stats": {
-                "backend": s.backend, "preset": s.preset, "fps": s.fps, "frameMs": s.frame_ms, "cpuMs": s.cpu_ms,
-                "drawCalls": s.draw_calls, "holdStillFrames": s.hold_still_frames, "renderWidth": s.render_width,
-                "renderHeight": s.render_height, "renderScale": s.render_scale, "refreshHz": s.refresh_hz,
-                "refreshDivisor": s.refresh_divisor, "gpuMs": s.gpu_ms, "residentsMs": s.residents_ms,
-                "vram": s.vram.map(|v| json!({ "tex": v.tex, "geom": v.geom, "total": v.total })),
-            },
-            "passes": renderer.timing.passes().iter().map(|(n, ms)| json!([n, ms])).collect::<Vec<_>>(),
-            "coarse": renderer.timing.coarse(),
-            "timing": format!("{:?}", renderer.timing.mode),
-            "last": { "draws": renderer.stats.last.draws, "passes": renderer.stats.last.passes,
-                "writes": renderer.stats.last.writes, "submits": renderer.stats.last.submits },
-            "diag": renderer.diag.names().collect::<Vec<_>>(),
-            "shownMs": renderer.shown_ms(),
-            "canvas": gpu.size(),
-            "format": format!("{:?}", gpu.format),
-            "adapter": gpu.info.name,
-            "features": format!("{:?}", gpu.features),
-            "limits": { "maxBufferSize": gpu.limits.max_buffer_size,
-                "maxStorageBufferBindingSize": gpu.limits.max_storage_buffer_binding_size,
-                "maxTextureArrayLayers": gpu.limits.max_texture_array_layers },
-        });
-        link.to_shell(&ToShell::Title(report.to_string()));
-        running > 1
-    }
-}
-
-/// `?probe=pipelines` in a bench build: the pipeline table made in the browser, for `tools/render/check-pipelines.mjs`.
-/// After the session's set is made: its count and times, then every other preset's set, then the compiler's
+/// `?probe=pipelines` in a bench build: the pipeline table made in the browser, read from the page by a bench
+/// build's caller. After the session's set is made: its count and times, then every other preset's set, then the compiler's
 /// messages on every module, as JSON in the page's title. Validation errors reach the console as warnings
 /// (`HOOKS.error`).
 #[cfg(feature = "bench")]
@@ -1612,278 +1174,6 @@ mod pipelines_probe {
         });
         let client = looped.client.borrow();
         client.link.to_shell(&ToShell::Title(report.to_string()));
-    }
-}
-
-/// `?probe=sim` in a bench build: the sim link checked from a browser. Loads the content and a bench save
-/// (`&scene=`, default the village), starts the game at speed 1 in the sim worker, views the whole town (or
-/// `&view=x0,z0,x1,z1`), and says what the bridge has as JSON in the page's title: the newest snapshot's step and
-/// counts, the world's parts, the UI updates, the sim's own stats.
-/// Key 8 asks for a save, key 7 has the simulation panic on purpose.
-#[cfg(feature = "bench")]
-mod sim_probe {
-    use client_base::protocol_worker::Crash;
-    use client_game::bridge::{SimBridge, Source, Status, merge_content};
-    use client_web::fetch;
-    use client_web::worker::{Link, ToShell};
-    use serde_json::{Value, json};
-    use std::cell::{Cell, RefCell};
-    use std::rc::Rc;
-
-    #[derive(Default)]
-    struct Loaded {
-        bridge: Option<SimBridge>,
-        error: Option<String>,
-        /// Milliseconds the content and the save took to fetch and read, and their sizes.
-        load_ms: f64,
-        bytes: [usize; 2],
-    }
-
-    pub struct SimProbe {
-        url: String,
-        loaded: Rc<RefCell<Loaded>>,
-        started: f64,
-        ready_at: Option<f64>,
-        world_at: Option<f64>,
-        viewed: bool,
-        frames: u32,
-        worlds: u32,
-        ui: u32,
-        items: usize,
-        lamps: usize,
-        errors: Vec<String>,
-        fatal: Option<String>,
-        saved: Rc<Cell<f64>>,
-        wake: Rc<dyn Fn()>,
-        /// The interpolation's least and most alpha seen, and the frames whose prev and curr were not in step order.
-        alpha: [f64; 2],
-        report: Value,
-    }
-
-    fn param<'a>(url: &'a str, name: &str) -> Option<&'a str> {
-        let query = url.split_once('?')?.1;
-        query
-            .split('&')
-            .find_map(|p| p.strip_prefix(name)?.strip_prefix('='))
-    }
-
-    /// The content, merged as the sim's own merge does (`?probe=persist` too).
-    pub(super) async fn content(url: &str) -> Result<String, String> {
-        let at = |path: &str| {
-            web_sys::Url::new_with_base(path, url)
-                .map(|u| u.href())
-                .map_err(|e| format!("{e:?}"))
-        };
-        let base = fetch::fetch_text(&at("../content/base.json")?)
-            .await
-            .map_err(|e| e.to_string())?;
-        let includes: Vec<String> = serde_json::from_str::<Value>(&base)
-            .ok()
-            .and_then(|v| serde_json::from_value(v["include"].clone()).ok())
-            .unwrap_or_default();
-        let mut files = vec![("base.json".to_string(), base)];
-        for name in includes {
-            let text = fetch::fetch_text(&at(&format!("../content/{name}"))?)
-                .await
-                .map_err(|e| e.to_string())?;
-            files.push((name, text));
-        }
-        let named: Vec<(&str, &str)> = files
-            .iter()
-            .map(|(n, t)| (n.as_str(), t.as_str()))
-            .collect();
-        merge_content(&named)
-    }
-
-    async fn load(url: String) -> Result<(String, String, [usize; 2]), String> {
-        let at = |path: &str| {
-            web_sys::Url::new_with_base(path, &url)
-                .map(|u| u.href())
-                .map_err(|e| format!("{e:?}"))
-        };
-        let content = content(&url).await?;
-        let scene = param(&url, "scene").unwrap_or("village");
-        let mut bytes = fetch::fetch_bytes(&at(&format!("../bench/{scene}.json.gz"))?)
-            .await
-            .map_err(|e| e.to_string())?;
-        // (A server may have unpacked it already.)
-        if bytes.starts_with(&[0x1f, 0x8b]) {
-            bytes = fetch::gunzip(&bytes).await.map_err(|e| e.to_string())?;
-        }
-        let save = String::from_utf8(bytes).map_err(|e| e.to_string())?;
-        let sizes = [content.len(), save.len()];
-        Ok((content, save, sizes))
-    }
-
-    impl SimProbe {
-        pub fn asked(
-            url: &str,
-            port: &web_sys::MessagePort,
-            wake: Rc<dyn Fn()>,
-        ) -> Option<SimProbe> {
-            (param(url, "probe") == Some("sim")).then(|| {
-                let loaded = Rc::new(RefCell::new(Loaded::default()));
-                let (into, port, page, woken) =
-                    (loaded.clone(), port.clone(), url.to_string(), wake.clone());
-                let started = client_web::worker::now();
-                wasm_bindgen_futures::spawn_local(async move {
-                    let got = load(page).await;
-                    let mut l = into.borrow_mut();
-                    l.load_ms = client_web::worker::now() - started;
-                    match got {
-                        Ok((content, save, bytes)) => {
-                            l.bytes = bytes;
-                            l.bridge = Some(SimBridge::start(
-                                port,
-                                &content,
-                                Source::Save(&save),
-                                Some(1.0),
-                                wake.clone(),
-                            ));
-                        }
-                        Err(e) => l.error = Some(e),
-                    }
-                    drop(l);
-                    wake();
-                });
-                SimProbe {
-                    url: url.to_string(),
-                    loaded,
-                    started,
-                    ready_at: None,
-                    world_at: None,
-                    viewed: false,
-                    frames: 0,
-                    worlds: 0,
-                    ui: 0,
-                    items: 0,
-                    lamps: 0,
-                    errors: Vec::new(),
-                    fatal: None,
-                    saved: Rc::new(Cell::new(-1.0)),
-                    wake: woken,
-                    alpha: [f64::INFINITY, f64::NEG_INFINITY],
-                    report: Value::Null,
-                }
-            })
-        }
-
-        pub fn key(&mut self, key: &str) {
-            let loaded = self.loaded.borrow();
-            let Some(bridge) = &loaded.bridge else { return };
-            match key {
-                "7" => bridge.debug_crash(Crash::Panic),
-                "8" => {
-                    let (answer, saved, wake) =
-                        (bridge.request_save(), self.saved.clone(), self.wake.clone());
-                    wasm_bindgen_futures::spawn_local(async move {
-                        saved.set(answer.await.map_or(-2.0, |s| s.len() as f64));
-                        wake();
-                    });
-                }
-                _ => {}
-            }
-        }
-
-        /// The frame: the bridge synced, the report said. Whether another frame is wanted (while the game runs).
-        pub fn frame(&mut self, now: f64, link: &Link) -> bool {
-            let loaded = self.loaded.borrow();
-            let at = client_web::worker::now() - self.started;
-            let mut report = json!({ "phase": "loading", "error": loaded.error, "loadMs": loaded.load_ms,
-                "bytes": loaded.bytes, "at": at });
-            let Some(bridge) = &loaded.bridge else {
-                drop(loaded);
-                return self.say(link, report);
-            };
-            let d = bridge.sync(now);
-            self.frames += 1;
-            self.ui += d.ui.len() as u32;
-            self.errors.extend(d.errors);
-            if let Some(items) = d.items {
-                self.items = items.len();
-            }
-            if let Some(lamps) = d.lamps {
-                self.lamps = lamps.len();
-            }
-            if d.world.is_some() {
-                self.worlds += 1;
-            }
-            if let Some(world) = d.world.filter(|w| w.meshes.is_some()) {
-                self.world_at.get_or_insert(at);
-                let _ = world;
-            }
-            if d.fatal.is_some() {
-                self.fatal = d.fatal;
-            }
-            let status = bridge.status();
-            if status == Status::Running {
-                self.ready_at.get_or_insert(at);
-                if !std::mem::replace(&mut self.viewed, true) {
-                    // (`&view=x0,z0,x1,z1`: a tile rectangle; else the whole town.)
-                    let region = param(&self.url, "view").and_then(|v| {
-                        let n: Vec<f64> = v.split(',').filter_map(|x| x.parse().ok()).collect();
-                        <[f64; 4]>::try_from(n).ok()
-                    });
-                    bridge.set_view(region);
-                }
-            }
-            let snapshot = bridge.frame(now, |f, layout| {
-                self.alpha = [self.alpha[0].min(f.alpha), self.alpha[1].max(f.alpha)];
-                let h = &layout.header;
-                let read = |i: Option<f64>| i.map_or(0.0, |i| f64::from(f.curr[i as usize]));
-                json!({ "tick": read(Some(h.tick)), "day": read(Some(h.day)), "minute": read(Some(h.minute)),
-                    "speed": read(Some(h.speed)), "sims": read(Some(h.sim_count)), "staff": read(h.staff_count),
-                    "cars": read(h.car_count), "lights": read(h.light_count), "ticksPerSecond": layout.ticks_per_second })
-            });
-            let world = bridge.world().map(|w| {
-                let mesh = w.meshes.as_ref().map(|m| [m.walls.positions.len(), m.walls_low.positions.len(), m.floors.positions.len()]);
-                json!({ "version": w.version, "objects": w.objects.len(), "walls": w.walls.len(), "rooms": w.rooms.len(),
-                    "sims": w.sims.len(), "plots": w.plots.len(), "width": w.width, "depth": w.depth, "meshes": mesh,
-                    "meta": w.meta.is_some() })
-            });
-            report["phase"] = json!(match &status {
-                Status::Starting => "starting",
-                Status::Running => "running",
-                Status::Refused { .. } => "refused",
-                Status::Gone(_) => "gone",
-            });
-            report["status"] = json!(format!("{status:?}"));
-            report["readyMs"] = json!(self.ready_at);
-            report["worldMs"] = json!(self.world_at);
-            report["step"] = json!(bridge.latest_step());
-            report["now"] = json!(now);
-            report["snapshot"] = json!(snapshot);
-            report["world"] = json!(world);
-            report["worlds"] = json!(self.worlds);
-            report["ui"] = json!(self.ui);
-            report["items"] = json!(self.items);
-            report["lamps"] = json!(self.lamps);
-            report["stats"] = json!(bridge.thread_stats().map(|s| [
-                s.steps_per_second,
-                s.ticks_per_second,
-                s.step_ms,
-                s.busy,
-                s.memory_bytes
-            ]));
-            report["alpha"] = json!(self.alpha);
-            report["errors"] = json!(self.errors);
-            report["fatal"] = json!(self.fatal);
-            report["saved"] = json!(self.saved.get());
-            report["frames"] = json!(self.frames);
-            let running = bridge.alive();
-            drop(loaded);
-            self.say(link, report);
-            running
-        }
-
-        /// The report in the page's title, when it changed.
-        fn say(&mut self, link: &Link, report: Value) -> bool {
-            if report != self.report {
-                link.to_shell(&ToShell::Title(report.to_string()));
-                self.report = report;
-            }
-            false
-        }
     }
 }
 

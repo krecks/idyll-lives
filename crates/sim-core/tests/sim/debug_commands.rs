@@ -1,4 +1,4 @@
-//! The commands for checks (`?debug`'s `__send`, `tools/bench/check.mjs`; no menu sends them): a
+//! The commands for checks (`?debug`'s `__send`, `cargo webbench check`; no menu sends them): a
 //! resident's need set, one need or all of them; how two residents stand with each other set both
 //! ways, partners included (one partner each), courting only between grown-ups who aren't family. Bad
 //! input is refused or kept in range.

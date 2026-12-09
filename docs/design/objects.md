@@ -137,8 +137,8 @@ instances, so these costs are per kind of object in view, plus the triangles of 
 - **Shading baked in** at export (below, "Baked shading"): creases and gaps darken with no texture. Give a face
   that meets a crease an edge band, or its corners darken it all over.
 - **Judge it lit:** `cargo art <family> --preview` draws the shapes and the baked shading; the game is the lit
-  view (the inspector, `check.mjs gallery`, WebGPU and `--renderer webgl`) and the last word.
-- **What reads at the play camera** (6 to 9.5 m indoors, `check.mjs gallery --camera game`), measured on a
+  view (the inspector, `/?gallery=1`, WebGPU and `--renderer webgl`) and the last word.
+- **What reads at the play camera** (6 to 9.5 m indoors, `/?gallery=1&camera=game`), measured on a
   showcase living room (2026-11-18): what changes the whole object reads; what changes its surface does not.
   - Reads: the silhouette, the colour and how light or dark it is against its neighbours, and big clear shapes in
     place of busy texture. Four houseplants with big leaves (potted plant, monstera, fiddle-leaf fig, orchid) read
@@ -515,7 +515,7 @@ are the examples; `hinged`, `turn`, `swing!` and `slide!` do the work.
   `validator`, and so does an unused object (bytes downloaded for nothing), but for UVs on a material with no
   texture in the file: the finish it maps to draws with them, and the gate finds UVs nothing reads. An empty node
   and a buffer view without a target pass.
-- **Looking at it** (headless Chrome for Testing on the real GPU, as the benchmark runner (`tools/bench/render.mjs`); not
+- **Looking at it** (headless Chrome for Testing on the real GPU, as the benchmark runner (`cargo webbench render`); not
   `chrome-headless-shell`, which draws in software):
   - `/gallery.html?keys=model.<family>.<id>` (WebGPU), and the same with `&renderer=webgl`.
   - A lot with the object on it (`?state=<name>` from a test dump, or a bench state with objects

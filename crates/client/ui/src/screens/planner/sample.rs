@@ -1,4 +1,4 @@
-//! A household to show the planner (the dev page `?probe=planner` and the tests): two grown-ups with blocks, goals,
+//! A household to show the planner (the tests): two grown-ups with blocks, goals,
 //! suggestions, a purchase and wishes, one of them with a job; and the household's own template.
 
 use client_base::protocol_ui::{Routine, SimView};

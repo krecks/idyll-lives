@@ -71,7 +71,7 @@ pub enum Command {
         household: f64,
         amount: f64,
     },
-    /// Tests and `?debug` only (`check.mjs play --skills`): a resident's skill set to a level.
+    /// Tests and `?debug` only (`webbench check play --skills`): a resident's skill set to a level.
     SetSkill {
         sim: f64,
         skill: String,

@@ -232,12 +232,6 @@ impl Stage {
         }
     }
 
-    /// The town on screen is a draft's, or its game's town is still being taken on (bench builds: shots wait for it).
-    #[cfg(feature = "bench")]
-    pub fn behind(&self) -> bool {
-        self.behind || self.view.as_ref().is_some_and(|v| v.stage_behind())
-    }
-
     /// The game drawing the town on screen: the one shown, or the one an edited town is made in the place of.
     pub fn drawn(&self) -> Option<&LotView> {
         self.view.as_deref().filter(|_| self.shown || self.in_place)

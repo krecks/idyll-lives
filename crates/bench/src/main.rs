@@ -1,0 +1,37 @@
+//! `cargo webbench <what> [options]`: the browser benches, in Chromium on the real GPU over the DevTools protocol,
+//! through a bench build's hooks (`cargo client-loader --dev --bench`; `crates/client/app/src/bench`). Each
+//! subcommand's options are at the top of its module and in tools/bench/README.md.
+
+mod browser;
+mod check;
+mod gameplay;
+mod loading;
+mod profile;
+mod render;
+
+use browser::Args;
+
+const USAGE: &str = "usage: cargo webbench <render|gameplay|loading|profile|check> [options] (tools/bench/README.md)";
+
+#[tokio::main]
+async fn main() {
+    let mut argv: Vec<String> = std::env::args().skip(1).collect();
+    if argv.is_empty() {
+        eprintln!("{USAGE}");
+        std::process::exit(2);
+    }
+    let what = argv.remove(0);
+    let args = Args(argv);
+    let done = match what.as_str() {
+        "render" => render::main(args).await,
+        "gameplay" => gameplay::main(args).await,
+        "loading" => loading::main(args).await,
+        "profile" => profile::main(args).await,
+        "check" => check::main(args).await,
+        _ => Err(USAGE.to_string()),
+    };
+    if let Err(why) = done {
+        eprintln!("webbench {what}: {why}");
+        std::process::exit(1);
+    }
+}
