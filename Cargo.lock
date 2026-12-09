@@ -1553,9 +1553,11 @@ dependencies = [
 name = "ll-bench"
 version = "0.10.3"
 dependencies = [
+ "async-tungstenite",
  "chromiumoxide",
  "flate2",
  "futures",
+ "libc",
  "regex",
  "serde",
  "serde_json",

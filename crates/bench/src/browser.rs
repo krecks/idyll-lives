@@ -146,6 +146,49 @@ pub struct Server {
     _child: Option<Child>,
 }
 
+impl Drop for Server {
+    fn drop(&mut self) {
+        if let Some(pid) = self._child.as_ref().and_then(Child::id) {
+            forget(pid);
+        }
+    }
+}
+
+/// What a signal must not leave behind: the browsers' and servers' process ids, with a browser's fresh profile.
+static LIVE: Mutex<Vec<(u32, Option<PathBuf>)>> = Mutex::new(Vec::new());
+
+fn keep(pid: u32, dir: Option<PathBuf>) {
+    LIVE.lock().expect("live").push((pid, dir));
+}
+
+fn forget(pid: u32) {
+    LIVE.lock().expect("live").retain(|l| l.0 != pid);
+}
+
+/// Every browser and server still running stopped (asked, then killed after 3 s) and the fresh profiles removed:
+/// what Ctrl-C or SIGTERM leaves to do, whatever the bench was waiting for.
+pub fn stop_all() {
+    let live = std::mem::take(&mut *LIVE.lock().expect("live"));
+    for (pid, _) in &live {
+        // SAFETY: a signal to a process this one started.
+        unsafe { libc::kill(*pid as i32, libc::SIGTERM) };
+    }
+    let end = Instant::now() + Duration::from_secs(3);
+    for (pid, dir) in &live {
+        // (Reaped when it has gone; still there after the 3 s: killed.)
+        // SAFETY: as above; `waitpid` on a child of this process, not blocking.
+        while unsafe { libc::waitpid(*pid as i32, std::ptr::null_mut(), libc::WNOHANG) } == 0
+            && Instant::now() < end
+        {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        unsafe { libc::kill(*pid as i32, libc::SIGKILL) };
+        if let Some(d) = dir {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+}
+
 pub async fn server(url: Option<String>, port: u16, site: Option<&Path>) -> Res<Server> {
     if let Some(url) = url {
         return Ok(Server {
@@ -165,6 +208,9 @@ pub async fn server(url: Option<String>, port: u16, site: Option<&Path>) -> Res<
         .spawn()
         .map_err(|e| format!("cargo serve: {e}"))?;
     let stdout = child.stdout.take().expect("piped");
+    if let Some(pid) = child.id() {
+        keep(pid, None);
+    }
     // (The first run builds the server.)
     let found = tokio::time::timeout(Duration::from_secs(600), async move {
         let mut lines = tokio::io::BufReader::new(stdout);
@@ -369,18 +415,23 @@ pub async fn launch(l: Launch) -> Res<Chrome> {
         .request_timeout(Duration::from_secs(120))
         .launch_timeout(Duration::from_secs(60))
         // WebGPU's full-precision timestamps without `--enable-unsafe-webgpu` (players don't have it); drawing on in
-        // windows nobody looks at.
+        // windows nobody looks at; none of the field trials Chrome for Testing turns on by itself, one of which (in some
+        // fresh profiles) halves the page's frame rate every second or two while the page draws nothing of its own (the
+        // game draws in its worker): 120, 60, 30 frames a second in a window, 60, 30, 15 headless. Playwright passes the
+        // same switch. (chromiumoxide puts the `--` before each switch itself: given here, it doubled them and Chromium
+        // ignored every one.)
         .args([
-            "--enable-webgpu-developer-features",
-            "--disable-backgrounding-occluded-windows",
-            "--disable-renderer-backgrounding",
-            "--disable-background-timer-throttling",
+            "disable-field-trial-config",
+            "enable-webgpu-developer-features",
+            "disable-backgrounding-occluded-windows",
+            "disable-renderer-backgrounding",
+            "disable-background-timer-throttling",
         ]);
     if cfg!(target_os = "macos") {
-        b = b.arg("--use-angle=metal");
+        b = b.arg("use-angle=metal");
     }
     if l.throughput {
-        b = b.args(["--disable-gpu-vsync", "--disable-frame-rate-limit"]);
+        b = b.args(["disable-gpu-vsync", "disable-frame-rate-limit"]);
     }
     b = if l.headless {
         b.new_headless_mode()
@@ -394,7 +445,11 @@ pub async fn launch(l: Launch) -> Res<Chrome> {
         .await
         .map_err(|e| format!("Chromium: {e}"))?;
     tokio::spawn(async move { while handler.next().await.is_some() {} });
-    Ok(Chrome { browser, fresh })
+    let mut chrome = Chrome { browser, fresh };
+    if let Some(pid) = chrome.pid() {
+        keep(pid, chrome.fresh.clone());
+    }
+    Ok(chrome)
 }
 
 impl Chrome {
@@ -423,8 +478,18 @@ impl Chrome {
         self.browser.get_mut_child().and_then(|c| c.inner.id())
     }
     pub async fn close(mut self) {
-        let _ = self.browser.close().await;
-        let _ = self.browser.wait().await;
+        let pid = self.pid();
+        // (A browser that doesn't answer is killed: closing never hangs a bench.)
+        if tokio::time::timeout(Duration::from_secs(10), self.browser.close())
+            .await
+            .is_err()
+        {
+            let _ = self.browser.kill().await;
+        }
+        let _ = tokio::time::timeout(Duration::from_secs(10), self.browser.wait()).await;
+        if let Some(pid) = pid {
+            forget(pid);
+        }
         if let Some(dir) = &self.fresh {
             let _ = std::fs::remove_dir_all(dir);
         }
@@ -469,7 +534,9 @@ pub fn truthy(v: &Value) -> bool {
 pub async fn wait(page: &Page, js: &str, ms: u64, poll: u64) -> Res<Value> {
     let end = Instant::now() + Duration::from_millis(ms);
     loop {
-        if let Ok(v) = eval(page, js).await
+        // (A page that never answers is a timeout too, not a hang.)
+        let left = end.saturating_duration_since(Instant::now());
+        if let Ok(Ok(v)) = tokio::time::timeout(left, eval(page, js)).await
             && truthy(&v)
         {
             return Ok(v);
@@ -728,4 +795,214 @@ pub fn errors_since(log: &Arc<Mutex<Vec<String>>>, from: usize) -> Option<String
 /// Milliseconds since `t`.
 pub fn ms_since(t: Instant) -> u64 {
     t.elapsed().as_millis() as u64
+}
+
+/// `fut`, or an error naming `what` once `secs` pass first: a stage that never ends fails the run instead of hanging it.
+pub async fn within<T>(secs: u64, what: &str, fut: impl Future<Output = Res<T>>) -> Res<T> {
+    tokio::time::timeout(Duration::from_secs(secs), fut)
+        .await
+        .unwrap_or_else(|_| Err(format!("{what}: no end in {secs} s")))
+}
+
+/// A worker of the page: its session on `Workers`' connection, its short name (its script's file, the build's hash
+/// left out).
+type Seen = Arc<Mutex<Vec<(String, String)>>>;
+type Waiting = Arc<Mutex<std::collections::HashMap<u64, tokio::sync::oneshot::Sender<Res<Value>>>>>;
+
+/// The page's workers (the sim's, the voices', the language model's, the asset decoders'), each attached on a
+/// second DevTools connection: chromiumoxide sends to no session but a page's, and a worker's own heap is read on the
+/// worker's session (flattened: each message names its session). Nested workers are attached too.
+pub struct Workers {
+    send: tokio::sync::mpsc::UnboundedSender<String>,
+    waiting: Waiting,
+    seen: Seen,
+    next: std::sync::atomic::AtomicU64,
+}
+
+/// A worker's short name from its script's URL (`sim-worker.js`, not `sim-worker-1a2b3c4d.js`).
+pub fn worker_name(url: &str) -> String {
+    let file = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .rsplit('/')
+        .next()
+        .unwrap_or(url);
+    let hashed = regex::Regex::new(r"-[\w-]{8}\.js$").expect("regex");
+    let name = hashed.replace(file, ".js").into_owned();
+    if name.is_empty() {
+        url.chars().take(60).collect()
+    } else {
+        name
+    }
+}
+
+impl Workers {
+    /// Attached to `page`'s workers in `chrome`; `on_start` is told each worker's name as it starts.
+    pub async fn watch(
+        chrome: &Chrome,
+        page: &Page,
+        on_start: impl Fn(&str) + Send + 'static,
+    ) -> Res<Workers> {
+        use async_tungstenite::tungstenite::Message;
+        let (ws, _) =
+            async_tungstenite::tokio::connect_async(chrome.browser.websocket_address().as_str())
+                .await
+                .map_err(|e| format!("the second DevTools connection: {e}"))?;
+        let (mut sink, mut stream) = ws.split();
+        let (send, mut out) = tokio::sync::mpsc::unbounded_channel::<String>();
+        tokio::spawn(async move {
+            while let Some(m) = out.recv().await {
+                if sink.send(Message::text(m)).await.is_err() {
+                    break;
+                }
+            }
+        });
+        let w = Workers {
+            send,
+            waiting: Arc::default(),
+            seen: Arc::default(),
+            next: 1.into(),
+        };
+        let (waiting, seen, again) = (w.waiting.clone(), w.seen.clone(), w.send.clone());
+        tokio::spawn(async move {
+            while let Some(Ok(m)) = stream.next().await {
+                let Message::Text(text) = m else { continue };
+                let Ok(msg) = serde_json::from_str::<Value>(text.as_str()) else {
+                    continue;
+                };
+                if let Some(id) = msg["id"].as_u64() {
+                    let answer = match &msg["error"] {
+                        Value::Null => Ok(msg["result"].clone()),
+                        e => Err(e["message"].as_str().unwrap_or("error").to_string()),
+                    };
+                    if let Some(tx) = waiting.lock().expect("waiting").remove(&id) {
+                        let _ = tx.send(answer);
+                    }
+                    continue;
+                }
+                let p = &msg["params"];
+                match msg["method"].as_str() {
+                    Some("Target.attachedToTarget") => {
+                        let info = &p["targetInfo"];
+                        if !info["type"].as_str().unwrap_or("").contains("worker") {
+                            continue;
+                        }
+                        let session = p["sessionId"].as_str().unwrap_or("").to_string();
+                        let name = worker_name(info["url"].as_str().unwrap_or(""));
+                        on_start(&name);
+                        seen.lock().expect("seen").push((session.clone(), name));
+                        // (Its own workers too; the answer isn't waited for.)
+                        let _ = again.send(json!({ "id": 0, "sessionId": session, "method": "Target.setAutoAttach",
+                            "params": { "autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true } }).to_string());
+                    }
+                    Some("Target.detachedFromTarget") => {
+                        let gone = p["sessionId"].as_str().unwrap_or("");
+                        seen.lock().expect("seen").retain(|s| s.0 != gone);
+                    }
+                    _ => {}
+                }
+            }
+        });
+        let target = page.target_id().as_ref().to_string();
+        let attached = w
+            .call(
+                None,
+                "Target.attachToTarget",
+                json!({ "targetId": target, "flatten": true }),
+                10,
+            )
+            .await?;
+        let session = attached["sessionId"]
+            .as_str()
+            .ok_or("no session for the page")?
+            .to_string();
+        let auto = json!({ "autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true });
+        w.call(Some(&session), "Target.setAutoAttach", auto, 10)
+            .await?;
+        Ok(w)
+    }
+
+    async fn call(
+        &self,
+        session: Option<&str>,
+        method: &str,
+        params: Value,
+        secs: u64,
+    ) -> Res<Value> {
+        let id = self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.waiting.lock().expect("waiting").insert(id, tx);
+        let mut msg = json!({ "id": id, "method": method, "params": params });
+        if let Some(s) = session {
+            msg["sessionId"] = json!(s);
+        }
+        self.send
+            .send(msg.to_string())
+            .map_err(|_| "the second DevTools connection closed")?;
+        let answer = tokio::time::timeout(Duration::from_secs(secs), rx).await;
+        self.waiting.lock().expect("waiting").remove(&id);
+        match answer {
+            Ok(Ok(a)) => a.map_err(|e| format!("{method}: {e}")),
+            _ => Err(format!("{method}: no answer in {secs} s")),
+        }
+    }
+
+    /// Every worker's garbage collected (a full GC on each worker's isolate), 5 s at most each.
+    pub async fn collect(&self) {
+        let sessions: Vec<String> = self
+            .seen
+            .lock()
+            .expect("seen")
+            .iter()
+            .map(|s| s.0.clone())
+            .collect();
+        futures::future::join_all(
+            sessions
+                .iter()
+                .map(|s| self.call(Some(s), "HeapProfiler.collectGarbage", json!({}), 5)),
+        )
+        .await;
+    }
+
+    /// Each worker's V8 heap, MB: `{ worker, usedMB, totalMB, backingMB }` (its ArrayBuffers, so a wasm worker's
+    /// linear memory, are the backing store); a worker that doesn't answer in 2 s is left out.
+    pub async fn heaps(&self) -> Vec<Value> {
+        let seen: Vec<(String, String)> = self.seen.lock().expect("seen").clone();
+        let mb = |v: &Value| v.as_f64().map(|b| round(b / 1048576.0, 1));
+        let mut out = Vec::new();
+        for (session, name) in seen {
+            if let Ok(u) = self
+                .call(Some(&session), "Runtime.getHeapUsage", json!({}), 2)
+                .await
+            {
+                out.push(json!({ "worker": name, "usedMB": mb(&u["usedSize"]), "totalMB": mb(&u["totalSize"]),
+                    "backingMB": mb(&u["backingStorageSize"]).unwrap_or(0.0) }));
+            }
+        }
+        out
+    }
+}
+
+/// The workers' heaps summed (MB), or null with none.
+pub fn workers_sum(heaps: &[Value], key: &str) -> Value {
+    if heaps.is_empty() {
+        return Value::Null;
+    }
+    json!(round(heaps.iter().filter_map(|w| w[key].as_f64()).sum(), 1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::worker_name;
+
+    #[test]
+    fn worker_names_leave_the_hash_out() {
+        assert_eq!(
+            worker_name("http://127.0.0.1:5222/.rs/sim-worker-1a2b3c4d.js?v=3"),
+            "sim-worker.js"
+        );
+        assert_eq!(worker_name("http://127.0.0.1:5222/assets.js"), "assets.js");
+        assert_eq!(worker_name("blob:http://x/"), "blob:http://x/");
+    }
 }
