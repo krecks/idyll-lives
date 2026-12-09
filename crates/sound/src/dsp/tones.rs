@@ -2,8 +2,7 @@ use super::*;
 
 // --- Tones without a `sin` or an `exp` a sample -------------------------------------------------------
 //
-// Not the TypeScript's: a sine turned by rotation, an envelope by a ratio a sample, a bank of decaying modes
-// and a plucked string. A note pays one `sin`, `cos` or `exp` where the sum it replaces paid one a sample (the
+// A sine turned by rotation, an envelope by a ratio a sample, a bank of decaying modes and a plucked string. A note pays one `sin`, `cos` or `exp` where the sum it replaces paid one a sample (the
 // software `libm` is most of a sound's time in wasm).
 
 /// A sine by rotation: a point on the unit circle turned by `w` a sample, `w = 2π·hz/rate` (one `sin` and one

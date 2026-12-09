@@ -1,9 +1,9 @@
-//! The sounds of things happening, not of things in use (`web/src/audio/events.ts` has the rules that play them):
+//! The sounds of things happening, not of things in use (the client's audio has the rules that play them):
 //! a door or a gate opened and falling shut, curtains drawn along their rail (blinds' or shutters' slats), a car's door shut and its engine
 //! started, the post dropping through a letterbox, a shop's till, and a drawer pulled out and pushed shut.
 //!
 //! All are made from the things' own building blocks (`strike`, `rustle`, `swish`, `motor`, `noise`) and are dry:
-//! the game's rooms add their reverb (`web/src/audio/space.ts`).
+//! the game's rooms add their reverb.
 
 use super::*;
 

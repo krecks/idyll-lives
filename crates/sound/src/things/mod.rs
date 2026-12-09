@@ -24,8 +24,8 @@
 //!   seam; steady sounds under them are cross-faded as the water's are.
 //!
 //! Each is a stereo loop several seconds long (or a sound played once: `ONCE_THINGS`), made off the main
-//! thread the first time it's wanted. Was `web/src/audio/things.ts`; the arithmetic is the TypeScript's
-//! (`dsp`), to rounding where a tone is turned by rotation rather than a `sin` a sample.
+//! thread the first time it's wanted. The arithmetic is `dsp`'s, to rounding where a tone is turned by rotation
+//! rather than a `sin` a sample.
 
 use crate::dsp::m::*;
 use crate::dsp::*;

@@ -1,4 +1,4 @@
-//! Music for the stereo, the radio and dancing, made in code (no sound files; was `web/src/audio/music.ts`): a
+//! Music for the stereo, the radio and dancing, made in code (no sound files): a
 //! few pieces half a minute long, each written by a small composer from a seed (`score`: the same seed, the same
 //! piece) and played on a handful of synthesised voices (`perform`), as a loop whose last notes ring on into its
 //! start.
@@ -354,7 +354,7 @@ pub fn score(style: Style, seed: u32) -> Score {
             }
         }
     }
-    // (A stable sort, as the TypeScript's.)
+    // (A stable sort: notes at the same time keep their order.)
     notes.sort_by(|x, y| x.at.total_cmp(&y.at));
     Score {
         style,
@@ -378,8 +378,8 @@ fn hz(midi: i64) -> f64 {
     440.0 * exp2((midi - 69) as f64 / 12.0)
 }
 
-/// `2 ** y`, correctly rounded (`libm`'s `pow` is a last bit off for a third of the notes, where the pitches the
-/// TypeScript played were right): worked in double-double precision, 2^k times exp(r ln 2) by its series.
+/// `2 ** y`, correctly rounded (`libm`'s `pow` is a last bit off for a third of the notes): worked in
+/// double-double precision, 2^k times exp(r ln 2) by its series.
 fn exp2(y: f64) -> f64 {
     // ln 2, as a double and what it leaves over.
     const LN2: (f64, f64) = (core::f64::consts::LN_2, 2.3190468138462996e-17);
@@ -856,8 +856,8 @@ mod tests {
     }
 
     #[test]
-    fn two_to_a_power_is_the_typescripts() {
-        // `2 ** ((midi - 69) / 12)` as Bun gave it, where libm's pow is a last bit off (79, 80) and at -0.5 (63).
+    fn two_to_a_power_is_correctly_rounded() {
+        // `2 ** ((midi - 69) / 12)` correctly rounded, where libm's pow is a last bit off (79, 80) and at -0.5 (63).
         assert_eq!(exp2(10.0 / 12.0), 1.7817974362806785);
         assert_eq!(hz(79), 783.9908719634985);
         assert_eq!(exp2(11.0 / 12.0), 1.8877486253633868);
@@ -878,7 +878,7 @@ mod tests {
         }
     }
 
-    /// Where a sound's energy sits (Hz), as `tools/audio/listen.ts` measures it: the magnitudes of the spectra of
+    /// Where a sound's energy sits (Hz): the magnitudes of the spectra of
     /// 4096 samples of the two sides' mean every 2048 (a Hann window), added up, and their mean frequency.
     fn centroid(s: &Stereo, rate: f64) -> f64 {
         const N: usize = 4096;

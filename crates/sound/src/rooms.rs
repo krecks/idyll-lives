@@ -1,6 +1,6 @@
 //! The rooms' reverb, synthesised (no sound files): what a room of a size gives back of a sound made in it,
-//! as an impulse response the mix convolves the sound with (`space.ts`, a `ConvolverNode`). A response is samples
-//! made at a sample rate, the same every time (was `web/src/audio/rooms.ts`).
+//! as an impulse response the mix convolves the sound with (a `ConvolverNode`). A response is samples
+//! made at a sample rate, the same every time.
 //!
 //! A response is what a furnished room at home does, not a hall: a few early echoes off the walls (their
 //! times from the room's width), then a dense tail that dies away in a few tenths of a second, its highs

@@ -1,6 +1,6 @@
 use super::*;
 
-// --- mono.ts's parts ------------------------------------------------------------------------------
+// --- The one-channel sounds' parts ----------------------------------------------------------------
 
 /// The first sample at or after `seconds`.
 pub fn sample_at(seconds: f64, rate: f64) -> usize {

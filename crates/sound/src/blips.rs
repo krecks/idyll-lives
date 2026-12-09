@@ -1,11 +1,10 @@
-//! The interface's little sounds, synthesised (was `web/src/audio/blips.ts`): picking things up, putting them
+//! The interface's little sounds, synthesised: picking things up, putting them
 //! down, money changing hands, walls going up; in Live, a pie menu opening, the clock's speed, money in and out
 //! and the household's milestones. Each is a few pitched blips and puffs of noise (`parts`), made as samples at
 //! a sample rate.
 //!
-//! They were Web Audio graphs once (an `OscillatorNode` under a gain envelope; noise through a low-pass): the
-//! waves here are the browser's own band-limited ones (`wave`), and what is made is what the graphs made
-//! (compared against Chromium's rendering of them when they moved).
+//! Each is what a Web Audio graph makes (an `OscillatorNode` under a gain envelope; noise through a low-pass):
+//! the waves here are the browser's own band-limited ones (`wave`), checked against Chromium's rendering.
 
 use crate::dsp::m::*;
 use crate::dsp::{Filter, Rng, add, node_filter, sample_at, sweep};
