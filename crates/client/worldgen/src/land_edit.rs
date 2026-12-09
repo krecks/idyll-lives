@@ -1,4 +1,4 @@
-//! Shaping a world's land: a port of web/src/game/landEdit.ts (G-03).
+//! Shaping a world's land.
 //!
 //! Strokes of the land brushes (`land_brush.rs`) over its height field, with undo and redo per stroke, the built land
 //! held off, and what a stroke changed turned into what the world keeps (the sim's water tiles, the zones the renderer
@@ -6,9 +6,8 @@
 //! was first surveyed (for `reset`) and as it was before the stroke under way (a stroke's undo is cut from it at the
 //! stroke's end).
 //!
-//! The TS hands back the patch object a stroke made and finds its price's facts by it (a `WeakMap`); here `end`,
-//! `stroke`, `undo` and `redo` hand back the patch's id, `patch(id)` is the patch as it is now, and `cost(id, ..)`
-//! prices it.
+//! `end`, `stroke`, `undo` and `redo` hand back the patch's id, `patch(id)` is the patch as it is now, and
+//! `cost(id, ..)` prices it.
 
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
@@ -85,7 +84,7 @@ pub fn built_of(world: &WorldStructure) -> BuiltLand {
     }
 }
 
-/// What the brushes may do where, from a world's built land, per sample (see the TS's `Protection`).
+/// What the brushes may do where, from a world's built land, per sample.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Protection {
     pub cols: usize,
@@ -275,7 +274,7 @@ pub fn wet_tiles(land: &Land, w: usize, d: usize) -> Vec<u8> {
     mask
 }
 
-/// The land's water and cover as `meta.zones` (see the TS's `landZones`), in the generator's order: water, fields, meadow, woods.
+/// The land's water and cover as `meta.zones`, in the generator's order: water, fields, meadow, woods.
 pub fn land_zones(land: &Land, water: bool, cover: bool) -> Vec<WorldZone> {
     let (cols, rows) = (land.cols as i64, land.rows as i64);
     let mut out: Vec<WorldZone> = Vec::new();
@@ -377,7 +376,7 @@ pub type WetFn = Box<dyn Fn(f64, f64) -> bool>;
 /// renderer's `settleLand`), given the land and its heights before the stroke: the samples it changed besides.
 pub type SettleFn = Box<dyn FnMut(&mut Land, &LandRect, &[i16]) -> Option<LandRect>>;
 
-/// What `LandEditor` needs to know of its world beyond the land (see the TS's `LandEditorOptions`).
+/// What `LandEditor` needs to know of its world beyond the land.
 #[derive(Default)]
 pub struct LandEditorOptions {
     pub wettable: Option<WetFn>,
@@ -729,7 +728,7 @@ impl LandEditor {
         out
     }
 
-    /// A whole stroke of `brush` along `points`, `dt` seconds between them (the TS default 1/60): its patch's id.
+    /// A whole stroke of `brush` along `points`, `dt` seconds between them (default 1/60): its patch's id.
     pub fn stroke(&mut self, brush: Brush, points: &[[f64; 2]], dt: f64) -> Option<u64> {
         let first = points.first()?;
         self.begin(brush, first[0], first[1]);
@@ -779,7 +778,8 @@ impl LandEditor {
         )
     }
 
-    /// The ghost of the mountain a `peak` or `range` stroke under way would raise on release, every `step` m (the TS default 4).
+    /// The ghost of the mountain a `peak` or `range` stroke under way would raise on release, every `step` m
+    /// (default 4).
     pub fn ghost(&self, step: f64) -> Option<MountainGhost> {
         let s = self.active.as_ref()?;
         if matches!(s.brush.tool, LandTool::Peak | LandTool::Range) {
@@ -1358,10 +1358,10 @@ impl LandEditor {
     }
 }
 
-/// How far past the water a bridge's deck reaches (m: `macro.ts` `DECK_PAST`).
+/// How far past the water a bridge's deck reaches (m: `bridges::DECK_PAST`'s copy).
 const DECK_PAST: f64 = 2.0;
 
-/// The 1 m tiles under road `road`'s deck over `span` (`macro.ts` `deckTiles`, here until G-07 ports macro).
+/// The 1 m tiles under road `road`'s deck over `span` .
 pub fn deck_tiles(road: &RoadPlan, span: [f64; 2], w: f64, d: f64, mut each: impl FnMut(usize)) {
     let ls = lengths(&road.points);
     let (a, b) = (
@@ -1391,7 +1391,7 @@ pub fn deck_tiles(road: &RoadPlan, span: [f64; 2], w: f64, d: f64, mut each: imp
 
 // ---- The draft ------------------------------------------------------------------------------
 
-/// `draft` on `editor`'s land, for the town file and step 2 (see the TS's `applyLand`).
+/// `draft` on `editor`'s land, for the town file and step 2.
 pub fn apply_land(draft: &NeighbourhoodDraft, editor: &LandEditor) -> NeighbourhoodDraft {
     let Some(open) = &draft.open else {
         return draft.clone();
@@ -1423,7 +1423,7 @@ pub fn apply_land(draft: &NeighbourhoodDraft, editor: &LandEditor) -> Neighbourh
     }
 }
 
-/// A rough survey of a generated world's land without the renderer (see the TS's `surveyDraft`).
+/// A rough survey of a generated world's land without the renderer.
 pub fn survey_draft(draft: &NeighbourhoodDraft) -> Land {
     let (w, d) = (draft.width, draft.depth);
     let cols = (w / LAND_CELL).ceil();
@@ -1505,8 +1505,7 @@ pub fn survey_draft(draft: &NeighbourhoodDraft) -> Land {
 
 #[cfg(test)]
 mod tests {
-    //! landBrush.test.ts, the cases that need the editor (the 3 on the brushes alone are in `land_brush.rs`), the same
-    //! cases and values. Left out: the town check of "a straight cross of rivers" (`townProblems`: G-08's).
+    //! The land brushes' cases that need the editor (those on the brushes alone are in `land_brush.rs`).
     use super::*;
     use crate::land::{blank_land, flow_of, height_at, wet_at};
     use crate::land_brush::{POINT, settle_water};
@@ -2540,7 +2539,6 @@ mod tests {
             }
         }
         assert!(checked > 20000);
-        // (The town check of a road beside it, `townProblems`, is G-08's: not ported here.)
     }
 
     #[test]
@@ -2966,7 +2964,7 @@ mod tests {
         }
         e.undo();
         e.zones_of(None);
-        // (The TS's 10 ms bound; a debug build runs some 5 times slower than the release the game uses.)
+        // (10 ms in release; a debug build runs some 5 times slower.)
         for (tool, ms) in times {
             assert!(ms < 50.0, "{tool:?}: {ms} ms");
         }
@@ -2975,7 +2973,7 @@ mod tests {
     // ---- the goldens ----
 
     #[test]
-    fn the_editor_is_the_tss() {
+    fn the_editor_matches_the_golden() {
         use crate::built_surface::tests::{nums, same_all};
         use serde_json::Value;
         let g: Value = serde_json::from_str(include_str!("../goldens/edit.json")).unwrap();

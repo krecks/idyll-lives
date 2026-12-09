@@ -1,5 +1,4 @@
-//! editLots.test.ts (12 cases) on the generated hamlet: the same flows, every step held to the TS's (g08.ts), and the
-//! test's own checks.
+//! The lot edits on the generated hamlet: every step held to `goldens/editor.json`, and the test's own checks.
 
 use std::collections::BTreeSet;
 
@@ -133,7 +132,7 @@ fn choice_of(w: &LotWhat) -> &LotChoice {
 }
 
 #[test]
-fn lot_edits_are_the_tss() {
+fn lot_edits_match_the_goldens() {
     let (c, t) = ct();
     let h = hamlet();
     let mut check = Check::new();

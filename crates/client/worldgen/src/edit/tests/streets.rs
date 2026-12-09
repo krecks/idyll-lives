@@ -1,6 +1,5 @@
-//! editStreets.test.ts (48 cases): the hand-made town (a high street, a lane, a river, a far lane), the generated
-//! hamlet, the road-hierarchy fixture; the same cases and values. Two lines ask the editor's words (`roadWayIssues`,
-//! `whatGoesLine`: `ui/townedit`, G-13) and are left to it.
+//! The street edits on the hand-made town (a high street, a lane, a river, a far lane), the generated hamlet and the
+//! road-hierarchy fixture. The editor's words for them are the interface's to test.
 
 use std::collections::BTreeSet;
 
@@ -87,7 +86,7 @@ fn lot(index: usize, x: f64, z: f64, facing: Facing, name: String) -> PlotSlot {
     }
 }
 
-/// The town (see the TS's `town`).
+/// The town.
 fn town(river: f64) -> NeighbourhoodDraft {
     use RoadEnd::*;
     let roads = vec![

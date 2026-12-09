@@ -1,9 +1,9 @@
-//! Zone cells of step 2: a port of web/src/game/uses.ts (W0-041).
+//! Zone cells of step 2.
 //!
-//! What the land is to be used for, as the player paints it in step 2 (the UI calls these "zones";
-//! in code they are uses, since `WorldZone`, the places' zones (`places.ts` `ZONE`) and
-//! `render/shared/zones.ts` have the word already). A grid of `USE_CELL` m cells over the world from its corner, row-major, each
-//! holding one use's code (0: none), kept run-length as `[count, code, count, code, ...]`.
+//! What the land is to be used for, as the player paints it in step 2 (the UI calls these "zones"; in code they are
+//! uses, since `WorldZone`, the places' zones (`places::zone`) and the renderer's zones have the word already). A grid
+//! of `USE_CELL` m cells over the world from its corner, row-major, each holding one use's code (0: none), kept
+//! run-length as `[count, code, count, code, ...]`.
 //!
 //! The layer rides on the draft as `OpenWorldDraft.uses` while the new game is set up. It never goes
 //! into the town file nor the world's code: Build turns it into lots, and then it is done with.
@@ -151,7 +151,7 @@ pub fn pack_uses(codes: &[f64], cols: f64, rows: f64) -> UseLayer {
     }
 }
 
-/// `layer`'s cells, a code each, row-major (cell (`i`, `j`) at `j * cols + i`). (The TS keeps the result with the layer; here it is made each time.)
+/// `layer`'s cells, a code each, row-major (cell (`i`, `j`) at `j * cols + i`). (Made each time, not kept.)
 pub fn unpack_uses(layer: &UseLayer) -> Vec<u8> {
     let n = (layer.cols * layer.rows).max(0.0) as usize;
     let mut out = vec![0u8; n];
@@ -252,7 +252,7 @@ pub fn layout_hash(plan: &NeighbourhoodDraft) -> String {
     )
 }
 
-/// Two 32-bit FNV-style hashes run side by side over what is fed in (as `land.ts` `landHash`).
+/// Two 32-bit FNV-style hashes run side by side over what is fed in (as the land's hash).
 struct TextHash {
     a: u32,
     b: u32,
@@ -508,7 +508,7 @@ mod tests {
         let plan = plan_with(vec![road.clone()], open_with(uses_empty(100.0, 100.0)));
         let hash = layout_hash(&plan);
         assert_eq!(layout_hash(&plan.clone()), hash);
-        // (Lots: `slots` are not hashed; the TS adds one empty slot, here the fields are not touched at all.)
+        // (Lots: `slots` are not hashed.)
         let wider = RoadPlan { width: 6.0, ..road };
         assert_ne!(
             layout_hash(&plan_with(vec![wider], open_with(uses_empty(100.0, 100.0)))),
@@ -523,11 +523,9 @@ mod tests {
         assert_ne!(layout_hash(&painted_plan), hash);
     }
 
-    // not ported: uses.test.ts "a layout's hash" `slots: [{}]` case needs a PlotSlot value of no fields (the Rust type has required fields; slots are not hashed either way).
-
-    /// Against `goldens/uses.json` (from `bun` on game/uses.ts): two roads, a green, areas, a centre and uses.
+    /// Against `goldens/uses.json` : two roads, a green, areas, a centre and uses.
     #[test]
-    fn bun_goldens() {
+    fn goldens() {
         #[derive(serde::Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct G {

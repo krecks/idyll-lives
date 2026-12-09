@@ -1,9 +1,9 @@
-//! The shareable world code: a port of web/src/game/worldCode.ts (W0-049).
+//! The shareable world code.
 
 use client_base::js;
 use client_base::protocol_town::{Hills, LandSize, TownSize, Villages, Woods};
 
-/// A place a world is set in (`game/world.ts` `WorldKind`).
+/// A place a world is set in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum WorldKind {
@@ -18,7 +18,7 @@ pub enum WorldKind {
     Island,
 }
 
-/// The places, in the order step 1 lists them (`game/world.ts` `WORLD_KINDS`).
+/// The places, in the order step 1 lists them.
 pub const WORLD_KINDS: [WorldKind; 9] = [
     WorldKind::Country,
     WorldKind::Farm,
@@ -32,7 +32,7 @@ pub const WORLD_KINDS: [WorldKind; 9] = [
 ];
 
 impl WorldKind {
-    /// The word the code (and the TS) writes for the place.
+    /// The word the code writes for the place.
     pub fn as_str(self) -> &'static str {
         match self {
             WorldKind::Country => "country",
@@ -48,7 +48,7 @@ impl WorldKind {
     }
 }
 
-/// What a world code names (the TS interface `WorldCode`).
+/// What a world code names.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WorldCode {
     pub kind: WorldKind,
@@ -61,7 +61,7 @@ pub struct WorldCode {
     pub villages: Option<Villages>,
     /// The town's own seed, if not the land's.
     pub town_seed: Option<f64>,
-    /// The people's own seed (`people.ts` `peopleStreams`), if not drawn from the town's.
+    /// The people's own seed (`people::people_streams`), if not drawn from the town's.
     pub people_seed: Option<f64>,
 }
 
@@ -373,5 +373,5 @@ mod tests {
         }
     }
 
-    // worldCode.test.ts "land sizes" (sizeFor, townFits): in `world.rs` (G-02).
+    // Land sizes (`size_for`, `town_fits`) are tested in `world.rs`.
 }

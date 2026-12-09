@@ -1,7 +1,7 @@
-//! The country roads (macro.ts from "country roads: between the areas" to "Ports still nobody's"): between the areas,
+//! The country roads: between the areas,
 //! over the bridges between pieces of dry land, out of the world, to the causeways, on from every port, more bridges
-//! over a river, the motorway laid. The TS's closures over the world are `Ways`' methods; a port is known by its road
-//! and end, a way by its place in its list.
+//! over a river, the motorway laid. A port is known by its road and end, a way by its place
+//! in its list.
 
 use std::collections::HashMap;
 
@@ -308,8 +308,8 @@ impl<'g> Ways<'g> {
         }
     }
 
-    /// Where way `w` (out of another area), straight on, comes to one of area `b`'s roads within `STRAIGHT_ON` m (see
-    /// the TS's `straightOn`): the point and how far.
+    /// Where way `w` (out of another area), straight on, comes to one of area `b`'s roads within `STRAIGHT_ON` m: the
+    /// point and how far.
     fn straight_on(&mut self, w: &Way, b: usize) -> Option<(Pt, f64)> {
         self.grids_of(b);
         let land = self.land;
@@ -392,7 +392,7 @@ impl<'g> Ways<'g> {
         true
     }
 
-    /// Ways out of area `a` towards `toward` by a T off one of its streets or lanes (see the TS's `sideT`), the best
+    /// Ways out of area `a` towards `toward` by a T off one of its streets or lanes, the best
     /// first, none two within `SIDE_APART` of each other.
     fn side_t(&mut self, a: usize, toward: Pt) -> Vec<(Way, f64)> {
         if !self.other_streets.contains_key(&a) {
@@ -864,7 +864,7 @@ impl<'g> Ways<'g> {
         list
     }
 
-    /// A bridge to each piece of dry land with an area on it from the main town's (see the TS's `bridgePieces`).
+    /// A bridge to each piece of dry land with an area on it from the main town's.
     fn bridge_pieces(&mut self) {
         let populated: Vec<i32> = self.area_piece.clone();
         let mut joined: Vec<i32> = vec![self.area_piece[0]];
@@ -1012,7 +1012,7 @@ impl<'g> Ways<'g> {
         }
     }
 
-    /// A country road from port `q` (a bridge's end, heading off it) to area `k` (see the TS's `approach`); None if
+    /// A country road from port `q` (a bridge's end, heading off it) to area `k`; None if
     /// there is no way (or only over the water).
     fn approach(&mut self, q: &Port, k: usize) -> Option<Made> {
         let w = Way {
@@ -1515,8 +1515,8 @@ impl<'g> Ways<'g> {
         )
     }
 
-    /// A country road from the main town under the motorway at its junction's gate, then on from there (see the TS's
-    /// `junctionLink`). Whether one was laid.
+    /// A country road from the main town under the motorway at its junction's gate, then on from there. Whether one
+    /// was laid.
     pub fn junction_link(&mut self, route: &MotorwayRoute, main_centre: Pt) -> bool {
         let land = self.land;
         let (_, far, dir) = gate_ends(route, main_centre);

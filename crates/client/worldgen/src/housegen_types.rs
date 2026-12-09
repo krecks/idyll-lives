@@ -1,4 +1,4 @@
-//! House generator config shapes and the weighted draw: a port of web/src/game/housegen.ts:44-190,485-500 (W0-034).
+//! House generator config shapes and the weighted draw.
 
 use client_base::content_index::Content;
 use client_base::content_types_a::{InteractionDef, Makes, ObjectDef, Pose, SurfaceKind, WorkOn};
@@ -8,10 +8,10 @@ use std::collections::HashMap;
 
 use crate::surfaces::Shape;
 
-/// Covering ids (content `floorCoverings`) by weight (`floorings.ts`).
+/// Covering ids (content `floorCoverings`) by weight (`floorings`).
 pub type FloorWeights = Record<f64>;
 
-/// The floors a home has laid (`floorings.ts`).
+/// The floors a home has laid (`floorings`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FlooringSpec {
@@ -28,7 +28,7 @@ pub struct FlooringSpec {
     pub own_bedroom: Option<f64>,
 }
 
-/// What each house's front path and drive are made of (`pathLooks.ts`).
+/// What each house's front path and drive are made of (`floorings::path_looks`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PavingSpec {
@@ -91,10 +91,11 @@ pub struct Names {
 #[serde(rename_all = "camelCase")]
 pub struct HouseGenConfig {
     pub classes: Record<HouseClass>,
-    /// The floors a home has laid, by room kind (`floorings.ts`; absent: automatic floors everywhere).
+    /// The floors a home has laid, by room kind (`floorings`; absent: automatic floors everywhere).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub floorings: Option<FlooringSpec>,
-    /// What each house's front path and drive are made of, by its class (`pathLooks.ts`; absent: hexagonal pavers).
+    /// What each house's front path and drive are made of, by its class (`floorings::path_looks`;
+    /// absent: hexagonal pavers).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paving: Option<PavingSpec>,
     /// Class weights per lot size.
@@ -125,7 +126,7 @@ pub struct HouseGenConfig {
     /// The real storeys above a named place's ground floor, by what the place is (`placeFloor`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub floors: Option<Record<FloorsSpec>>,
-    /// Buildings of flats (`flats.ts`).
+    /// Buildings of flats (`flats`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flats: Option<FlatsSpec>,
     pub names: Names,
@@ -170,7 +171,7 @@ pub struct FloorsSpec {
     pub rooms: Vec<Kind>,
 }
 
-/// Buildings of flats (`flats.ts`): the stair hall's width (`hall`; `narrowHall` with flats on one
+/// Buildings of flats (`flats`): the stair hall's width (`hall`; `narrowHall` with flats on one
 /// side of it, and over a place), the lot round the building (`side` m beside it, a `front` strip,
 /// `frontBays` deep with parking bays, a `yard` behind, m, a range, with `yardThings` in it), each
 /// flat's `letterbox` by the street door, and the second word of a building's name (`names`).
@@ -491,7 +492,7 @@ pub struct ObjectInfo {
     pub used_by: Option<Vec<String>>,
     /// How far a tree's crown reaches out from its middle (m, content `crown`): no wall closer (`crownClear`).
     pub crown: Option<f64>,
-    /// What it costs (content `price`; the TS's info is the object spread, `flats.ts` `priceIn` reads it).
+    /// What it costs (content `price`; `flats` reads it).
     pub price: Option<f64>,
     /// A use of it leaves a washed load (`makes: "washed"`) / works on one (`workOn: "washed"`): `washesWithoutDrying`.
     pub makes_washed: bool,
@@ -514,7 +515,7 @@ impl ObjectInfoMap {
     }
 }
 
-/// An object type's details by id (`ObjectInfos` in the TS, a function there).
+/// An object type's details by id.
 pub type ObjectInfos = std::sync::Arc<ObjectInfoMap>;
 
 /// The generator's view of the game's content (`objectInfos`).
@@ -671,7 +672,7 @@ mod tests {
 
     #[test]
     fn weighted_golden() {
-        // From `bun -e` on game/housegen.ts: the small lots' weights and a map with a zero weight.
+        // Recorded draws: the small lots' weights and a map with a zero weight.
         let c: HouseGenConfig =
             serde_json::from_str(&testing::public_file("content/housegen.json")).unwrap();
         let small = c.lots.get("small").unwrap();

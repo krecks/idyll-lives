@@ -1,5 +1,5 @@
-//! The rest of the slow tests tests.md gives G-08: editBuildup.slow, relaidTown.slow, buildFromUses.slow's summary,
-//! density, village and brush cases, editSettle.slow's bridge, lot-removal and undo cases; the same cases and values.
+//! The edits' slow checks: build-up, a town laid again, Build's summary, density, village and brush cases, and the
+//! settle's bridge, lot-removal and undo cases.
 #![allow(clippy::needless_range_loop)]
 #![cfg(feature = "slow-tests")]
 
@@ -39,7 +39,7 @@ fn street(points: Vec<Pt>, clear: bool, seed: f64) -> StreetStroke {
     }
 }
 
-/// Road networks as the sim joins them (support/roads.ts `networks`).
+/// Road networks as the sim joins them.
 fn networks(roads: &[RoadPlan]) -> usize {
     let mut parent: Vec<usize> = (0..roads.len()).collect();
     fn find(p: &mut Vec<usize>, i: usize) -> usize {
@@ -1011,7 +1011,6 @@ fn a_street_drawn_over_a_footpath_and_a_river_painted_in_a_dip_is_bridged_and_ke
 
 #[test]
 fn a_street_drawn_up_a_20_percent_slope_is_refused_with_its_reason_nothing_is_ever_given_up() {
-    // (The TS's forecast of it, `liveStreet`, is the editor's: G-13.)
     let (c, t) = ct();
     let plan = village7().plan.clone().unwrap();
     let (w, d) = (plan.width, plan.depth);

@@ -1,4 +1,4 @@
-//! The road index and bridge spans: a port of web/src/game/roads.ts:905-1049,1177-1254 (W0-028).
+//! The road index and bridge spans.
 
 use std::cell::OnceCell;
 use std::collections::HashMap;
@@ -238,7 +238,7 @@ pub fn road_distance(road: &RoadPlan, x: f64, z: f64) -> f64 {
     best
 }
 
-/// A set of roads' `RoadIndex`. (The TS builds it once per set in a `WeakMap`; here the caller keeps it.)
+/// A set of roads' `RoadIndex`. The caller keeps it.
 pub fn road_index(roads: &[RoadPlan]) -> RoadIndex<'_> {
     RoadIndex::new(roads)
 }
@@ -409,7 +409,7 @@ mod tests {
 
     #[test]
     fn index_questions() {
-        // roads.test.ts: a road along x at z = 50 and a lane off it to the south.
+        // A road along x at z = 50 and a lane off it to the south.
         let road = plan(line(0.0, 50.0, 100.0, 50.0, 100), 7.0);
         let mut lane = plan(line(50.0, 53.0, 50.0, 90.0, 40), 6.0);
         lane.ends = [RoadEnd::Join, RoadEnd::Dead];
@@ -421,7 +421,7 @@ mod tests {
         assert!(!index.on_road(30.0, 52.0, 0.0, Some(0)));
         assert!(!index.on_road(30.0, 70.0, 0.0, Some(1)));
         let n = index.nearest(30.0, 46.0, None).unwrap();
-        assert_eq!((n.road, n.side), (0, 1)); // Bun: side 1 (the left of +x is smaller z)
+        assert_eq!((n.road, n.side), (0, 1)); // side 1: the left of +x is smaller z
         assert!((n.dist - 4.0).abs() < 1e-9 && (n.s - 30.0).abs() < 1e-9);
         assert_eq!(index.roads_near(50.0, 70.0, 2.0), vec![1]);
         assert!((index.along(0, 20.0, 99.0) - 20.0).abs() < 1e-9);
@@ -435,7 +435,7 @@ mod tests {
 
     #[test]
     fn spans() {
-        // builtSurface.test.ts: two bridges, each its own deck; the road's end clips a span.
+        // Two bridges, each its own deck; the road's end clips a span.
         let mut r = plan(line(0.0, 0.0, 130.0, 0.0, 130), 7.0);
         r.bridge = Some([66.0, 88.0]);
         r.bridges = Some(vec![[100.0, 110.0], [10.0, 5.0]]);
@@ -484,6 +484,4 @@ mod tests {
             Some(vec![RoadCrossing { road: 0.0, s: 6.0 }])
         );
     }
-
-    // not ported: roads.test.ts / junctions.test.ts / overpass.test.ts cases use Kerb, roadMeshes, JunctionCuts or the hierarchy fixture (other units).
 }

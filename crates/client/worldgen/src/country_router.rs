@@ -1,12 +1,12 @@
-//! The country roads' router: a port of web/src/game/countryRouter.ts (but `Cells`: `country_cells.rs`, W0-038) (G-04).
+//! The country roads' router (its cell grid, `Cells`, is `country_cells.rs`).
 //!
 //! A country road leaves an area by a street's end straight on or by a T square off a street, and is a path over the
 //! land's 8 m cells that turns as a road does (`steer`), smoothed into a curve with no hairpins (`COUNTRY_TURN`); one
 //! whose path follows a road laid already shares it (`shared`). It draws nothing at random.
 //!
-//! The TS router keeps the world's road list and reads it afresh each call (the caller adds to it): here the methods
-//! that read it take it (`roads`). A `Way`'s port is a copy (`Port::used` as it was when the way was made), and "the
-//! way's point is its port's own" (the TS's `w.p === w.port.p`, an identity) is the points being equal.
+//! The router does not keep the world's road list (the caller adds to it): the methods that read it take it
+//! (`roads`). A `Way`'s port is a copy (`Port::used` as it was when the way was made), and "the
+//! way's point is its port's own" is the points being equal.
 
 use client_base::js;
 use client_base::pmath;
@@ -66,7 +66,7 @@ const LOOSE_COST: f64 = 12.0;
 /// The world's edges (north, east, south, west): outwards.
 pub const FACING: [Pt; 4] = [[0.0, -1.0], [1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]];
 
-/// A binary heap of indices by priority, ties as the TS's (plain moves, the same sift).
+/// A binary heap of indices by priority, ties kept in a fixed order (plain moves, the same sift).
 #[derive(Default)]
 struct Heap {
     items: Vec<usize>,
@@ -131,7 +131,7 @@ pub type Rise<'a> = Option<&'a dyn Fn(usize, usize) -> f64>;
 
 /// The cheapest way over a `gw` × `gd` grid (8 neighbours, cost per cell `cost`: infinite where blocked, and `rise`
 /// more a step where given) from any of `starts` to a cell `goal` accepts, `h` guessing the rest: the cells, start
-/// first. (TS default: `limit` 400000.)
+/// first. (Default `limit` 400000.)
 #[allow(clippy::too_many_arguments)]
 pub fn astar(
     gw: usize,
@@ -244,7 +244,7 @@ struct Start {
     g: f64,
 }
 
-/// The cheapest way over a grid as a road runs (see the TS's `steer`): the cells, start first; which start; the
+/// The cheapest way over a grid as a road runs: the cells, start first; which start; the
 /// heading it ends on.
 #[allow(clippy::too_many_arguments)]
 fn steer(
@@ -364,7 +364,7 @@ fn steer(
 }
 
 /// A polyline relaxed until it turns no sharper than `most` (radians) over any two spans of 20 m, its ends where they
-/// were; None if it still turns too sharply. (TS default: `tries` 600.)
+/// were; None if it still turns too sharply. (Default `tries` 600.)
 fn unkink(pts: &[Pt], most: f64, tries: usize) -> Option<Vec<Pt>> {
     let ls = lengths(pts);
     let l_total = ls[ls.len() - 1];
@@ -580,7 +580,7 @@ fn len_of(pts: &[Pt]) -> f64 {
 }
 
 /// A way's way in, from its `out_cell`: heading back into it, give or take a twelfth of a turn (`loose`: three
-/// sixteenths). (The TS's `CountryRouter.into`.)
+/// sixteenths).
 pub fn way_in(q: &Way) -> impl Fn(Option<usize>, bool) -> bool + use<> {
     let back = [-q.dir[0], -q.dir[1]];
     move |h, loose| h.is_none_or(|h| along(h, back) > if loose { 0.38 } else { 0.85 })
@@ -723,7 +723,7 @@ impl<'a> CountryRouter<'a> {
         [Box::new(self.cost(ends)), Box::new(self.relaxed(ends))]
     }
 
-    /// The way a country road goes from any of `from` to a cell `goal` accepts (see the TS's `route`). (TS default:
+    /// The way a country road goes from any of `from` to a cell `goal` accepts. (Default
     /// `costs` `costs(&[])`.)
     pub fn route(
         &self,
@@ -915,7 +915,7 @@ impl<'a> CountryRouter<'a> {
     }
 
     /// A country road's course from `a` along `cells` to `b` (None: on out of the world), in pieces where it runs
-    /// along a road laid already (see the TS's `shared`).
+    /// along a road laid already.
     pub fn shared(
         &self,
         roads: &[RoadPlan],
@@ -1196,7 +1196,7 @@ impl<'a> CountryRouter<'a> {
     }
 
     /// A piece of a country road (`shared`): straight onto the road beside it if it has no cells, out of the world
-    /// over edge `side` if it is the last and goes out. (TS default: `side` -1.)
+    /// over edge `side` if it is the last and goes out. (Default `side` -1.)
     pub fn piece(&self, part: &Piece, side: i64) -> RoadPlan {
         if part.cells.is_empty() {
             let b = part.b.as_ref().expect("a piece with no cells has an end");
@@ -1260,7 +1260,7 @@ impl<'a> CountryRouter<'a> {
 
     /// A country road (`whole`, laid from `a` along `cells` to `b`, or out of the world over edge `side`) as it goes
     /// down: in pieces where it runs along a road laid already, if they still join its ends and none is worse; else
-    /// whole (not yet `settle`d). (TS default: `side` -1.)
+    /// whole (not yet `settle`d). (Default `side` -1.)
     pub fn course(
         &self,
         roads: &[RoadPlan],
@@ -1426,7 +1426,7 @@ impl<'a> CountryRouter<'a> {
         .map_or(-1, |p| p as i64)
     }
 
-    /// The country road on from port `q` (see the TS's `onward`); None if there is none, or if every way on was too
+    /// The country road on from port `q`; None if there is none, or if every way on was too
     /// steep (the port is then in `steep_on`).
     pub fn onward(&mut self, roads: &[RoadPlan], q: &Port, others: &[Port]) -> Option<Onward> {
         let made = self.onward_made(roads, q, others);
@@ -1609,9 +1609,9 @@ impl<'a> CountryRouter<'a> {
 
 #[cfg(test)]
 pub(crate) mod golden {
-    //! Every call the TS generator made to the country router while it laid four real worlds (`goldens/routes.json`,
-    //! from `goldens/g04.ts`: the slow tests' Oakview and Elder Green, a place's country and mountain worlds), made
-    //! again here with what it was given: each answer to the bit.
+    //! Every call the generator made to the country router while it laid four real worlds (`goldens/routes.json`: the
+    //! slow tests' Oakview and Elder Green, a place's country and mountain worlds), made again here with what it was
+    //! given: each answer to the bit.
     use super::*;
     use serde_json::Value;
     use std::sync::OnceLock;
@@ -1696,7 +1696,7 @@ pub(crate) mod golden {
     }
 
     #[test]
-    fn the_routers_calls_are_the_tss() {
+    fn the_routers_calls_match_the_goldens() {
         let mut wrong: Vec<String> = Vec::new();
         let mut count = 0;
         let mut took = std::time::Duration::ZERO;
@@ -1718,7 +1718,7 @@ pub(crate) mod golden {
                     let rs = picked(&roads, &call["roads"]);
                     let out = &call["out"];
                     let m = call["m"].as_str().unwrap();
-                    // (Timed with what the TS's own call would do; the golden's decoding too, a little.)
+                    // (Timed with the golden's decoding too, a little.)
                     let t0 = std::time::Instant::now();
                     let ok = match m {
                         "road" => {

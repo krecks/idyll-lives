@@ -1,4 +1,4 @@
-//! Polygon helpers for lots: a port of web/src/game/footprints.ts (W0-036).
+//! Polygon helpers for lots.
 
 use client_base::js;
 use client_base::pmath;
@@ -153,7 +153,7 @@ pub fn tiles_of(poly: &[Pt], grow: f64, f: &mut dyn FnMut(f64, f64) -> bool) -> 
 }
 
 /// Whether a footprint faces the road nearest its middle (not a trail): one of its sides runs
-/// within `FACING` of the road's way there, or square to it (`FACING` from that too). tools/worlds/sample.ts asks the same.
+/// within `FACING` of the road's way there, or square to it (`FACING` from that too).
 pub fn faces_road(poly: &[Pt], roads: &[RoadPlan], index: &RoadIndex, slack: f64) -> bool {
     let c = centroid(poly);
     let near: Vec<_> = index
@@ -200,7 +200,7 @@ pub fn faces_road(poly: &[Pt], roads: &[RoadPlan], index: &RoadIndex, slack: f64
                 .all(|(i, p)| dist(*p, c) > least + slack || along(r, lens[r][i]))
         })
 }
-// cache: footprints.ts:144 (`lengthsOf` is left out; `faces_road` works the arc lengths out each call).
+// (`faces_road` works the arc lengths out each call: nothing cached.)
 
 /// Calls `f` with the index of every tile (of `W` × `D`) whose middle is inside `poly`.
 pub fn fill_poly(poly: &[Pt], w: usize, d: usize, f: &mut dyn FnMut(usize)) {
@@ -248,7 +248,7 @@ pub fn rect_poly(r: &Rect) -> Vec<Pt> {
 mod tests {
     use super::*;
 
-    // No TS test file covers this module; values below are worked by hand from the TS.
+    // Values below are worked by hand.
     fn rect(x: f64, z: f64, w: f64, d: f64) -> Rect {
         Rect {
             x,
@@ -310,9 +310,9 @@ mod tests {
         assert!(tiles_of(&a, 0.0, &mut |x, z| x == 1.0 && z == 1.0));
     }
 
-    /// Against `goldens/footprints.json` (from `bun` on game/footprints.ts).
+    /// Against `goldens/footprints.json`.
     #[test]
-    fn bun_goldens() {
+    fn goldens() {
         #[derive(serde::Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct G {

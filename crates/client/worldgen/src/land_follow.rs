@@ -1,12 +1,11 @@
-//! A land the town follows: a port of web/src/game/landFollow.ts (G-03).
+//! A land the town follows.
 //!
 //! A place's land with its town graded into it (`with_land`): seeded bare from the generator's heights
 //! (`seed_bare`), given gentle ground under its towns (`gentle_under`), its roads and lots graded in (`grade_land`,
 //! `built_surface.rs`); the slope limits checked (`measure_land`) and, last, given up to (`settle_land`); step 2's
 //! settle that gives nothing up but refuses the edits that broke a limit (`settle_edit`).
 //!
-//! What the TS reads of a world (`FollowWorld`: a `Pick` of `WorldStructure`) is a trait here, so the town's
-//! preview and a full structure both serve.
+//! What it reads of a world is a trait (`FollowWorld`), so the town's preview and a full structure both serve.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -130,7 +129,7 @@ pub fn surface_world<W: FollowWorld>(w: &W) -> SurfaceWorld<'_> {
     }
 }
 
-/// The built land of a world (`landEdit.ts` `builtOf`).
+/// The built land of a world.
 pub fn built_of<W: FollowWorld>(w: &W) -> BuiltLand {
     BuiltLand {
         width: w.width(),
@@ -156,7 +155,7 @@ fn cm(v: f64) -> i16 {
     jmax(-32767.0, jmin(32767.0, js::round(v * 100.0))) as i16
 }
 
-/// `draft` with its land whose town follows its slopes (see the TS's `withLand`). `seeded`: given the land before it
+/// `draft` with its land whose town follows its slopes. `seeded`: given the land before it
 /// is graded. `ease`: country roads whose land is eased to their own profile besides.
 pub fn with_land<W: FollowWorld>(
     draft: &NeighbourhoodDraft,
@@ -225,7 +224,7 @@ pub struct Over {
     pub most: f64,
 }
 
-/// What `measure_land` found over the limits (see the TS's `LandMeasure`); `over_*` in the order first noted.
+/// What `measure_land` found over the limits; `over_*` in the order first noted.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LandMeasure {
     pub slopes: Slopes,
@@ -257,9 +256,9 @@ fn note(into: &mut Vec<(usize, Over)>, n: usize, o: Over) {
 /// Pads are filed for `measure_land` by cells this wide (m).
 const PAD_CELL: f64 = 16.0;
 
-/// The slope limits checked on `world`'s built land as the renderer works it out from `land`, against `seeded`
-/// (see the TS's `measureLand`). `margin` (m) the limits are kept within besides; `drift`: whether to measure how far
-/// the land stored is from the surface.
+/// The slope limits checked on `world`'s built land as the renderer works it out from `land`, against `seeded`.
+/// `margin` (m) the limits are kept within besides; `drift`: whether to measure how far the land stored is from the
+/// surface.
 pub fn measure_land<W: FollowWorld>(
     world: &W,
     land: &Land,
@@ -655,7 +654,7 @@ pub struct Settled<W> {
     pub marks: Vec<String>,
 }
 
-/// `with_land`, and the last resort (see the TS's `settleLand`). `preview`: the world as the menus' preview has it.
+/// `with_land`, and the last resort. `preview`: the world as the menus' preview has it.
 pub fn settle_land<W: FollowWorld>(
     laid: &NeighbourhoodDraft,
     preview: impl Fn(&NeighbourhoodDraft) -> W,
@@ -761,7 +760,7 @@ pub struct EditRefusal {
     pub width: Option<f64>,
 }
 
-/// What `settle_edit` gives (see the TS's `EditSettled`).
+/// What `settle_edit` gives.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EditSettled<W> {
     pub draft: NeighbourhoodDraft,
@@ -787,7 +786,7 @@ fn set_over(map: &mut OverMap, key: String, v: OverAt) {
     }
 }
 
-/// Step 2's settle (see the TS's `settleEdit`). `steps`: the plans the batch went through, the first the plan last
+/// Step 2's settle. `steps`: the plans the batch went through, the first the plan last
 /// settled, the last `plan`; `before`: what was over a limit in the last settle.
 pub fn settle_edit<W: FollowWorld>(
     plan: &NeighbourhoodDraft,
@@ -1042,7 +1041,7 @@ fn road_key(r: &RoadPlan) -> String {
     )
 }
 
-/// Where a lot stands, as the town edits name it (`edit/lots.ts` `lotKey`).
+/// Where a lot stands, as the town edits name it.
 pub(crate) fn lot_key(s: &PlotSlot) -> String {
     format!(
         "{},{}",
@@ -1203,7 +1202,7 @@ fn long_courts(roads: &[RoadPlan]) -> Vec<Court> {
     out
 }
 
-/// `draft` without what `found` and `courts` say breaks the limits (see the TS's `giveUp`); None if it gives up nothing.
+/// `draft` without what `found` and `courts` say breaks the limits; None if it gives up nothing.
 #[allow(clippy::too_many_arguments)]
 fn give_up<W: FollowWorld>(
     draft: &NeighbourhoodDraft,
@@ -1404,7 +1403,7 @@ fn give_up<W: FollowWorld>(
 
 pub(crate) use crate::edit::lots::remove_lots;
 
-/// The main town's places given back the careers that worked there at places given up (see the TS's `rehome`); None
+/// The main town's places given back the careers that worked there at places given up; None
 /// if no career lost its place.
 fn rehome(
     before: &[TownPlace],
@@ -1466,7 +1465,7 @@ fn rehome(
     Some(out)
 }
 
-/// The land along each of `roads` eased to that road's own profile on it (see the TS's `easeAlong`).
+/// The land along each of `roads` eased to that road's own profile on it.
 fn ease_along(land: &mut Land, roads: &[RoadPlan], reach: f64) {
     let (cols, rows) = (land.cols, land.rows);
     for r in roads {
@@ -1581,9 +1580,9 @@ pub fn grade_land<'a>(land: &mut Land, world: &SurfaceWorld<'a>) -> BuiltSurface
     surface
 }
 
-/// A place's bare land (step 1), from its draft with no town on it (see the TS's `seedBare`).
+/// A place's bare land (step 1), from its draft with no town on it.
 ///
-/// Panics as the TS throws: the draft has no heights.
+/// Panics if the draft has no heights.
 pub fn seed_bare(draft: &NeighbourhoodDraft) -> Land {
     let open = draft
         .open
@@ -1718,7 +1717,7 @@ pub fn seed_bare(draft: &NeighbourhoodDraft) -> Land {
     land
 }
 
-/// The dry land beside water brought down to no higher over the water than the world's slope takes it (see the TS's `shoreClamp`).
+/// The dry land beside water brought down to no higher over the water than the world's slope takes it.
 fn shore_clamp(h: &mut [f32], wl: &[i16], cols: usize, rows: usize, bank: f64) {
     let sea = SEA_CM as f64 / 100.0;
     let wet = |h: &[f32], k: usize| wl[k] != NONE && wl[k] as f64 / 100.0 > h[k] as f64;
@@ -1754,12 +1753,12 @@ fn shore_clamp(h: &mut [f32], wl: &[i16], cols: usize, rows: usize, bank: f64) {
 const SMOOTH_REACH: usize = 8;
 const SMOOTH_PASSES: usize = 3;
 
-/// The land's dry heights (m) with its finer hills smoothed out (see the TS's `smoothHeights`).
+/// The land's dry heights (m) with its finer hills smoothed out.
 ///
-/// As the TS has it to the bit: its running sums are a typed array of `max(cols, rows) + 1`, shorter than a row and
+/// Exactly as pinned, to the bit: its running sums are an array of `max(cols, rows) + 1`, shorter than a row and
 /// its reach either way (`length + 2 R + 1`), so a sum past its end is lost and read back as NaN, and every sample
 /// within `R` of a row's or a column's far end, spread `R` further each pass, keeps its own height (`weight` NaN).
-/// Only the first samples of each row and column are smoothed. A TS bug, kept: the world pins hold it.
+/// Only the first samples of each row and column are smoothed. A bug, kept: the world pins hold it.
 pub fn smooth_heights(land: &Land) -> Vec<f32> {
     let (cols, rows) = (land.cols as usize, land.rows as usize);
     let n = cols * rows;
@@ -1818,9 +1817,9 @@ pub fn smooth_heights(land: &Land) -> Vec<f32> {
         .collect()
 }
 
-/// Gentler ground under the towns, the villages and the lots out on their own of `world`, fitted into `land` (see the
-/// TS's `gentleUnder`). `area_of`: each plot's area; `kept`, `dist`, `smooth`: what the caller has already. The areas'
-/// planes used, in their order.
+/// Gentler ground under the towns, the villages and the lots out on their own of `world`, fitted into `land`.
+/// `area_of`: each plot's area; `kept`, `dist`, `smooth`: what the caller has already. The areas' planes used, in
+/// their order.
 pub fn gentle_under<W: FollowWorld>(
     land: &mut Land,
     world: &W,
@@ -1889,7 +1888,7 @@ pub fn gentle_under<W: FollowWorld>(
     planes
 }
 
-/// The land eased under what is built towards gentle ground (see the TS's `gentler`).
+/// The land eased under what is built towards gentle ground.
 #[allow(clippy::too_many_arguments)]
 fn gentler<W: FollowWorld>(
     h: &mut [f32],
@@ -2214,9 +2213,7 @@ fn chamfer(cols: usize, rows: usize, mut relax: impl FnMut(usize, usize, f64)) {
 
 #[cfg(test)]
 mod tests {
-    //! landFollow.slow.test.ts needs the generator (`generateWorld`, `runTownJob`, `populate`, `assembleTown`: G-06, G-07,
-    //! G-08) and is not ported here. In its place, every number and word the TS gives on a made-up place's draft and
-    //! preview (`goldens/follow.json`, from `goldens/g03.ts`), to the bit: its bare land, the smoothing, the gentle
+    //! Every number and word on a made-up place's draft and preview, held to `goldens/follow.json` to the bit: its bare land, the smoothing, the gentle
     //! ground, the land graded and eased, the limits measured, the last resort (lots and a dead end given up, a road
     //! eased), step 2's settle and its refusals, and the lots removed.
     use super::*;
@@ -2281,7 +2278,7 @@ mod tests {
         }
     }
 
-    /// The preview g03.ts gives the TS (`preview`).
+    /// The golden's preview (`preview`).
     fn preview(d: &NeighbourhoodDraft) -> FollowParts {
         let w = d.world.as_ref().unwrap();
         let plots: Vec<Value> = d
@@ -2409,7 +2406,7 @@ mod tests {
     }
 
     #[test]
-    fn a_land_the_town_follows_is_the_tss() {
+    fn a_land_the_town_follows_matches_the_golden() {
         let g = golden();
         let draft = draft_of(&g["draft"]);
         let c = crate::world::tests::content();

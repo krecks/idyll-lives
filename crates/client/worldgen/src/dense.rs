@@ -1,12 +1,11 @@
-//! The dense pass: a port of web/src/game/dense.ts. What makes a town as built up as its size wants, every building a
+//! The dense pass: what makes a town as built up as its size wants, every building a
 //! real lot on a road's frontage (`LotPlacer`): along every street, by the kinds its zone draws (`KINDS`), homes on
 //! tight gardens, terrace rows, flats buildings and the compact named places. The generator runs it after the homes,
-//! the named places, the parking and the orchards (`macro.ts`); Build and the build-up tool make one from a draft
+//! the named places, the parking and the orchards (`macro_`); Build and the build-up tool make one from a draft
 //! (`DenseDraft`): every lot standing is kept, the new ones are added after them.
 //!
-//! The TS keeps the land a pass may lay rows on (`within`) and the corner it keeps (`corner`) in fields while `lay` and
-//! `approaches` run; here they are handed down to `rows_along`. A draft's pass needs its ground handed in (`edit/ground.ts`
-//! `townGround` is G-08's).
+//! The land a pass may lay rows on (`within`) and the corner it keeps (`corner`) are handed down to `rows_along`. A
+//! draft's pass needs its ground handed in (`edit::ground`).
 
 use std::collections::{HashMap, HashSet};
 
@@ -62,7 +61,7 @@ pub struct DenseInput<'a> {
 }
 
 /// What a pass over a town laid already is made from (Build, the build-up tool): its draft, the templates, the content,
-/// and the ground its lots go down on (`edit/ground.ts` `townGround`, or one shared with lots laid beside it).
+/// and the ground its lots go down on (`edit::ground`, or one shared with lots laid beside it).
 pub struct DenseDraft<'a> {
     pub draft: &'a NeighbourhoodDraft,
     pub t: &'a Templates,
@@ -142,7 +141,7 @@ fn place_of(use_: BuildingUse) -> Option<ZoneKind> {
 pub const NEAR_CORNER: f64 = 9.0;
 /// A lot along a country road into town keeps this far from a junction (m).
 const COUNTRY_CORNER: f64 = 40.0;
-/// How far into a stretch a lot with a driveway stands from a junction (m, `macro.ts` `CORNER`).
+/// How far into a stretch a lot with a driveway stands from a junction (m).
 const CORNER: f64 = 18.0;
 /// Of a centre's shops, cafés and restaurants, the share with flats over them; elsewhere.
 const OVER_CENTRE: f64 = 1.0;
@@ -927,7 +926,7 @@ impl<'a> DensePass<'a> {
     }
 }
 
-/// The areas as `slot_place` reads them (their names; the TS's `{ name, open: { areas } }`).
+/// The areas as `slot_place` reads them (their names).
 fn town_areas(areas: &[DenseArea]) -> Vec<TownArea> {
     areas
         .iter()
@@ -1131,9 +1130,8 @@ pub fn town_places(
 
 #[cfg(test)]
 mod tests {
-    // No TS test: the dense pass held to the TS's own on its generated worlds (`goldens/g06.ts`), over their roads as the
-    // generator runs it (`DenseInput`) and over the drafts as Build runs it (`DenseDraft`, the draft's ground the TS's
-    // `townGround`, G-08's).
+    // The dense pass held to the goldens on the generated worlds, over their roads as the generator runs it
+    // (`DenseInput`) and over the drafts as Build runs it (`DenseDraft`, on the draft's ground).
     use super::*;
     use crate::land_masks::unrle;
     use crate::town::fixtures::{Check, content, draft, goldens, templates};
@@ -1149,7 +1147,7 @@ mod tests {
     }
 
     #[test]
-    fn the_dense_pass_is_the_tss() {
+    fn the_dense_pass_matches_the_golden() {
         let (c, t) = (content(), templates());
         let mut check = Check::new();
         for g in goldens()["dense"].as_array().unwrap() {

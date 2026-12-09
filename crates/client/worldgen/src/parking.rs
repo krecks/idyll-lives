@@ -1,8 +1,8 @@
-//! A town's public parking: a port of web/src/game/parking.ts (G-02).
+//! A town's public parking.
 //!
 //! Marked bays in rows (car parks) off a straight stretch of street, nose in (sim-core `cars::parking_bay`), kept
-//! clear of every driveway (`clear_of_drives`). The TS's `WeakMap` caches (driveways by cell, the roads' index) are
-//! values the caller keeps here: `Drives` and `ParkAs::index`.
+//! clear of every driveway (`clear_of_drives`). Driveways by cell and the roads' index are values the
+//! caller keeps: `Drives` and `ParkAs::index`.
 
 use std::collections::HashMap;
 use std::f64::consts::PI;
@@ -350,8 +350,8 @@ pub fn bay_rect(x: f64, z: f64, yaw: f64) -> Rect {
     }
 }
 
-/// The driveways of the houses of `slots` (and the bays of its flats buildings) as `layoutTown` lays them, as lines
-/// (`driveLines`, G-06): the generator keeps its public parking clear of them (`Drives::new`).
+/// The driveways of the houses of `slots` (and the bays of its flats buildings) as the town lays them, as lines: the
+/// generator keeps its public parking clear of them (`Drives::new`).
 pub fn drive_lines(
     t: &crate::town_types::Templates,
     slots: &[crate::town_types::PlotSlot],
@@ -420,7 +420,7 @@ fn off_segment([x, z]: Pt, [ax, az]: Pt, [bx, bz]: Pt) -> f64 {
 /// Grid cells (m) the driveways are filed under.
 const DRIVE_CELL: f64 = 16.0;
 
-/// A list of driveways, each filed under every `DRIVE_CELL` cell its line comes within `MOUTH_CLEAR` m of, about (the TS's `driveCells`).
+/// A list of driveways, each filed under every `DRIVE_CELL` cell its line comes within `MOUTH_CLEAR` m of, about.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Drives {
     pub lines: Vec<DriveLine>,
@@ -519,7 +519,6 @@ pub fn clear_of_drives(parks: &[CarParkLaid], drives: &Drives) -> (Vec<ParkingBa
 mod tests {
     use super::*;
 
-    // parkingRules.test.ts.
     #[test]
     fn are_the_simulations() {
         use sim_core::cars as sim;
@@ -559,11 +558,11 @@ mod golden {
         }
     }
 
-    /// No TS test covers laying car parks out: `car_park_at`, `car_park_fits`, `park_along`, `verge_parking`,
+    /// Laying car parks out: `car_park_at`, `car_park_fits`, `park_along`, `verge_parking`,
     /// `clear_of_drives`, `by_square`, `beside_place`, `bay_rect`, `car_park_rect` on the centre goldens' three towns,
-    /// against `goldens/parking.json` (`goldens/g02.ts`; the frontage is `town.ts` `frontageOf`'s).
+    /// against `goldens/parking.json` (the frontage is `town::frontage_of`'s).
     #[test]
-    fn car_parks_are_the_tss() {
+    fn car_parks_match_the_goldens() {
         let g: Value = serde_json::from_str(include_str!("../goldens/parking.json")).unwrap();
         for (c, p) in centres()
             .as_array()

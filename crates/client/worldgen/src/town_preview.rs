@@ -1,4 +1,4 @@
-//! The 3D preview of a neighbourhood draft for the menus: a port of web/src/game/townPreview.ts. The same layout
+//! The 3D preview of a neighbourhood draft for the menus. The same layout
 //! `assemble_town` hands the simulation, turned into the structure the renderer draws (wall edges, openings, rooms,
 //! plots with their house outlines, objects), as sim-core reports a loaded town.
 

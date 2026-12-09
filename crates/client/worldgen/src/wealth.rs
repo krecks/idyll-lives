@@ -1,4 +1,4 @@
-//! Jobs, pay and savings: a port of web/src/game/wealth.ts (W0-043).
+//! Jobs, pay and savings.
 
 use client_base::content_index::Content;
 use client_base::content_types_b::{CareerCategory, CareerTrack};

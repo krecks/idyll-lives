@@ -1,7 +1,7 @@
-//! The places a new game can be set in and what the generator reads of them: a port of web/src/game/world.ts (G-02).
+//! The places a new game can be set in and what the generator reads of them.
 //!
 //! A place and its options make one `WorldSpec` (`spec_of`); the classic worlds (`classic`) are the pinned tests'.
-//! The TS's `landscape` closure is `WorldSpec::landscape` on a `Look`, its `Shape` functions the `Shape` enum.
+//! `WorldSpec::landscape` is a `Look`; a town's road layouts are the `Shape` enum.
 
 use client_base::content_index::Content;
 use client_base::content_types_b::WorldNames;
@@ -73,7 +73,7 @@ pub struct SizeSpec {
     pub oneway: Option<f64>,
 }
 
-/// A town's roads laid out in a box (the TS's `Shape` functions, by name).
+/// A town's roads laid out in a box, by name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Shape {
@@ -88,7 +88,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    /// The roads in `box_` (`scale`: as `SizeSpec.scale`, TS default 1; `avenue`: the main through road an avenue).
+    /// The roads in `box_` (`scale`: as `SizeSpec.scale`, usually 1; `avenue`: the main through road an avenue).
     pub fn lay(self, rand: Rand, box_: Box, scale: f64, avenue: bool) -> RoadLayout {
         match self {
             Shape::HighStreet => high_street(rand, box_, scale, avenue),
@@ -152,7 +152,7 @@ pub enum WildBoxes {
     All,
 }
 
-/// How a world's land looks (the TS's `landscape` function): a classic world's, or a place's with its options.
+/// How a world's land looks: a classic world's, or a place's with its options.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Look {
     Classic(ClassicKind),
@@ -163,7 +163,7 @@ pub enum Look {
     },
 }
 
-/// A world as the generator lays it out (`macro.ts` `generateFromSpec`). Ranges are rolled from the world's seed.
+/// A world as the generator lays it out (`generate_from_spec`). Ranges are rolled from the world's seed.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorldSpec {
@@ -171,7 +171,7 @@ pub struct WorldSpec {
     pub gaps: [f64; 2],
     pub small: f64,
     pub large: f64,
-    /// By `GardenSize` name, in the TS's key order (`housegen_types::weighted` draws over it).
+    /// By `GardenSize` name, in the order `housegen_types::weighted` draws over them.
     pub gardens: Record<f64>,
     pub places: [f64; 2],
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -233,7 +233,7 @@ impl WorldSpec {
                 let p = place_table(kind);
                 let (h, w) = (hills_of(hills), woods_of(woods));
                 let mut look = place_look(kind, rand, width, depth, water);
-                // (The massif's height is the generator's: `macro.ts` sets `mountains` from it.)
+                // (The massif's height is the generator's, which sets `mountains` from it.)
                 look.mountains = None;
                 look.hills *= h.swell;
                 look.slope = Some(h.slope);
@@ -326,7 +326,7 @@ fn toward(parent: &RoadPlan, s: f64, side: f64, length: f64, curl: f64, target: 
     if gap(&a) <= gap(&b) { a } else { b }
 }
 
-/// `through` with its `amp` drawn first (the TS draws it in the options' literal).
+/// `through` with its `amp` drawn first (the draw order the pinned worlds hold).
 fn through_amp(rand: Rand, box_: Box, opts: ThroughOpts, amp: [f64; 2]) -> RoadPlan {
     let amp = range(&mut *rand, amp[0], amp[1]);
     through(rand, box_, ThroughOpts { amp, ..opts })
@@ -1105,7 +1105,7 @@ impl ClassicKind {
     }
 }
 
-/// The classic worlds, in the TS's key order.
+/// The classic worlds, in the order the goldens list them.
 pub const CLASSIC_KINDS: [ClassicKind; 8] = [
     ClassicKind::Small,
     ClassicKind::Medium,
@@ -2016,7 +2016,7 @@ pub fn spec_of(kind: WorldKind, options: &PartialWorldOptions) -> WorldSpec {
     spec
 }
 
-/// What a world of a place with its options has at least (`tools/worlds/sample.ts` checks it).
+/// What a world of a place with its options has at least.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Expected {
     pub built: f64,
@@ -2285,7 +2285,7 @@ pub(crate) mod tests {
         move || m.next()
     }
 
-    /// `got` (serialised) against the TS's `want`: the same keys and values, numbers within 1e-9 (relative); panics at the first difference, naming its path.
+    /// `got` (serialised) against the golden's `want`: the same keys and values, numbers within 1e-9 (relative); panics at the first difference, naming its path.
     pub(crate) fn same<T: Serialize>(path: &str, got: &T, want: &Value) {
         let got = serde_json::to_value(got).unwrap();
         diff(path, &got, want);
@@ -2324,8 +2324,6 @@ pub(crate) mod tests {
         }
     }
 
-    // worldOptions.slow.test.ts "the kinds from before places are the countryside at their town sizes" (its world
-    // generated twice needs `generateWorld`, G-07).
     #[test]
     fn the_kinds_from_before_places_are_the_countryside_at_their_town_sizes() {
         for (kind, town) in [
@@ -2348,7 +2346,6 @@ pub(crate) mod tests {
         assert_eq!(place_of("nowhere"), WorldKind::Country);
     }
 
-    // worldOptions.slow.test.ts "what a world is expected to have follows its options".
     #[test]
     fn what_a_world_is_expected_to_have_follows_its_options() {
         let o = |town, villages, woods| PartialWorldOptions {
@@ -2370,11 +2367,6 @@ pub(crate) mod tests {
         assert!(big.careers);
         assert!(expectations(WorldKind::Heath, &PartialWorldOptions::default()).meadow);
     }
-
-    // not ported (need `generateWorld`/`populate`/`assembleTown`, G-06/G-07): worldOptions.slow.test.ts "the same place,
-    // seed and options make the same world", "each option changes the world, which keeps its name and its look", "the
-    // options are kept with the world, and the relief with its land", "a river's bridge spans it ..."; oneway.slow.test.ts
-    // (both cases); landPlan.test.ts (`macro.ts` `planLand`, `landDraft`; tests.md gives it to G-13).
 
     #[test]
     #[should_panic(expected = "x.a[1]: 2.5 != 2.6")]
@@ -2413,9 +2405,9 @@ pub(crate) mod tests {
         from(&Value::String(name.into()))
     }
 
-    /// The shapes, `extend` and `fill` on two seeds each, against `goldens/world.json` (`goldens/g02.ts`).
+    /// The shapes, `extend` and `fill` on two seeds each, against `goldens/world.json`.
     #[test]
-    fn shapes_are_the_tss() {
+    fn shapes_match_the_goldens() {
         let g = goldens();
         for s in g["shapes"].as_array().unwrap() {
             let name = s["name"].as_str().unwrap();
@@ -2448,7 +2440,7 @@ pub(crate) mod tests {
 
     /// Every place with five sets of options (`spec_of`, its looks, `expectations`, `options_for`) and the classic worlds.
     #[test]
-    fn specs_are_the_tss() {
+    fn specs_match_the_goldens() {
         let g = goldens();
         let looks = |spec: &WorldSpec, want: &Value, seed: f64| {
             for (i, w) in want.as_array().unwrap().iter().enumerate() {
@@ -2493,7 +2485,7 @@ pub(crate) mod tests {
 
     /// Names, street names, avenues' names and taglines from the shipped content.
     #[test]
-    fn names_are_the_tss() {
+    fn names_match_the_goldens() {
         let g = goldens();
         let c = content();
         for (i, n) in g["named"].as_array().unwrap().iter().enumerate() {
@@ -2549,7 +2541,6 @@ pub(crate) mod tests {
         }
     }
 
-    // worldCode.test.ts "land sizes".
     #[test]
     fn a_town_and_its_villages_get_the_smallest_land_they_fit_on() {
         use LandSize::*;

@@ -1,4 +1,4 @@
-//! Undo and redo of drafts: a port of web/src/game/edit/history.ts, web/src/game/edit/edited.ts (W0-042).
+//! Undo and redo of drafts.
 
 use std::sync::Arc;
 
@@ -79,7 +79,7 @@ impl TownHistory {
     }
 
     /// Back to `draft`, a plan the edits went through, when the settle refused the edit made on it
-    /// (`landFollow.ts` `settleEdit`): the edits since are dropped, none to redo (a refused edit
+    /// (`settle_edit`): the edits since are dropped, none to redo (a refused edit
     /// redone would only be refused again). A plan no longer kept (more than `HISTORY_MOST` back, or
     /// dropped by an edit after an undo) is taken on as an edit. The draft as it stands then.
     pub fn revert(&mut self, draft: Arc<NeighbourhoodDraft>) -> Arc<NeighbourhoodDraft> {
@@ -108,7 +108,7 @@ impl TownHistory {
 /// What a town edit gives (step 2's tools, `game/edit/`): the town's plan draft with the edit made,
 /// and what it cleared out of the way (lots, by their index in the draft it was made on), or why it
 /// was refused. An edit is a pure function from draft to draft; the land is settled under the result
-/// later (`landFollow.ts` `settleEdit`).
+/// later (`settle_edit`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edited {
     Made {

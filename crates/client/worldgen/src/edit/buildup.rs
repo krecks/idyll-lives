@@ -1,6 +1,6 @@
-//! Step 2's build-up: a port of web/src/game/edit/buildup.ts. A street built up with the town's other buildings (real
+//! Step 2's build-up. A street built up with the town's other buildings (real
 //! lots, as the generator lays them), those buildings cleared again, and a civic place put down by hand. Each is laid
-//! by the generator's own dense pass and lot fill. See the TS's note.
+//! by the generator's own dense pass and lot fill.
 
 use std::collections::BTreeSet;
 
@@ -139,7 +139,7 @@ fn home_share(draft: &NeighbourhoodDraft) -> f64 {
 
 // ---- the slope limits, judged ------------------------------------------------------------------
 
-/// The slope limits judged on the land as laid, building by building (see the TS's `SlopeJudge`).
+/// The slope limits judged on the land as laid, building by building.
 struct SlopeJudge<'a> {
     land: &'a Land,
     roads: &'a [RoadPlan],
@@ -234,7 +234,7 @@ impl<'a> SlopeJudge<'a> {
 
 // ---- the edits --------------------------------------------------------------------------------
 
-/// `draft` with road `op.road` built up (see the TS's `buildUp`). `left_out`: buildings left out for the slopes.
+/// `draft` with road `op.road` built up. `left_out`: buildings left out for the slopes.
 pub fn build_up(
     draft: &NeighbourhoodDraft,
     t: &Templates,
@@ -362,8 +362,8 @@ pub fn build_up(
     Ok(out)
 }
 
-/// `draft` with its lots from slot `from` on (laid by the dense pass) made what the generator makes of them (see the
-/// TS's `withBuildings`). Drawn from `seed`.
+/// `draft` with its lots from slot `from` on (laid by the dense pass) made what the generator makes of them. Drawn
+/// from `seed`.
 pub fn with_buildings(
     draft: &NeighbourhoodDraft,
     t: &Templates,
@@ -441,7 +441,7 @@ pub fn clear_buildings(draft: &NeighbourhoodDraft, t: &Templates, road: usize) -
 }
 
 /// `draft` with civic place `op.civic` put down by hand fronting road `op.road` at `op.s` along it (to the metre) on
-/// `op.side` (see the TS's `addCivic`; its per-draft memo is left out).
+/// `op.side`.
 pub fn add_civic(
     draft: &NeighbourhoodDraft,
     t: &Templates,

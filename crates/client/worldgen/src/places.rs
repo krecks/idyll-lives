@@ -1,4 +1,4 @@
-//! The town's named places: a port of web/src/game/places.ts (G-02).
+//! The town's named places.
 //!
 //! Its civic places (`CIVIC`) and the other kinds (`zone`), each a lot (`place_lots`), what kind of building each
 //! looks like from outside (`Kind`), their hours and the careers working there, their names (`Namer`, `place_name`),
@@ -430,7 +430,7 @@ pub enum ZoneKind {
     Farm,
 }
 
-/// The kinds, in the TS's key order (`Object.keys(ZONE)`).
+/// The kinds, in the goldens' key order.
 pub const ZONE_KINDS: [ZoneKind; 6] = [
     ZoneKind::Shop,
     ZoneKind::Cafe,
@@ -1020,7 +1020,7 @@ mod tests {
         }
     }
 
-    // placeLots.test.ts "every civic place and every other kind has its layouts, each a named place's on a lot of its own".
+    // Each a named place's on a lot of its own.
     #[test]
     fn every_civic_place_and_every_other_kind_has_its_layouts() {
         let t = templates();
@@ -1079,7 +1079,7 @@ mod tests {
         }
     }
 
-    // placeLots.test.ts "a lot made for a place is its layout's size, a shop, dressed as its kind and as tall as its real storeys, the same from the same draws".
+    // A shop, dressed as its kind and as tall as its real storeys, the same from the same draws.
     #[test]
     fn a_lot_made_for_a_place_is_its_layouts_size() {
         let t = templates();
@@ -1109,7 +1109,6 @@ mod tests {
         }
     }
 
-    // placeLots.test.ts "a lot is named as its place, none twice".
     #[test]
     fn a_lot_is_named_as_its_place_none_twice() {
         let mut taken = HashSet::new();
@@ -1143,9 +1142,9 @@ mod tests {
         assert!(taken.contains("Ashby School"));
     }
 
-    // placeLots.test.ts "a public lot's place is the one the generator gives it, called as its lot is" and "a civic
-    // place's lot keeps its kind's hours, widened to its careers' shifts", on the TS's own generated hamlet (and a
-    // farmland village) from `goldens/places.json`.
+    // A public lot's place is the one the generator gives it, called as its lot is, and a civic place's lot keeps its
+    // kind's hours, widened to its careers' shifts, on the generated hamlet (and a farmland village) of
+    // `goldens/places.json`.
     #[test]
     fn a_public_lots_place_is_the_one_the_generator_gives_it() {
         let g = goldens();
@@ -1251,14 +1250,9 @@ mod tests {
         );
     }
 
-    // not ported: placeLots.test.ts "a layout's storey above goes on the town's next rows, with stairs up to it, and the
-    // town file has the looks and the hours" needs `town.ts` `layoutTown`, `assembleTown`, `vacantSlots` (G-06).
-    // not ported: placeLots.slow.test.ts needs `generateWorld` (`macro.ts`, G-07); its draws are checked on the TS's
-    // generated drafts above.
-
-    /// Layouts, units, names, hours, `by_need`, `area_size` against `goldens/places.json` (`goldens/g02.ts`).
+    /// Layouts, units, names, hours, `by_need`, `area_size` against `goldens/places.json`.
     #[test]
-    fn places_are_the_tss() {
+    fn places_match_the_goldens() {
         let g = goldens();
         let t = templates();
         let c = content();

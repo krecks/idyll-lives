@@ -1,4 +1,4 @@
-//! The town's named places as lots: a port of web/src/game/placeLots.ts (G-02).
+//! The town's named places as lots.
 //!
 //! A named place's building (a civic place, `places::CIVIC`, or a place of another kind, `places::zone`) is a public
 //! `shop` lot built from a layout of its own (`houses.json` `parks` of kind `place`), dressed as its kind.

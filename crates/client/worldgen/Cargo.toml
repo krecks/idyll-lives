@@ -13,15 +13,15 @@ serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
 
 [features]
-# Test helpers (`junctions_derive`) for the ported tests of other crates.
+# Test helpers (`junctions_derive`) for the tests of other crates.
 test-support = ["client-base/test-support"]
-# The ported `.slow.test.ts` cases (whole worlds made): `cargo test -p client-worldgen --features slow-tests`.
+# The slow tests (whole worlds made): `cargo test -p client-worldgen --features slow-tests`.
 slow-tests = []
 
 [dev-dependencies]
 # The parking rules are held to the simulation's own (`parking::tests`).
 sim-core = { path = "../../sim-core" }
-# The ported tests read the shipped content and files (`client_base::testing`).
+# The tests read the shipped content and files (`client_base::testing`).
 client-base = { path = "../base", features = ["test-support"] }
-# The Bun goldens hold 17-digit numbers: parsed to the bit (serde_json's default parse can be one unit off).
+# The goldens hold 17-digit numbers: parsed to the bit (serde_json's default parse can be one unit off).
 serde_json = { workspace = true, features = ["float_roundtrip"] }

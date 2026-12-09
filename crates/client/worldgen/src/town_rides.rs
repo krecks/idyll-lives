@@ -1,10 +1,10 @@
-//! The bikes and e-scooters a new town gives its households: a port of web/src/game/townRides.ts (G-05). What each
+//! The bikes and e-scooters a new town gives its households. What each
 //! household has (`rides_for`: about a bicycle a grown-up or teen, up to three, more often with no car; a kids' bike a
 //! child; an e-scooter now and then) and where they stand on its lot (`place_rides`): outdoors by the house or the
 //! garage, their backs to it, clear of the driveway and the car on it, the paths, the doors and what's used in the
 //! garden, each reached from the street (round the porch's posts) and leaving everything else reached as before.
 //!
-//! Plot coordinates throughout (the street along z = 0, as `town.ts` lays a house out).
+//! Plot coordinates throughout (the street along z = 0, as the town lays a house out).
 
 use client_base::content_index::Content;
 use client_base::content_types_a::Layer;
@@ -385,8 +385,8 @@ pub fn place_rides(
 
 #[cfg(test)]
 mod tests {
-    // Goldens from g05.ts (`rides.json`): the rides of households at spots, and where they stand on generated houses'
-    // lots with a path, a driveway, a garage, a kept corner and porch posts, each as the TS has them.
+    // Goldens (`rides.json`): the rides of households at spots, and where they stand on generated houses' lots with a
+    // path, a driveway, a garage, a kept corner and porch posts.
     use super::*;
     use crate::housegen::generate_house;
     use crate::housegen::tests::{content, residents, templates};
@@ -401,7 +401,7 @@ mod tests {
     }
 
     #[test]
-    fn rides_are_the_tss() {
+    fn rides_match_the_goldens() {
         for case in goldens()["rides"].as_array().unwrap() {
             let ages: Vec<f64> = from(&case["ages"]);
             let members: Vec<String> = ages.iter().enumerate().map(|(k, a)| format!(r##"{{"uid":"m{k}","name":"m{k}","gender":"female","attractedTo":[],"appearance":{{"body":"#fff","skin":"#eee","hair":"#000","hairStyle":"sideSwept","height":1}},"traits":[],"perks":[],"age":{a}}}"##)).collect();
@@ -424,7 +424,7 @@ mod tests {
     }
 
     #[test]
-    fn placed_rides_are_the_tss() {
+    fn placed_rides_match_the_goldens() {
         let t = templates();
         let (cfg, info) = (t.r#gen.as_ref().unwrap(), t.info.as_ref().unwrap());
         let lot = *t.lot_sizes.as_ref().unwrap().get("medium").unwrap();

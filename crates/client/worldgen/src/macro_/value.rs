@@ -1,4 +1,4 @@
-//! A draft as the TS's JSON has it, its land as its `landHash` (the form the goldens hash; tests and `test-support`).
+//! A draft as the goldens' JSON has it, its land as its `landHash` (the form the goldens hash; tests and `test-support`).
 
 use super::NeighbourhoodDraft;
 use crate::land::land_hash;
@@ -8,7 +8,7 @@ fn to<T: serde::Serialize>(v: &T) -> Value {
     serde_json::to_value(v).unwrap()
 }
 
-/// A draft as both sides hash it: its land as its `landHash`, the rest as the TS's JSON.
+/// A draft as the goldens hash it: its land as its `landHash`, the rest as their JSON.
 pub fn draft_value(d: &NeighbourhoodDraft) -> Value {
     let mut m = Map::new();
     m.insert("name".into(), json!(d.name));

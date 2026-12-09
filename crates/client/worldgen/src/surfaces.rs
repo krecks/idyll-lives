@@ -1,4 +1,4 @@
-//! Things on tops, seats at tables: a port of web/src/game/surfaces.ts (W0-046).
+//! Things on tops, seats at tables.
 //!
 //! Tops that things stand on, and seats at tables: the rules of sim-core `surface.rs`, for
 //! previews in Buy mode and for laying out houses. The simulation re-checks everything.
@@ -284,7 +284,7 @@ pub fn spot_at(x: f64, z: f64) -> Spot {
 }
 
 /// Free places on a top for a thing of `radius`, nearest its middle first, `step` metres apart
-/// (the TS default is 0.1): for laying out tops (a vase in the middle of the table, books along a shelf).
+/// (default 0.1): for laying out tops (a vase in the middle of the table, books along a shelf).
 pub fn free_spots(
     content: &dyn Shapes,
     objects: &[Placed],

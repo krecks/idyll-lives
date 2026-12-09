@@ -1,4 +1,4 @@
-//! editVillages.slow.test.ts's flows held to the TS's (g08.ts): a village placed, moved, removed; a generated
+//! The village edits held to `goldens/editor.json`: a village placed, moved, removed; a generated
 //! village removed; villages across painted rivers; a small land with no room for one.
 #![cfg(feature = "slow-tests")]
 
@@ -57,7 +57,7 @@ fn goes_json(g: &Result<VillageGoes, String>) -> Value {
 }
 
 #[test]
-fn village_edits_are_the_tss() {
+fn village_edits_match_the_goldens() {
     let (c, t) = ct();
     let mut check = Check::new();
     let big = plan_of(
@@ -403,7 +403,7 @@ fn village_edits_are_the_tss() {
     check.done();
 }
 
-// ---- the long lane (see the TS's `longLane`) ----
+// ---- the long lane ----
 
 use super::super::ground::{entries_of, entry_of};
 use super::super::lots::remove_lots;

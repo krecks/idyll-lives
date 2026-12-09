@@ -1,11 +1,10 @@
-//! Built land on a land that slopes: a port of web/src/render/shared/builtSurface.ts (G-03).
+//! Built land on a land that slopes.
 //!
 //! The height of every road along it, of every lot, and of the land round them graded to meet them, all worked out
 //! from a world's land (`land.rs`), its roads, its plots and its junctions, the same way wherever it is asked (the
 //! generator bakes it into the land it makes, `land_follow::with_land`; the renderer works it out again when a world
-//! loads). Nothing of it is stored. The TS file's comment says how roads, lots and the land round them are solved;
-//! every step here is that one, to the bit: the TS's `Float32Array`s are `Vec<f32>` (each store rounds as
-//! `Math.fround`), its numbers `f64`, and `Math.max`/`Math.min` keep JavaScript's NaN and signed-zero rules (`jmax`).
+//! loads). Nothing of it is stored. Every step is pinned to the bit: heights are stored as `f32` (each store rounds as
+//! `Math.fround`), the rest is `f64`, and max/min keep JavaScript's NaN and signed-zero rules (`jmax`).
 //!
 //! The surface owns its land (`BuiltSurface.land`): a stroke changes `surface.land` in place, then `update`.
 
@@ -239,8 +238,8 @@ fn clamp01(v: f64) -> f64 {
     jmax(0.0, jmin(1.0, v))
 }
 
-/// The surface of a world's built land and the land graded round it (see the file's comment). Cloned where the TS
-/// shares one object (the landscape's handed to the street: one surface for the land and what stands on it).
+/// The surface of a world's built land and the land graded round it (see the file's comment). Cloned to share it (the
+/// landscape's handed to the street: one surface for the land and what stands on it).
 #[derive(Clone)]
 pub struct BuiltSurface<'a> {
     pub cols: usize,
@@ -284,7 +283,7 @@ fn cell_key(cx: f64, cz: f64) -> i64 {
 }
 
 impl<'a> BuiltSurface<'a> {
-    /// The surface of `roads` and `plots` on `land` (`bank`: the TS default is 0.5).
+    /// The surface of `roads` and `plots` on `land` (`bank`: usually 0.5).
     pub fn new(
         land: Land,
         roads: &'a [RoadPlan],
@@ -577,8 +576,8 @@ impl<'a> BuiltSurface<'a> {
         (&p.s, &p.y)
     }
 
-    /// Whether `other` is this surface as solved (the same land, roads, pads and graded land): the TS's
-    /// `standsOn` is one object, a clone here (`Clone`), so a copy solved apart from it is told by what it holds.
+    /// Whether `other` is this surface as solved (the same land, roads, pads and graded land): a clone
+    /// solved apart from it is told by what it holds.
     pub fn solved_same(&self, other: &BuiltSurface) -> bool {
         fn bits<T: Copy + Into<f64>>(a: &[T], b: &[T]) -> bool {
             a.len() == b.len()
@@ -604,7 +603,7 @@ impl<'a> BuiltSurface<'a> {
         self.versions.get(&(chunk as i64)).copied().unwrap_or(0)
     }
 
-    /// A hash of every height street chunk `chunk` stands on, to the millimetre (see the TS).
+    /// A hash of every height street chunk `chunk` stands on, to the millimetre.
     pub fn chunk_sig(&self, chunk: f64) -> u32 {
         self.sigs
             .get_or_init(|| self.chunk_sigs())
@@ -760,9 +759,9 @@ impl<'a> BuiltSurface<'a> {
         SurfaceChange { roads, plots, rect }
     }
 
-    /// The land under and round what is built kept within reach of it after the earth brushes changed it in `rect`
-    /// (see the TS): changes `self.land` in place; the samples it changed (None: none) and what moved in all.
-    /// `passes`: the TS default is `SETTLE_PASSES`.
+    /// The land under and round what is built kept within reach of it after the earth brushes changed it in `rect`:
+    /// changes `self.land` in place; the samples it changed (None: none) and what moved in all.
+    /// `passes`: usually `SETTLE_PASSES`.
     pub fn settle_cuts(
         &mut self,
         rect: &LandRect,
@@ -936,7 +935,7 @@ impl<'a> BuiltSurface<'a> {
         }
     }
 
-    /// Where the roads meet (see the TS's `findNodes`).
+    /// Where the roads meet.
     fn find_nodes(&self) -> Vec<Node> {
         let (roads, lens) = (self.roads, &self.lens);
         struct Found {
@@ -2350,7 +2349,7 @@ fn envelope(start: &[f64], edges: &Adjacency, sign: f64) -> Vec<f64> {
     out
 }
 
-/// A binary heap of indices by key, as the TS's `MinHeap` (its tie order kept).
+/// A binary heap of indices by key (its tie order pinned).
 #[derive(Default)]
 struct MinHeap {
     items: Vec<usize>,
@@ -2627,7 +2626,7 @@ const DEFAULT_BANK: f64 = 0.5;
 /// Out from a lot's front, by `Facing`.
 const OUT: [[f64; 2]; 4] = [[0.0, -1.0], [-1.0, 0.0], [0.0, 1.0], [1.0, 0.0]];
 
-/// A world's lots as the surface takes them, in its plots' order (see the TS's `surfacePlots`).
+/// A world's lots as the surface takes them, in its plots' order.
 pub fn surface_plots(world: &SurfaceWorld) -> Vec<SurfacePlot> {
     let roads = world.roads;
     let index = RoadIndex::new(roads);
@@ -2836,8 +2835,7 @@ pub struct RoadProfile {
     pub cut: Vec<f64>,
 }
 
-/// The height a road of `kind` drawn along `points` would have on `land`, every `PROFILE_STEP` m along it (see the
-/// TS's `profileOf`). `ends`: the heights its first and last samples are held at, if any.
+/// The height a road of `kind` drawn along `points` would have on `land`, every `PROFILE_STEP` m along it. `ends`: the heights its first and last samples are held at, if any.
 pub fn profile_of(
     points: &[[f64; 2]],
     kind: RoadKind,
@@ -2913,8 +2911,8 @@ pub fn profile_of(
 
 #[cfg(test)]
 pub(crate) mod tests {
-    //! builtSurface.test.ts and profileOf.test.ts, the same cases and values; then every number the TS gives on the
-    //! same worlds (`goldens/surface.json`, from `goldens/g03.ts`), to the bit.
+    //! The surface's and `profile_of`'s cases; then every number on the same worlds, held to `goldens/surface.json`
+    //! to the bit.
     use super::*;
     use crate::land::blank_land;
     use crate::roads_basics::RoadEnd;
@@ -3645,7 +3643,7 @@ pub(crate) mod tests {
         }
     }
 
-    // ---- profileOf.test.ts ----
+    // ---- profile_of ----
 
     fn profile_land(pond: bool) -> Land {
         let mut land = blank_land(400.0, 200.0, "follow");
@@ -3812,7 +3810,7 @@ pub(crate) mod tests {
         for _ in 0..20 {
             profile_of(&long, RoadKind::Street, &land, (None, None));
         }
-        // (The TS's 5 ms each; a debug build is slower than the release the game runs, so 4 times that here.)
+        // (5 ms each in release; a debug build is slower, so 4 times that here.)
         assert!(t0.elapsed().as_secs_f64() * 1000.0 / 20.0 < 20.0);
     }
 
@@ -3877,7 +3875,7 @@ pub(crate) mod tests {
         assert_eq!(got, plots_of(want).as_slice(), "{what}");
     }
 
-    /// Everything `dump` (g03.ts) wrote, against the surface.
+    /// Everything the golden's `dump` holds, against the surface.
     fn check(what: &str, s: &BuiltSurface, want: &Value) {
         let f = |v: &[f32]| v.iter().map(|&x| x as f64).collect::<Vec<f64>>();
         same_all(
@@ -4010,7 +4008,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn surfaces_are_the_tss() {
+    fn surfaces_match_the_goldens() {
         let g = golden();
         // The test world, an edit, a settle.
         let t = &g["test"];
@@ -4179,7 +4177,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn profiles_are_the_tss() {
+    fn profiles_match_the_goldens() {
         let g = golden();
         let p = &g["profiles"];
         let land = land_of(&p["land"]);

@@ -1,5 +1,5 @@
-//! `roads.ts` as one module: the four slices (`roads_basics`, `roads_shapes`, `roads_index`, `roads_query`) under the
-//! TS's single name, so a user of the TS's `roads` writes `roads::x`.
+//! The roads as one module: the four slices (`roads_basics`, `roads_shapes`, `roads_index`, `roads_query`) under one
+//! name, `roads::x`.
 
 pub use crate::roads_basics::*;
 pub use crate::roads_index::*;

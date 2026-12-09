@@ -1,9 +1,6 @@
-//! What a home costs: a port of web/src/game/price.ts. The land (by the lot's size), the house (by its floor, every
+//! What a home costs. The land (by the lot's size), the house (by its floor, every
 //! storey and the basement) and what's in it, as `economy.homePrice` sets them; a flat is its share of its building's
 //! land, its own floor at a flat's rate (`FLAT_FLOOR`) and what's in it.
-//!
-//! The parts a house and a flat are priced by came with G-05; `price_parts`, `home_price` and `flat_price` (a town's
-//! slots) with G-06.
 
 use client_base::content_index::Content;
 use client_base::content_types_b::HomePrice;
@@ -228,7 +225,7 @@ pub fn home_price(content: &Content, t: &Templates, slot: &PlotSlot, empty: bool
 
 #[cfg(test)]
 mod tests {
-    // web/tests/price.test.ts, and the TS's own prices of its generated worlds' lots (`goldens/g06.ts`).
+    // The generated worlds' lots' prices are held to `goldens/town.json`.
     use super::*;
     use crate::housegen_types::GardenSize;
     use crate::town::fixtures::{Check, content, draft, goldens, templates};
@@ -483,7 +480,7 @@ mod tests {
     }
 
     #[test]
-    fn the_generated_worlds_lots_are_priced_as_the_tss() {
+    fn the_generated_worlds_lots_are_priced_as_in_the_golden() {
         let (c, t) = (content(), templates());
         let mut check = Check::new();
         for (k, name) in ["hamlet", "village"].into_iter().enumerate() {

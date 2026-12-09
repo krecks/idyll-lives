@@ -1,4 +1,4 @@
-//! Porch pieces and fit: a port of web/src/game/porch.ts (W0-044).
+//! Porch pieces and fit.
 //!
 //! Build mode's Porch tool, as far as it can be worked out without the simulation (which checks
 //! everything again, and that nobody is shut in: sim-core `porches.rs`): the porch over a door, the
@@ -119,7 +119,7 @@ pub fn porch_post_tiles(p: &Porch) -> Vec<[f64; 2]> {
 
 /// The edges inside a block of tiles (between each and the next across and down), as `(h | v, x, z)`.
 pub fn inner_edges(tiles: &[[f64; 2]]) -> Vec<(Axis, f64, f64)> {
-    // Coordinates are whole tile numbers; the bit pattern is the key (the TS used `${x}:${z}`).
+    // Coordinates are whole tile numbers; the bit pattern is the key.
     let key = |x: f64, z: f64| (x.to_bits(), z.to_bits());
     let has: HashSet<(u64, u64)> = tiles.iter().map(|t| key(t[0], t[1])).collect();
     let mut out = Vec::new();
@@ -347,10 +347,10 @@ pub fn piece_fits(p: &PorchPiece, site: &PorchSite, price: f64) -> Result<(), St
     Ok(())
 }
 
-/// How high a porch's posts reach and its canopy's eaves (house.ts `PORCH_TOP`), and how deep the canopy's preview is.
+/// How high a porch's posts reach and its canopy's eaves, and how deep the canopy's preview is.
 const TOP: f64 = 2.34;
 const ROOF: f64 = 0.5;
-/// Half a wall (house.ts `T`).
+/// Half a wall.
 const T: f64 = 0.07;
 
 /// A porch's preview: its landing, its posts and its canopy (as `HouseBuilder.porch` lays them out).

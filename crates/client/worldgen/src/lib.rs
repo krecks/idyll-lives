@@ -1,6 +1,4 @@
-//! World and town generation and the editors' rules, ported from web/src/game. Deterministic to the last bit. No browser code.
-//!
-//! Each module is a 1:1 port of the TypeScript it names (`render-plan/wave0.md` has the rules and the list).
+//! World and town generation and the editors' rules. Deterministic to the last bit. No browser code.
 
 pub mod bridges;
 pub mod build;

@@ -1,6 +1,6 @@
-//! Garage placement and fit: a port of web/src/game/garage.ts (W0-045).
+//! Garage placement and fit.
 
-/// A garage's depth (m) between its wall lines (`render/shared/cars.ts`).
+/// A garage's depth (m) between its wall lines.
 pub const GARAGE_DEPTH: f64 = 5.4;
 /// A garage's least width between its wall lines (m): 3 m inside, a single garage's (its door 2.4 m).
 #[allow(clippy::approx_constant)] // 3.14 m, not pi
@@ -314,6 +314,4 @@ mod tests {
         };
         assert!(garage_fits(&end, &site()).is_ok());
     }
-
-    // not ported: garage.test.ts "the garage at the end of the driveway" (3 cases) needs render/shared/street `drivewayGarage`
 }

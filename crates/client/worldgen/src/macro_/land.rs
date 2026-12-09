@@ -1,5 +1,5 @@
-//! A place's land before and after its town (macro.ts `planned`, `bareDraft`, `fillFrom`, `dryLand`, `settleTown`,
-//! `townCover`, the river, `reliefOf`, `heightsOf`, `mirrored`, `sideOf`, `islandSea`, `across`).
+//! A place's land before and after its town: planned, bare, filled, its dry land, the town settled on it, its cover,
+//! the river, relief and heights, the island's sea.
 
 use std::f64::consts::PI;
 
@@ -80,7 +80,7 @@ pub(super) fn add_height(land: &mut Cells, i: usize, v: f64) {
     land.height[i] = (land.height[i] as f64 + v) as f32;
 }
 
-/// A place's mountains raised as `m` says (see the TS's `raise`).
+/// A place's mountains raised as `m` says.
 pub(super) fn raise(land: &mut Cells, massif: f64, d: f64, m: &dyn Fn(f64, f64) -> f64) {
     for i in 0..land.gw * land.gd {
         let [x, z] = land.centre(i);
@@ -354,7 +354,7 @@ pub(super) fn hill_cut(land: &Cells, valley: bool) -> f32 {
     heights[(heights.len() as f64 * if valley { 0.62 } else { 0.82 }).floor() as usize]
 }
 
-/// A place's land from `seed`, with no town on it (see the TS's `planned`).
+/// A place's land from `seed`, with no town on it.
 pub(super) fn planned(spec: &WorldSpec, seed: f64) -> Planned {
     let size = spec
         .options
@@ -717,7 +717,7 @@ pub(super) fn water_side(s: LandSide) -> WaterSide {
     }
 }
 
-/// A place's land as a draft with no town on it (see the TS's `bareDraft`).
+/// A place's land as a draft with no town on it.
 pub(super) fn bare_draft(content: &Content, spec: &WorldSpec, seed: f64) -> NeighbourhoodDraft {
     let Planned {
         plan,
@@ -919,7 +919,7 @@ impl DryLand {
     }
 }
 
-/// A shaped land with a town laid on it (see the TS's `settleTown`): a copy, flat under what is built and rising back
+/// A shaped land with a town laid on it: a copy, flat under what is built and rising back
 /// round it, never below a bank over the water beside it; its cover (`cover` first) open within 2 m of anything built.
 pub(super) fn settle_town(
     field: &Land,

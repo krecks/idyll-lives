@@ -1,9 +1,7 @@
-//! The motorway: a port of web/src/game/motorway.ts (G-04). One in every world where it fits, edge to edge past the
+//! The motorway: one in every world where it fits, edge to edge past the
 //! main town, on overpasses over the roads it crosses and on a bridge over its water, with one half-diamond junction
 //! to the town. Laid in two goes: `route_motorway` (before the villages) and `finish_motorway` (once the country roads
-//! are laid). All its maths is `pmath`'s.
-//!
-//! The TS's per-line caches (`chunked`, `grids`: `WeakMap`s) are left out: each is worked out when asked.
+//! are laid). All its maths is `pmath`'s. Nothing per line is cached: each is worked out when asked.
 
 use client_base::js;
 use client_base::noise::mulberry32;
@@ -113,7 +111,7 @@ pub struct Gate {
     pub across: Pt,
 }
 
-/// The motorway's course, before the country roads (see the TS's `MotorwayRoute`).
+/// The motorway's course, before the country roads.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct MotorwayRoute {
     pub middle: Vec<Pt>,
@@ -146,7 +144,7 @@ pub type Room<'a> = &'a dyn Fn(&dyn Fn(&Rect) -> bool) -> f64;
 /// Where a ramp merges: which of its ends, there, and the carriageway nearest (its index, how far, where along it).
 pub type Merge = (usize, Pt, Option<(usize, f64, f64)>);
 
-/// What the motorway's course is tried against (see the TS's `MotorwaySite`). `room` counts the villages a course
+/// What the motorway's course is tried against. `room` counts the villages a course
 /// leaves room for; `height` is the land's as seeded (default its cells', between their middles).
 pub struct MotorwaySite<'a> {
     pub land: &'a Cells,
@@ -196,7 +194,7 @@ fn offset(pts: &[Pt], by: f64) -> Vec<Pt> {
 }
 
 /// `pts` cut to the world (`w` × `d`, `inset` m in): the run of it inside, each end on the edge; None if it runs out
-/// and back in (or never in). (TS default: `inset` 0.5.)
+/// and back in (or never in). (Default `inset` 0.5.)
 fn clip_to(pts: &[Pt], w: f64, d: f64, inset: f64) -> Option<Vec<Pt>> {
     let within = |[x, z]: Pt| x >= inset && z >= inset && x <= w - inset && z <= d - inset;
     let first = pts.iter().position(|&p| within(p))?;
@@ -210,7 +208,7 @@ fn clip_to(pts: &[Pt], w: f64, d: f64, inset: f64) -> Option<Vec<Pt>> {
     let edge = |a: Pt, b: Pt| -> Pt {
         let mut t = 1.0;
         for (v, dv) in [(a[0], b[0] - a[0]), (a[1], b[1] - a[1])] {
-            // (The TS tells the two apart by value: `v === a[0]`.)
+            // (The two told apart by value: `v == a[0]`.)
             let hi = if v == a[0] { w - inset } else { d - inset };
             if v + dv * t < inset {
                 t = (inset - v) / dv;
@@ -251,7 +249,7 @@ fn edge_of([x, z]: Pt, w: f64, d: f64) -> i64 {
         .map_or(-1, |i| i as i64)
 }
 
-/// A profile along a line sampled every `STEP` m (see the TS's `profileOf`): the heights and how much it cuts and
+/// A profile along a line sampled every `STEP` m: the heights and how much it cuts and
 /// fills; None if no such profile exists.
 pub fn profile_of(h: &[f64], lift: &BTreeMap<usize, f64>) -> Option<(Vec<f64>, f64)> {
     profile_within(h, lift, MOTORWAY_GRADE, CUT)
@@ -542,7 +540,7 @@ fn judge(
     })
 }
 
-/// The courses it tries (see the TS's `candidates`).
+/// The courses it tries.
 fn candidates(site: &MotorwaySite) -> Vec<Vec<Pt>> {
     let (land, areas) = (site.land, site.areas);
     let (w, d) = (land.w, land.d);
@@ -1567,7 +1565,7 @@ pub fn half_diamond(
     None
 }
 
-/// A ramp's points from its merge to its T (see the TS's `rampOf`); None if the road under it doesn't run on far
+/// A ramp's points from its merge to its T; None if the road under it doesn't run on far
 /// enough past the carriageway there, or meets the ramp too slantingly.
 fn ramp_of(
     middle: &[Pt],
@@ -1764,7 +1762,6 @@ pub fn merge_of(roads: &[RoadPlan], ramp: &RoadPlan) -> Option<Merge> {
 
 #[cfg(test)]
 mod tests {
-    //! web/tests/motorway.test.ts, the same cases and values.
     use super::*;
 
     fn off_rect_t(r: &Rect, [x, z]: Pt) -> f64 {
@@ -2138,8 +2135,8 @@ mod tests {
 
 #[cfg(test)]
 mod golden {
-    //! Every call the TS generator made to the motorway while it laid the four worlds of `goldens/routes.json` (from
-    //! `goldens/g04.ts`), made again here with what it was given: each answer to the bit.
+    //! Every call the generator made to the motorway while it laid the four worlds of `goldens/routes.json`, made again
+    //! here with what it was given: each answer to the bit.
     use super::*;
     use crate::country_router::golden::{cells_of, num, of, picked, roads_of, unrle, worlds};
     use serde_json::Value;
@@ -2173,7 +2170,7 @@ mod golden {
     }
 
     #[test]
-    fn the_motorways_calls_are_the_tss() {
+    fn the_motorways_calls_match_the_goldens() {
         let mut wrong: Vec<String> = Vec::new();
         let mut count = 0;
         let mut took = std::time::Duration::ZERO;

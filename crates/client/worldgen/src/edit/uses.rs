@@ -1,7 +1,7 @@
-//! Step 2's zone brush: a port of web/src/game/edit/uses.ts. A stroke of it painted on a town's plan, and what the brush
+//! Step 2's zone brush. A stroke of it painted on a town's plan, and what the brush
 //! and the town's Build read of the uses' grid: the cells no use goes on (the water with its shore strip, the roads, off
 //! the world) and how far each cell is from a road. A stroke changes the uses alone, so its edit needs no settle.
-// (`!(a <= b)` as the TS writes it: true where `a` is NaN.)
+// (`!(a <= b)`: true where `a` is NaN.)
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 use client_base::pmath;
@@ -99,7 +99,7 @@ pub fn no_use_cells(draft: &NeighbourhoodDraft) -> Vec<u8> {
 }
 
 /// How far each cell of `draft`'s uses grid is from the nearest road (not a footpath; m, row-major, to within a cell): a
-/// chamfer distance over the grid, kept as the TS's `Float32Array`. Infinity with no roads.
+/// chamfer distance over the grid, kept in `f32`s. Infinity with no roads.
 pub fn road_reach(draft: &NeighbourhoodDraft) -> Vec<f32> {
     let (cols, rows) = use_grid(draft.width, draft.depth);
     let (cols, rows) = (cols as usize, rows as usize);

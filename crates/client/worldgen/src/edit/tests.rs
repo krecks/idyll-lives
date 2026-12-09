@@ -1,7 +1,6 @@
-//! The town edits held to the TS: `goldens/g08.ts` runs the flows the ported tests run (editLots, editBuildup,
-//! buildFromUses.slow, editVillages.slow, editSettle.slow: the same worlds, edits and seeds) and writes what each step
-//! gave (`goldens/editor.json`); each is made again here and compared, a draft by the FNV-1a 64 of its canonical JSON.
-//! The TS tests' own checks are ported beside them (`ported.rs`).
+//! The town edits held to `goldens/editor.json`: the flows of lots, build-up, build from uses, villages and settle (the
+//! same worlds, edits and seeds), every step made again and compared, a draft by the FNV-1a 64 of its canonical JSON.
+//! The flows' own checks are beside them.
 // (The jobs the slow tests ask, unused without them.)
 #![cfg_attr(not(feature = "slow-tests"), allow(dead_code))]
 
@@ -34,7 +33,7 @@ pub(crate) fn opts(town: Option<TownSize>, villages: Option<Villages>) -> Partia
     }
 }
 
-/// A draft's hash as g08.ts takes it.
+/// A draft's hash as the golden takes it.
 pub(crate) fn hash(d: &NeighbourhoodDraft) -> String {
     fnv(&canon(&draft_value(d)))
 }
@@ -109,7 +108,7 @@ impl Check {
     pub fn done(self) {
         assert!(
             self.bad.is_empty(),
-            "{} differ from the TS:\n{}",
+            "{} differ from the golden:\n{}",
             self.bad.len(),
             self.bad.join("\n")
         );
@@ -302,7 +301,7 @@ pub(crate) fn hamlet() -> &'static NeighbourhoodDraft {
     })
 }
 
-/// A spot as the TS writes one.
+/// A spot as the golden writes one.
 pub(crate) fn spot_json(s: &ground::RoadSpot) -> Value {
     json!({ "road": s.road, "s": s.s, "side": s.side })
 }
@@ -315,7 +314,7 @@ mod slow;
 mod streets;
 mod villages;
 
-/// An edit job's refusals as the TS writes them.
+/// An edit job's refusals as the golden writes them.
 pub(crate) fn refused_json(r: &[crate::land_follow::EditRefusal]) -> Value {
     Value::Array(
         r.iter()
@@ -330,7 +329,7 @@ pub(crate) fn refused_json(r: &[crate::land_follow::EditRefusal]) -> Value {
     )
 }
 
-/// What a check found, as the TS writes it.
+/// What a check found, as the golden writes it.
 pub(crate) fn problems_json(p: &crate::town_check::Problems) -> Value {
     json!({ "hard": p.hard, "soft": p.soft })
 }

@@ -1,4 +1,4 @@
-//! Outlines, simplifying, rasterising, run lengths: a port of web/src/game/landMasks.ts (W0-031).
+//! Outlines, simplifying, rasterising, run lengths.
 
 use crate::roads_basics::{Pt, dist, inside, round2};
 use client_base::pmath;
@@ -107,7 +107,7 @@ fn corners_held(poly: &[Pt], most: f64) -> Vec<Pt> {
 /// run of the mask's edge is one edge, its corners rounded over a quarter of the edges either side of
 /// them; with `round`, over `round` m of them at most, so a corner between long straight runs stays
 /// within about 0.8 x `round` m of the mask's (with none, a straight cross of rivers 400 m long is rounded
-/// some 70 m into its dry corners). The TS defaults are `min_cells` 6, `cell` `MACRO_CELL`, `round` infinity.
+/// some 70 m into its dry corners). The usual values are `min_cells` 6, `cell` `MACRO_CELL`, `round` infinity.
 pub fn outlines(
     mask: &[u8],
     gw: usize,
@@ -315,7 +315,6 @@ pub fn unrle(runs: &[f64], size: usize) -> Vec<u8> {
     mask
 }
 
-// not ported: no TS test file of its own.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -379,9 +378,9 @@ mod tests {
         assert!(outlines(&mask, 5, 5, 100.0, MACRO_CELL, f64::INFINITY).is_empty());
     }
 
-    /// Each function on two inputs, against `goldens/land_masks.json` (from `bun` on game/landMasks.ts).
+    /// Each function on two inputs, against `goldens/land_masks.json`.
     #[test]
-    fn bun_goldens() {
+    fn goldens() {
         #[derive(serde::Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct G {

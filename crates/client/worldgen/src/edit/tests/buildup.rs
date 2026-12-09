@@ -1,5 +1,5 @@
-//! editBuildup.test.ts (14 cases) on a town's plan (country 11, a town with a few villages): the same flows, every step
-//! held to the TS's (g08.ts), and the test's own checks.
+//! The build-up edits on a town's plan (country 11, a town with a few villages): every step held to
+//! `goldens/editor.json`, and the test's own checks.
 
 use std::collections::BTreeSet;
 
@@ -37,7 +37,7 @@ fn offered_json(v: &[CivicOffer]) -> Value {
 }
 
 #[test]
-fn build_ups_are_the_tss() {
+fn build_ups_match_the_goldens() {
     let (c, t) = ct();
     let town = town();
     let mut check = Check::new();

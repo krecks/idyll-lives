@@ -1,5 +1,5 @@
-//! Step 2's village edits: a port of web/src/game/edit/villages.ts. A village placed by hand (a hamlet of the place's
-//! own kind, laid as the generator lays one), moved, or removed with everything in it. See the TS's note.
+//! Step 2's village edits. A village placed by hand (a hamlet of the place's own kind, laid as the generator lays one),
+//! moved, or removed with everything in it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
@@ -230,7 +230,7 @@ fn reaches(roads: &[RoadPlan], own: &[usize]) -> bool {
 
 // ---- a village's things ---------------------------------------------------------------------------
 
-/// What belongs to a village (area `area`), by index in the draft (see the TS's `Parts`).
+/// What belongs to a village (area `area`), by index in the draft.
 #[derive(Clone, Debug)]
 struct Parts {
     area: usize,
@@ -592,7 +592,7 @@ pub fn can_move_village(
 
 // ---- the road to it ----------------------------------------------------------------------------------
 
-/// The country road on from port `q` to the network (see the TS's `toNetwork`); None if there is none.
+/// The country road on from port `q` to the network; None if there is none.
 fn to_network(
     router: &CountryRouter,
     roads: &[RoadPlan],
@@ -848,7 +848,7 @@ fn cut_to(r: &RoadPlan, end: usize, keep: f64) -> RoadPlan {
     }
 }
 
-/// `capCourts` (see the TS): the other areas' streets and lanes left ending in a dead end where a road that went met
+/// The other areas' streets and lanes left ending in a dead end where a road that went met
 /// them held to `COURT` m past the last road they meet.
 type Capped = (Vec<RoadPlan>, BTreeMap<usize, [f64; 2]>, Vec<String>);
 
@@ -1027,7 +1027,7 @@ fn link_up(
 }
 
 /// Where no road can be routed from a village to the network: a bridge over the water to a piece a country road is on
-/// (see the TS's `bridgeOver`). The walkers' water with its deck dry, or None if no bridge was laid.
+/// The walkers' water with its deck dry, or None if no bridge was laid.
 #[allow(clippy::too_many_arguments)]
 fn bridge_over(
     draft: &NeighbourhoodDraft,
@@ -1207,7 +1207,7 @@ fn bridge_name(place: &str, taken: &mut Names) -> String {
 
 // ---- placing ------------------------------------------------------------------------------------------
 
-/// `draft` with a village placed `at` (see the TS's `placeVillage`). The new area is the last of `open.areas`.
+/// `draft` with a village placed `at`. The new area is the last of `open.areas`.
 pub fn place_village(
     draft: &NeighbourhoodDraft,
     t: &Templates,
@@ -1393,7 +1393,7 @@ pub fn place_village(
 
 // ---- the roads that led to a village ---------------------------------------------------------------
 
-/// What goes with village `parts` besides its own roads (see the TS's `detach`).
+/// What goes with village `parts` besides its own roads.
 struct Detached {
     remove: BTreeSet<usize>,
     lots: BTreeSet<usize>,
@@ -1603,7 +1603,7 @@ struct Tidied {
     took: Vec<usize>,
 }
 
-/// `tidy` (see the TS): the country roads left with a dead end where they met what went, taken up or cut back.
+/// The country roads left with a dead end where they met what went, taken up or cut back.
 #[allow(clippy::too_many_arguments)]
 fn tidy(
     draft: &NeighbourhoodDraft,
@@ -1789,7 +1789,7 @@ fn gentle_without(gentle: &Option<Vec<GentlePlane>>, a: &TownArea) -> Option<Vec
     })
 }
 
-/// `draft` with village `area` moved by (`dx`, `dz`), rounded to whole metres (see the TS's `moveVillage`).
+/// `draft` with village `area` moved by (`dx`, `dz`), rounded to whole metres.
 pub fn move_village(
     draft: &NeighbourhoodDraft,
     t: &Templates,
@@ -2082,7 +2082,7 @@ pub fn move_village(
 
 // ---- removing -----------------------------------------------------------------------------------------
 
-/// `draft` without village `area` (see the TS's `removeVillage`).
+/// `draft` without village `area`.
 pub fn remove_village(draft: &NeighbourhoodDraft, t: &Templates, area: i64) -> Edited {
     if area == 0 {
         return Err("the main town stays: move it with Move the town".into());

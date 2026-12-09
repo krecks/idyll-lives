@@ -1,4 +1,4 @@
-//! The height field: a port of web/src/game/land.ts (W0-032).
+//! The height field.
 
 use crate::land_masks::rle;
 use client_base::js;
@@ -112,7 +112,7 @@ pub fn cover_span(samples: f64) -> f64 {
     ((samples * LAND_CELL) / COVER_CELL).ceil()
 }
 
-/// A flat, dry, open land for a `width` x `depth` m world (`LAND_CELL` samples over it, the edge held past the last). `seeded` is `drawn` or `follow` (the TS default: `drawn`).
+/// A flat, dry, open land for a `width` x `depth` m world (`LAND_CELL` samples over it, the edge held past the last). `seeded` is `drawn` or `follow` (default `drawn`).
 pub fn blank_land(width: f64, depth: f64, seeded: &str) -> Land {
     let cols = 1.0_f64.max((width / LAND_CELL).ceil());
     let rows = 1.0_f64.max((depth / LAND_CELL).ceil());
@@ -547,7 +547,7 @@ fn read_tile<T: Cell>(code: &str, values: &mut [T], cols: f64, rows: f64, t: usi
     let varint = |at: &mut usize| -> f64 {
         let (mut v, mut shift) = (0.0_f64, 0);
         loop {
-            // (Past the end the TS reads `undefined`: stop there.)
+            // (Past the end: stop there.)
             let Some(&b) = scratch.get(*at) else {
                 return v;
             };

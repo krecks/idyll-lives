@@ -1,4 +1,4 @@
-//! The town's vendors and shopkeepers: a port of web/src/game/staff.ts. Staff come in to work at the public places
+//! The town's vendors and shopkeepers. Staff come in to work at the public places
 //! (sim-core `staff.rs`); here they get a look, made from their seed as a newcomer's is, in the uniform of the post they
 //! serve at (`uniform_for`), and become residents for the renderer only (`staff_residents`, rows `sims.length + k`).
 //! `staffed`, `openAt` and `clockTime` (the pie menu's) were ported with the session (client-game `session::picking`).
@@ -49,7 +49,7 @@ const fn clothes(
     }
 }
 
-/// The uniforms, by the name a post's content `staff.uniform` gives (absent or unknown: `apron`), in the TS's order.
+/// The uniforms, by the name a post's content `staff.uniform` gives (absent or unknown: `apron`).
 pub const UNIFORMS: [Uniform; 7] = [
     Uniform {
         name: "apron",
@@ -247,7 +247,7 @@ pub fn staff_residents(
 
 #[cfg(test)]
 mod tests {
-    // web/tests/staffUniform.test.ts, and the TS's servers for the same seeds (`goldens/g06.ts`).
+    // The servers for the same seeds held to `goldens/town.json`.
     use super::*;
     use crate::town::fixtures::{Check, content, goldens, palettes};
     use client_base::testing;
@@ -319,7 +319,7 @@ mod tests {
     #[test]
     fn a_server_dresses_for_the_first_of_their_posts_with_a_uniform_found_by_the_things_stable_id()
     {
-        // (The TS's content: the civic kinds, else a post of the kind with no uniform.)
+        // (Stub content: the civic kinds, else a post of the kind with no uniform.)
         let stubs: Vec<ObjectDef> = ["shopCounter", "barCounter", "teacherDesk"]
             .iter()
             .map(|id| post(id, None))
@@ -359,7 +359,7 @@ mod tests {
     }
 
     #[test]
-    fn the_servers_are_the_tss() {
+    fn the_servers_match_the_goldens() {
         let c = content();
         let objects: Vec<ObjectPlacement> = civic()
             .iter()

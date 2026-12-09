@@ -1,7 +1,7 @@
-//! What is wrong with a town, read from (the part the checks read of) its town file: a port of
-//! web/src/game/townCheck.ts. `town_problems` lists them: `hard` (a town the sim may not run well, or at all), `soft`
-//! (worth knowing: a career with nowhere to work in the main town). See the TS's note for every check.
-// (`!(a <= b)` as the TS writes it: true where `a` is NaN.)
+//! What is wrong with a town, read from (the part the checks read of) its town file. `town_problems`
+//! lists them: `hard` (a town the sim may not run well, or at all), `soft` (worth knowing: a career with nowhere to
+//! work in the main town).
+// (`!(a <= b)` on purpose: true where `a` is NaN.)
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 use std::collections::{BTreeSet, HashMap};
@@ -137,7 +137,7 @@ fn area_box(a: &CheckedArea) -> Box4 {
 const HOLDS: f64 = 200.0;
 /// The longest deck a bridge has over the water, a causeway (a road out of the world) (m).
 const SPAN: f64 = 45.0;
-/// A deck the player drew may be this long (m: `bridges.ts` `DRAWN_SPAN`).
+/// A deck the player drew may be this long (m: `bridges::DRAWN_SPAN`).
 const DRAWN_SPAN: f64 = 70.0;
 const CAUSEWAY: f64 = 140.0;
 /// A bridge's deck turns no further than this (radians) end to end; a motorway's bends with it.
@@ -147,7 +147,7 @@ fn n(v: f64) -> String {
     js::number_to_string(v)
 }
 
-/// A road's kind as the TS writes it (`street` by default).
+/// A road's kind as the town file writes it (`street` by default).
 pub(crate) fn road_kind_name(k: RoadKind) -> &'static str {
     match k {
         RoadKind::Street => "street",
@@ -164,7 +164,7 @@ fn kind_word(r: &RoadPlan) -> &'static str {
     road_kind_name(r.kind.unwrap_or(RoadKind::Street))
 }
 
-/// A place's kind as the TS writes it.
+/// A place's kind as the town file writes it.
 fn place_kind_name(k: client_base::protocol_town::PlaceKind) -> String {
     serde_json::to_value(k)
         .ok()
@@ -314,7 +314,7 @@ fn one_way_problems(town: &CheckedTown, roads: &[RoadPlan]) -> Vec<String> {
     if cut.is_empty() {
         return Vec::new();
     }
-    // (In the TS's Set order: as found.)
+    // (In the order found.)
     let order = one_way_cut(
         roads,
         CutOffAsk {
@@ -735,7 +735,7 @@ fn heading_at(pts: &[Pt], s: f64, ls: &[f64]) -> f64 {
     pmath::atan2(t[1], t[0])
 }
 
-/// What's wrong with a world's bridges and causeways (see the TS's `bridgeProblems`).
+/// What's wrong with a world's bridges and causeways.
 fn bridge_problems(town: &CheckedTown, roads: &[RoadPlan], river: bool, span: f64) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let water: Vec<&Vec<Pt>> = town
@@ -918,7 +918,7 @@ fn built_on(walls: &[[f64; 4]], plots: &[CheckedPlot], depth: f64) -> Vec<Option
         .collect()
 }
 
-/// How built over a main town's centre is against the rest of its box (`centre.ts` `centreDensity`); None: no centre.
+/// How built over a main town's centre is against the rest of its box (`centre`); None: no centre.
 pub fn centre_built(town: &CheckedTown) -> Option<(f64, f64)> {
     let centre = town.meta.centre.as_ref()?.iter().find(|c| c.area == 0.0)?;
     let b = town.areas.as_ref()?.first()?;
@@ -980,7 +980,7 @@ pub fn centre_built(town: &CheckedTown) -> Option<(f64, f64)> {
     Some((dd.centre, dd.rest))
 }
 
-/// The living town's world data (see the TS's `livingProblems`).
+/// The living town's world data.
 fn living_problems(
     town: &CheckedTown,
     careers: &[String],

@@ -1,6 +1,6 @@
-//! The generator's `Ground` made again from a draft, for the town edits: a port of web/src/game/edit/ground.ts. Its
+//! The generator's `Ground` made again from a draft, for the town edits. Its
 //! roads, greens, water with its shore strip, every lot, the parking (its car parks and their bays), the squares, the
-//! trails and the orchards, each taken as the generator took it when it laid them (`macro.ts` `generateFromSpec`); and
+//! trails and the orchards, each taken as the generator took it when it laid them (`generate_from_spec`); and
 //! where each lot meets its road, and the public parking without some of its bays (a car park goes whole:
 //! `without_bays`).
 
@@ -88,8 +88,7 @@ fn base_of(draft: &NeighbourhoodDraft) -> Vec<u8> {
     mask
 }
 
-/// What a set of roads' fixed ground was made from (the TS's `bases`, a `WeakMap` by the roads and compared by
-/// identity; here by value, the last one kept per thread).
+/// What a set of roads' fixed ground was made from, compared by value (the last one kept per thread).
 #[derive(PartialEq)]
 struct BaseKey {
     w: f64,

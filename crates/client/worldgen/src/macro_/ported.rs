@@ -1,5 +1,4 @@
-//! The TS tests this package ports (render-plan/tests.md): `connectedStreets.slow`, `continuedPorts.slow`,
-//! `treeCrowns.slow`, `landFirst.slow`, `sampleWorlds.slow` (what of it is the generator's), same cases and values.
+//! The generator's whole-world checks: streets connected, ports continued, tree crowns, land first, sample worlds.
 
 use client_base::protocol_town::{LandSize, RoadEnd, RoadKind, RoadPlan, TownSize, Villages};
 
@@ -410,7 +409,7 @@ fn land_of(world: &str, seed: f64, options: PartialWorldOptions) -> Neighbourhoo
     land_draft(content(), world, &options, seed)
 }
 
-/// A town just laid with its land settled under it, and its preview (townJobs.ts `laidOut`).
+/// A town just laid with its land settled under it, and its preview.
 fn laid_out(laid: NeighbourhoodDraft) -> (NeighbourhoodDraft, FollowParts) {
     let s = settle_land(
         &laid,
@@ -667,7 +666,7 @@ fn a_river_cross_painted_on_a_large_land_a_village_on_every_quarter_bridged_to_t
     }
     assert_eq!(faults(&draft), Vec::<String>::new());
     assert_eq!(road_faults(&draft), Vec::<String>::new());
-    // (`editedProblems` (edit/checked.ts) is G-08's: its bridge, deck and network lines are not checked here.)
+    // (`edited_problems`'s bridge, deck and network lines are checked with the edits, not here.)
     // The same land and seed, the same town.
     let again = town_on(&land, None, false, None).unwrap().0;
     assert_eq!(
@@ -887,12 +886,12 @@ fn a_land_the_player_shaped_still_takes_a_town() {
     assert_eq!(land_hash(Some(&played)), land_hash(laid_land.into()));
 }
 
-// ---- sampleWorlds.slow (the generator's half: the cargo bin and its file are T-03's) ----
+// ---- sample worlds (the generator's half; the cargo bin writes the file) ----
 
 #[test]
 #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: --features slow-tests")]
 fn the_sample_world_comes_out_the_same_every_time() {
-    // (Seed base 0: the first world of a place seeded 104729 and its name's length, `tools/worlds/sample.ts`.)
+    // (Seed base 0: the first world of a place seeded 104729 and its name's length.)
     let seed = 104729.0 + "country".len() as f64;
     let make = || {
         generate_world(
