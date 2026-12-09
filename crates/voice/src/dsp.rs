@@ -67,8 +67,7 @@ fn biquad(x: &[f64], b: [f64; 3], a: [f64; 2]) -> Vec<f64> {
 /// shapes, as loudness meters do), the mean square of 0.4 s blocks every 0.1 s, the blocks under
 /// -70 LUFS and then those more than 10 LU under the rest's mean left out, so the pauses in a
 /// line don't make it quieter. A clip shorter than a block is one block. Negative infinity for
-/// silence. The same measure as `web/src/audio/loudness.ts`, which the world's sounds are
-/// levelled by.
+/// silence. The same measure as `media::loudness`, which the world's sounds are levelled by.
 fn loudness(samples: &[f32]) -> f64 {
     let rate = SAMPLE_RATE as f64;
     let x: Vec<f64> = samples.iter().map(|&v| v as f64).collect();
