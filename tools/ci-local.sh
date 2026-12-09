@@ -18,10 +18,11 @@
 #                                checked once, then each base's worlds run in turn (the first to
 #                                fail ends it). FAIL_FAST=1 also stops a base's other worlds once
 #                                one has failed.
-#   SLOW_TESTS=1 tools/ci-local.sh sim
-#                                with the slow tests: the simulation's long runs (`slow-tests`
-#                                feature). A pull request's CI leaves them out; a tag's and a run by
-#                                hand have them, as does this script run with no step.
+#   SLOW_TESTS=1 tools/ci-local.sh sim clients
+#                                with the slow tests (`slow-tests` features): the simulation's long
+#                                runs, and client-game's and client-worldgen's whole-world goldens. A
+#                                pull request's CI leaves them out; a tag's and a run by hand have
+#                                them, as does this script run with no step.
 #
 # Steps: pins fmt clippy sim clients generated clips tools sizes uses models built art wasm.
 set -euo pipefail
@@ -63,7 +64,7 @@ step() {
       ;;
     # The Rust client's crates (crates/client/*, the sim worker): their unit and golden tests (the goldens the
     # TypeScript client recorded, kept as fixtures in the crates), which read the content in web/public.
-    clients) "${run_tests[@]}" --locked -p client -p audio-engine -p client-audio -p client-base -p client-game -p client-logic -p client-media -p client-ml -p client-render -p client-scene -p client-shell -p client-sw -p client-ui -p client-web -p client-worldgen -p sim-worker ;;
+    clients) "${run_tests[@]}" --locked -p client -p audio-engine -p client-audio -p client-base -p client-game -p client-logic -p client-media -p client-ml -p client-render -p client-scene -p client-shell -p client-sw -p client-ui -p client-web -p client-worldgen -p sim-worker ${SLOW_TESTS:+--features client-game/slow-tests,client-worldgen/slow-tests} ;;
     # The ignored generated_* tests need sample files made first. In Cargo.toml's `checks` profile
     # (optimised, the debug assertions and overflow checks kept, the ticks the same to the bit): the
     # 43-game-hour runs are some 95 % ticking, so its build pays for itself many times over.
