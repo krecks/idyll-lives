@@ -1,10 +1,10 @@
-//! New game's land on the stage in steps 1 and 2 (U-07E; today's `menuScene.show(draft)` with no town built): a land
+//! New game's land on the stage in steps 1 and 2, no town built: a land
 //! with nothing on it but what the land itself grows, or step 2's layout on it, drawn without a game. The renderer's
-//! landscape alone: the ground's tiles (R-13), the water (R-16), the woods and flowers (R-15), the sky and the haze at
-//! the land's edge, lit at the menus' hour, framed by the overview's rig (`menuScene`'s camera), and the land
-//! brushes' cursor (R-11). The brushes change the field it draws in place: `set_land`, `stamped`, `stroke_done`.
-//! Step 2's layout has its streets as the overview's road meshes (`townRoadMesh`), and the town editor's zones
-//! (`useOverlay.ts`) and ghosts over it (U-07G: `set_uses`, `set_ghosts`).
+//! landscape alone: the ground's tiles, the water, the woods and flowers, the sky and the haze at
+//! the land's edge, lit at the menus' hour, framed by the overview's rig, and the land
+//! brushes' cursor. The brushes change the field it draws in place: `set_land`, `stamped`, `stroke_done`.
+//! Step 2's layout has its streets as the overview's road meshes, and the town editor's zones
+//! and ghosts over it (`set_uses`, `set_ghosts`).
 
 use super::super::lot_view::{self, Assets};
 use client_base::lens::LENS;
@@ -35,7 +35,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// The landscape's ring round a world with a look (`landscapeRing`).
+/// The landscape's ring round a world with a look.
 const RING: f64 = 260.0;
 
 /// A model's template in the land's scene, by key and level (0 near, 1 far).
@@ -203,7 +203,7 @@ impl LandView {
         }
     }
 
-    /// Step 2's zones drawn over the land (`setUses`: `cells` a code a cell, `cols` × `rows`; `hatched` a byte a cell,
+    /// Step 2's zones drawn over the land (`cells` a code a cell, `cols` × `rows`; `hatched` a byte a cell,
     /// too far from a street); None: none.
     pub fn set_uses(&mut self, uses: Option<(Vec<u8>, i64, i64)>, hatched: Option<Vec<u8>>) {
         self.uses_in = uses.map(|(c, cols, rows)| (c, cols, rows, hatched));
@@ -265,8 +265,7 @@ impl LandView {
         self.drawn.as_ref().map(|d| &*d.world)
     }
 
-    /// The land on screen as a height field (a copy): the one it is drawn from, else surveyed from the land as drawn
-    /// (`landOf`).
+    /// The land on screen as a height field (a copy): the one it is drawn from, else surveyed from the land as drawn.
     pub fn survey(&self) -> Option<HeightField> {
         let d = self.drawn.as_ref()?;
         let l = &d.ground.layout;
@@ -318,7 +317,7 @@ impl LandView {
     }
 
     /// Where the ray through canvas point (`sx`, `sy`) meets the level `level` m (x, z), no further than `reach` m
-    /// along it; None if it rises (`rayToLevel`).
+    /// along it; None if it rises.
     pub fn level(
         &self,
         sx: f64,
@@ -544,7 +543,7 @@ impl LandView {
             rig
         });
         rig.set_viewport(fw, fh);
-        // (Over the land's own heights, as the TS's `showTown` gives its rig the landscape's `heightAt`: a close shot's
+        // (Over the land's own heights: a close shot's
         // target on the land under it, the camera clear of the hills.)
         let land = &d.ground.layout;
         rig.frame_on(
@@ -590,7 +589,7 @@ impl LandView {
         }
         let flows = lot.outdoor_draws.flowing && d.water.in_view(&lot.main_view());
         renderer.gate.flow(flows.then_some(WATER_HZ));
-        // The haze: the veil by the camera's distance and the curtain always (`landHaze.show`), as the menus' town's.
+        // The haze: the veil by the camera's distance and the curtain always, as the menus' town's.
         let l = &d.ground.layout;
         let (lw, ld) = client_render::ground::tiles::world_size(l);
         let veil = client_scene::land_veil::VeilBox {
@@ -814,8 +813,8 @@ impl LandView {
     }
 }
 
-/// The grass's ground (and with `colour` its colour) over `bx` (m) laid on the land as it is now (`regroundGrass`,
-/// `recolourGrass`), and up to the GPU.
+/// The grass's ground (and with `colour` its colour) over `bx` (m) laid on the land as it is now, and
+/// up to the GPU.
 fn grass_again(d: &mut Drawn, renderer: &Renderer, bx: [f64; 4], colour: bool) {
     use client_scene::nature::grass::{recolour_grass, reground_grass};
     let Some(lawn) = &mut d.lot.lawn else { return };
@@ -930,7 +929,7 @@ async fn lay(
             .reshade(&ground.layout, [x0 - pad, z0 - pad, x1 + pad, z1 + pad]);
     }
     let water = Water::new(&ground.layout, ground.tiles.frame.expect("laid"), 0.0);
-    // The grass over the whole land (R-14, `nature.ts`' grass field): its blades; the ground is the tiles'.
+    // The grass over the whole land: its blades; the ground is the tiles'.
     let field = {
         use client_scene::nature::grass::{
             grass_field, recolour_grass, reground_grass, town_grass,
@@ -1099,7 +1098,7 @@ fn changed_streets(old: &WorldStructure, new: &WorldStructure, margin: f64) -> O
     Some(bx)
 }
 
-/// Step 2's streets (a layout's town on the land) as the menus' overview draws them (`townRoadMesh`): the surface in
+/// Step 2's streets (a layout's town on the land) as the menus' overview draws them: the surface in
 /// the road's finish, its markings in the plain one over it; nothing for a land with no roads.
 fn roads_into(
     scene: &mut Scene,
@@ -1155,7 +1154,7 @@ fn roads_into(
     }
 }
 
-/// The ground's rows (`groundDepth`: a town with storeys above has its ground's rows first).
+/// The ground's rows (a town with storeys above has its ground's rows first).
 fn depth_of(world: &WorldStructure) -> f64 {
     client_base::storeys::ground_depth(&client_base::storeys::StoreyLayout {
         depth: world.depth,

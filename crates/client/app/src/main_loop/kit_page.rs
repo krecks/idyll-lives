@@ -1,7 +1,7 @@
-//! The kit page (RUST-PLAN.md U-02), a dev page in bench builds: `?probe=kit` shows every widget of
+//! The kit page, a dev page in bench builds: `?probe=kit` shows every widget of
 //! `client_ui::kit` over a stand-in picture, each with its side in the ARIA mirror (`client-shell`'s `mirror.rs`);
 //! `?probe=ui` shows the first
-//! panel alone: U-01's interface spike made of the kit's widgets (text samples at the theme's small sizes and
+//! panel alone: the interface spike made of the kit's widgets (text samples at the theme's small sizes and
 //! weights, a button, a text field, a range, the F3 overlay).
 //! Both say what they know as JSON in the page's title.
 //!
@@ -46,7 +46,7 @@ const SAMPLES: [(f32, u16); 8] = [
     (12.0, 650),
     (12.0, 750),
 ];
-/// The samples' ink (GATE-2's: the tool reads it back).
+/// The samples' ink (the tool reads it back).
 const INK: Color = rgb(0x1c2430, 1.0);
 /// The frames a run lasts, and how old the overlay's text is at most (ms) on a drawn frame.
 const RUN: u32 = 120;
@@ -117,7 +117,7 @@ struct State {
     icons: Vec<(String, u32)>,
     /// The widgets the report says the places of.
     ids: [Id; 6],
-    /// `?probe=planner`: the planner over a sample household (U-05).
+    /// `?probe=planner`: the planner over a sample household.
     planner: Option<PlannerPage>,
 }
 
@@ -223,7 +223,7 @@ fn panel(state: &State, first: bool) -> Look {
     }
 }
 
-/// The spike's panel: GATE-2's samples and widgets, made of the kit.
+/// The spike's panel: the samples and widgets, made of the kit.
 fn spike(b: &mut Build, s: &mut State) {
     let look = panel(s, true);
     let el = El::column()

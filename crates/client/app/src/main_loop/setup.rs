@@ -1,5 +1,5 @@
-//! New game's five steps in the page (U-07; today's `app.svelte.ts` New game state and the screens' scripts): the
-//! world's code as chosen, step 1's land, step 2's layout, step 3's town (each made in the town worker, G-09), step
+//! New game's five steps in the page: the
+//! world's code as chosen, step 1's land, step 2's layout, step 3's town (each made in the town worker), step
 //! 4's people (`populate`) and offer, step 5's home, and Move in's request. The screens (`client_ui::screens::setup`)
 //! show `NewGame::ui` and ask; `act` does what they asked, `tick` takes the town worker's answers in.
 //!
@@ -84,7 +84,7 @@ struct Layout {
     key: String,
     plan: Option<NeighbourhoodDraft>,
     preview: Option<client_base::protocol_world::WorldStructure>,
-    /// How many times an edited layout was settled and its preview shown (U-07G).
+    /// How many times an edited layout was settled and its preview shown.
     shown: u32,
     /// What its plan would build (`uses_summary`), worked out once a plan: `set_plan` forgets it.
     summary: std::cell::OnceCell<client_worldgen::proposal::UsesSummary>,
@@ -136,7 +136,7 @@ const TOWN_STEPS: [(&str, &str); 3] = [
     ("homes", "Placing the homes"),
     ("houses", "Building the houses"),
 ];
-/// Step 3's, as the TS's `CreateTown` lists them: the town worker's, then the town on the stage (its game's first
+/// Step 3's: the town worker's, then the town on the stage (its game's first
 /// picture: its land, woods and grass come with it).
 const BUILD_STEPS: [(&str, &str); 7] = [
     ("roads", "Laying the roads"),
@@ -149,8 +149,7 @@ const BUILD_STEPS: [(&str, &str); 7] = [
 ];
 /// An option changed: its world is made again once the options have stood this long (ms).
 const SETTLE_MS: f64 = 300.0;
-/// The making panel stays at least this long (ms): a land made at once does not flash it (the TS's stays while the land
-/// is built in 3D, which takes longer).
+/// The making panel stays at least this long (ms): a land made at once does not flash it.
 const MAKING_MS: f64 = 500.0;
 
 fn step_key(s: WorldStep) -> &'static str {
@@ -180,8 +179,8 @@ thread_local! {
     static DICE: RefCell<Option<Mulberry32>> = const { RefCell::new(None) };
 }
 
-/// A number 0..1 as the TS's `Math.random` gives it: from `?random=`'s seed as the tools seed the TS page (`seeded`:
-/// `mulberry32(n ^ 0x9e3779b9)`), else the browser's.
+/// A number 0..1: from `?random=`'s seed as the tools seed it (`seeded`: `mulberry32(n ^ 0x9e3779b9)`), else the
+/// browser's.
 fn random() -> f64 {
     DICE.with_borrow_mut(|d| {
         d.as_mut()
@@ -223,10 +222,10 @@ pub struct NewGame {
     play: Option<HomeRef>,
     /// Step 5's home chosen for the household played (None: its own).
     chosen: Option<HomeRef>,
-    /// The household made in Creation (played when `play` is None), and Creation while it is open (U-07F).
+    /// The household made in Creation (played when `play` is None), and Creation while it is open.
     own: Option<HouseholdDraft>,
     creation: Option<Creation>,
-    /// Creation's stage (R-20's, row 0 of the faces' studio): the look on it (its key), whether it draws this frame,
+    /// Creation's stage (row 0 of the faces' studio): the look on it (its key), whether it draws this frame,
     /// the drag across it, how often its picture was made (the painter takes the new one).
     creator: CreatorStage,
     creator_look: String,
@@ -298,9 +297,9 @@ pub struct NewGame {
     /// How often `fill` ran and how long it took in all (ms; `__shell.setup.fills`, bench builds).
     #[cfg(feature = "bench")]
     fills: (u32, f64),
-    /// The town editor of steps 2 and 3 (U-07D).
+    /// The town editor of steps 2 and 3.
     pub te: editor::Part,
-    /// Step 2's "Move the town" (U-07K).
+    /// Step 2's "Move the town".
     mv: move_town::Mover,
 }
 
@@ -423,8 +422,7 @@ impl NewGame {
             te: editor::Part::default(),
             mv: move_town::Mover::default(),
         };
-        // (Bench builds: `?household=` the household made in Creation already, as the tools set the TS's
-        // `app.household`, so both clients' Creation open on the same one.)
+        // (Bench builds: `?household=` the household made in Creation already.)
         #[cfg(feature = "bench")]
         {
             me.own = search
@@ -461,7 +459,7 @@ impl NewGame {
                 value,
             })
         };
-        // (The TS's `MadeLand` and `Layout`, as its `newgame.json` has them: either client opens the other's.)
+        // (The made land and the layout, as `newgame.json` has them.)
         let made = |d: &NeighbourhoodDraft, kept: bool| {
             serde_json::to_value(d).map(|d| serde_json::json!({ "draft": d, "waterKept": kept }))
         };
@@ -522,7 +520,7 @@ impl NewGame {
                 Some(Layout {
                     draft: read(v["draft"].take())?,
                     proposal: read(v["proposal"].take())?,
-                    // (The TS's edits not yet settled into its plan, `pending`, are the plan as it stands.)
+                    // (Edits not yet settled into the plan, `pending`, are the plan as it stands.)
                     plan: match v["pending"].take() {
                         serde_json::Value::Null => read(v["plan"].take())?,
                         pending => Some(read(pending)?),
@@ -743,14 +741,14 @@ impl NewGame {
     }
 
     fn town_up(&self) -> bool {
-        // (While an edited town is made, the one before stays drawn: U-07D.)
+        // (While an edited town is made, the one before stays drawn.)
         self.stage.drawn().is_some()
             && matches!(self.ui.step, Step::Town | Step::Household | Step::Home)
     }
 
     fn land_up(&self) -> bool {
-        // (Step 3's town still being made: the layout's land stays drawn under the making panel, as the TS's overview
-        // keeps step 2's picture till the town is built.)
+        // (Step 3's town still being made: the layout's land stays drawn under the making panel till the
+        // town is built.)
         let making = self.ui.step == Step::Town && self.stage.drawn().is_none();
         (making || matches!(self.ui.step, Step::Land | Step::Streets)) && self.land_stage.up()
     }
@@ -758,7 +756,7 @@ impl NewGame {
     /// Input the screens did not take, to the stage up. Whether it took it.
     pub fn stage_event(&mut self, event: &client_web::events::Input) -> bool {
         if self.land_up() {
-            // (Step 2's: "Move the town" in hand first, U-07K; else the town editor's tool in hand, U-07G.)
+            // (Step 2's: "Move the town" in hand first, else the town editor's tool in hand.)
             if self.ui.step == Step::Streets {
                 let now = client_web::worker::now();
                 return self
@@ -767,7 +765,7 @@ impl NewGame {
             }
             self.land_stage.event(event)
         } else {
-            // (The town editor's tool in hand first, U-07D.)
+            // (The town editor's tool in hand first.)
             self.town_up() && self.stage_input(event)
         }
     }
@@ -914,14 +912,13 @@ impl NewGame {
             Step::Town => self.te.glide,
             _ => None,
         };
-        // (One camera across the steps, as the TS's one `menuScene` rig: the town's takes the land's pose and the
+        // (One camera across the steps: the town's takes the land's pose and the
         // player's moves while the land is up and as the town comes up, step 3's town framed where step 2 left it.)
         let land_up = self.land_up();
         let (back, carry) =
             camera_carry(std::mem::replace(&mut self.land_was_up, land_up), land_up);
-        // (How near the zoom comes in: `OVERVIEW_CLOSE` in steps 1 to 3, else `OVERVIEW_NEAREST`, as each step's
-        // `TownStage` claims it. At a step's change the TS's last stage lets go of its claim before the next one claims
-        // its own: a zoom nearer than `OVERVIEW_NEAREST` is pulled back out to it, here too.)
+        // (How near the zoom comes in: `OVERVIEW_CLOSE` in steps 1 to 3, else `OVERVIEW_NEAREST`. At a step's change a
+        // zoom nearer than `OVERVIEW_NEAREST` is pulled back out to it.)
         let step = self.ui.step;
         let changed = self.camera_step.replace(step) != Some(step);
         let nearest = if matches!(step, Step::Land | Step::Streets | Step::Town) {
@@ -1004,7 +1001,7 @@ impl NewGame {
         // The tags laid out over the town as now framed (in interface px for the screens).
         let tags = if self.stage_up() {
             let order = |kind: &str| TAG_ORDER.iter().position(|k| *k == kind).unwrap_or(3) as f64;
-            // (None while a tool of the editor's is in hand, as `TownStage`'s.)
+            // (None while a tool of the editor's is in hand.)
             let hand = self.te.tool_in_hand();
             let selected = match self.ui.step {
                 Step::Home => self.chosen.or(self.play).map(|h| h.slot),
@@ -1467,7 +1464,7 @@ impl NewGame {
     }
 
     /// The household made in Creation, on to step 5: the home chosen last time if it is still for sale, else the one it
-    /// can afford nearest the main town's middle (`ChooseHome`'s `onMount`).
+    /// can afford nearest the main town's middle.
     fn choose_own(&mut self) {
         let (Some(own), Some(data), Some((town, _))) = (&self.own, &self.data, &self.lived) else {
             return;
@@ -1524,7 +1521,7 @@ impl NewGame {
         self.ui.homes_open = None;
     }
 
-    /// Step 5: the chosen house's garden made size `i` (`GARDEN_SIZES`; `withGarden`: its lot cut again round the same
+    /// Step 5: the chosen house's garden made size `i` (`GARDEN_SIZES`: its lot cut again round the same
     /// house, the lots along the street moved), unless it does not fit.
     fn garden(&mut self, i: usize) {
         let (Some(data), Some((town, key)), Some(home)) = (&self.data, &self.lived, self.chosen)
@@ -1540,10 +1537,9 @@ impl NewGame {
         }
     }
 
-    /// The stage's lots laid otherwise than the town it was made of (U-07R; `ChooseHome`'s `homeTown` and `withGarden`
-    /// shown, `menuScene.show`): in steps 4 and 5 a garden cut to another size, and in step 5 the chosen house's lot
-    /// left empty to build on, or laid as the player's (their car in its drive: U-07S, lived in or not: U-08B). Each laid
-    /// alone (`preview_world` of that lot) once.
+    /// The stage's lots laid otherwise than the town it was made of: in steps 4 and 5 a garden cut to another size,
+    /// and in step 5 the chosen house's lot left empty to build on, or laid as the player's (their car in its drive,
+    /// lived in or not). Each laid alone (`preview_world` of that lot) once.
     fn stage_lots(&mut self) -> Vec<super::lot_view::overview::StageLot> {
         use client_worldgen::town::EMPTY_LOT;
         let (Some(data), Some((base, _)), Some((town, key))) =
@@ -2205,7 +2201,7 @@ impl NewGame {
                 web_sys::console::error_1(
                     &format!("[setup] making the world failed: {why}").into(),
                 );
-                // (Said where the world was being made, as the TS's toast: until another is asked for.)
+                // (Said where the world was being made: until another is asked for.)
                 self.made_all = false;
                 let words = if self.ui.step == Step::Land {
                     "That land could not be made. Try another."
@@ -2774,7 +2770,7 @@ impl NewGame {
     }
 }
 
-/// The one camera across New game's steps (the TS's one `menuScene` rig), from whether the land stage was up last frame
+/// The one camera across New game's steps, from whether the land stage was up last frame
 /// and is now: (the land takes the town's camera, coming back up: back from step 3; the town takes the land's, while
 /// the land is up and on the frame it goes).
 fn camera_carry(was_up: bool, land_up: bool) -> (bool, bool) {

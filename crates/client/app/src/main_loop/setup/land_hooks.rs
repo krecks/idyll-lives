@@ -1,4 +1,4 @@
-//! `__land`'s reads of the land (bench builds; `landHook.ts`): the brushes' field at a point, many points at once, the
+//! `__land`'s reads of the land (bench builds): the brushes' field at a point, many points at once, the
 //! nearest road, free land and water. Step 1's stage and the game's Land tab answer them alike.
 
 use client_worldgen::land::{LAND_CELL, height_at, wet_at};

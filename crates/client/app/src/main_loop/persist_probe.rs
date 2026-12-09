@@ -1,5 +1,5 @@
 //! `?probe=persist` in a bench build: the saves, the `localStorage` keys and the menu's still checked from a browser
-//! (`tools/bench/rs-persist.mjs`, A-06) before the session (G-10) and the screens (U-06) drive them. `&do=` names
+//! (`tools/bench/rs-persist.mjs`). `&do=` names
 //! the steps, in order, comma separated:
 //!
 //! - `list`: the save slots' details (or the error, such as another tab blocking the database).

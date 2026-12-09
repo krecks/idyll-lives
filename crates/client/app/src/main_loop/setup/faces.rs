@@ -1,5 +1,5 @@
-//! New game's faces (`SimPreview` on step 4's cards and step 5's household): drafts' portraits drawn by R-20's studio
-//! into its atlas on the game's device, the painter's `PORTRAITS_IMAGE`, as the game's own faces are
+//! New game's faces (`SimPreview` on step 4's cards and step 5's household): drafts' portraits drawn by the faces'
+//! studio into its atlas on the game's device, the painter's `PORTRAITS_IMAGE`, as the game's own faces are
 //! (`lot_view/faces.rs`), but keyed by the look itself: the people of a New game are drafts, not residents yet. The
 //! studio and its residents' set are made the first time a face is wanted.
 

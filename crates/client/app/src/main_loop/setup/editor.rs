@@ -1,9 +1,8 @@
-//! New game's town editor in steps 2 and 3 (U-07D; today's `CreateLayout`'s and `CreateTown`'s `TownEditorState`, its
-//! host `menuScene`, the settle and the checks): G-13's `TownEditorState` over the step's town, its panel
+//! New game's town editor in steps 2 and 3: `client_game`'s `TownEditorState` over the step's town, its panel
 //! (`client_ui::screens::editor`) filled into `Setup::editor`, the stage's pointer and keys given to the tool in hand,
 //! the ghosts drawn over the stage's town, each settle a `TownJob::Edit` in the town worker, each Problems list worked
 //! out here a moment after the edit, and the settled town shown on the stage (step 3: a game of the town made again, the
-//! town before drawn until it is up; step 2: the layout's preview laid on the land stage, U-07G, with the zones and the
+//! town before drawn until it is up; step 2: the layout's preview laid on the land stage, with the zones and the
 //! zone brush's ring over it).
 //!
 //! What the edits make is kept in `Kept` (today's `app.layout` / `app.world` `history`, `plan`, `edited`, `marks`): back
@@ -33,7 +32,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// How far either side of a point (CSS px) the land is read for the scale there (`menuScene`'s `SCALE_SPAN`).
+/// How far either side of a point (CSS px) the land is read for the scale there.
 const SCALE_SPAN: f64 = 40.0;
 /// A Problems list is worked out this long (ms) after it is asked, so the edit's ghosts show first.
 const CHECK_AFTER: f64 = 30.0;
@@ -53,12 +52,12 @@ enum HostAsk {
     Glide(Option<usize>),
 }
 
-/// The editor's host (`menuScene` and the town worker in the TS): the stage, lent while the editor runs, answers where
+/// The editor's host: the stage, lent while the editor runs, answers where
 /// the land is under the pointer; the rest is asked of the step (`HostAsk`).
 #[derive(Default)]
 pub struct Host {
     stage: Stage,
-    /// Step 2's: the land stage's view lent instead (U-07G), and its canvas (CSS px).
+    /// Step 2's: the land stage's view lent instead, and its canvas (CSS px).
     land: Box<LandView>,
     land_size: Option<(f64, f64)>,
     asks: Vec<HostAsk>,
@@ -170,7 +169,7 @@ pub struct Kept {
     /// screen: while an edited town is made, the edits since the one on screen are drawn over it as ghosts.
     pub asked: Vec<(String, Arc<NeighbourhoodDraft>)>,
     pub on_stage: Option<Arc<NeighbourhoodDraft>>,
-    /// The lot (x, z, w, d) of the household the stage's town was last made with (U-07H): an edited town is made with
+    /// The lot (x, z, w, d) of the household the stage's town was last made with: an edited town is made with
     /// the household offered there, if any, so the lot in view stays and the town is taken on in place.
     pub stage_home: Option<[f64; 4]>,
     /// The household it was made with, put back on that lot when the people drawn again live elsewhere.
@@ -199,7 +198,7 @@ pub struct Edit {
     drawn_scale: f64,
     /// A stroke of the tool in hand under way (the left button held since it took the press).
     stroke: bool,
-    /// The last settle's preview (its run): step 2's layout shown on the land stage (U-07G), step 3's town shown from
+    /// The last settle's preview (its run): step 2's layout shown on the land stage, step 3's town shown from
     /// it on the stage while its game starts (`Stage::draft`).
     preview: Option<(u64, Box<client_base::protocol_world::WorldStructure>)>,
     /// The stage's town the ghosts were last drawn over (its key, up), and the last seen up.
@@ -285,7 +284,7 @@ impl NewGame {
             } else {
                 EditStep::Build
             };
-            // (Its edits' dice from New game's: `?random=` makes them the same run to run, as the TS's `Math.random`.)
+            // (Its edits' dice from New game's: `?random=` makes them the same run to run.)
             let seed = (super::random() * 2_147_483_648.0) as u32;
             let mut ed =
                 TownEditorState::new(Host::default(), shared.content.clone(), edit_step, seed);
@@ -395,7 +394,7 @@ impl NewGame {
             .map(|(run, answer)| {
                 let result = match answer {
                     Ok(TownResult::Edit(made)) => {
-                        // (Step 2 shows the layout settled as its preview, U-07G; step 3 its town from it while
+                        // (Step 2 shows the layout settled as its preview; step 3 its town from it while
                         // the town's game starts behind it.)
                         e.preview = Some((run, Box::new(made.preview)));
                         Ok(Settled {
@@ -442,7 +441,7 @@ impl NewGame {
         }
         let [l, t, r, b] = self.stage_css_box();
         if e.step == Step::Streets {
-            // Step 2's over the land stage: the ghosts, the zones and the zone brush's ring (U-07G).
+            // Step 2's over the land stage: the ghosts, the zones and the zone brush's ring.
             let size = self.land_stage.size();
             let view = &mut self.land_stage.view;
             if let Some(m) = metres_per_px(
@@ -644,7 +643,7 @@ impl NewGame {
                 if now == was {
                     return;
                 }
-                // (Into the layout's own edits too, as the TS's `history.push`: step 2 has it as an edit to undo.)
+                // (Into the layout's own edits too: step 2 has it as an edit to undo.)
                 let kept = self.te.kept.layout.take().filter(|k| k.0 == l.key);
                 let (mut history, from) = match kept {
                     Some((_, h, from)) => (h, from),
@@ -710,7 +709,7 @@ impl NewGame {
                 if let Some(w) = &mut self.world {
                     w.0 = (*settled).clone();
                 }
-                // (Its figures, summary and tags from the edited town, as the TS's `app.world`.)
+                // (Its figures, summary and tags from the edited town.)
                 self.te.refill = true;
                 let history = e.ed.history().cloned();
                 if let Some(h) = history {
@@ -917,8 +916,8 @@ impl NewGame {
         z.homes + (lots as f64) < 2.0
     }
 
-    /// The way on of steps 2 and 3: once the town is settled and checked, unless a problem blocks it (the TS's `next`
-    /// awaiting `editor.settled()`). Whether it goes on now.
+    /// The way on of steps 2 and 3: once the town is settled and checked, unless a problem blocks it. Whether it
+    /// goes on now.
     pub(super) fn editor_may_go_on(&mut self) -> bool {
         let Some(e) = self.te.edit.as_mut() else {
             return true;

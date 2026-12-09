@@ -1,4 +1,4 @@
-//! Step 2's "Move the town" (`CreateLayout.svelte`'s `moveTool`, U-07K): with it in hand the town's box follows the
+//! Step 2's "Move the town": with it in hand the town's box follows the
 //! pointer over the land as a ghost, kept on the land; a click lays the layout out again with the town's middle there
 //! (the generator's `site`), asked first when the player's streets and zones, or their changes to the built town, would
 //! go. The same question (`SetupConfirm`) is asked before another layout and before the town or the villages change.
@@ -85,7 +85,7 @@ impl NewGame {
         what_goes(Change::Propose, layout_edited, self.te.kept.world_edited).ask
     }
 
-    /// `go` done now, or asked first (`text`, its yes `yes`) when it would throw the player's work away (`unlessEdited`).
+    /// `go` done now, or asked first (`text`, its yes `yes`) when it would throw the player's work away.
     pub(super) fn unless_edited(&mut self, text: &str, yes: &str, go: Pending, now: f64) {
         let ask = self.goes();
         if ask.is_empty() {
@@ -124,8 +124,8 @@ impl NewGame {
         }
     }
 
-    /// A step-2 option changed (the town or the villages): asked first as the TS's `setOption`, unless it is the one
-    /// chosen already.
+    /// A step-2 option changed (the town or the villages): asked first, unless it is the one chosen
+    /// already.
     pub(super) fn choose_town(&mut self, key: &'static str, i: usize, now: f64) {
         if self.ui.town.iter().any(|c| c.key == key && c.chosen == i) {
             return;
@@ -193,7 +193,7 @@ impl NewGame {
         Some(site_at([p[0], p[2]], box_of(draft), size))
     }
 
-    /// Input to step 2's stage while "Move the town" is in hand (`moveTool`): the box's ghost under the pointer, a
+    /// Input to step 2's stage while "Move the town" is in hand: the box's ghost under the pointer, a
     /// click on the land moves the town there, Escape puts it down; the rest is the camera's. None: the tool is not in
     /// hand (the editor's tools have the input).
     pub(super) fn move_input(&mut self, event: &Input, now: f64) -> Option<bool> {
