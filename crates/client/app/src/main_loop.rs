@@ -1,4 +1,4 @@
-//! The client's loop (RUST-PLAN.md 1.1), the same in the client worker and on the main thread: events come from a
+//! The client's loop, the same in the client worker and on the main thread: events come from a
 //! queue (the channel to the shell) and the canvas from a handle, so the thread is a start-up choice.
 //!
 //! A message wakes the loop: it asks for one frame, the frame acts on the events since the last one, and asks for
@@ -30,7 +30,7 @@ mod setup;
 mod shell_ui;
 pub(crate) mod sound;
 
-/// The keys whose default the shell prevents (RUST-PLAN.md 1.2a) until the game pushes its own set: pause, the
+/// The keys whose default the shell prevents until the game pushes its own set: pause, the
 /// residents' Tab, the debug keys, the storeys, undo and redo.
 const GAME_KEYS: [&str; 8] = [
     " ", "Tab", "F3", "F8", "PageUp", "PageDown", "Ctrl+z", "Ctrl+y",
@@ -38,10 +38,10 @@ const GAME_KEYS: [&str; 8] = [
 
 /// Drawn frames whose GPU work may be queued at once, for frames `frame_ms` apart. Without vsync Chrome stops pacing
 /// the main thread's frames: a client faster than the GPU ran ~25 frames ahead and then blocked for up to 400 ms in a
-/// full queue (FIX-P2-A). Past this the loop sleeps until the oldest is done; the queue's "work done" then calls the
+/// full queue. Past this the loop sleeps until the oldest is done; the queue's "work done" then calls the
 /// frame at once. Slow frames get 4 (more stalls the GPU process's swap: 783 m High interval p99 19 ms at 4, 26 at 5,
-/// 35 at 8, U-09C/U-14); cheap ones up to 32, as the work-done round trip needs more of them to keep the GPU busy
-/// (Medium orbit 234 fps at 4, 319 at 16, 334 at 32). The square fits both ends (U-14).
+/// 35 at 8); cheap ones up to 32, as the work-done round trip needs more of them to keep the GPU busy
+/// (Medium orbit 234 fps at 4, 319 at 16, 334 at 32). The square fits both ends.
 fn max_in_flight(frame_ms: f64) -> u32 {
     (300.0 / (frame_ms * frame_ms)).clamp(4.0, 32.0) as u32
 }
@@ -102,7 +102,7 @@ pub struct Client {
     /// In the client worker (not on the main thread).
     pub worker: bool,
     /// `localStorage` (kept up with other tabs' writes, written through the shell) and the game's keys in it: the
-    /// settings, the saved houses, the tag filters (A-06).
+    /// settings, the saved houses, the tag filters.
     pub prefs: client_game::persist::Prefs,
     /// The save slots (IndexedDB).
     pub saves: client_game::persist::Saves,
@@ -126,12 +126,12 @@ pub struct Client {
     queue: Queue,
     /// The renderer, once its device is made.
     pub renderer: Option<Renderer>,
-    /// The session's pipelines (R-03), made in the background from the device's start.
+    /// The session's pipelines, made in the background from the device's start.
     pub pipelines: Option<(pipelines::Layouts, pipelines::Set)>,
-    /// The M0 scene: the village save's home lot (R-05), on the bench's and the dev pages; on the game's page the
+    /// The lot view: the village save's home lot on the bench's and the dev pages; on the game's page the
     /// save the menu opened.
     lot: Option<lot_view::LotView>,
-    /// The shell's screens (U-06): the menu, loading, pause, Load game, Settings, on the game's page.
+    /// The shell's screens: the menu, loading, pause, Load game, Settings, on the game's page.
     shell: Option<shell_ui::ShellUi>,
     /// When the last frame was (the frame callback's clock), for the step between frames.
     last: f64,
@@ -139,7 +139,7 @@ pub struct Client {
     probe: Option<probe::Probe>,
     #[cfg(feature = "bench")]
     sim_probe: Option<sim_probe::SimProbe>,
-    /// The bench's hooks (`window.__bench`...): D-01.
+    /// The bench's hooks (`window.__bench`...).
     #[cfg(feature = "bench")]
     bench: crate::bench::Bench,
     /// The kit page (`?probe=kit`, `?probe=ui`), once its font and pipelines are in.
@@ -166,7 +166,7 @@ fn prefs(start: &Start) -> client_game::persist::Prefs {
 impl Client {
     fn new(start: Start) -> Client {
         let prefs = prefs(&start);
-        // The ML worker's files and the device reports, for the voices (ML-05).
+        // The ML worker's files and the device reports, for the voices.
         lot_view::set_voice_site(lot_view::VoiceSite {
             worker: worker::get(&start.files, "ml-worker.js")
                 .as_string()
@@ -256,7 +256,6 @@ impl Client {
                             shell.file(id, &name, &bytes);
                         }
                     }
-                    // (Their readers come with the session: G-10.)
                     ToClient::Clipboard { .. } => {}
                     // (The dev play log's last lines go as the page is left.)
                     ToClient::PageHide => {
@@ -271,7 +270,7 @@ impl Client {
                         if self.debug_hook(id, &name) {
                             return;
                         }
-                        // (New game's town editor's, U-07D.)
+                        // (New game's town editor's.)
                         if name.starts_with("__townEditor.") {
                             let answer = match &mut self.shell {
                                 Some(shell) => shell.editor_hook(&name, &args),
@@ -297,7 +296,7 @@ impl Client {
                             if name == "__gameStats" || name == "__osw.stats" {
                                 self.bench.session =
                                     self.lot.as_ref().and_then(lot_view::LotView::session_stats);
-                                // (The HUD's cost rules beside the session's, U-03.)
+                                // (The HUD's cost rules beside the session's.)
                                 if let (Some(shell), Some(stats)) =
                                     (&self.shell, &mut self.bench.session)
                                 {
@@ -315,7 +314,7 @@ impl Client {
         }
     }
 
-    /// D-02's hooks answered off the frame: `__threads()` (what each thread does) and `__llmBench()` (the model's
+    /// The hooks answered off the frame: `__threads()` (what each thread does) and `__llmBench()` (the model's
     /// device test over the game's services, `lot_view/llm_try.rs`). Whether `name` was one of them.
     #[cfg(feature = "bench")]
     fn debug_hook(&mut self, id: u32, name: &str) -> bool {
@@ -438,7 +437,7 @@ impl Client {
                 probe.event(&self.link, &event, pressed);
             }
             // (The shell's screens first: what they take, and all while a menu holds the game, is not the game's.)
-            // (The page hidden: the game autosaves as it is left, `onLeave`.)
+            // (The page hidden: the game autosaves as it is left.)
             if let (Input::Visible(false), Some(shell), Some(lot)) =
                 (&event, &mut self.shell, &self.lot)
             {
@@ -581,7 +580,7 @@ impl Client {
                     &mut self.prefs,
                     self.pipelines.as_ref(),
                 );
-                // (A game opened: the Graphics setting is taken now, as the TS takes its restart keys.)
+                // (A game opened: the Graphics setting is taken now.)
                 if shell.take_opened() {
                     reconfigure(
                         renderer,
@@ -818,7 +817,7 @@ fn reconfigure(
     });
 }
 
-/// The M0 frame: the canvas cleared to the day sky's colour, in the pass that will be the present pass (14).
+/// The bare frame: the canvas cleared to the day sky's colour, in the pass that will be the present pass (14).
 fn draw(frame: &mut Frame) {
     let view = frame.view;
     let _pass = frame.pass(
@@ -894,7 +893,7 @@ const HOOKS: Hooks = Hooks {
     now: worker::now,
 };
 
-/// The page draws on the dev pages' stage (`pcStage.ts`): the gallery, the residents' sheets, the clips and poses
+/// The page draws on the dev pages' stage: the gallery, the residents' sheets, the clips and poses
 /// benches (not the previews, which have their own studios).
 fn stage_page(query: &str) -> bool {
     query.split(['&', '#']).any(|p| {
@@ -950,13 +949,13 @@ async fn start_renderer(looped: Rc<Loop>) {
     let query = query.split_once('#').map_or(query, |(q, _)| q);
     let quality = quality_of(&url, &settings);
     let mut diag_names = client_logic::bench_flags::bench_diag(query);
-    // The dev pages' stage (`pcStage.ts`) has no contact shading: only the materials' tone mapping.
+    // The dev pages' stage has no contact shading: only the materials' tone mapping.
     if stage_page(query) {
         diag_names.push("noao");
     }
     let diag = Diag::from_names(diag_names);
     let mut renderer = Renderer::new(gpu, quality, settings.resolution, settings.fps_cap, diag);
-    // (A bench build's `?wind=<s>`: the wind's clock held, for the picture tools' pairs against the TS's.)
+    // (A bench build's `?wind=<s>`: the wind's clock held, for the picture tools' pairs.)
     #[cfg(feature = "bench")]
     {
         renderer.held_wind = query
@@ -981,7 +980,7 @@ async fn start_renderer(looped: Rc<Loop>) {
     }
     // Every pipeline of the session's set, made in parallel while the rest starts (`?diag=shaders` logs each).
     let layouts = pipelines::Layouts::new(&renderer.gpu.device);
-    // (The post chain's options take MSAA and the pre-pass away under `?diag=` as today: R-10.)
+    // (The post chain's options take MSAA and the pre-pass away under `?diag=`.)
     let key = client_render::post::key(&renderer.gpu, &renderer.quality.settings, diag);
     let log: Option<fn(&str)> = diag
         .has("shaders")
@@ -1125,7 +1124,7 @@ async fn start_renderer(looped: Rc<Loop>) {
 /// the shell's rules, and from then on wakes on messages.
 pub fn run(start: JsValue) -> Result<(), JsValue> {
     let start = Start::from_js(&start)?;
-    // The site's data (A-05): `bundle.json` by the build's id the page names it with (`cargo site` stamps it; 'dev',
+    // The site's data: `bundle.json` by the build's id the page names it with (`cargo site` stamps it; 'dev',
     // the dev server's, means no bundle: every file fetched).
     let bundle = worker::get(&start.files, "bundle.json")
         .as_string()
@@ -1265,7 +1264,7 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
 }
 
 /// `?probe=input` in a bench build: a stand-in for the screens that are not there yet, to check the threads from a
-/// browser (`tools/bench/rs-threads.mjs`). It acts on input the way `ui/kit/TownStage.svelte` does (a camera moved
+/// browser (`tools/bench/rs-threads.mjs`). It acts on input the way New game's town stage does (a camera moved
 /// by held keys frame by frame, a stroke under the left button that a right press cancels), asks the shell for
 /// each main-thread service on a digit key, and says what the client knows as JSON in the page's title.
 #[cfg(feature = "bench")]
@@ -1275,7 +1274,7 @@ mod probe {
     use client_web::worker::{Link, ToClient, ToShell};
     use serde_json::{Value, json};
 
-    /// The camera's held keys, as TownStage's: a share of the view a second, radians a second.
+    /// The camera's held keys, as the town stage's: a share of the view a second, radians a second.
     const PAN_RATE: f64 = 0.9;
     const TURN_RATE: f64 = 1.4;
     const TILT_RATE: f64 = 0.9;
@@ -1546,8 +1545,8 @@ mod device_probe {
     }
 }
 
-/// `?probe=pipelines` in a bench build: the pipeline table made in the browser, for `tools/render/check-pipelines.mjs`
-/// (R-03). After the session's set is made: its count and times, then every other preset's set, then the compiler's
+/// `?probe=pipelines` in a bench build: the pipeline table made in the browser, for `tools/render/check-pipelines.mjs`.
+/// After the session's set is made: its count and times, then every other preset's set, then the compiler's
 /// messages on every module, as JSON in the page's title. Validation errors reach the console as warnings
 /// (`HOOKS.error`).
 #[cfg(feature = "bench")]
@@ -1616,10 +1615,10 @@ mod pipelines_probe {
     }
 }
 
-/// `?probe=sim` in a bench build: the sim link checked from a browser before the
-/// session (G-10) drives it. Loads the content and a bench save (`&scene=`, default the village), starts the game at
-/// speed 1 in the sim worker, views the whole town (or `&view=x0,z0,x1,z1`), and says what the bridge has as JSON in
-/// the page's title: the newest snapshot's step and counts, the world's parts, the UI updates, the sim's own stats.
+/// `?probe=sim` in a bench build: the sim link checked from a browser. Loads the content and a bench save
+/// (`&scene=`, default the village), starts the game at speed 1 in the sim worker, views the whole town (or
+/// `&view=x0,z0,x1,z1`), and says what the bridge has as JSON in the page's title: the newest snapshot's step and
+/// counts, the world's parts, the UI updates, the sim's own stats.
 /// Key 8 asks for a save, key 7 has the simulation panic on purpose.
 #[cfg(feature = "bench")]
 mod sim_probe {

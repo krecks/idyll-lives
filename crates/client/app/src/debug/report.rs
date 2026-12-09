@@ -1,10 +1,10 @@
-//! Debug reports (`web/src/debug/report.ts`, `session.ts` `debugReport`): F8 (or the crash screen) keeps a picture of
+//! Debug reports: F8 (or the crash screen) keeps a picture of
 //! the view, the whole game state (a regular save) and what is needed to reproduce a problem, in a new
 //! `debug-reports/<time>-<note>/` of the checkout (the dev server's POST `/__debug/report`: `report.json`, `save.txt`,
-//! `screenshot.jpg`). Without a dev server the report fails and says so: the TS's download fallback needs the page
-//! (an `<a download>`), which the client in its worker does not have.
+//! `screenshot.jpg`). Without a dev server the report fails and says so: a download needs the page (an
+//! `<a download>`), which the client in its worker does not have.
 //!
-//! Off the game (the main menu, New game's steps: the TS's `basicReport`) the report has no save; on a New game step it
+//! Off the game (the main menu, New game's steps) the report has no save; on a New game step it
 //! carries the steps' state as `newGame` (`client_logic::new_game_report`), which the dev server writes as
 //! `newgame.json`, and `?debugReport=<name>` opens New game again at that step (else the report's game: `fetch`).
 
@@ -17,7 +17,7 @@ use wasm_bindgen_futures::JsFuture;
 /// Longest a part (the save, the picture) is waited for (`REPORT_PART_MS`): the report goes without it then.
 pub const PART_MS: f64 = 8000.0;
 
-/// What the game knows as the report is asked for (the TS's `DebugReport` but its log and times, added here).
+/// What the game knows as the report is asked for (the report's JSON but its log and times, added here).
 pub struct Parts {
     pub note: String,
     pub url: String,
@@ -122,7 +122,7 @@ pub fn renderer_json(renderer: &client_render::frame::Renderer) -> (Value, Value
     (gpu, stats)
 }
 
-/// The report off the game (`host.basicReport`: the main menu, New game's steps, the loading screen): the log, the
+/// The report off the game (the main menu, New game's steps, the loading screen): the log, the
 /// settings, the screens' state, a picture when one is drawn (`picture`), New game's part on its steps; no save.
 pub async fn basic(
     url: String,
@@ -161,7 +161,7 @@ pub enum Reopen {
     Save(String, Value),
 }
 
-/// Report `name` from the dev server, ready to open (`openDebugReport`, `loadDebugReport`).
+/// Report `name` from the dev server, ready to open.
 pub async fn reopen(name: &str, saves: &client_game::persist::Saves) -> Result<Reopen, String> {
     if let Some(text) = fetch(name, "newgame.json").await {
         return Ok(Reopen::NewGame(text));
@@ -199,7 +199,7 @@ pub fn standing(key: &str, value: Value) {
     STANDING.with_borrow_mut(|s| s[key] = value);
 }
 
-/// The crash screen's report (`basicReport` with the game stopped), made as the client stops (`main_loop::fatal`) and
+/// The crash screen's report (`basic`'s with the game stopped), made as the client stops (`main_loop::fatal`) and
 /// sent to the shell, which keeps it through the dev server when asked (the client can no longer): the request's body.
 pub fn crash_body(why: &str) -> String {
     let s = STANDING.with_borrow(Value::clone);
@@ -231,7 +231,7 @@ pub fn crash_body(why: &str) -> String {
     json!({ "report": report_json(parts, &created, &super::navigator().0), "save": null, "screenshot": null }).to_string()
 }
 
-/// A report without a game (`basicReport`): no threads, no camera, the save's record the TS's placeholder.
+/// A report without a game (`basic`): no threads, no camera, the save's record a placeholder.
 pub fn basic_meta() -> Value {
     json!({ "id": "debug", "name": "Debug report", "household": "", "members": [], "day": 0, "minute": 0,
         "savedAt": js_sys::Date::now(), "thumbnail": null, "autosave": false })
@@ -245,8 +245,8 @@ pub async fn fetch(name: &str, file: &str) -> Option<String> {
         .ok()
 }
 
-/// Every land in `v` (an object with a land's fields, as serde writes `Land`) packed as a block (`pack_land`): the TS's
-/// `pack` keeps height fields as the town file codes them, each once.
+/// Every land in `v` (an object with a land's fields, as serde writes `Land`) packed as a block (`pack_land`): height
+/// fields kept as the town file codes them, each once.
 pub fn pack_lands(v: &mut Value, blobs: &mut client_logic::new_game_report::Blobs) {
     let land_like = |o: &serde_json::Map<String, Value>| {
         ["cols", "rows", "h", "wl", "cover", "seeded", "edited"]

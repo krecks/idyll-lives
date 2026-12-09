@@ -1,5 +1,4 @@
-//! The dev pages (D-03; RUST-PLAN.md 8.3): the pages the TypeScript client has as `/gallery.html`, `/characters.html`
-//! and the rest, here the client's own page with `?dev=<page>` (a build with the `dev` feature). Each page is a `Spec`
+//! The dev pages: the client's own page with `?dev=<page>` (a build with the `dev` feature). Each page is a `Spec`
 //! (its flags' layout, pure and tested natively) and what runs it; `lot_view` draws them as it draws its gallery (the
 //! dev pages' stage light, the orbit camera) and ticks the page's residents.
 

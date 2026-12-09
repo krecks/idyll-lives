@@ -1,4 +1,4 @@
-//! New game's step 5 in words (`ChooseHome.svelte`'s derived state): who is moving and what each does, the home
+//! New game's step 5 in words: who is moving and what each does, the home
 //! chosen with its choices (the house or an empty lot, the garden's size, the building's other flats), its figures and
 //! what holds Move in back, the closest neighbours, the homes to choose from, the chips under the stage, the lots lit
 //! and the tags over them.
@@ -137,7 +137,7 @@ pub(super) fn step_five(
         .and_then(|f| homes.iter().find(|o| o.home == f))
         .map(|o| o.price);
 
-    // Their bed places as the home would be furnished for them (`bedPlaces`; their own or an empty lot: none asked).
+    // Their bed places as the home would be furnished for them (their own or an empty lot: none asked).
     let residents = client_worldgen::household::residents_of(content, household);
     let sleepers = client_worldgen::household::sleepers_of(&residents);
     let beds = selected

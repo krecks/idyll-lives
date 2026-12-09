@@ -1,5 +1,5 @@
-//! The residents' voices in the game (ML-05): the director (`client_audio::voices::director`) over the ML worker's
-//! services (`client_ml::service`, ML-04) and the client's sound, mouths and toasts.
+//! The residents' voices in the game: the director (`client_audio::voices::director`) over the ML worker's
+//! services (`client_ml::service`) and the client's sound, mouths and toasts.
 //!
 //! - **The services** live on this thread (`Hub`, its schedule and both services); their workers run the ML module
 //!   (`client-ml.wasm`, compiled here once, its own GPU device each). They start with the first game that has voices
@@ -7,10 +7,9 @@
 //!   held off (`hold`).
 //! - **The director** takes a frame each time the game does: what the services gave, the lines moved on, new lines
 //!   every 100 ms. Clips play through the sound's hub (`sound::Hub::clip_play`), the mouths are the residents'
-//!   (`Life::set_speech`), toasts the session's. Subtitles are kept (`said`) for the speech bubbles, which are G-12's
-//!   overlays: nothing draws them yet.
-//! - **The model's lines** need its device test to have found it usable here (`littlelives.deviceTests.5`, as the TS
-//!   client keeps it; read once as the client starts, `tests`). The test is run by `llm_try` (on its own, from
+//!   (`Life::set_speech`), toasts the session's. Subtitles are kept (`said`) for the speech bubbles.
+//! - **The model's lines** need its device test to have found it usable here (`littlelives.deviceTests.5`;
+//!   read once as the client starts, `tests`). The test is run by `llm_try` (on its own, from
 //!   Settings, or `__llmBench`).
 
 use super::residents::Life;
@@ -58,7 +57,7 @@ thread_local! {
     /// The services, once made (one for the thread: a second game in the page keeps them).
     static HUB: RefCell<Option<HubRef>> = const { RefCell::new(None) };
     static MAKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// The device test (`deviceTest`): its reports, read once, and its run (`llm_try`); while it runs the director
+    /// The device test: its reports, read once, and its run (`llm_try`); while it runs the director
     /// writes and speaks nothing.
     static TESTS: Rc<RefCell<DeviceTest>> = Rc::new(RefCell::new(DeviceTest {
         reports: devices::read_reports(&mut Reports(SITE.with(|s| s.borrow().reports.clone()))),
@@ -77,7 +76,7 @@ pub(super) fn hub() -> Option<HubRef> {
     HUB.with(|h| h.borrow().clone())
 }
 
-/// Learns the GPU's name once (`loadDeviceReports`; the reports are kept per GPU): `tests().gpu`, "" until known.
+/// Learns the GPU's name once (the reports are kept per GPU): `tests().gpu`, "" until known.
 pub(super) fn learn_gpu(wake: Rc<dyn Fn()>) {
     if GPU_ASKED.replace(true) {
         return;
@@ -176,7 +175,7 @@ pub struct Voices {
     pub hidden: bool,
     /// The last frame's time (the frames' clock, ms).
     now: f64,
-    /// The subtitles: who, what, until when (ms) (`__voices.stats`; G-12's bubbles show them).
+    /// The subtitles: who, what, until when (ms) (`__voices.stats`; the speech bubbles show them).
     pub said: VecDeque<(f64, String, f64)>,
     /// The subtitles not yet handed to the bubbles: who, what, for how long (ms).
     fresh: Vec<(f64, String, f64)>,
@@ -287,7 +286,7 @@ impl Voices {
         });
     }
 
-    /// The services follow the settings (`talk.svelte.ts`, the voice service's effect): voices loaded or unloaded,
+    /// The services follow the settings: voices loaded or unloaded,
     /// the device, the model loaded while its lines are used.
     /// `now`: the frames' clock, the page's `performance.now()` as the services' is (not `worker::now`'s epoch).
     fn follow(&mut self, hub: &mut Hub, s: &Settings, revealed: bool, building: bool, now: f64) {
@@ -823,7 +822,7 @@ impl Moments for Told<'_> {
     }
 }
 
-// ---- Settings > Voices: the model's state, a sample, the speed test (`SettingsPanel.svelte`, `voice/service`) ----
+// ---- Settings > Voices: the model's state, a sample, the speed test ----
 
 /// The speed test's result as kept (`littlelives.voiceBench`, `BenchResult`).
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -878,7 +877,7 @@ async fn sleep(ms: f64) {
     let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
 }
 
-/// What Settings > Voices shows (`voiceStatus`): the services' if made, else not loaded. Called each frame while
+/// What Settings > Voices shows: the services' if made, else not loaded. Called each frame while
 /// the page is open or the speed test runs: the test's frames are these; its result is kept in `local`.
 pub fn tryout(
     local: &mut client_web::storage::Local,
@@ -933,8 +932,8 @@ pub fn tryout(
     })
 }
 
-/// The voice's and the model's workers as `__threads()` and debug reports show them (`voiceThreadStats`,
-/// `llmStats`); null each before the services are made.
+/// The voice's and the model's workers as `__threads()` and debug reports show them; null each before the services are
+/// made.
 pub fn thread_stats(now: f64) -> (serde_json::Value, serde_json::Value) {
     HUB.with(|h| {
         let Some(hub) = h.borrow().clone() else {
@@ -1002,7 +1001,7 @@ pub fn hear_sample(s: &Settings, wake: Rc<dyn Fn()>) {
     });
 }
 
-/// Creation's "Hear": `text` in `voice` (U-07F; `speak` then `playClip`). Whether a sample is being made, and the voice's
+/// Creation's "Hear": `text` in `voice`. Whether a sample is being made, and the voice's
 /// state as its note says it (`loading`, `ready`, `error`, else not loaded), its progress and error.
 pub fn say(s: &Settings, text: String, voice: VoiceParams, wake: Rc<dyn Fn()>) {
     if TRYOUT.with(|t| std::mem::replace(&mut t.borrow_mut().sampling, true)) {
@@ -1052,7 +1051,7 @@ pub fn download_mb() -> f64 {
         / 1e6
 }
 
-/// "Speed test" (`runBenchmark`): three typical lines made while the frames go on; how fast, and the worst frame.
+/// "Speed test": three typical lines made while the frames go on; how fast, and the worst frame.
 pub fn speed_test(s: &Settings, wake: Rc<dyn Fn()>) {
     if TRYOUT.with(|t| t.borrow().testing.is_some()) {
         return;

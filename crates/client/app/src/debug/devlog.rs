@@ -1,4 +1,4 @@
-//! The dev play log (`web/src/debug/devlog.ts`, `devlogWatch.svelte.ts`): what happens while the game is played, so it
+//! The dev play log: what happens while the game is played, so it
 //! can be read afterwards. A `dev` build's page load is one log, `<repo>/dev-logs/<id>.jsonl` (one JSON object a line;
 //! `dev-logs/latest.txt` names the newest), written by the dev server (`cargo serve`, POST `/__debug/devlog`). Off
 //! with `?bench` (a measure) and `?devlog=0`. Lines go every `FLUSH_MS`, and once more as the page is left.
@@ -146,7 +146,7 @@ pub fn flush(leaving: bool) {
         &body,
         leaving || body.len() < KEEPALIVE_MAX,
     ) {
-        // (No dev server: the lines are lost, as the TS's.)
+        // (No dev server: the lines are lost.)
         wasm_bindgen_futures::spawn_local(async move {
             let _ = wasm_bindgen_futures::JsFuture::from(sent).await;
         });
@@ -295,7 +295,7 @@ fn window((w, h, dpr): (f64, f64, f64)) -> Value {
     json!({ "window": [w, h], "dpr": dpr, "devicePixels": [(w * dpr).round(), (h * dpr).round()] })
 }
 
-/// The renderer's part of a sample (`renderSample`), and a `resolution` line when the size drawn changed.
+/// The renderer's part of a sample, and a `resolution` line when the size drawn changed.
 fn render_sample(
     r: &client_render::frame::Renderer,
     drawn: &mut String,

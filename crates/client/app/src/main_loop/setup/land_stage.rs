@@ -1,13 +1,12 @@
-//! New game's stage in steps 1 and 2 (U-07E; today's `TownStage.svelte` over a land with no town built, and step
-//! 1's Shape panel: `CreateLand.svelte`, `landStroke.ts`, `landHook.ts`): the land (`LandView`) framed whole into the
-//! view beside the side panel, the player's camera on it, and with "Shape the land" the brush in hand.
+//! New game's stage in steps 1 and 2, and step 1's Shape panel: the land (`LandView`) framed whole into the view
+//! beside the side panel, the player's camera on it, and with "Shape the land" the brush in hand.
 //!
-//! The camera as `TownStage`'s: with no tool, the left button and the middle turn and tilt, the right (or the left
+//! The camera as the town stage's: with no tool, the left button and the middle turn and tilt, the right (or the left
 //! with Ctrl) pans with the land under the pointer; the wheel zooms towards the pointer; held W A S D or the arrows
 //! pan, Q and E turn, R and F tilt; Home frames the shot again. With the brush in hand the left button paints (Space
 //! held: it pans), the right pans, the middle turns; a right press or Escape mid-stroke drops the stroke.
 //!
-//! The brush (`LandStroke`): a stroke begins where the press is on the land, stamps once a frame up to where the
+//! The brush: a stroke begins where the press is on the land, stamps once a frame up to where the
 //! pointer is (a brush held still keeps working), and ends on the release; each stamp's land is drawn again at once,
 //! the whole stroke's once it ends. Its editor (`LandEditor`) is made the first time Shape is chosen for a land, on
 //! the land as drawn (`LandView::survey`), and the land is drawn from the editor's field from then on.
@@ -51,7 +50,7 @@ fn key_move(code: &str) -> Option<[f64; 4]> {
     })
 }
 
-/// A tool by the name the TS spells it with.
+/// A tool by the name the tools spell it with.
 #[cfg(feature = "bench")]
 pub fn tool_named(name: &str) -> Option<LandTool> {
     client_logic::land_tools::LAND_GROUPS
@@ -502,7 +501,7 @@ impl LandStage {
         self.hover(x, y);
     }
 
-    /// The mountain's ghost while a peak or a range is dragged out (`showGhost`): its path, drawn over the picture by
+    /// The mountain's ghost while a peak or a range is dragged out: its path, drawn over the picture by
     /// the interface and in the page as `svg.ghost path` (`kit::ghost`).
     fn show_ghost(&mut self) {
         let (Some(e), (w, h)) = (&self.editor, self.size) else {
@@ -544,7 +543,7 @@ impl LandStage {
         }
     }
 
-    /// The land under (`x0`, `y0`) brought under (`x1`, `y1`) (`dragTown`); where either is over the sky, the level of
+    /// The land under (`x0`, `y0`) brought under (`x1`, `y1`); where either is over the sky, the level of
     /// the land under the camera's target follows instead.
     fn drag(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) {
         let (a, b) = (self.pick(x0, y0), self.pick(x1, y1));
@@ -644,7 +643,7 @@ impl LandStage {
                 }
             }
         }
-        // (A scripted stroke's stamp is timed with its land drawn again, as `landHook.ts` times it.)
+        // (A scripted stroke's stamp is timed with its land drawn again.)
         #[cfg(feature = "bench")]
         if let Some(last) = self.script.as_mut().and_then(|s| s.stamps.last_mut()) {
             *last += client_web::worker::now() - drawing;
@@ -718,7 +717,7 @@ impl LandStage {
     }
 }
 
-/// `__land` and `__landDebug` (bench builds; `landHook.ts`): scripted strokes through the same editor and drawing as
+/// `__land` and `__landDebug` (bench builds): scripted strokes through the same editor and drawing as
 /// the player's, and the land read at a point.
 #[cfg(feature = "bench")]
 mod hooks {

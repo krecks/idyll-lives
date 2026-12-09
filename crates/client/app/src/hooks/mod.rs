@@ -1,4 +1,4 @@
-//! The game's debug hooks that read the world as the simulation's snapshot has it (D-02, `render-plan/hooks.md`):
+//! The game's debug hooks that read the world as the simulation's snapshot has it:
 //! `__sims`, `__cars`, `__lights`, `__content`, `__places` (`__llmBench` is `lot_view/llm_try.rs`'s). Bench builds
 //! only, but the perf spans (`spans`), which a `dev` build's play log has too. The session's own hooks (`__osw`,
 //! `__world`, `__controls`) are the lot view's (`lot_view/play.rs`); the renderer's are in `renderer.rs`.
@@ -15,7 +15,7 @@ use client_base::protocol_town::WorldMeta;
 use serde_json::{Value, json};
 
 /// `__content()`: the content as the checks read it (`needs, skills, socials, phoneActions`, the lists whole), or
-/// `__content('object', id)`: that object's definition (the TS `__content.object(id)`; null when there is none).
+/// `__content('object', id)`: that object's definition (null when there is none).
 pub fn content(content: &Content, args: &[Value]) -> Value {
     if args.first().and_then(Value::as_str) == Some("object") {
         let def = args

@@ -1,4 +1,4 @@
-//! The client's sound (AU-03): the directors (`client_audio`) over the mixer in the audio worklet. The shell makes the
+//! The client's sound: the directors (`client_audio`) over the mixer in the audio worklet. The shell makes the
 //! `AudioContext` and the mixer's node and sends the ring and the stage (`ToClient::Sound`); from then on records go
 //! into the ring from here, the client worker, and the sounds are made in a job worker of their own (`job_main`'s
 //! "sound" job), uploaded through the stage as they come.
@@ -263,7 +263,7 @@ impl Hub {
         self.mixer.pump();
     }
 
-    /// A voice clip (24 kHz) at `place` (ML-05's director): its handle, None while sound cannot play.
+    /// A voice clip (24 kHz) at `place` (the voices' director): its handle, None while sound cannot play.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // (The voices' call, which a native build has not.)
     pub fn clip_play(&mut self, samples: Vec<f32>, place: Place) -> Option<u32> {
         let running = self.life.running();

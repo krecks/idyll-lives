@@ -1,4 +1,4 @@
-//! `?probe=assets&base=<url>&list=<url>` in a bench build: the loaders (RUST-PLAN.md R-04) on the real files in the
+//! `?probe=assets&base=<url>&list=<url>` in a bench build: the loaders on the real files in the
 //! browser. `base` serves `cargo assets`' output (`optimized.json` and `opt/`), `list` a JSON file with the model
 //! files to read (`{"models": [source paths]}`, `crates/client/render/tests/m0-lot.json`; `all`: every model of the
 //! index). Every model is read from its copy and its pieces put into the mesh buffers, every texture's GPU-ready copy

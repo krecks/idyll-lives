@@ -1,4 +1,4 @@
-//! A `?bench=<scene>` page's measurement (`web/src/debug/bench.ts` `measure`): the scene's state fetched, `warmup`
+//! A `?bench=<scene>` page's measurement: the scene's state fetched, `warmup`
 //! seconds of the camera path, `__benchReady`, then `secs` seconds measured and the result as `__benchResult`, in
 //! the shape `tools/bench/render.mjs` reads. Every time is the client thread's: the intervals between its frame
 //! callbacks, its frame's work (its own part and the renderer's), the GPU's per frame (timestamps).
@@ -94,8 +94,7 @@ impl Measure {
         !(self.still && matches!(self.phase, Phase::Measured { .. }))
     }
 
-    /// The scene's state came (or not). (Nothing starts it yet: the game layer is G-01's; the scene drawn is the
-    /// client's M0 frame.)
+    /// The scene's state came (or not).
     pub fn scene(&mut self, state: Result<f64, String>) {
         match state {
             Ok(_) => self.phase = Phase::Warm { until: f64::NAN },
@@ -325,7 +324,7 @@ pub fn start(bench: &mut Bench, renderer: &mut Renderer) {
     if let BenchRes::Res(lines) = f.res {
         renderer.set_resolution(lines);
     }
-    // (0: every refresh, as `bench.ts` sets it: a new player's 60 a second would halve a 120 Hz run's frames.)
+    // (0: every refresh: a new player's 60 a second would halve a 120 Hz run's frames.)
     renderer.set_fps_cap(f.cap);
     if f.gpu {
         renderer.measure_gpu(true);

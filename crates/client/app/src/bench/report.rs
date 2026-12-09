@@ -1,10 +1,10 @@
-//! The bench's numbers in the shapes the tools read (`web/src/debug/bench.ts`, `benchTime.ts`, `perf.ts`,
-//! `gameplayStats.ts`): plain functions over what the client measured, so they test natively.
+//! The bench's numbers in the shapes the tools read: plain functions over what the client measured, so they test
+//! natively.
 
 use client_render::frame::Renderer;
 use serde_json::{Value, json};
 
-/// `stats(values)` of `bench.ts`: the mean, the 50th, 95th and 99th percentiles (the value at ⌊q·n⌋ of the sorted
+/// `stats(values)`: the mean, the 50th, 95th and 99th percentiles (the value at ⌊q·n⌋ of the sorted
 /// list) and the longest; null for none.
 pub fn stats(values: &[f64]) -> Value {
     if values.is_empty() {
@@ -19,7 +19,7 @@ pub fn stats(values: &[f64]) -> Value {
     })
 }
 
-/// `fingerprint` of `benchTime.ts`: FNV-1a over whole numbers (each as JS's `n | 0`), as 8 hex digits.
+/// `fingerprint`: FNV-1a over whole numbers (each as JS's `n | 0`), as 8 hex digits.
 pub fn fingerprint(lists: &[&[f64]]) -> String {
     let mut h: u32 = 0x811c_9dc5;
     for list in lists {
@@ -31,7 +31,7 @@ pub fn fingerprint(lists: &[&[f64]]) -> String {
     format!("{h:08x}")
 }
 
-/// `RenderStats` (`render/types.ts`) as the tools read it.
+/// `RenderStats` as the tools read it.
 pub fn render_stats(renderer: &Renderer) -> Value {
     let s = renderer.stats();
     json!({
@@ -61,7 +61,7 @@ pub fn gpu_passes(renderer: &Renderer) -> Value {
 
 /// `benchInfo().passes` (`RenderPassInfo`): the passes the GPU timing named, at the scene's size.
 /// shortcut: every pass is taken at the render size with the canvas' colour format and no depth; upgrade when the
-/// renderer lists its targets (R-02 on).
+/// renderer lists its targets.
 pub fn passes(renderer: &Renderer) -> Vec<Value> {
     let (width, height, _) = renderer.render_size();
     let color = renderer.gpu.format.block_copy_size(None).unwrap_or(4);
@@ -76,8 +76,8 @@ pub fn passes(renderer: &Renderer) -> Vec<Value> {
         .collect()
 }
 
-/// `MemoryCensus` (`render/types.ts`) from what the renderer counts, and the client's own wasm memory
-/// (RUST-PLAN.md 1.6: each worker's `WebAssembly.Memory`).
+/// `MemoryCensus` from what the renderer counts, and the client's own wasm memory (each worker's
+/// `WebAssembly.Memory`).
 pub fn census(renderer: &Renderer, wasm_bytes: f64) -> Value {
     let v = &renderer.stats.vram;
     let kind = |gpu: f64| json!({ "count": 0, "bytes": 0, "released": 0, "gpuBytes": gpu });
@@ -97,8 +97,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn stats_match_the_benchs() {
-        // (The values bench.ts gives for the same list.)
+    fn stats_as_recorded() {
         let s = stats(&[5.0, 1.0, 4.0, 2.0, 3.0, 9.0, 8.0, 7.0, 6.0, 10.0]);
         assert_eq!(
             s,
@@ -108,8 +107,7 @@ mod tests {
     }
 
     #[test]
-    fn the_fingerprint_is_benchtimes() {
-        // (benchTime.ts's `fingerprint` on the same lists, run in bun.)
+    fn fingerprints_as_recorded() {
         assert_eq!(fingerprint(&[&[0.0; 3], &[0.0; 3], &[0.0; 3]]), "c8e581ff");
         assert_eq!(
             fingerprint(&[&[12.0, 7.0, -3.0], &[1.0], &[4_000_000_000.0]]),

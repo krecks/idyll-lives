@@ -1,6 +1,6 @@
-//! The viewed lot's house in the lot (S-01): `client_scene::house` builds each storey shown as the TS's
-//! `pc/house.ts` does, and its parts become the lot's templates. What follows the cutaway is cut here on the CPU for
-//! the camera's wall mode by H-03's shader cut: a part that follows the cutaway is a house mesh with its cut stream.
+//! The viewed lot's house in the lot: `client_scene::house` builds each storey shown, and its parts become the lot's
+//! templates. What follows the cutaway is cut here on the CPU for the camera's wall mode by the shader cut: a part that
+//! follows the cutaway is a house mesh with its cut stream.
 
 use client_base::assets_types::MaterialEntry;
 use client_base::content_index::Content;
@@ -30,13 +30,13 @@ use std::collections::HashSet;
 pub struct Kept {
     pub doors: Vec<HouseDoor>,
     pub ridge: (Vec<f64>, Option<f64>),
-    /// The roofs' placements and the storey each is over (`roofVisible` with the walls up).
+    /// The roofs' placements and the storey each is over.
     pub roofs: Vec<(usize, f64)>,
-    /// The closed parts' lids (`placeLids`): each placement and its storey.
+    /// The closed parts' lids: each placement and its storey.
     pub lids: Vec<(usize, f64)>,
 }
 
-/// A door leaf of the house drawn (`swingDoors`' doors): its placements, the storey's lift, how it turns.
+/// A door leaf of the house drawn: its placements, the storey's lift, how it turns.
 pub struct HouseDoor {
     placed: Vec<usize>,
     /// The storey's lift and shift back over the ground's rows (a translation).
@@ -52,7 +52,7 @@ pub struct HouseDoor {
     open: f64,
 }
 
-/// The house's doors' frame (`swingDoors`): each opens only for someone of `movers` (`doors::MOVER` floats each, lot
+/// The house's doors' frame: each opens only for someone of `movers` (`doors::MOVER` floats each, lot
 /// rows) going through it, and swings back once they are through, `DOOR_SWING` s a swing at speed 1 (quicker with
 /// `rate`, up to 10x), `dt` the frame's seconds; the walkers' hands out to a leaf into `hand` (per resident row), a
 /// leaf opening or falling shut into `heard`. A leaf that moved is placed again. Whether any moved.
@@ -137,7 +137,7 @@ const IDENTITY: [f64; 16] = [
 ];
 
 /// The windowless rooms of storey `storey` with tiles in `plot` (their lamps lit by day: `Lamps::set_dimmed`), and
-/// those tiles, kept out of daylight (`markWindowless`; None: none).
+/// those tiles, kept out of daylight (None: none).
 pub(super) fn dark(
     world: &World,
     plot: [f64; 4],
@@ -171,7 +171,7 @@ pub(super) fn dark(
 }
 
 /// The world as the house reads it. shortcut: a copy of its walls, rooms and lists (the planner takes a
-/// `WorldStructure`); the session (G-10) should hand it a borrowed view instead.
+/// `WorldStructure`); the session should hand it a borrowed view instead.
 pub(super) fn structure(world: &World) -> WorldStructure {
     let empty = || MeshArrays {
         positions: vec![],
@@ -222,7 +222,7 @@ pub(super) fn structure(world: &World) -> WorldStructure {
     }
 }
 
-/// The content's build looks (`setLooks`); the window styles from the content's text (the index has none).
+/// The content's build looks; the window styles from the content's text (the index has none).
 pub fn looks(content: &Content, windows: Vec<WindowStyleDef>) -> HouseLooks {
     HouseLooks {
         coverings: content.wall_coverings.clone(),
@@ -274,7 +274,7 @@ pub(super) fn vertices(
         .collect()
 }
 
-/// The stairwells of `world` as the house's storeys read them (`buildLot`): the tiles over each flight of stairs,
+/// The stairwells of `world` as the house's storeys read them: the tiles over each flight of stairs,
 /// open to the storey below (the ground's too, over stairs down to the basement: a shaft under them, `pit`), and the
 /// tile past each top step, on the storey above (`z * width + x`, lot rows).
 fn stairwells(world: &World, content: &Content, layout: &StoreyLayout) -> (Vec<i64>, Vec<i64>) {
@@ -307,7 +307,7 @@ fn stairwells(world: &World, content: &Content, layout: &StoreyLayout) -> (Vec<i
     (holes, landings)
 }
 
-/// The flights of stairs down to the basement of the plot `[x, z, w, d]` (`stairwells` in `buildLot`): each one's
+/// The flights of stairs down to the basement of the plot `[x, z, w, d]`: each one's
 /// tiles on the ground's rows (x, z, w, d).
 pub fn stairs_down(world: &World, content: &Content, [x, z, w, d]: [f64; 4]) -> Vec<[f64; 4]> {
     let layout = StoreyLayout {
@@ -330,18 +330,18 @@ pub fn stairs_down(world: &World, content: &Content, [x, z, w, d]: [f64; 4]) -> 
         .collect()
 }
 
-/// The garden dressing by species (`natureDecor`'s).
+/// The garden dressing by species.
 pub type Garden = Vec<(String, Decor)>;
 
 /// The basement's pit (and the ground dug away over it) reaches this far past the plot (m), clear of walls on its edge.
 pub const PIT_MARGIN: f64 = 0.3;
 
 /// The storey `add` gives the roofs' placements: past every storey, so `storey_shown` shows them only with the house
-/// drawn whole (`townWhole`: the view's storey taken as this).
+/// drawn whole (the view's storey taken as this).
 pub const ROOF: f64 = f64::INFINITY;
 
-/// The dug-out ground under `[x, z, w, d]` grown by `margin` (`buildPit`): earth walls round it, faced both ways
-/// (today's are double-sided), and a floor under the basement's; the soil's own colour on the floor, the walls a
+/// The dug-out ground under `[x, z, w, d]` grown by `margin`: earth walls round it, faced both ways, and a floor
+/// under the basement's; the soil's own colour on the floor, the walls a
 /// shade darker.
 fn pit([x, z, w, d]: [f64; 4], margin: f64) -> Geo {
     let [x0, z0, x1, z1] = [x - margin, z - margin, x + w + margin, z + d + margin];
@@ -381,12 +381,11 @@ fn pit([x, z, w, d]: [f64; 4], margin: f64) -> Geo {
 }
 
 /// Adds the house of the plot `[x, z, w, d]` to `scene` on every storey, the basement's too, each lifted (or
-/// lowered) to its height over the ground's rows (`buildLot`): what does not follow the cutaway and the full walls
-/// for the sun's map as they are, what follows it as house meshes cut in the shader, every storey's alike; and in a
-/// world with basements the pit dug under the plot (`buildPit`, the basement's) and a shaft round each flight of
-/// stairs down (the ground's). Returns each placement made with its storey: those of the storeys not shown are kept
-/// out of sight (`applyStoreys`; the roofs under `ROOF`), and the ground storey's garden dressing split into species (`natureDecor`: its
-/// shrubs and lot trees, placed by `garden`).
+/// lowered) to its height over the ground's rows: what does not follow the cutaway and the full walls for the sun's
+/// map as they are, what follows it as house meshes cut in the shader, every storey's alike; and in a world with
+/// basements the pit dug under the plot (the basement's) and a shaft round each flight of stairs down (the ground's).
+/// Returns each placement made with its storey: those of the storeys not shown are kept out of sight (the roofs under
+/// `ROOF`), and the ground storey's garden dressing split into species (its shrubs and lot trees, placed by `garden`).
 pub fn add(
     scene: &mut Scene,
     world: &World,
@@ -417,7 +416,7 @@ pub fn add(
         storeys.push((-1.0, below));
     }
     // The neighbour's walls standing on the plot's edge are its house's, not this one's: an edge on the plot's
-    // outline with a room only on its outer side is left out (the TS draws it too, hidden in the neighbour's house).
+    // outline with a room only on its outer side is left out.
     let room = |tx: f64, tz: f64| {
         tx >= 0.0
             && tz >= 0.0
@@ -617,7 +616,7 @@ pub fn add(
             }
         }
     }
-    // (Its porches, porch pieces and garage are the street's viewed lot's share: `client_render::street`, R-17.)
+    // (Its porches, porch pieces and garage are the street's viewed lot's share: `client_render::street`.)
     let ridge = client_scene::birds::roof_ridge(|f| {
         for &[x, y, z] in &roof_points {
             f(x, y, z);
@@ -635,8 +634,8 @@ pub fn add(
     )
 }
 
-/// Places the garden dressing `decor` (`add`'s) with the models `templates` names, each copy turned and scaled as
-/// `placeDecor` does, casting but the fallen petals; returns the placements, all of the ground storey (the garden
+/// Places the garden dressing `decor` (`add`'s) with the models `templates` names, each copy turned and scaled,
+/// casting but the fallen petals; returns the placements, all of the ground storey (the garden
 /// goes with the ground dug away over the basement).
 pub fn garden(
     scene: &mut Scene,

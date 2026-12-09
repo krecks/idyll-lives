@@ -1,4 +1,4 @@
-//! The residents' faces on the HUD (`SimPreview.svelte`): their portraits drawn by R-20's studio into its atlas on
+//! The residents' faces on the HUD: their portraits drawn by the preview studio into its atlas on
 //! the game's device (a budgeted job before the game's view), the painter's `PORTRAITS_IMAGE`. The studio and its
 //! own residents' set are made the first time a screen shows a face; a face is asked for once (again if the atlas
 //! let it go), the screens built again when one comes in.
@@ -58,7 +58,7 @@ fn slot(info: &SimInfo) -> i64 {
     info.generation.unwrap_or(0.0) as i64
 }
 
-/// Resident `info`'s look as the studio draws it (None: a look drawn from a seed, not theirs yet: G-06).
+/// Resident `info`'s look as the studio draws it (None: a look drawn from a seed, not theirs yet).
 fn look_of(info: &SimInfo) -> Option<Look> {
     let SimLook::Look(a) = &info.appearance else {
         return None;

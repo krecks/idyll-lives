@@ -1,4 +1,4 @@
-//! The bench bridge (D-01, `render-plan/hooks.md`): `window.__bench` and the measuring hooks of a bench build, answered
+//! The bench bridge: `window.__bench` and the measuring hooks of a bench build, answered
 //! in the client's thread. The shell puts up what `HOOKS` names; every call comes as `ToClient::Hook` and is answered
 //! by id once done (`settle`, `counts`, `run` after the frames they wait for), so the tools act and then read. Every
 //! time is taken here (frame callbacks, `worker::now`), never on the page.
@@ -27,7 +27,7 @@ thread_local! {
     static DICE: RefCell<Option<Mulberry32>> = const { RefCell::new(None) };
 }
 
-/// The playback's dice (`restartDice`): what the game's life draws by chance (the birds, the director) takes the same
+/// The playback's dice: what the game's life draws by chance (the birds, the director) takes the same
 /// numbers from each fixed-step run's start; else `Math.random`.
 pub fn dice() -> f64 {
     DICE.with_borrow_mut(|d| {
@@ -36,12 +36,12 @@ pub fn dice() -> f64 {
     })
 }
 
-/// The dice from their start (`on`, the TS's `mulberry32(1)`), or the browser's again.
+/// The dice from their start (`on`, `mulberry32(1)`), or the browser's again.
 fn restart_dice(on: bool) {
     DICE.set(on.then(|| mulberry32(1.0)));
 }
 
-/// The hooks put up on the page (`ToShell::Hooks`); the last two are answered by `main_loop` (D-02).
+/// The hooks put up on the page (`ToShell::Hooks`); the last two are answered by `main_loop`.
 const HOOKS: [&str; 23] = [
     "__bench.pose",
     "__bench.hour",
@@ -68,7 +68,7 @@ const HOOKS: [&str; 23] = [
     "__llmBench",
 ];
 
-/// `benchTime.ts`: frames `run` settles for at most, and how long (ms and frames) they must draw the same.
+/// Frames `run` settles for at most, and how long (ms and frames) they must draw the same.
 const SETTLE_FRAMES: u32 = 2000;
 const STEADY_MS: f64 = 3000.0;
 const STEADY_FRAMES: u32 = 10;
@@ -78,19 +78,19 @@ const SETTLE: u32 = 3;
 const SETTLE_LIMIT_MS: f64 = 60_000.0;
 /// How long (ms) a run holds its clock for work not done before it goes on without it.
 const HOLD_LIMIT_MS: f64 = 5000.0;
-/// A frame callback this long after one that asked for the next is a dropped frame (`perf.ts` `DROP_MS`).
+/// A frame callback this long after one that asked for the next is a dropped frame.
 const DROP_MS: f64 = 20.0;
 /// A client frame longer than this is a long task of the client's thread (the browser's long-task entries exist
 /// only on the main thread).
 const LONG_TASK_MS: f64 = 50.0;
-/// Dropped frames and long tasks kept, at most (`perf.ts`).
+/// Dropped frames and long tasks kept, at most.
 const KEPT: usize = 200;
 
 /// What a call waits for before it is answered.
 enum Wait {
     /// Until `until` frames are drawn (`settle`, `hour`, `reset`, `load`), or `deadline`: answered with `value`
     /// (with `settledMs` from `since`, for `load`). `calm` (`settle`): the frames count once nothing streams in
-    /// or builds (`Bench::busy`), as the TS bench's `settle` waits for the street and the builds.
+    /// or builds (`Bench::busy`): `settle` waits for the street and the builds.
     Frames {
         id: u32,
         until: u64,
@@ -188,7 +188,7 @@ pub struct Bench {
     pub busy: bool,
     /// What the lot view is still working on (`LotView::working`): a run's next frame waits for it.
     pub working: u8,
-    /// The session's counts, taken as `__gameStats` is called (G-10).
+    /// The session's counts, taken as `__gameStats` is called.
     pub session: Option<Value>,
     hour: Option<f64>,
     ticks: Option<f64>,
@@ -298,7 +298,7 @@ impl Bench {
         let measured = bench_flags::bench(query);
         let page = measured.is_some();
         let flags = measured.unwrap_or_else(|| {
-            // (`installDebugBench`'s: no scene, nothing measured, the pose held at the path's start.)
+            // (No scene, nothing measured, the pose held at the path's start.)
             let mut f = bench_flags::bench("bench=debug&hold=1&secs=0&warmup=0")
                 .expect("the debug page's flags");
             f.scene = String::new();
@@ -761,7 +761,7 @@ impl Bench {
                     .get("limitMs")
                     .and_then(Value::as_f64)
                     .unwrap_or(SETTLE_LIMIT_MS);
-                // (The three frames the TS bench ends `settle` with, once the street is streamed in and nothing builds.)
+                // (The three frames `settle` ends with, once the street is streamed in and nothing builds.)
                 self.after_frames(renderer, id, SETTLE, limit, None, None);
                 return None;
             }
@@ -817,7 +817,7 @@ impl Bench {
             "__bench.step" => {
                 self.ticks = arg.as_f64();
                 self.hold &= self.ticks.is_some();
-                // (`benchTime.ts` `step`: the game at normal speed first unless `speed` says, the clocks from 0.)
+                // (The game at normal speed first unless `speed` says, the clocks from 0.)
                 if self.ticks.is_some() {
                     self.speed = Some(args.get(1).and_then(Value::as_f64).unwrap_or(1.0));
                 }
@@ -831,8 +831,7 @@ impl Bench {
                 let options = args.get(1).cloned().unwrap_or(Value::Null);
                 let pose = options.get("pose").filter(|p| p.is_object());
                 if let Some(pose) = pose {
-                    // (`benchTime.ts` `poseOf`: over the home or the town's centre, from the game's opening angle and
-                    // tilt.)
+                    // (Over the home or the town's centre, from the game's opening angle and tilt.)
                     let mut pose = pose.clone();
                     if let Some(over) = pose.get("over").cloned() {
                         pose["townCentre"] = json!(over == "centre");
@@ -884,7 +883,7 @@ impl Bench {
                 return None;
             }
             "__bench.state" => match &self.state {
-                // (The state as loaded: nothing plays it on yet, G-01.)
+                // (The state as loaded.)
                 Some(state) => Some(Value::String(state.clone())),
                 None => return Some(Err("No game is being played.".into())),
             },
@@ -908,15 +907,15 @@ impl Bench {
             }
             "__gameStats" | "__osw.stats" => {
                 let mut stats = report::render_stats(renderer);
-                // (Allocations a drawn frame made, the client thread's: the counting allocator, D-02.)
+                // (Allocations a drawn frame made, the client thread's: the counting allocator.)
                 stats["frameAllocs"] = json!({ "mean": self.allocs.0, "most": self.allocs.1, "frames": self.allocs.2 });
                 stats["gpuPasses"] = report::gpu_passes(renderer);
                 // (Frames drawn and render bundles recorded so far: how often a view's bundles are made again.)
                 stats["framesDrawn"] = json!(renderer.stats.frames);
                 stats["bundlesRecorded"] = json!(renderer.stats.bundles);
-                // (The sim worker's memory comes with its reports, A-03.)
+                // (The sim worker's memory comes with its reports.)
                 stats["simMemoryBytes"] = Value::Null;
-                // The session's cost rules, each with its count (G-10).
+                // The session's cost rules, each with its count.
                 stats["session"] = self.session.take().unwrap_or(Value::Null);
                 Some(stats)
             }
@@ -926,7 +925,7 @@ impl Bench {
                 Some(census)
             }
             "__perfReport" => {
-                // (The job workers' spans, A-04, with the client's own, D-02: `hooks::spans`.)
+                // (The job workers' spans with the client's own: `hooks::spans`.)
                 let jobs =
                     client_web::jobs::spans()
                         .into_iter()
@@ -1048,8 +1047,8 @@ impl Bench {
         let tps = bridge.ready(|r| r.layout.ticks_per_second).unwrap_or(60.0);
         match &self.step {
             // What the frames before started and has not landed (a build, the street planned in slices of the
-            // thread's time, a resident's look from a job) is waited for with the clock held, as the TS's run waits
-            // for its template builds: the next frame then draws it whenever the machine got it done.
+            // thread's time, a resident's look from a job) is waited for with the clock held: the next frame then
+            // draws it whenever the machine got it done.
             None if self.working != 0
                 && !run.gave_up
                 && run

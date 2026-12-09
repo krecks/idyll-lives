@@ -1,10 +1,10 @@
-//! AU-01's worklet spike (GATE-4, `render-plan/gate-4.md`): the Rust mixer in the audio worklet fed through the
+//! The audio worklet spike: the Rust mixer in the audio worklet fed through the
 //! ring from Rust. It runs on the page's thread (the client module loaded
 //! there, as `?thread=main` would): the `AudioContext` is the main thread's, and the ring and stage work from any
-//! thread, so AU-03 moves the producer into the client worker by posting the two buffers.
+//! thread, so the producer can move into the client worker by posting the two buffers.
 //!
 //! Sounds are the game's (`sound`): four loops, the "pick" blip and the three rooms' responses at the context's
-//! rate. AU-02's whole graph: three voices in four play on the world's bus and the rest on the voices' (so the
+//! rate. The whole graph: three voices in four play on the world's bus and the rest on the voices' (so the
 //! world is ducked throughout), each a loop, low-passed, panned, sending to its bus's three rooms (six convolvers);
 //! the world's distance filter on; the limiter at work. `audio_spike_tick` (each frame) moves every voice's pan,
 //! cutoff and gain, eased, and the distance's corner, and plays a blip on the effects' bus every half second on its

@@ -1,5 +1,5 @@
-//! The save's picture in the game (`captureThumbnail` in `session.ts`'s `store`): R-20's `Thumbnails` on the game's
-//! device, asked for by the screens as a save is written and answered as a JPEG data URL (quality 0.8, as today's),
+//! The save's picture in the game: the previews' `Thumbnails` on the game's
+//! device, asked for by the screens as a save is written and answered as a JPEG data URL (quality 0.8),
 //! or as null when it was given up (no frame drew it in `thumbnail::WAIT_MS`, the page went hidden): the save then
 //! keeps the picture it had.
 

@@ -1,10 +1,10 @@
-//! The game played in the lot view (G-10): `client_game::session::Session` fed with the simulation's deliveries, the
+//! The game played in the lot view: `client_game::session::Session` fed with the simulation's deliveries, the
 //! player's keys and clicks and the frames, and what it asks for (`Effect`) performed on the bridge, the camera, the
 //! lot and the saves. The picture's read-backs the session wants in the same frame (`Seen`) are the lot view's:
 //! the camera's rays and projections, the residents' heads, the things' boxes.
 //!
-//! In a bench build the session's hooks are put up too (`HOOKS`: `__osw`, `__send`, `__world`, `__controls`...,
-//! `render-plan/hooks.md`), answered with the session's own JSON.
+//! In a bench build the session's hooks are put up too (`HOOKS`: `__osw`, `__send`, `__world`, `__controls`...),
+//! answered with the session's own JSON.
 
 use super::{LotView, residents};
 use crate::main_loop::sound;
@@ -68,7 +68,7 @@ enum Done {
     Report(Result<String, String>),
 }
 
-/// The pointer's gestures given to the session (`input.ts`' handlers in `session.ts`).
+/// The pointer's gestures given to the session.
 struct Hands<'a> {
     s: &'a mut Session,
     seen: &'a dyn Seen,
@@ -103,7 +103,7 @@ pub struct Play {
     /// The newest snapshot's header and residents' rows, copied each frame (the director and walk mode read them).
     pub snap: Rc<Snap>,
     pointer: PointerInput,
-    /// The speech and thought bubbles and Build mode's room tags over the picture (G-12), and the content they name.
+    /// The speech and thought bubbles and Build mode's room tags over the picture, and the content they name.
     pub bubbles: Bubbles,
     pub rooms: RoomTags,
     content: Rc<Content>,
@@ -111,7 +111,7 @@ pub struct Play {
     wake: Rc<dyn Fn()>,
     saves: Saves,
     pub link: Link,
-    /// Build mode's Land tab (U-07E): the land mode, what the session asked of it.
+    /// Build mode's Land tab: the land mode, what the session asked of it.
     pub land: super::land::Tab,
     /// The walls and the storey the session has in view, the resident under the marker, the thing in hand.
     pub walls: WallMode,
@@ -132,7 +132,7 @@ pub struct Play {
     sounds: u32,
     /// The world the sound last took in (`sound::Hub::set_world`), and the lot in view then.
     sound_world: Option<(Rc<World>, Option<[f64; 4]>)>,
-    /// The director's shots, walk mode's views and steers performed (G-12's counts in `__gameStats`).
+    /// The director's shots, walk mode's views and steers performed (counts in `__gameStats`).
     shots: u32,
     walk_views: u32,
     steers: u32,
@@ -142,9 +142,9 @@ pub struct Play {
     kept: Option<(f64, u32)>,
     /// Build mode's previews put on the lot: how many times, the mean and the most (ms).
     shows: (u32, f64, f64),
-    /// The residents' voices (ML-05).
+    /// The residents' voices.
     pub voices: super::voices::Voices,
-    /// The blueprints the session asked for, for Build mode's screens to keep or build (U-04, `pictures.rs`).
+    /// The blueprints the session asked for, for Build mode's screens to keep or build (`pictures.rs`).
     pub blueprint_asks: Rc<RefCell<Vec<BlueprintAsk>>>,
     /// A debug report asked for off the frame (its note), taken at the next frame.
     report_asked: Option<String>,
@@ -156,7 +156,7 @@ pub enum BlueprintAsk {
     Build(String),
 }
 
-/// A roof's height (m) over a house's top storey, at most, for a click on it (`buildingAt`).
+/// A roof's height (m) over a house's top storey, at most, for a click on it.
 const PICK_ROOF: f64 = 4.0;
 
 /// What the lot view shows the session of the picture.
@@ -337,7 +337,7 @@ impl client_audio::feed::View for HearLot<'_> {
 }
 
 /// The residents as the camera follows them (`CameraWorld`): a head while drawn, else where they stand, on the
-/// ground whatever storey's rows the simulation has them on; and the landscape's ground (`groundY`), drawn that much
+/// ground whatever storey's rows the simulation has them on; and the landscape's ground, drawn that much
 /// lower (the focus lot's pad: the datum the land and the street are drawn lower by).
 pub(super) struct Folk<'a>(
     pub Option<&'a residents::Life>,
@@ -461,7 +461,7 @@ pub(super) fn deliver(
             now,
         );
         session.autosave_thumbnail(opened.and_then(|o| o.meta.thumbnail.clone()));
-        // The director and walk mode (G-12), on the snapshot's rows the frame keeps.
+        // The director and walk mode, on the snapshot's rows the frame keeps.
         let snap = Snap::new(layout);
         let mut director = Director::new(snap.clone(), &content.socials, Box::new(super::dice));
         director.set_pace(settings.director_pace, settings.reduced_motion);
@@ -526,7 +526,7 @@ impl Play {
     }
 
     /// The game saved (`store`): the simulation's state asked for, the record written; an autosave into the older
-    /// of the game's two slots. (The picture is the opened save's: capturing one is R-20's.)
+    /// of the game's two slots. (The picture is the opened save's: capturing one is `save_picture`'s.)
     fn save(
         &mut self,
         bridge: &SimBridge,
@@ -562,11 +562,11 @@ impl Play {
 }
 
 impl LotView {
-    /// The world's sound (AU-03): the structure when it changed, then the frame's look at the lot, the residents and
+    /// The world's sound: the structure when it changed, then the frame's look at the lot, the residents and
     /// the street.
     fn hear(&mut self, g: &mut Play, now: f64) {
         use client_audio::feed::{Game, WorldView};
-        // (New game's town stage is silent: the world's sound starts in the game, as the TS's menu scene had none.)
+        // (New game's town stage is silent: the world's sound starts in the game.)
         if !sound::ready() || self.stage.is_some() {
             // (Not kept for when sound comes up: they would all play at once.)
             self.doors_heard.clear();
@@ -717,7 +717,7 @@ impl LotView {
                             },
                             repeat: *repeat,
                             editable: *editable,
-                            // (The focus is the page's until the screens' mirror has it: U-03.)
+                            // (The focus is the page's until the screens' mirror has it.)
                             on_scene: true,
                             on_button: false,
                         });
@@ -739,10 +739,10 @@ impl LotView {
             }
         }
         self.perform(&mut g, None);
-        // (Before the camera hears this event: a press Build mode took has taken the left button from it, as
-        // `setLeftDragCamera` does in the TS's own handler. Left to the frame, the press had begun a turn already and
+        // (Before the camera hears this event: a press Build mode took has taken the left button from it.
+        // Left to the frame, the press had begun a turn already and
         // the camera went round while a wall was drawn.)
-        // (Likewise a press the Land tab took: the brush strokes and the camera stays, the TS's `LandMode.press`.)
+        // (Likewise a press the Land tab took: the brush strokes and the camera stays.)
         let held = g.land.queue.borrow().held;
         if let Some(p) = g.session.build.preview()
             && (p.left_drag && !held) != (self.play.orbit.buttons.len() == 3)
@@ -786,7 +786,7 @@ impl LotView {
                 Done::Social(target, options) => g.session.social_options(target, options),
                 Done::Text(text) => g.session.reported(text),
                 Done::Report(done) => {
-                    // (`saveDebugReport`'s toasts.)
+                    // (The debug report's toasts.)
                     match &done {
                         Ok(path) => g.session.toast(&format!("Debug report saved: {path}")),
                         Err(why) => {
@@ -846,7 +846,7 @@ impl LotView {
         let speaking = self.speak(&mut g, now);
         // (The director's answers and toasts.)
         self.perform(&mut g, None);
-        // The marker over the resident looked at (`setSelectedSim`), in their mood's colour.
+        // The marker over the resident looked at, in their mood's colour.
         let head = g.selected.and_then(|id| {
             let head = self.life.as_ref()?.head(id as usize)?;
             let mood = g.session.game.people.sim(id)?.emotion.as_deref();
@@ -862,7 +862,7 @@ impl LotView {
         more || speaking || land
     }
 
-    /// The residents' voices for the frame (ML-05): whether a line is being made, written or played.
+    /// The residents' voices for the frame: whether a line is being made, written or played.
     fn speak(&mut self, g: &mut Play, now: f64) -> bool {
         let Some(content) = self.content.clone() else {
             return false;
@@ -941,7 +941,7 @@ impl LotView {
         g.rooms.update(&project);
     }
 
-    /// Build mode's previews (G-11) on the lot when they changed, its effects played, the left drag given to or
+    /// Build mode's previews on the lot when they changed, its effects played, the left drag given to or
     /// taken from the camera, the thing in hand (or just moved) hidden where it stands.
     fn build_preview(&mut self, g: &mut Play, renderer: &mut Renderer) {
         let worlds = g.session.counts.worlds;
@@ -1081,7 +1081,7 @@ impl LotView {
                     changed = true;
                 }
                 Effect::DetailTight(on) => self.watch.tight = on,
-                // (Hiding the thing in hand where it stood is Build mode's: G-11.)
+                // (Hiding the thing in hand where it stood is Build mode's.)
                 Effect::Held(id) => g.held = id,
                 Effect::HoverTile(tile) => {
                     if self.build.interact.hover != tile {
@@ -1132,9 +1132,9 @@ impl LotView {
                         (g.wake)();
                     }
                 },
-                // The town's stream and the catalog's pictures are the lot view's own builds and R-20's.
+                // The town's stream and the catalog's pictures are the lot view's own builds and the previews'.
                 Effect::StreamTown | Effect::CatalogHold(_) | Effect::CatalogAhead => {}
-                // Blueprints: the stored ones are Build mode's screens' (U-04, `pictures.rs`).
+                // Blueprints: the stored ones are Build mode's screens' (`pictures.rs`).
                 Effect::SaveBlueprint { name } => {
                     let (answer, asks, wake) = (
                         bridge.request_blueprint(g.session.game.people.home),
@@ -1160,7 +1160,7 @@ impl LotView {
         }
     }
 
-    /// The HUD's turn (U-03): the session as the HUD's game, with what the picture says (`Picture`: the camera's
+    /// The HUD's turn: the session as the HUD's game, with what the picture says (`Picture`: the camera's
     /// target and distance, the town view's blend, projections, the residents' spots, the ground's height) and the
     /// session's own read of it (`Seen`, for the town map's dots). None without a session. What the HUD asked of
     /// the session is performed with the session's frame (`play_frame`, after the interface's).
@@ -1222,8 +1222,8 @@ impl LotView {
         Some(out)
     }
 
-    /// The settings as the screens changed them, for the game being played (`applySettings`); the Shading setting
-    /// drawn from the next frame (`?look=` wins), as the TS's `configure`. Whether the picture changed.
+    /// The settings as the screens changed them, for the game being played; the Shading setting
+    /// drawn from the next frame (`?look=` wins). Whether the picture changed.
     pub fn play_settings(&mut self, settings: Settings) -> bool {
         let shading = super::look(&self.setup.page).unwrap_or(settings.shading);
         let changed = std::mem::replace(&mut self.shading, shading) != shading;
@@ -1241,7 +1241,7 @@ impl LotView {
         Some((clock.lifespan, clock.player_moves))
     }
 
-    /// Settings > Gameplay changed this game's lifespan or moving (`setLifespan`, `setPlayerMoves`).
+    /// Settings > Gameplay changed this game's lifespan or moving.
     pub fn play_set_this_game(&mut self, lifespan: Option<Lifespan>, moves: Option<bool>) {
         use client_game::state::GameControls;
         let Some(mut g) = self.game.take() else {
@@ -1258,7 +1258,7 @@ impl LotView {
         self.game = Some(g);
     }
 
-    /// A menu holds the game, or lets go of it (the shell's screens, U-06); false without a session yet.
+    /// A menu holds the game, or lets go of it (the shell's screens); false without a session yet.
     pub(super) fn play_paused(&mut self, paused: bool) -> bool {
         let Some(mut g) = self.game.take() else {
             return false;
@@ -1324,7 +1324,7 @@ impl LotView {
         stats["steers"] = g.steers.into();
         stats["walking"] = g.session.game.people.walking.into();
         stats["watching"] = g.session.game.live.watching.into();
-        // (The lot's builds give the frame a turn between their pieces, R-19: the last build's.)
+        // (The lot's builds give the frame a turn between their pieces: the last build's.)
         stats["buildTurns"] = self.build_ms.1.into();
         // (Whether the lot, the street or the plants are still being built: what `room.mjs` waits on.)
         stats["busy"] = self.busy().into();
@@ -1333,7 +1333,7 @@ impl LotView {
         Some(stats)
     }
 
-    /// The bench's run at `speed` (`benchTime.ts` `run`'s `setSpeed`): the session's, and the simulation's at once
+    /// The bench's run at `speed`: the session's, and the simulation's at once
     /// (before the run's first ticks are asked for).
     #[cfg(feature = "bench")]
     pub fn set_speed(&mut self, speed: f64) {
@@ -1348,7 +1348,7 @@ impl LotView {
         }
     }
 
-    /// Fixed-step playback's start (`restartClocks`): what moves by a clock of its own (the residents' and the
+    /// Fixed-step playback's start: what moves by a clock of its own (the residents' and the
     /// things' clips, the birds) from 0, so the same frames from the same state move the same.
     #[cfg(feature = "bench")]
     pub fn restart_clocks(&mut self) {
@@ -1424,8 +1424,7 @@ impl LotView {
                         snap.get(l.header.minute as usize).copied()
                     })))
                 }
-                // (Where a click picks them, on any storey: `Session::sim_at`. The TS's hook answers a point 0.9 m
-                // over the ground under them.)
+                // (Where a click picks them, on any storey: `Session::sim_at`.)
                 "__osw.simScreen" => Ok(json!(
                     num(0)
                         .and_then(|id| seen.sim_head(id as usize))
@@ -1539,7 +1538,7 @@ impl LotView {
                 // The game's camera posed (`__camera`, as `room.mjs` and `check.mjs` pose it): what it is then.
                 "__camera" => {
                     if let Some(pose) = args.first().filter(|p| p.is_object()) {
-                        // (The camera the player's: one watching on its own stops, as the TS's `placeCamera`.)
+                        // (The camera the player's: one watching on its own stops.)
                         s.input();
                         let o = &self.play.orbit;
                         let t = pose["target"].as_array();
@@ -1662,7 +1661,7 @@ impl LotView {
                 }
                 "__renderer.cameraInfo" => Ok(crate::hooks::renderer::camera_info()),
                 "__renderer.objectPoints" | "__renderer.keepRoof" => {
-                    Err(format!("{name}: the Rust renderer keeps no CPU copy of a model's vertices and has no roof switch (D-02 notes)"))
+                    Err(format!("{name}: the Rust renderer keeps no CPU copy of a model's vertices and has no roof switch"))
                 }
                 "__birds" => Ok(self.birds.as_ref().map_or(json!([]), |b| crate::hooks::birds_json(&b.debug()))),
                 "__birdFly" => Ok(json!(self.birds.as_mut().is_some_and(|b| {
@@ -1763,7 +1762,7 @@ impl LotView {
             let (ok, json) = match answer {
                 Ok(value) => (
                     true,
-                    // (Nothing to say is `undefined`; the hooks that answer "none" say `null`, as the TS's did.)
+                    // (Nothing to say is `undefined`; the hooks that answer "none" say `null`.)
                     if value.is_null()
                         && !matches!(
                             name,
@@ -1790,11 +1789,11 @@ impl LotView {
     }
 }
 
-/// The session's hooks on the page (`render-plan/hooks.md`: `__osw`'s members, `__send`, `__world`, `__items`,
+/// The session's hooks on the page (`__osw`'s members, `__send`, `__world`, `__items`,
 /// `__addFunds`, `__showPlot`, the controls the tools use), and six of this client's own for its checks:
 /// `__osw.session` (the state the golden trace compares, and what the HUD will show), `__osw.pick`, `__osw.key`,
 /// `__osw.click`, `__osw.openMenu`, `__osw.visible`. The renderer's (`__renderer`, `__sims`, `__content`,
-/// `__places`...) are D-02's.
+/// `__places`...) are `crate::hooks`'.
 #[cfg(feature = "bench")]
 pub const HOOKS: [&str; 82] = [
     "__sims",
@@ -1901,7 +1900,7 @@ impl Report<'_> {
         } else {
             1.0
         };
-        // (`captureThumbnail` at the canvas' CSS size times the pixel ratio, at most 2.)
+        // (The save's picture at the canvas' CSS size times the pixel ratio, at most 2.)
         let scale = ratio.min(2.0);
         let size = (
             (css_w * scale).round().max(1.0) as u32,

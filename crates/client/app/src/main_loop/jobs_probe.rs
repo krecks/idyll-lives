@@ -1,4 +1,4 @@
-//! `?probe=jobs` in a bench build: the job workers (RUST-PLAN.md A-04, `client_web::jobs`) driven through each rule
+//! `?probe=jobs` in a bench build: the job workers (`client_web::jobs`) driven through each rule
 //! in a browser with the `probe` job (`job_main.rs`), timed; the page's title says what was found, as JSON.
 //! `&idle=<ms>`: the idle stop (2000 here, `IDLE_MS` in the game).
 

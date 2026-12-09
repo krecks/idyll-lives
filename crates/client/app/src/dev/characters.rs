@@ -1,8 +1,8 @@
-//! The residents' sheets (`debug/characters.ts`, `/?dev=characters`): residents in a grid, drawn by the game's own
+//! The residents' sheets (`/?dev=characters`): residents in a grid, drawn by the game's own
 //! `Characters` with stage directions and a synthetic snapshot, to check bodies, faces, hair and clothes without a
 //! game. `Spec` is the page's layout from its flags (pure, tested natively); `Sheet` is the residents running on it.
 //!
-//! Flags as the TS page has them: `family`, `stage`, `hair`, `tops`, `skins`, `builds`, `face=moods`, `body=stand|walk`
+//! Flags: `family`, `stage`, `hair`, `tops`, `skins`, `builds`, `face=moods`, `body=stand|walk`
 //! (`moods`, `go`, `stop`, `sway=0`), `faces=all|random|ends` (`per`, `only`), `hairStyle`, `beard`, `clip`, `t`, `view`,
 //! `closeup`, `build`, `cols`, `gap`, `hairColor`, `alpha`, `beta`, `radius`, `y`, `camera=game|near`, `ground=0`, `hd=1`,
 //! `skin`, `fov`, `manual` (the page stands after its first second: `__dev.advance(s)` steps it).
@@ -168,7 +168,7 @@ fn hair_name(h: HairStyle) -> String {
         .unwrap_or_default()
 }
 
-/// `randomFace` as a record in the channels' order.
+/// A random face as a record in the channels' order.
 fn face_record(map: &std::collections::HashMap<String, f64>) -> Record<f64> {
     let mut r = Record::new();
     for c in FACE_CHANNELS {
@@ -593,7 +593,7 @@ impl Spec {
         })
     }
 
-    /// The gallery's residents for scale (`gallery.ts` `?scale`): each `(x, z, life stage, female)`, at the idle
+    /// The gallery's residents for scale (`?scale`): each `(x, z, life stage, female)`, at the idle
     /// facing `yaw`, in the gallery's plain looks (four skins and hair colours in turn), left to the snapshot (no
     /// stage directions); `still`: they stand after their first second.
     pub fn beside(people: &[(f64, f64, &str, bool)], yaw: f64, still: bool) -> Spec {
@@ -651,7 +651,7 @@ impl Spec {
         }
     }
 
-    /// The stage's light (`characters.ts`: sky 0.7, a sun of 3 from `[-0.35, -1, -0.6]`, the environment at 1).
+    /// The stage's light: sky 0.7, a sun of 3 from `[-0.35, -1, -0.6]`, the environment at 1.
     pub fn lighting() -> Lighting {
         let rgb = |r, g, b| RGB { r, g, b };
         let n = (0.35f64 * 0.35 + 1.0 + 0.6 * 0.6).sqrt();
@@ -916,7 +916,7 @@ impl Sheet {
         } else {
             return false;
         }
-        // (No contact shadows: the pages' stage draws none, `pcStage.ts`; the game's renderer does.)
+        // (No contact shadows: the pages' stage draws none; the game's renderer does.)
         residents::sync(lot, gpu, &mut self.chars, &[], self.count)
     }
 }

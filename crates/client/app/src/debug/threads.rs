@@ -1,6 +1,5 @@
-//! `__threads()` and a debug report's `threads` (`web/src/debug/threads.ts` `threadStats`): what each thread is doing.
-//! The TS's `main` (the page's thread, which drew the game) is the client's thread here, which draws and runs the
-//! interface; the page's own thread (the shell) does only events and is not measured.
+//! `__threads()` and a debug report's `threads`: what each thread is doing. `main` is the client's thread, which
+//! draws and runs the interface; the page's own thread (the shell) does only events and is not measured.
 
 use serde_json::{Value, json};
 

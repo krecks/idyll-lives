@@ -1,6 +1,6 @@
-//! `window.__townEditor` on the Rust client (bench builds; D-02's list, U-07D): what `create.mjs`'s edit session reads
+//! `window.__townEditor` on the Rust client (bench builds): what `create.mjs`'s edit session reads
 //! of the editor (`draft`, `settling`, `state`), its helpers (`bench(name, args)`: `create.mjs`'s `window.__bench`, the
-//! same functions over the plan as the TS's, worked out here where the TS imported its modules into the page), the
+//! same functions over the plan, worked out here), the
 //! frames between two calls, and the editor's own work per pointer move (`hover`).
 
 use super::{Ed, NewGame};
@@ -66,7 +66,7 @@ impl Look<'_> {
     /// stage's box, or under a panel).
     fn screen(&self, x: f64, z: f64) -> Option<Value> {
         let [sx, sy] = if self.ng.ui.step == super::Step::Streets {
-            // (Step 2: the land stage's, U-07G.)
+            // (Step 2: the land stage's.)
             let (view, (w, h)) = (&self.ng.land_stage.view, self.ng.land_stage.size());
             view.project([x, view.height_at(x, z), z], w, h)?
         } else {
@@ -229,7 +229,7 @@ impl Look<'_> {
         let layer = layer_of(d);
         let cells = unpack_uses(&layer);
         let cols = layer.cols;
-        // (A point off the grid is no cell: refused as the TS's `!dry` refuses it.)
+        // (A point off the grid is no cell: refused.)
         let cell = |x: f64, z: f64| {
             let (i, j) = ((x / USE_CELL).floor(), (z / USE_CELL).floor());
             (i >= 0.0 && j >= 0.0 && i < cols && j < layer.rows).then_some((j * cols + i) as usize)
@@ -825,7 +825,7 @@ impl NewGame {
                 }
             }
             "hover" => {
-                // The editor's own work per pointer move along the points given, as the TS's loops time `tool.hover`.
+                // The editor's own work per pointer move along the points given.
                 let pts: Vec<[f64; 2]> = args
                     .first()
                     .and_then(Value::as_array)

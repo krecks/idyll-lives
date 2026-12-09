@@ -1,6 +1,6 @@
-//! The shell's screens in the game (U-06): `client_ui::screens::shell` driven by the client's loop. On the game's own
+//! The shell's screens in the game: `client_ui::screens::shell` driven by the client's loop. On the game's own
 //! page (`/` without a probe's or the bench's keys) the main menu shows first; Continue or Load opens a stored
-//! save into the lot view (the session's stand-in until G-10), behind the loading screen; Escape pauses; the pause
+//! save into the lot view, behind the loading screen; Escape pauses; the pause
 //! menu saves, loads and quits; the game's autosave runs on the setting's timer. Pass 14 draws the interface over
 //! the game's picture (`Lot::draw_top`), its glass from the composed picture; on the menu over the backdrop alone.
 //!
@@ -51,7 +51,7 @@ const ICONS: [&str; 19] = [
     "icon.ui.speed1",
     "icon.ui.close",
     "icon.ui.trash",
-    // (New game's town editor's, U-07D.)
+    // (New game's town editor's.)
     "icon.ui.search",
     "icon.ui.blueprint",
     "icon.ui.floor",
@@ -80,7 +80,7 @@ fn param<'a>(url: &'a str, key: &str) -> Option<&'a str> {
 }
 
 /// The game's own page: the main menu first. A probe's page, the bench's scenes and the dev pages (`gallery`,
-/// `build`), and `?lot=1` (the village save's lot at once, M0's page) go straight to what they show.
+/// `build`), and `?lot=1` (the village save's lot at once) go straight to what they show.
 pub fn asked(url: &str) -> bool {
     ["probe", "bench", "gallery", "dev", "build", "lot"]
         .iter()
@@ -88,8 +88,8 @@ pub fn asked(url: &str) -> bool {
 }
 
 /// A bench page asked to keep the game's interface (`?bench=…&hud=1` or `hud=game`: `render.mjs --hud 1`): the HUD
-/// over the bench's game, no menu. The TS's bench page shows it unless `hud=0`; here only when asked for, so the
-/// other tools' bench pages stay as they were.
+/// over the bench's game, no menu. Only when asked for, so the other tools' bench
+/// pages stay as they were.
 pub fn over_bench(url: &str) -> bool {
     param(url, "bench").is_some() && matches!(param(url, "hud"), Some("1" | "game"))
 }
@@ -154,8 +154,8 @@ fn short_date(iso: &str) -> String {
         .into()
 }
 
-/// The planner over the game (`Planner.svelte`): the player's household's residents who plan their days (no
-/// babies), the household's routines, what is worn out at home (`brokenAtHome`).
+/// The planner over the game: the player's household's residents who plan their days (no
+/// babies), the household's routines, what is worn out at home.
 fn planner_view(
     b: &mut client_ui::kit::Build,
     planner: &mut Planner,
@@ -244,7 +244,7 @@ fn planner_view(
     );
 }
 
-/// What the planner asked, done on the game (`services.controls`, `actOnWish`).
+/// What the planner asked, done on the game.
 fn planner_do(session: &mut client_game::session::Session, cmd: planner::Cmd) {
     use client_game::state::{BuildTab, BuyFilter, GameControls};
     use planner::Cmd;
@@ -327,7 +327,7 @@ pub fn encode(ops: &[Op]) -> Array {
             Op::Focus(id) => Array::of2(&4.into(), &(*id).into()),
             Op::Set { node, value } => {
                 let (kind, extra): (u32, [JsValue; 5]) = match node.kind {
-                    // (A checkbox is an `<input type="checkbox">`, as the TS's: the tools look for one.)
+                    // (A checkbox is an `<input type="checkbox">`: the tools look for one.)
                     Kind::Button
                         if node
                             .attrs
@@ -429,7 +429,7 @@ enum Done {
     NewLot(Box<NewGameRequest>, Result<NewLot, String>),
     /// The main menu's picture of a New game's town, taken and kept (or not).
     StillKept,
-    /// The town file of New game's stage (its town's key; U-07B).
+    /// The town file of New game's stage (its town's key).
     StageLot(String, Result<NewLot, String>),
     /// A debug report off the game kept (where), or why not; `?debugReport=<name>` ready to open.
     Reported(Result<String, String>),
@@ -443,10 +443,10 @@ enum Done {
 /// dropped `Jobs` leaves its idle timer to fire into a dropped closure).
 type NewData = Rc<RefCell<Option<Rc<(GameData, TownJobs)>>>>;
 
-/// How long the stream pill stays once the plan is in (ms; `StreamIndicator.svelte`).
+/// How long the stream pill stays once the plan is in (ms).
 const STREAM_HIDE_MS: f64 = 4000.0;
 
-/// `streamGameData(gameDataUrls(content, assets))`: every game's files, as the lot downloads them (a model's compressed
+/// Every game's files, as the lot downloads them (a model's compressed
 /// copy, a map's GPU-ready one: `lot_view::Fetched`), streamed in the background.
 async fn stream_game_data(stream: &Stream, url: &str, assets: &str) -> Result<(), String> {
     let content = client_base::content_index::Content::new(&lot_view::content(url).await?)
@@ -481,7 +481,7 @@ pub(super) async fn kept_data(
     Ok(kept.borrow_mut().get_or_insert(made).clone())
 }
 
-/// What a New game's town is made with (`loadGameData`, `loadTemplates`), and the town worker it is made in.
+/// What a New game's town is made with, and the town worker it is made in.
 async fn new_game_data(
     url: &str,
     files: &Object,
@@ -542,7 +542,7 @@ fn locale_date(at: f64) -> String {
         .into()
 }
 
-/// Whether `content` opens `save`, asked of a sim worker of its own as the TS's `checkSave` does (the page's one
+/// Whether `content` opens `save`, asked of a sim worker of its own (the page's one
 /// may be playing): the problem it finds, or None.
 async fn check_save(
     files: &Object,
@@ -650,23 +650,23 @@ pub struct ShellUi {
     host: Host,
     prepared: Option<Box<Opened>>,
     new_data: NewData,
-    /// New game's five steps while they are up (U-07), over the menu's backdrop.
+    /// New game's five steps while they are up, over the menu's backdrop.
     setup: Option<super::setup::NewGame>,
     /// The renderer's picture size and the pixel ratio as last framed (New game's stage draws with them).
     render_ratio: ((u32, u32), f64),
-    /// A New game's town whose picture the main menu is to show (its name), and the picture being taken (G-14).
+    /// A New game's town whose picture the main menu is to show (its name), and the picture being taken.
     still_wanted: Option<String>,
     still_taking: bool,
     /// A New game's stretches as they end (ms from New game or Move in): told on the console once it is up.
     new_marks: Vec<(&'static str, f64)>,
     prepare_failed: Option<(String, f64)>,
-    /// When the menu was last shown (ms): the game is prepared a moment later, as the TS waits for the menu to settle.
+    /// When the menu was last shown (ms): the game is prepared a moment later, once the menu has settled.
     menu_since: f64,
     /// The game is held by a menu (told to the sim).
     held: bool,
     text_focused: bool,
     saves_seen: Option<u32>,
-    /// The page's downloads (A-05): the game's data streamed from the menu, which the stream pill shows.
+    /// The page's downloads: the game's data streamed from the menu, which the stream pill shows.
     stream: Stream,
     next_image: u32,
     /// A file pick waiting: its id.
@@ -680,7 +680,7 @@ pub struct ShellUi {
     /// The lot's first picture: frames since (the loading screen goes after a couple).
     since_shown: u32,
     keys: Vec<String>,
-    /// The HUD over the game (U-03): its state, what it was last built from (the game's groups' generations and the
+    /// The HUD over the game: its state, what it was last built from (the game's groups' generations and the
     /// town's choice), whether its icons were asked for, the session's pause menu as last seen.
     hud: Hud,
     hud_from: u64,
@@ -698,17 +698,17 @@ pub struct ShellUi {
     resized: ((u32, u32), f64),
     /// The last `__shell` told (bench builds), and when.
     /// The site's assets, the icons' list (the manifest's entries, once fetched), the icons asked for, and the
-    /// generations of the bubbles and room tags last laid over the game (G-12).
+    /// generations of the bubbles and room tags last laid over the game.
     assets: String,
     manifest: Manifest,
     icons_asked: std::collections::HashSet<String>,
     /// Creation's stage picture the painter has (`NewGame::creator_made`).
     creator_seen: u32,
     overlays_seen: (u64, u64, usize),
-    /// Build mode's screens (U-04): their state, whether the game is in Build mode and what they were last built
+    /// Build mode's screens: their state, whether the game is in Build mode and what they were last built
     /// from, their icons asked for, the pictures' textures as the painter last took them.
     build: BuildUi,
-    /// The planner (U-05) over the HUD, and what the session last said of it (open in Live, whose).
+    /// The planner over the HUD, and what the session last said of it (open in Live, whose).
     planner: Planner,
     planner_seen: (bool, Option<f64>),
     build_seen: (bool, bool, u64),
@@ -744,7 +744,7 @@ struct Measure {
 }
 
 impl ShellUi {
-    /// Reduce motion: the setting or the system's (the TS's `reducedMotion || matchMedia(...)`).
+    /// Reduce motion: the setting or the system's.
     pub fn reduced(&self) -> bool {
         self.system_still || self.shell.settings.reduced_motion
     }
@@ -868,7 +868,7 @@ impl ShellUi {
         };
         me.icons(ICONS.map(String::from).to_vec());
         me.still();
-        // Every game's files streamed in the background from the menu (`streamGameData`), but not on a bench page.
+        // Every game's files streamed in the background from the menu, but not on a bench page.
         if client_logic::bench_flags::bench(url.split_once('?').map_or("", |(_, q)| q)).is_none() {
             let (stream, url, assets) = (me.stream.clone(), me.url.clone(), me.assets.clone());
             wasm_bindgen_futures::spawn_local(async move {
@@ -950,8 +950,8 @@ impl ShellUi {
         let url = self.url.clone();
         let (done, wake) = (self.done.clone(), self.wake.clone());
         wasm_bindgen_futures::spawn_local(async move {
-            // None kept yet (a first visit, or only the Rust client played: it keeps none before New game): the one
-            // shipped with the game, as the TS's `FIRST_STILL` (`menu/still.jpg` at the site's root, beside `rs/`).
+            // None kept yet (a first visit, or none kept before New game): the one shipped with the game
+            // (`menu/still.jpg` at the site's root, beside `rs/`).
             let kept = match persist::load_still(&url).await {
                 Some(kept) => Some(kept),
                 None => {
@@ -1068,8 +1068,8 @@ impl ShellUi {
             self.ui.invalidate();
         }
         if input(&mut self.ui, event) {
-            // (The canvas left for the interface's mirror over it: the stage is told too, as the TS's `pointerleave`
-            // fires whatever it went onto; a tag it went onto keeps its lot hovered, `Stage::tag_hover`.)
+            // (The canvas left for the interface's mirror over it: the stage is told too, whatever it went
+            // onto; a tag it went onto keeps its lot hovered, `Stage::tag_hover`.)
             if let (
                 Input::Pointer {
                     kind: PointerKind::Leave,
@@ -1229,7 +1229,7 @@ impl ShellUi {
         });
     }
 
-    /// The page went hidden (`onLeave`): the game autosaves, at most once a minute (`LEAVE_AUTOSAVE_MS`), with the
+    /// The page went hidden: the game autosaves, at most once a minute (`LEAVE_AUTOSAVE_MS`), with the
     /// picture it had (a hidden page draws no frame).
     pub fn left(&mut self, lot: &LotView) {
         let due = js_sys::Date::now() - self.autosaved_at >= 60_000.0;
@@ -1280,8 +1280,7 @@ impl ShellUi {
 
     /// The lot view of a save opened: its game started (paused until the session shows it).
     fn lot_of(&mut self, opened: &Opened, sim: &web_sys::MessagePort) -> LotView {
-        // (The screens autosave on their own timer, below: the session's is off here until the two are one. G-10's
-        // notes.)
+        // (The screens autosave on their own timer, below: the session's is off here.)
         let settings = client_base::settings::Settings {
             autosave_minutes: 0.0,
             ..self.shell.settings.clone()
@@ -1388,8 +1387,8 @@ impl ShellUi {
         }
     }
 
-    /// On the menu: the latest save's game prepared behind it once the menu has stood a moment (`App.svelte`'s
-    /// `host.prepare`), and let go when the latest save is another or newer. Continue then only shows it.
+    /// On the menu: the latest save's game prepared behind it once the menu has stood a moment, and let go when the
+    /// latest save is another or newer. Continue then only shows it.
     fn prepare(&mut self, now: f64, lot: &mut Option<LotView>) {
         if self.shell.screen != Screen::Menu || self.setup.is_some() {
             self.menu_since = f64::INFINITY;
@@ -1453,7 +1452,7 @@ impl ShellUi {
         self.list();
     }
 
-    /// New game as its steps open (`?newgame[=<seed>]`, until U-07's five steps are in): the world step 1 opens with
+    /// New game as its steps open (`?newgame[=<seed>]`): the world step 1 opens with
     /// for the seed (a random one without), its first household offered staying in its home, moved in
     /// (`host::default_world`, `host::default_request`), then started as Move in starts it (`start_new`).
     fn new_game(&mut self, now: f64, lot: &mut Option<LotView>) {
@@ -1490,7 +1489,7 @@ impl ShellUi {
         });
     }
 
-    /// Move in (U-07's step 4 calls this with its request; `new_game` with the steps' defaults): the game prepared
+    /// Move in (step 4 calls this with its request; `new_game` with the steps' defaults): the game prepared
     /// behind the menus let go, the town's homes still for sale filled and the town file assembled in the town
     /// worker (`host::new_lot`), then its game started behind the loading screen.
     pub fn start_new(&mut self, now: f64, lot: &mut Option<LotView>, request: NewGameRequest) {
@@ -1518,7 +1517,7 @@ impl ShellUi {
                 let mut random = js_sys::Math::random;
                 let mut step =
                     |label: &'static str, value: f64| say(Done::NewStep(label, value as f32));
-                // (The machine's graphics preset picks the tier in the TS; every preset is the full town today.)
+                // (Every graphics preset is the full town.)
                 let tier = client_worldgen::people::tier_for(None);
                 host::new_lot(jobs, data, &request, tier, seed, &mut random, &mut step).await
             };
@@ -1527,7 +1526,7 @@ impl ShellUi {
         });
     }
 
-    /// `window.__townEditor.*` (bench builds): New game's town editor answers (U-07D).
+    /// `window.__townEditor.*` (bench builds): New game's town editor answers.
     #[cfg(feature = "bench")]
     pub fn editor_hook(&mut self, name: &str, args: &str) -> Result<serde_json::Value, String> {
         match &mut self.setup {
@@ -1789,7 +1788,7 @@ impl ShellUi {
                     // (A game prepared with the settings before is prepared again with these.)
                     self.unprepare(lot);
                     self.apply(renderer, prefs);
-                    // The game being played takes them too (`applySettings`): free will, super speed, the camera's
+                    // The game being played takes them too: free will, super speed, the camera's
                     // watching; the sound, the voices and the HUD read the session's. (The screens autosave on their
                     // own timer: the session's stays off, as at the game's start.)
                     if let Some(l) = lot.as_mut()
@@ -1906,10 +1905,10 @@ impl ShellUi {
                 }
                 Done::StageLot(key, made) => {
                     // (A town file for a town no longer asked for, one edited again meanwhile, starts no game: its
-                    // game would take the simulation from the one asked for, U-07D.)
+                    // game would take the simulation from the one asked for.)
                     if let Some(ng) = self.setup.as_mut().filter(|ng| ng.stage.is(&key)) {
                         match made {
-                            // (An edited town: its game started in the place of the one on screen, U-07H.)
+                            // (An edited town: its game started in the place of the one on screen.)
                             Ok(made) if ng.stage.in_place(&key) => {
                                 ng.stage.restart(&key, sim, made.lot, made.seed);
                             }
@@ -2133,7 +2132,7 @@ impl ShellUi {
                     &mut self.ui.text,
                 ),
             );
-            // Creation (U-07F): its stage, its picture to the painter, a voice's sample, its icons.
+            // Creation: its stage, its picture to the painter, a voice's sample, its icons.
             more |= ng.creator_frame(
                 now,
                 renderer,
@@ -2228,7 +2227,7 @@ impl ShellUi {
                     self.shell.progress_label = label.into();
                     self.ui.invalidate();
                 }
-                // A New game's town pictured for the main menu behind the loading screen, as the TS's `keepStill(false)`.
+                // A New game's town pictured for the main menu behind the loading screen.
                 if l.shown()
                     && self.still_wanted.is_some()
                     && !self.new_marks.is_empty()
@@ -2361,7 +2360,7 @@ impl ShellUi {
                 more = true;
             }
         }
-        // The stream pill (`streamState`: shown 4 s more once the plan is in) and the overlay's rows.
+        // The stream pill (shown 4 s more once the plan is in) and the overlay's rows.
         let st = self.stream.snapshot();
         let pill = &mut self.shell.stream;
         let (done, total) = (st.done as u32, st.total as u32);
@@ -2427,7 +2426,7 @@ impl ShellUi {
             height: size.height as f32,
             ratio: size.pixel_ratio as f32,
         };
-        // The bubbles and room tags over the game (G-12), under the screens; their icons fetched as they are named.
+        // The bubbles and room tags over the game, under the screens; their icons fetched as they are named.
         let over = (self.shell.screen == Screen::Game)
             .then(|| lot.as_ref().and_then(LotView::overlays))
             .flatten();
@@ -2452,7 +2451,7 @@ impl ShellUi {
                 self.ui.invalidate();
             }
         }
-        // Build mode's screens (U-04): their icons once, a build when what they show changed.
+        // Build mode's screens: their icons once, a build when what they show changed.
         let playing = lot
             .as_ref()
             .filter(|l| self.shell.screen == Screen::Game && l.shown());
@@ -2514,7 +2513,7 @@ impl ShellUi {
         let shown = lot.as_ref().is_some_and(LotView::shown);
         let size = [canvas.width / ui.scale(), canvas.height / ui.scale()];
         let scale = ui.scale();
-        // (`?hud=0`: the game without its HUD, as the TS's `hud=0`: the measures' baseline.)
+        // (`?hud=0`: the game without its HUD: the measures' baseline.)
         let hud_on = param(&self.url, "hud") != Some("0");
         let played = lot
             .as_mut()
@@ -2579,7 +2578,7 @@ impl ShellUi {
                         if want.0 {
                             planner.show(want.1);
                         } else if planner.open {
-                            // (An edit not yet sent goes first, as the TS's `close`.)
+                            // (An edit not yet sent goes first.)
                             planner.close(now);
                         }
                         ui.invalidate();
@@ -2944,7 +2943,7 @@ impl ShellUi {
         })
     }
 
-    /// A debug report off the game (F8 on the menu, New game's steps, the loading screen: `host.basicReport`): a
+    /// A debug report off the game (F8 on the menu, New game's steps, the loading screen): a
     /// picture of New game's stage when it is drawn, at the canvas' CSS size times the pixel ratio (at most 2).
     #[inline(never)]
     fn basic_report(&mut self, now: f64, size: &Size, renderer: &mut Renderer) {
@@ -2991,8 +2990,8 @@ impl ShellUi {
     }
 }
 
-/// The performance overlay's rows from the renderer's numbers (`PerfOverlay.svelte`'s main-thread part; the sim's,
-/// the voice's and the threads' rows come with the session, G-10).
+/// The performance overlay's rows from the renderer's numbers (the main-thread part; the sim's, the voice's
+/// and the threads' rows come with the session).
 fn perf_rows(renderer: &Renderer, ui: &Ui) -> Vec<(String, String)> {
     let s = renderer.stats();
     let row = |a: &str, b: String| (a.to_string(), b);

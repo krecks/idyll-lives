@@ -1,12 +1,11 @@
-//! The clips bench (`debug/clips.ts`, `/?dev=clips`): models side by side, each part posed by the clips of its file
-//! as the game plays them (`clipBench.ts`'s rules, `client_scene::object_motion::bench`), held at `t` for pictures.
+//! The clips bench (`/?dev=clips`): models side by side, each part posed by the clips of its file
+//! as the game plays them (`client_scene::object_motion::bench`), held at `t` for pictures.
 //! `Spec` is the page's flags and its layout (pure, tested natively); `lot_view::dev_page` places the parts.
 //!
-//! Flags as the TS page has them: `keys` (default every model whose entry has `motions`), `clip` (only that one), `t`
+//! Flags: `keys` (default every model whose entry has `motions`), `clip` (only that one), `t`
 //! (every clip held there), `cols`, `alpha`, `beta`, `radius`, `target` (a height, or x,y,z), `ground=0`, `still`.
 //! `labels=0` leaves out the names. `Bench` runs the clips on the page's clock (held with `t`) and takes the buttons
-//! (`labels.rs`): Play/Pause, Rest, Open, All clips and one a clip name, as `clips.ts`. Not here: `colors`,
-//! `renderer=webgl`, the `__clips` hooks.
+//! (`labels.rs`): Play/Pause, Rest, Open, All clips and one a clip name.
 
 use super::labels::{Kind as LabelKind, Label, Words};
 use super::query::Query;
@@ -21,7 +20,7 @@ use std::rc::Rc;
 
 /// Metres between the models, past their own sizes.
 const GAP: f64 = 0.6;
-/// The pages' lawn (`pcStage.ts` `lawn`'s default).
+/// The pages' lawn.
 pub const LAWN: &str = "#6F9A3E";
 
 /// The page's flags.
@@ -59,8 +58,8 @@ impl Spec {
         })
     }
 
-    /// The stage's light (`clips.ts` `createStage`: sky 0.6, the sun along (-0.45, -1, -0.35); `pcStage.ts`'s sun of
-    /// 3.2, its environment 0.9, the exposure 1.1).
+    /// The stage's light: sky 0.6, the sun along (-0.45, -1, -0.35), a sun of 3.2, the environment 0.9, the exposure
+    /// 1.1.
     pub fn lighting() -> Lighting {
         let rgb = |r, g, b| RGB { r, g, b };
         let n = (0.45f64 * 0.45 + 1.0 + 0.35 * 0.35).sqrt();
@@ -98,7 +97,7 @@ pub struct Benched {
 
 impl Benched {
     /// Each part's matrix at `seconds` into the bench (`solo`, `hold` as `times`; `open`: every clip at its end), and
-    /// the clip whose turn it is (`poseAll`).
+    /// the clip whose turn it is.
     pub fn pose(
         &self,
         seconds: f64,
@@ -152,12 +151,12 @@ impl Benched {
     }
 }
 
-/// The running bench (`clips.ts`): the models, the page's clock (s), the clip time held (`t`, Rest, Open; None: they
+/// The running bench: the models, the page's clock (s), the clip time held (`t`, Rest, Open; None: they
 /// run) and the clip played alone (`clip`, a name's button).
 pub struct Bench {
     pub models: Vec<Benched>,
     pub seconds: f64,
-    /// When the clock started (ms, `worker::now`; None: at the next frame), as `clips.ts`'s `started`.
+    /// When the clock started (ms, `worker::now`; None: at the next frame).
     started: Option<f64>,
     pub hold: Option<f64>,
     pub solo: Option<String>,
@@ -232,7 +231,7 @@ impl Bench {
         m.pose(self.seconds, self.solo.as_deref(), self.hold, false)
     }
 
-    /// Button `n` of `Words::buttons` pressed (`clips.ts`'s handlers): the toggle plays from the start or holds at
+    /// Button `n` of `Words::buttons` pressed: the toggle plays from the start or holds at
     /// rest, Rest holds at 0, Open at the clips' ends, a clip button plays that clip alone from the start (All clips:
     /// every clip).
     pub fn press(&mut self, n: usize) {
@@ -337,7 +336,7 @@ pub fn layout(models: &[Model], cols: Option<usize>) -> Layout {
     }
 }
 
-/// The camera's target and radius (`clips.ts`): from the front a little above, at most 0.75 m up for things on the
+/// The camera's target and radius: from the front a little above, at most 0.75 m up for things on the
 /// floor, the middle of things that all hang higher, or `target`; then, without `radius`, out until `corners` (every
 /// part's box as placed, at rest and open) are on screen clear of the buttons along the top (`aspect`: the canvas's).
 pub fn frame(

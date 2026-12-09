@@ -1,9 +1,8 @@
-//! Build mode's Land tab in the game (U-07E: `LandHost` in the lot view; today's `game/landMode.ts` over the game's
-//! renderer and bridge). The session's Land tab (`client_game::session::LandMode`) only says what the player did
-//! (`Adapter`: the tab up or put away, the pointer, undo, redo, reset); the lot view does it in its frame with
-//! `client_game::land_mode::LandMode` over a host of its own (`Host`): the land in view surveyed with the
-//! simulation's water mask, each stroke drawn on the ground as it goes and sent as a `shapeLand` command, the
-//! command's answer taken in, the brush's cursor on the land.
+//! Build mode's Land tab in the game. The session's Land tab (`client_game::session::LandMode`) only says what the
+//! player did (`Adapter`: the tab up or put away, the pointer, undo, redo, reset); the lot view does it in its frame
+//! with `client_game::land_mode::LandMode` over a host of its own (`Host`): the land in view surveyed with the
+//! simulation's water mask, each stroke drawn on the ground as it goes and sent as a `shapeLand` command, the command's
+//! answer taken in, the brush's cursor on the land.
 
 use super::LotView;
 use super::play::Play;
@@ -102,7 +101,7 @@ impl client_game::session::LandMode for Adapter {
     }
 }
 
-/// The Land tab's hooks in the game (bench builds): `__land` (`landHook.ts`), `__landDebug.settled`, and the street's
+/// The Land tab's hooks in the game (bench builds): `__land`, `__landDebug.settled`, and the street's
 /// reads `land.mjs` takes after a stroke.
 #[cfg(feature = "bench")]
 pub const HOOKS: [&str; 20] = [
@@ -305,7 +304,7 @@ type Settled = Rc<
 /// goes up and the settler makes its surface again.
 type Town = Rc<std::cell::Cell<(Option<&'static WorldStructure>, u32)>>;
 
-/// The renderer's `settleLand` for the editor on a land the town follows (`SettleFn`): the land settled under what
+/// The renderer's land settling for the editor on a land the town follows (`SettleFn`): the land settled under what
 /// the town now in `town` builds on it (`BuiltSurface::settle_cuts`), on a surface of its own made at the first earth
 /// stroke on built land (and again when the town is laid out otherwise) and given the editor's land each time (it
 /// solves itself whole again first); a copy of the surface as solved left in `out` for the ground, which takes it on
@@ -333,8 +332,8 @@ fn settler(town: Town, out: Settled) -> SettleFn {
     })
 }
 
-/// The lawn's grass in box `bx` (m) put on the land as it is now (`regroundGrass`; `colour`: a stroke done, its colours
-/// too, `recolourGrass`), at the datum it is drawn lower by (`Lowered`).
+/// The lawn's grass in box `bx` (m) put on the land as it is now (`colour`: a stroke done, its colours
+/// too), at the datum it is drawn lower by (`Lowered`).
 fn grass_again(
     lot: &mut client_render::lot::Lot,
     ground: &client_render::ground::Ground<'static>,
@@ -716,10 +715,9 @@ impl LotView {
 }
 
 impl LotView {
-    /// The viewed lot's pad moved with the land under the town (a stroke, an undo or a redo: `landUnderTown`'s
-    /// `applyDatum`): the world drawn at its new depth (the street, the ground and its pads, the water, the woods, the
-    /// lawn's grass), the lot staying at 0 on its pad, and the camera's target moved with the world so nothing jumps
-    /// (it then eases onto the ground under it).
+    /// The viewed lot's pad moved with the land under the town (a stroke, an undo or a redo): the world drawn at its
+    /// new depth (the street, the ground and its pads, the water, the woods, the lawn's grass), the lot staying at 0 on
+    /// its pad, and the camera's target moved with the world so nothing jumps (it then eases onto the ground under it).
     fn datum_moved(&mut self, renderer: &mut Renderer) {
         let (Some(street), Some(lot)) = (self.street.as_deref(), self.lot.as_mut()) else {
             return;
@@ -764,7 +762,7 @@ fn sim_wet(m: &WaterMask, x: f64, z: f64) -> bool {
     false
 }
 
-/// The scripted stroke's frame (`landHook.ts`'s `stroke` in the game): its next point stamped on the editor and drawn,
+/// The scripted stroke's frame: its next point stamped on the editor and drawn,
 /// the frames' and stamps' times; after the last, the stroke ended and its patch sent as the player's is.
 #[cfg(feature = "bench")]
 fn script_frame(
@@ -811,7 +809,7 @@ fn script_frame(
     s.stamps.push(client_web::worker::now() - t);
 }
 
-/// The land under the town moved or was taken on (`landUnderTown`; a stroke, an undo or a redo done, a lot built): the
+/// The land under the town moved or was taken on (a stroke, an undo or a redo done, a lot built): the
 /// street stands on the landscape's surface as solved now, one surface for the land and what stands on it, and plans
 /// again the chunks whose heights moved. Nothing when it stands on it already or the town is on flat land.
 pub(super) fn street_on_land(
@@ -830,7 +828,7 @@ pub(super) fn street_on_land(
     }
 }
 
-/// The street's reads in the game (bench builds; `PlayCanvasRenderer.ts`'s for `land.mjs`): the landscape's surface
+/// The street's reads in the game (bench builds, for `land.mjs`): the landscape's surface
 /// (the built land the street, the pads and the paths sit on) against the street's and the terrain as drawn.
 #[cfg(feature = "bench")]
 impl LotView {
@@ -862,7 +860,7 @@ impl LotView {
                 _ => Value::Null,
             },
             // (The ground as drawn at each point: what is built there, the terrain, and the grass's ground where a patch
-            // grows any: its plane, as the TS's `drawnAt`.)
+            // grows any: its plane.)
             _ => {
                 let lower = self.drawn_lower();
                 let tiles = self.ground.as_ref().map(|g| &g.tiles);
@@ -900,7 +898,7 @@ impl LotView {
     }
 }
 
-/// `__land` in the game (bench builds; `landHook.ts` as the Land tab puts it up): scripted strokes sent as the
+/// `__land` in the game (bench builds, while the Land tab is up): scripted strokes sent as the
 /// player's, undo and redo, the land read at a point, `simWet`.
 #[cfg(feature = "bench")]
 impl LotView {
@@ -915,7 +913,7 @@ impl LotView {
         use serde_json::{Value, json};
         let num = |i: usize| args.get(i).and_then(Value::as_f64);
         // The street's reads (`__streetBridges`, `__streetGap`, `__groundDrawn`): the landscape's surface (the built land
-        // the street, the pads and the paths sit on) against the street's and the terrain as drawn, as the TS's.
+        // the street, the pads and the paths sit on) against the street's and the terrain as drawn.
         if name.starts_with("__street") || name == "__groundDrawn" {
             return Some(Ok(self.street_read(name, args)));
         }

@@ -1,4 +1,4 @@
-//! The town's bikes and e-scooters for the lot (`pc/parkedRides.ts`'s `build`): the street leaves them out (they go off
+//! The town's bikes and e-scooters for the lot: the street leaves them out (they go off
 //! with their riders); `Contents` draws a copy of each where it stands at home off the viewed lot, hides those ridden
 //! (`Contents::hide_ridden`) and draws those left out by a place where they are (`Contents::set_away`).
 

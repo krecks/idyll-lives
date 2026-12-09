@@ -1,12 +1,12 @@
-//! New game's town stage (U-07B; today's `TownStage.svelte` over `menuScene.ts`): the step's town drawn in 3D behind
+//! New game's town stage: the step's town drawn in 3D behind
 //! the steps, framed into the view beside the side panel, the player's camera on it, lots picked by the pointer.
 //!
 //! The town on screen is the menus' town of a game of it (`LotView` with `stage` set): its town file assembled in the
 //! town worker as Move in assembles one (`host::new_lot`, the first household offered, no homes filled), its simulation
-//! started and kept paused, every lot dressed (`overview.ts`), no one about. It is made once a town is built (step 3)
+//! started and kept paused, every lot dressed, no one about. It is made once a town is built (step 3)
 //! and kept through steps 4 and 5 (the same houses: only who lives in them differs).
 //!
-//! The camera (`TownStage.svelte`): the left button turns and tilts (a click picks a lot), the middle turns and tilts,
+//! The camera: the left button turns and tilts (a click picks a lot), the middle turns and tilts,
 //! the right (or the left with Ctrl) pans with the land under the pointer; the wheel zooms towards the pointer; held
 //! W A S D or the arrows pan, Q and E turn, R and F tilt; Home frames the shot again.
 
@@ -27,9 +27,9 @@ const ZOOM_PX: f64 = 0.0015;
 /// A press that moves further than this (CSS px, across plus down) is a drag, not a click.
 const CLICK_PX: f64 = 5.0;
 /// How long the town's hover outlives the pointer leaving the canvas, for a tag to say it took the pointer (its mirror
-/// element lies on the canvas: the TS's `relatedTarget` in the tags), ms.
+/// element lies on the canvas), ms.
 const LEAVE_MS: f64 = 150.0;
-/// How long (ms) a lot stays hovered after the pointer leaves it for empty ground (`ChooseHome`'s `setHover`: crossing
+/// How long (ms) a lot stays hovered after the pointer leaves it for empty ground (crossing
 /// a little ground on the way to a tag should not drop it at once). Another lot hovered changes at once.
 const HOVER_OFF_MS: f64 = 160.0;
 /// The town is shown once its game has drawn it whole (every lot dressed, the woods baked), or this long (ms) after its
@@ -61,9 +61,9 @@ enum Drag {
 #[derive(Default)]
 pub struct Stage {
     /// (Boxed: a `LotView` is ~120 kB, and a `NewGame` holding it inline brought the client thread's 1 MB stack close
-    /// to its end in `ShellUi::frame`, D-02C.)
+    /// to its end in `ShellUi::frame`.)
     view: Option<Box<LotView>>,
-    /// The town of `key` is an edit of the one on screen, made in its game's place (`remaking`, U-07H): the town file
+    /// The town of `key` is an edit of the one on screen, made in its game's place (`remaking`): the town file
     /// to start it with once the view can take it, and how many towns the view had put on screen when it did (it is up
     /// once one more is: `LotView::remade`).
     in_place: bool,
@@ -103,19 +103,19 @@ pub struct Stage {
     left: Option<f64>,
     /// The lots tagged, by plot, and the words each tag was measured for.
     pinned: std::collections::BTreeMap<usize, u64>,
-    /// The town's lots the tags were pinned on (a lot laid again moves its tag: U-07R).
+    /// The town's lots the tags were pinned on (a lot laid again moves its tag).
     pinned_for: usize,
-    /// Behind Creation: the closer, slower shot (U-07F).
+    /// Behind Creation: the closer, slower shot.
     pub create: bool,
     /// When the pointer left the hovered lot for empty ground (`HOVER_OFF_MS`).
     hover_off: Option<f64>,
-    /// The lots lit (`menuScene.highlight`): marked (homes for sale, households offered), those of them too dear, every
+    /// The lots lit: marked (homes for sale, households offered), those of them too dear, every
     /// lot's outline; and what was lit last (the hover, the one chosen, what is marked, the wash's reach).
     pub marked: Vec<usize>,
     pub dear: Vec<usize>,
     pub outlines: bool,
     lit: Option<LitKey>,
-    /// Each lot's states as lit now and as wanted (`overview.ts`'s `level` and `target`), eased in `FADE` s; when they
+    /// Each lot's states as lit now and as wanted, eased in `FADE` s; when they
     /// were last eased (ms); whether some still move; what the lots lit steadily were drawn for (the lit key and the
     /// lots moving).
     levels: Vec<[f64; 5]>,
@@ -128,10 +128,10 @@ pub struct Stage {
 /// What the lots lit are drawn for: the hover, the one chosen, what is marked, the wash's reach, the town's lots.
 type LitKey = (Option<usize>, Option<usize>, u64, f64, usize);
 
-/// A lot lit eases to its states with this time constant (s; `overview.ts`'s `FADE`).
+/// A lot lit eases to its states with this time constant (s).
 const FADE: f64 = 0.12;
 
-/// `levels` a step `k` of the way to `targets` (`overview.ts`'s `frame`; within 0.002: there); the lots still moving
+/// `levels` a step `k` of the way to `targets` (within 0.002: there); the lots still moving
 /// and their levels, in order.
 fn ease(levels: &mut [[f64; 5]], targets: &[[f64; 5]], k: f64) -> Vec<(usize, [f64; 5])> {
     let mut moving = Vec::new();
@@ -177,7 +177,7 @@ impl Stage {
     }
 
     /// The town of `key`, edited from the one on screen, is being made in its game's place (`restart`): the one on
-    /// screen stays drawn, its camera as it is, till the edited one is up (U-07D, U-07H). With none on screen, a new
+    /// screen stays drawn, its camera as it is, till the edited one is up. With none on screen, a new
     /// game of it (`making`).
     pub fn remaking(&mut self, key: &str) {
         if self.view.is_none() || !(self.shown || self.in_place) {
@@ -191,7 +191,7 @@ impl Stage {
     }
 
     /// The town of `key` remade in place (`remaking`) shown from the editor's settled draft (`preview`: the settle's
-    /// `preview_world`) while its game starts behind it, as the TS's stage shows the settle's preview: up once the view
+    /// `preview_world`) while its game starts behind it: up once the view
     /// has taken it on in place. Nothing where the view cannot (then it is up with its game's town, as before).
     pub fn draft(&mut self, key: &str, preview: client_base::protocol_world::WorldStructure) {
         if self.in_place(key)
@@ -423,7 +423,7 @@ impl Stage {
         }
     }
 
-    /// The shot framed again, the player's turns, zoom and pan let go (`menuScene.reframe`: a chip pressed).
+    /// The shot framed again, the player's turns, zoom and pan let go (a chip pressed).
     pub fn reframe(&mut self) {
         self.home = true;
     }
@@ -459,7 +459,7 @@ impl Stage {
         }
     }
 
-    /// The land under (`x0`, `y0`) brought under (`x1`, `y1`) (`dragTown`); where either is over the sky, the level of
+    /// The land under (`x0`, `y0`) brought under (`x1`, `y1`); where either is over the sky, the level of
     /// the land under the camera's target follows instead.
     pub fn drag(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) {
         let (Some(a), Some(b)) = (self.pick(x0, y0), self.pick(x1, y1)) else {
@@ -491,7 +491,7 @@ impl Stage {
     }
 
     /// The tags of `labels` (plot, rank: its kind's place when tags compete, capped: a household's, its title and line)
-    /// laid out over the town as last framed (`menuScene.positionLabels`): clear of `blocks` (CSS px: left, top, right,
+    /// laid out over the town as last framed: clear of `blocks` (CSS px: left, top, right,
     /// bottom), the `selected` lot's and the hovered one's first, each at its size (`measure`: CSS px, measured again
     /// when its words change). Each shown tag's plot, where its stem stands (CSS px) and whether it was moved off its
     /// lot (`.edge`). `k`: the picture's pixels a CSS px (the scene lays out in the rig's: the picture's).
@@ -545,7 +545,7 @@ impl Stage {
                 selected: as_f(selected),
                 ..client_game::menu::no_highlight()
             });
-        // The lots lit, drawn again when what is lit, the wash's reach or the town (a lot laid again: U-07R) changed.
+        // The lots lit, drawn again when what is lit, the wash's reach or the town (a lot laid again) changed.
         let far = view
             .stage_radius()
             .map_or(0.0, client_render::interact::lot_lit::reach);
@@ -581,7 +581,7 @@ impl Stage {
             self.fading = true;
         }
         self.lit = Some(key);
-        // Eased towards them (`overview.ts`'s `frame`): the lots still moving drawn again each frame, the others only
+        // Eased towards them: the lots still moving drawn again each frame, the others only
         // when which lots move (or what is lit) changed.
         let now = client_web::worker::now();
         let step = 1.0 - (-((now - self.lit_at) / 1000.0).clamp(0.0, 0.25) / FADE).exp();
@@ -647,7 +647,7 @@ impl Stage {
         Some(self.rig()?.pose().radius)
     }
 
-    /// The camera as the rig wrote it last: alpha, beta, radius, its target and the view offset (U-07S's probe).
+    /// The camera as the rig wrote it last: alpha, beta, radius, its target and the view offset (for a probe).
     #[cfg(feature = "bench")]
     pub fn camera(&mut self) -> Option<[f64; 8]> {
         let c = &self.rig()?.camera;
@@ -701,9 +701,9 @@ impl Stage {
         });
         // (Made behind the making panel till shown, its frames' slices the covered ones; a town taken on in place too,
         // though drawn meanwhile: its relay's frames are longer anyway, and its street's chunks come up in a frame or
-        // two rather than ten, U-08B.)
+        // two rather than ten.)
         view.settling = !self.shown;
-        // (A town remade in place is up once the view has made the new world's lot, U-07H.)
+        // (A town remade in place is up once the view has made the new world's lot.)
         // (Or its draft, its game still starting behind it.)
         let up = match (self.in_place, self.drafted.or(self.restarted)) {
             (false, _) => view.shown(),
@@ -733,7 +733,7 @@ impl Stage {
                 None => Shot::World(frame.clone()),
             },
         };
-        // (The same shot asked again is ignored by the scene; a glide of 1.6 s, as `menuScene.shoot`'s.)
+        // (The same shot asked again is ignored by the scene; a glide of 1.6 s.)
         if self.frame.as_ref() != Some(&frame) || !self.framed || self.shot.as_ref() != Some(&shot)
         {
             self.scene.shoot(shot.clone(), 1.6, !self.framed);
