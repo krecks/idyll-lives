@@ -66,8 +66,8 @@ use crate::town_types::{
     SlotKind, Templates, Unplaced, VillagesLeft, WorldInfo, bounds_of, plot_rect,
 };
 use crate::world::{
-    WaterKind, WildBoxes, WorldSpec, WorldStep, avenue_name, place_of, spec_of,
-    street_names, world_name, world_tagline,
+    WaterKind, WildBoxes, WorldSpec, WorldStep, avenue_name, place_of, spec_of, street_names,
+    world_name, world_tagline,
 };
 use crate::world_options::PartialWorldOptions;
 
