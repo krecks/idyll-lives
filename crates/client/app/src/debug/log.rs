@@ -1,7 +1,7 @@
-//! The client thread's recent warnings and errors (`web/src/debug/log.ts`), for debug reports and the dev play log:
+//! The client thread's recent warnings and errors, for debug reports and the dev play log:
 //! `console.warn` and `console.error` of this thread wrapped (every `web_sys::console` call of the client goes through
 //! them), its uncaught errors and rejected promises, and the client's own fatal error (`main_loop::fatal`). The page's
-//! and the other workers' consoles are their own: the sim's failures reach the client as its errors (A-03).
+//! and the other workers' consoles are their own: the sim's failures reach the client as its errors.
 
 use client_web::worker;
 use js_sys::{Array, Function, Reflect};
@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use std::cell::RefCell;
 use wasm_bindgen::prelude::*;
 
-/// Entries kept, and the longest text kept of one (the TS's).
+/// Entries kept, and the longest text kept of one.
 const MAX_ENTRIES: usize = 200;
 const MAX_TEXT: usize = 2000;
 

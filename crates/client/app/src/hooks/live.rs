@@ -1,5 +1,5 @@
-//! `__sims`, `__cars`, `__lights` (`web/src/debug/sims.ts`, `game/session.ts:1225`): the residents, cars and signal
-//! heads as the newest snapshot shows them. Plain functions of the snapshot, its layout, the content and the views.
+//! `__sims`, `__cars`, `__lights`: the residents, cars and signal heads as the newest snapshot shows them. Plain
+//! functions of the snapshot, its layout, the content and the views.
 
 use client_base::content_index::Content;
 use client_base::protocol_ui::SimView;
@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 const POSES: [&str; 3] = ["stand", "sit", "lie"];
 
-/// `liveSims`: every resident in the snapshot.
+/// Every resident in the snapshot.
 pub fn sims(
     snap: &[f32],
     layout: &SnapshotLayout,
@@ -78,7 +78,7 @@ pub fn sims(
     Value::Array(out)
 }
 
-/// The rows a count in the header says, as many as lie inside the snapshot (the TS read past it as NaN).
+/// The rows a count in the header says, as many as lie inside the snapshot.
 fn rows(snap: &[f32], count: f64, base: f64, stride: f64) -> usize {
     let said = snap.get(count as usize).map_or(0, |&n| n as usize);
     said.min(
@@ -153,9 +153,9 @@ mod tests {
         }
     }
 
-    /// `goldens/live.ts`: the TS's answers for a hand-made snapshot, with the shipped content.
+    /// `goldens/live.json`: the answers recorded for a hand-made snapshot, with the shipped content.
     #[test]
-    fn sims_cars_and_lights_equal_the_tss() {
+    fn sims_cars_and_lights_match_the_golden() {
         let g: Value = serde_json::from_str(include_str!("../../goldens/live.json")).unwrap();
         let layout = read_layout(&g["layout"].to_string()).unwrap();
         let snap: Vec<f32> = g["snap"]

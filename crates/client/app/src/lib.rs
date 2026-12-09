@@ -1,4 +1,4 @@
-//! The Rust client's module (RUST-PLAN.md 1.1): game layer, interface and renderer in the client worker. Entries:
+//! The client's module: game layer, interface and renderer in the client worker. Entries:
 //! `client_main` (the client: in its worker, or on the main thread) and `job_main` (a job worker, in `job_main.rs`).
 //! The generated worker scripts (`cargo client-loader`) call them with their first message once the shell's compiled
 //! module is in.

@@ -1,11 +1,11 @@
-//! `__renderer`'s members (`RendererDebugHooks`, `web/src/render/types.ts`): plain data about what the lot draws,
-//! as JSON. The TS hung them on an engine object; here each is a hook of its own (`__renderer.objectClips`...).
+//! `__renderer`'s members: plain data about what the lot draws, as JSON, each a hook of its own
+//! (`__renderer.objectClips`...).
 
 use client_scene::model_entry::Motions;
 use client_scene::objects::LotObjects;
 use serde_json::{Value, json};
 
-/// `objectClips(id)`: `[name, {kind, time, duration}][]` (the TS's Map as entries), null when it has none.
+/// `objectClips(id)`: `[name, {kind, time, duration}][]`, null when it has none.
 pub fn object_clips(objects: &LotObjects, id: f64) -> Value {
     objects.motion.clips_of(id).map_or(Value::Null, |clips| {
         clips

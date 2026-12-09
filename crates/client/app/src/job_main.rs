@@ -1,10 +1,10 @@
-//! A job worker (RUST-PLAN.md 1.1, A-04): the client's module again, started by `client_web::jobs::Jobs` on need. It
+//! A job worker: the client's module again, started by `client_web::jobs::Jobs` on need. It
 //! reads the content blob once, then runs the jobs its port brings, in turn: each answered by id, cancelled at its
 //! next pass once its flag is set (`client_web::jobs::Pass`). A panic says which job it was on before the instance
 //! goes (the client sends the jobs behind to a fresh worker).
 //!
-//! The jobs by kind are in `run`: the packages that own them add theirs (town jobs G-09, the land's render data
-//! S-07, sound synthesis AU).
+//! The jobs by kind are in `run`: the packages that own them add theirs (town jobs, the land's render data, sound
+//! synthesis).
 
 use client_base::content_index::Content;
 use client_web::jobs::{self, Ask, Pass, Ran, Reply, Stop};
@@ -35,7 +35,7 @@ fn run(kind: &str, pass: &mut Pass, input: &[u8]) -> Result<Vec<u8>, Stop> {
         "sound" => sound(input),
         "town" => client_game::jobs::work(pass, input),
         "town-templates" => client_game::jobs::keep_templates(pass, input),
-        // (A big world's grass field's land part, while the client builds the rest of the lot: U-07T.)
+        // (A big world's grass field's land part, while the client builds the rest of the lot.)
         "land-grass" => client_scene::nature::render_data::grass_job(input).map_err(Stop::Failed),
         "land-shade" => client_render::ground::shade_job(input).map_err(Stop::Failed),
         // (A lot's model files, read while the client builds the rest of the lot.)
@@ -49,7 +49,7 @@ fn run(kind: &str, pass: &mut Pass, input: &[u8]) -> Result<Vec<u8>, Stop> {
     }
 }
 
-/// A sound made (AU-03): `input` is the context's sample rate (an f32, little-endian) and the sound's key
+/// A sound made: `input` is the context's sample rate (an f32, little-endian) and the sound's key
 /// (`client_audio::made::Want`); the answer its channels as `Want::made_bytes` writes them.
 fn sound(input: &[u8]) -> Result<Vec<u8>, Stop> {
     let (rate, key) = input

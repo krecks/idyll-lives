@@ -1,16 +1,16 @@
-//! Perf spans and allocation counters (`web/src/debug/perf.ts`, `memtrace.ts`). A span is a name, a start (ms on the
+//! Perf spans and allocation counters. A span is a name, a start (ms on the
 //! worker's clock) and a length; `__perfReport().entries` lists them with the job workers' (`client_web::jobs`), and
-//! `slowest` those over 20 ms. The counting allocator replaces `memtrace`: typed-array wrapping has no meaning in
-//! wasm, every allocation passes the allocator, so it counts them all (`__memCensus().alloc`).
+//! `slowest` those over 20 ms. Every allocation passes the counting allocator, so it counts them all
+//! (`__memCensus().alloc`).
 
 use serde_json::{Value, json};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
-/// Spans kept, the newest (the TS kept 500).
+/// Spans kept, the newest.
 const MAX: usize = 500;
-/// Spans at or over this are `slowest` (the TS's 20 ms).
+/// Spans at or over this are `slowest`.
 const SLOW_MS: f64 = 20.0;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -37,7 +37,7 @@ pub fn record(name: &str, start: f64, ms: f64, detail: Option<String>) {
     }
     SPANS.with(|s| {
         let mut s = s.borrow_mut();
-        // (The newest kept, the oldest let go: the TS's `entries.shift()`.)
+        // (The newest kept, the oldest let go.)
         if s.len() >= MAX {
             s.remove(0);
         }
