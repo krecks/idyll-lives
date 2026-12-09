@@ -779,3 +779,52 @@ impl Track {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Track;
+
+    /// The angle in degrees between two unit quaternions (q and -q are one turn).
+    fn turn(a: &[f64], b: &[f64]) -> f64 {
+        let d: f64 = a.iter().zip(b).map(|(x, y)| x * y).sum();
+        2.0 * d.abs().min(1.0).acos().to_degrees()
+    }
+
+    #[test]
+    fn a_track_is_read_between_its_keys() {
+        let half = std::f64::consts::FRAC_1_SQRT_2;
+        let still = [0.0, 0.0, 0.0, 1.0];
+        let quarter = [0.0, half, 0.0, half];
+        let turn_to = Track {
+            times: vec![0.0, 1.0],
+            keys: vec![still.to_vec(), quarter.to_vec()],
+            step: false,
+        };
+        let at = |t: f64| turn_to.at(t, true).unwrap();
+        // Along the arc: halfway is half the turn, a quarter of the way leaves three quarters of it.
+        assert!((turn(&still, &at(0.5)) - 45.0).abs() < 1e-9);
+        assert!((turn(&at(0.25), &at(1.0)) - 67.5).abs() < 1e-9);
+        // Held before the first key and after the last.
+        assert_eq!(at(-1.0), still);
+        assert_eq!(at(2.0), quarter);
+        assert!(turn(&quarter, &[0.0, -half, 0.0, -half]) < 1e-6);
+
+        let slide = Track {
+            times: vec![1.0, 2.0, 4.0],
+            keys: vec![vec![0.0], vec![1.0], vec![5.0]],
+            step: false,
+        };
+        assert_eq!(slide.at(3.0, false), Some(vec![3.0]));
+        let held = Track {
+            step: true,
+            ..slide
+        };
+        assert_eq!(held.at(3.0, false), Some(vec![1.0]));
+        let none = Track {
+            times: Vec::new(),
+            keys: Vec::new(),
+            step: false,
+        };
+        assert_eq!(none.at(0.0, false), None);
+    }
+}
