@@ -773,7 +773,7 @@ impl ShellUi {
             .await
             .map_err(|e| format!("the interface's font {font_url}: {e:?}"))?;
         let text = crate::browser_text::text(font).ok_or("the interface's font is not a font")?;
-        let painter = Painter::new(gpu, false).await;
+        let painter = Painter::new(gpu, false);
         link.to_shell(&ToShell::Aria(Array::of1(&Array::of3(
             &2.into(),
             &font_url.as_str().into(),

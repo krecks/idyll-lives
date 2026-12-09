@@ -119,8 +119,7 @@ const ROOTS: [&str; 6] = [
     "sim-worker",
 ];
 
-/// The crates (not ours) that the wasm modules depend on, as built for wasm32; the carried `patches/` copies
-/// (wgpu) count as not ours.
+/// The crates (not ours) that the wasm modules depend on, as built for wasm32.
 fn rust_crates(root: &Path) -> Result<Vec<Package>, String> {
     let metadata = |offline: bool| {
         let mut args = vec!["metadata", "--format-version", "1", "--locked"];
@@ -207,7 +206,7 @@ fn rust_crates(root: &Path) -> Result<Vec<Package>, String> {
             continue;
         };
         let manifest = p["manifest_path"].as_str().unwrap_or("");
-        if p["source"].is_null() && !manifest.contains("/patches/") {
+        if p["source"].is_null() {
             continue;
         }
         let name = p["name"].as_str().unwrap_or("").to_string();

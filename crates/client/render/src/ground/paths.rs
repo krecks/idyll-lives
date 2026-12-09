@@ -689,7 +689,7 @@ impl Painter {
                     wgpu::ColorWrites::empty()
                 },
             })];
-            device.create_render_pipeline_async(&wgpu::RenderPipelineDescriptor {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("paths"),
                 layout: Some(&main),
                 vertex: wgpu::VertexState {
@@ -741,7 +741,7 @@ impl Painter {
                 cache: None,
             })
         });
-        let mip = device.create_render_pipeline_async(&wgpu::RenderPipelineDescriptor {
+        let mip = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("paths mip"),
             layout: Some(&mips),
             vertex: wgpu::VertexState {
@@ -766,11 +766,11 @@ impl Painter {
         let fill = async move {
             let [a, b, c, d, e, f, g, h, i] = made;
             let pipes = Pipes {
-                direct: [a.await, b.await],
-                stencil: [c.await, d.await],
-                cover: [e.await, f.await],
-                clip: [g.await, h.await, i.await],
-                mip: mip.await,
+                direct: [a, b],
+                stencil: [c, d],
+                cover: [e, f],
+                clip: [g, h, i],
+                mip,
                 layout,
                 mip_layout,
             };

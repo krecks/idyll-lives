@@ -55,7 +55,7 @@ What each release tool does, in more words than the table above:
   `Cargo.lock`. It prints it and fails if they differ (CI runs this; with `--locked` everywhere, a
   stale lock would fail the build anyway). `cargo release-version 0.3.0` sets all of them.
 - **`cargo licenses`** — the site's `THIRD-PARTY-LICENSES.txt` (`cargo site`): the Rust crates in the
-  client's six wasm modules (the carried `patches/wgpu` included; `cargo metadata --locked --offline`),
+  client's six wasm modules (`cargo metadata --locked --offline`),
   the Inter font (shipped as a file, its licence beside it), the texts kept in [`crates/dev/texts/`](../dev/texts/)
   (TalkingHead's, whose expressions are adapted in code) and the licences of the voice model, the dictionary and the language model,
   each text once. The build fails if a licence text is missing; its test checks the kept texts.

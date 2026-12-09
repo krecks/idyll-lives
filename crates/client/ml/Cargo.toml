@@ -26,7 +26,7 @@ wasm-bindgen = "=0.2.130"
 serde.workspace = true
 serde_json.workspace = true
 
-# As client-render: WebGPU only on the web, the patched copy (OD-3; `subgroups` reductions).
+# As client-render: WebGPU only on the web.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 client-web = { path = "../web" }
 # The bench pages and ML worker entry (spike/web.rs): fetch, streams, workers, messages.

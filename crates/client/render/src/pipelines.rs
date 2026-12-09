@@ -2,16 +2,16 @@
 //!
 //! `build.rs` assembles the WGSL under `src/wgsl/` and generates the table from the `//@` rows the files carry: one
 //! row a (surface, pass), with its vertex format, blend, cull and depth state; the sample count and the scene's
-//! format come from the session's preset (`Key`). A set is made in one go with `createRenderPipelineAsync` through
-//! the carried wgpu patch: the first view's rows first, the rest after (behind the loading cover), so nothing is
-//! made in a drawn frame. A pipeline asked for before it is ready is made at once and counted (`made_in_play`). A
-//! preset change starts a new set while the old one draws. Pipelines are keyed by state and layout shape only.
+//! format come from the session's preset (`Key`). A set is made in one go: the first view's rows first, the rest
+//! after (behind the loading cover), so nothing is made in a drawn frame (the browser compiles them in its GPU
+//! process; the first frame that draws one waits for it). A pipeline asked for before it is ready is made at once
+//! and counted (`made_in_play`). A preset change starts a new set while the old one draws. Pipelines are keyed by
+//! state and layout shape only.
 
 use crate::device::{Gpu, wgpu};
 use client_base::quality::QualitySettings;
 use std::cell::RefCell;
 use std::future::Future;
-use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -690,8 +690,6 @@ type Order = (bool, usize, bool);
 /// How a set is made.
 #[derive(Clone, Copy, Default)]
 pub struct How {
-    /// One at a time, to measure what one costs (never in play).
-    pub serial: bool,
     /// Each pipeline made, with its phase (`?diag=shaders`).
     pub log: Option<fn(&str)>,
     /// Not 0: every stand-in compiles to new code (a cold measure on a machine whose driver cache has them).
@@ -706,7 +704,7 @@ impl Set {
         key: Key,
         how: How,
     ) -> (Set, impl Future<Output = ()> + 'static) {
-        let How { serial, log, salt } = how;
+        let How { log, salt } = how;
         let device = gpu.device.clone();
         let now = gpu.hooks.now;
         let t0 = now();
@@ -756,33 +754,26 @@ impl Set {
             log,
         };
         let (modules, layouts) = (set.modules.clone(), set.layouts.clone());
-        let issue = move |&(_, i, render): &Order| -> Pin<Box<dyn Future<Output = Made>>> {
+        let issue = move |&(_, i, render): &Order| -> Made {
             if render {
-                let f = describe(&RENDER[i], &key, &modules, &layouts, |d| {
-                    device.create_render_pipeline_async(d)
-                });
-                Box::pin(async move { Made::Render(i, f.await) })
+                Made::Render(
+                    i,
+                    describe(&RENDER[i], &key, &modules, &layouts, |d| {
+                        device.create_render_pipeline(d)
+                    }),
+                )
             } else {
-                let f = describe_compute(&COMPUTE[i], &modules, &layouts, |d| {
-                    device.create_compute_pipeline_async(d)
-                });
-                Box::pin(async move { Made::Compute(i, f.await) })
+                Made::Compute(
+                    i,
+                    describe_compute(&COMPUTE[i], &modules, &layouts, |d| {
+                        device.create_compute_pipeline(d)
+                    }),
+                )
             }
         };
         let fill = async move {
-            // Every creation is issued before the first is awaited: the browser compiles them in parallel.
-            let mut pending: Vec<_> = if serial {
-                Vec::new()
-            } else {
-                order.iter().map(&issue).collect()
-            };
-            slots.borrow_mut().progress.issue_ms = now() - t0;
-            for (n, o) in order.iter().enumerate() {
-                let made = if serial {
-                    issue(o).await
-                } else {
-                    pending[n].as_mut().await
-                };
+            for o in &order {
+                let made = issue(o);
                 let mut s = slots.borrow_mut();
                 let name = match made {
                     Made::Render(i, p) => {
@@ -810,6 +801,7 @@ impl Set {
                     p.all_ms = Some(now() - t0);
                 }
             }
+            slots.borrow_mut().progress.issue_ms = now() - t0;
         };
         (set, fill)
     }

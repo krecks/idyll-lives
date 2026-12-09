@@ -129,7 +129,7 @@ impl Overlay {
         let text = crate::browser_text::text(font).ok_or("the labels' font is not a font")?;
         Ok(Overlay {
             ui: Ui::new(text),
-            painter: Painter::new(gpu, false).await,
+            painter: Painter::new(gpu, false),
             words: Words::default(),
             places: Vec::new(),
             generation: 0,

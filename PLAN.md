@@ -38,7 +38,7 @@ A home-building game with a living simulation that runs entirely in the browser:
 ### Startup performance
 - The renderer (device, pipelines, cached meshes, landscape) is owned by a long-lived game host and reused across sessions; sessions only swap world contents.
 - The latest save is prepared in the background once the main menu has settled, so Continue is a fade. A new game fetches every file the viewed house needs on its loading screen before the world is built; the rest of the town and the catalog stream in the background (`crates/client/logic/src/stream_plan.rs`).
-- The content, house templates and manifests arrive in one `bundle.json`; the service worker keeps the build's hashed files for returning players. Pipelines are created asynchronously (the carried wgpu patch) while the player is still in a menu.
+- The content, house templates and manifests arrive in one `bundle.json`; the service worker keeps the build's hashed files for returning players. Pipelines are created while the player is still in a menu.
 
 ### Languages
 The game is **English only for now; other languages will follow, for text and for the resident voices.** Until then, new work keeps translation possible:
@@ -188,7 +188,6 @@ idyll-lives/
 │  ├─ art/             # the item models: cargo art and its families (nature, outside, packs, rooms, things, wet)
 │  ├─ bench/           # ll-bench: the browser benches (cargo webbench), Chromium over CDP
 │  └─ tools/           # ll-tools: the Rust tools behind the cargo aliases in .cargo/config.toml
-├─ patches/wgpu/       # the carried wgpu patch (async pipeline creation, subgroups on the web)
 ├─ web/
 │  ├─ public/content/  # gameplay data: needs, objects, careers, houses, voice lines (JSON)
 │  └─ public/assets/   # asset manifest, models, textures, icons, packs, CREDITS.md

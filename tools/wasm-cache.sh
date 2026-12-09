@@ -24,8 +24,8 @@ mode=build
 if [ "${1:-}" = key ]; then mode=key; shift; fi
 pkg=${1:?usage: tools/wasm-cache.sh [key] client|shell|sw|audio|ml|simworker}
 profile=${LL_RS_PROFILE:-release} features='' bindgen=1
-# (Everything the client and the model runtime are built from: the client crates, their path dependencies, the wgpu patch.)
-client_inputs="crates/client crates/sound crates/voice crates/sim-core/src crates/sim-core/Cargo.toml patches"
+# (Everything the client and the model runtime are built from: the client crates and their path dependencies.)
+client_inputs="crates/client crates/sound crates/voice crates/sim-core/src crates/sim-core/Cargo.toml"
 case "$pkg" in
   client) crate=client inputs=$client_inputs features=${LL_RS_FEATURES:-} ;;
   shell) crate=client-shell inputs="crates/client/shell crates/client/web" ;;
