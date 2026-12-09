@@ -1,8 +1,8 @@
-//! Job workers (RUST-PLAN.md 1.1, 1.2; A-04; the TS `core/lazyWorker.ts`): a worker running `client.wasm` again with
+//! Job workers: a worker running `client.wasm` again with
 //! the entry `job_main`, started when it is first asked something and stopped once it has had nothing to do for a
 //! while, its answers matched to its asks by id.
 //!
-//! What differs from the TS: there is no page fallback (no worker can run, or one broke: every ask fails with
+//! There is no page fallback (no worker can run, or one broke: every ask fails with
 //! `JobError::Broken`). An ask is cancelled by a flag the worker reads between a job's passes (`Pass::step`), not
 //! by stopping the worker, so the worker keeps what it holds (content, what was posted, what its jobs made) and the
 //! asks behind go on in it. Dropping an `Answer` cancels it: newest wins by replacing the one held. A worker that
@@ -910,8 +910,7 @@ impl Jobs {
 
 #[cfg(test)]
 mod tests {
-    //! `lazyWorker.test.ts`, case for case (RUST-PLAN.md A-04: no page fallback, a cancel by flag; how each case maps:
-    //! `render-plan/notes/A-04.md`).
+    //! The job workers' cases: start on demand, stop when idle, no page fallback, a cancel by flag.
     use super::*;
     use std::cell::Cell;
 

@@ -1,6 +1,6 @@
-//! The audio worklet's two ends (RUST-PLAN.md 1.1, 1.2): `connect` makes the mixer's node on a context (the main
+//! The audio worklet's two ends: `connect` makes the mixer's node on a context (the main
 //! thread owns the `AudioContext`), and `Ring` and `Stage` feed it from any thread that holds their
-//! `SharedArrayBuffer`s (the client worker, once A-02 posts them there).
+//! `SharedArrayBuffer`s.
 //!
 //! The ring: a header of i32 words, then `CAP` records of 16 bytes (`audio-engine`'s `wire`). The producer writes
 //! records and then `WRITTEN` (a count that wraps); the processor copies what is new into the engine with one
@@ -117,8 +117,8 @@ impl Ring {
 }
 
 /// The producer's end of the stage.
-/// shortcut: written once front to back, never reused; fine for a spike's sounds, AU-02 reuses what the engine
-/// has taken.
+/// shortcut: written once front to back, never reused; reuse what the engine has taken once
+/// a sound outgrows it.
 pub struct Stage {
     data: Float32Array,
     used: u32,
@@ -172,7 +172,7 @@ pub struct Output {
     pub stage: Stage,
 }
 
-/// The context the game plays in: `latencyHint: "interactive"` (as today's `new AudioContext()`).
+/// The context the game plays in: `latencyHint: "interactive"`.
 pub fn context() -> Result<AudioContext, JsValue> {
     let options = AudioContextOptions::new();
     options.set_latency_hint(&"interactive".into());

@@ -1,5 +1,5 @@
-//! The sim link's browser side (RUST-PLAN.md 1.2): the shared snapshot's triple buffer, and the form its messages
-//! take on the port. A port of web/src/core/snapshot.ts:221-299 (A-03).
+//! The sim link's browser side: the shared snapshot's triple buffer, and the form its messages
+//! take on the port.
 //!
 //! The shared snapshot is a triple buffer: three slots, each the Int32 number of the sim step it shows (padded) and
 //! then the snapshot's floats. The writer (the sim worker) fills a slot of its own, the reader (the client) copies

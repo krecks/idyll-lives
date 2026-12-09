@@ -1,4 +1,4 @@
-//! `localStorage` from the client's thread (RUST-PLAN.md 1.2): it is main-thread only, so the shell posts a snapshot
+//! `localStorage` from the client's thread: it is main-thread only, so the shell posts a snapshot
 //! at start and every other tab's change (`ToClient::Storage`), and does the client's writes (`ToShell::StorageSet`,
 //! `StorageRemove`). A write the browser refuses (full, blocked) comes back as `ToClient::StorageRefused` with what
 //! is stored now, so the copy here never holds what the browser does not.

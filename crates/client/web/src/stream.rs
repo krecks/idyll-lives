@@ -1,4 +1,4 @@
-//! The order in which assets download (port of web/src/assets/stream.ts, A-05). Loads someone is waiting for (the
+//! The order in which assets download. Loads someone is waiting for (the
 //! viewed lot, the model in hand, catalog pictures) run at once; files fetched ahead of time (`prefetch`, or a
 //! `background` load) wait until none of those is running and go two at a time, so they never hold up what is on
 //! screen. A plan (`plan`) says what this session will fetch, so the HUD can show the streamed share.

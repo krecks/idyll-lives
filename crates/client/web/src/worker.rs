@@ -1,4 +1,4 @@
-//! Threads, and what crosses between the shell and the client (RUST-PLAN.md 1.1, 1.2).
+//! Threads, and what crosses between the shell and the client.
 //!
 //! The client runs in the client worker, or on the main thread beside the shell (`?thread=main`): the same module
 //! started by the same generated script, which calls `client_main` with its first message. That message is the
@@ -152,7 +152,7 @@ pub enum ToClient {
     ReducedMotion(bool),
     /// The page had its first gesture: sound may start.
     Activated,
-    /// The shell's audio context is made and the mixer's node connected (RUST-PLAN.md 1.2, AU-03): the ring and
+    /// The shell's audio context is made and the mixer's node connected: the ring and
     /// the stage (`audio`'s, both `SharedArrayBuffer`s) the client writes records and samples into, and the context's sample rate. The
     /// context's state and latency are in the ring's header (`audio::CTX`, `LATENCY`).
     Sound {
@@ -187,7 +187,7 @@ pub enum ToShell {
         isolated: bool,
         worker: bool,
     },
-    /// What the shell decides inside its DOM handlers (RUST-PLAN.md 1.2a): the keys whose default it prevents
+    /// What the shell decides inside its DOM handlers: the keys whose default it prevents
     /// (`KeyboardEvent.key` values, with `Ctrl+` before one that needs Ctrl or Cmd) and whether a text field of
     /// the interface has the focus (then none is prevented).
     Rules {

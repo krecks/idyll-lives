@@ -1,5 +1,5 @@
-//! Pictures encoded by the browser (R-20): the save's picture as a JPEG data URL through an `OffscreenCanvas` (in
-//! the client worker or on the main thread alike), as today's `toDataURL('image/jpeg', 0.8)`.
+//! Pictures encoded by the browser: the save's picture as a JPEG data URL through an `OffscreenCanvas` (in
+//! the client worker or on the main thread alike).
 
 use wasm_bindgen::{Clamped, JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;

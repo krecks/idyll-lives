@@ -1,5 +1,5 @@
-//! The browser's own text (U-11D): an `OffscreenCanvas`'s 2D context (in the client worker or on the main thread alike)
-//! measuring and rasterising the faces the TS takes from the system (`system-ui`, `ui-monospace`) and the letters its
+//! The browser's own text: an `OffscreenCanvas`'s 2D context (in the client worker or on the main thread alike)
+//! measuring and rasterising the faces the interface takes from the system (`system-ui`, `ui-monospace`) and the letters its
 //! face lacks, as Chrome draws them (`client-ui`'s `text::Browser`).
 
 use wasm_bindgen::{JsCast, JsValue};

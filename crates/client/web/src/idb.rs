@@ -1,8 +1,7 @@
-//! The save slots' IndexedDB (RUST-PLAN.md 1.6 "Saves"), as `web/src/persistence/saves.ts` keeps them, so both
-//! clients read the same saves: database `open-sims-wasm` version 2, store `saves` (whole records) and `meta` (the
+//! The save slots' IndexedDB: database `open-sims-wasm` version 2, store `saves` (whole records) and `meta` (the
 //! same without `data`, so lists never read a game), key path `id`. One connection, dropped when the browser closes
 //! it or another tab needs a newer version (then opened again on the next call); an open that another tab blocks is
-//! refused with the TS's words. A transaction's result comes only once it has committed (a write that fails to
+//! refused (`BLOCKED`). A transaction's result comes only once it has committed (a write that fails to
 //! commit, storage full, is an error), and a transaction on a connection closed under it is tried again once.
 //!
 //! IndexedDB is on every thread: this runs in the client worker (and on the main thread with `?thread=main`).
@@ -20,7 +19,7 @@ use web_sys::{
     IdbTransaction, IdbTransactionMode,
 };
 
-/// An open an older tab blocks (it holds the saves and never lets go), as the TS says it.
+/// An open an older tab blocks (it holds the saves and never lets go).
 pub const BLOCKED: &str =
     "Your saves are open in another tab of Idyll Lives. Close it to see them here.";
 
