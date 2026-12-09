@@ -739,37 +739,3 @@ fn seed_thrown_on_the_lawn_brings_the_ground_birds_down_round_it_and_they_stay_b
     assert!(near(&birds) < most);
     birds.dispose();
 }
-
-/// `cargo test --release -p client-scene --lib birds_timing -- --ignored --nocapture`: the cost of a frame of the birds
-/// (28 birds, the day's frames, the recording view).
-#[test]
-#[ignore]
-fn birds_timing() {
-    let lot = lot();
-    let (mut birds, _) = birds_with(numbers(9), false);
-    let _ = birds.set_quality(BirdQuality {
-        count: 40.0,
-        range: 50.0,
-    });
-    birds.set_habitat(lot.habitat(lot.all(), 8.0));
-    let mut f = frame(
-        [26.0, 14.0, 6.0],
-        vec![40.0, 1.6, 40.0],
-        vec![1],
-        Vec::new(),
-        0,
-    );
-    f.dt = 1.0 / 60.0;
-    f.hour = 8.0;
-    let frames = 20_000;
-    let start = std::time::Instant::now();
-    for n in 0..frames {
-        f.hour = 6.0 + (n as f64 / frames as f64) * 12.0;
-        birds.update(&f);
-    }
-    println!(
-        "{} birds: {:.4} ms a frame",
-        birds.birds.len(),
-        start.elapsed().as_secs_f64() * 1000.0 / frames as f64
-    );
-}

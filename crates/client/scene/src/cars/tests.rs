@@ -1337,27 +1337,6 @@ fn those_riding_are_carried_as_the_golden_has_them() {
     assert!(hits > 0 && misses > 0);
 }
 
-/// `cargo test --release -p client-scene --lib car_mesh_time -- --ignored --nocapture`: every body at every age painted
-/// whole with its wheels, 20 rounds.
-#[test]
-#[ignore]
-fn car_mesh_time() {
-    let start = std::time::Instant::now();
-    let mut vertices = 0;
-    for _ in 0..20 {
-        for body in &CARS {
-            for age in 0..3 {
-                vertices += mesh(|p| paint_car(p, body, "#808080", false, true, age))
-                    .positions
-                    .len()
-                    / 3;
-            }
-        }
-    }
-    let each = start.elapsed().as_secs_f64() * 1000.0 / (20.0 * 24.0);
-    println!("{each:.3} ms a car ({vertices} vertices over 480 cars)");
-}
-
 /// The town's generator parks a household's car and puts up its garage as the street draws them (client-worldgen
 /// `town.rs` keeps the family cars' sizes and the garage rules beside the generator): the same.
 #[test]

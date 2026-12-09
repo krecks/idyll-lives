@@ -817,37 +817,6 @@ mod tests {
         assert!(!w.sync(&mut lot, &renderer.gpu), "nothing more to write");
     }
 
-    /// What the water and the sky make once a lot (`cargo test -p client-render --release --lib -- --ignored
-    /// made_once --nocapture`): the band's picture, the shadows' map, the ripples, the plain fixture's water.
-    #[test]
-    #[ignore]
-    fn made_once_timing() {
-        let ms = |f: &mut dyn FnMut()| {
-            let t = std::time::Instant::now();
-            f();
-            t.elapsed().as_secs_f64() * 1000.0
-        };
-        let world = plain();
-        let layout = land(&world);
-        let frame = TileFrame::of(&layout);
-        eprintln!(
-            "clouds_rgba {:.1} ms",
-            ms(&mut || drop(crate::sky::clouds_rgba()))
-        );
-        eprintln!(
-            "cloud_cover {:.1} ms",
-            ms(&mut || drop(crate::sky::cloud_cover(256)))
-        );
-        eprintln!(
-            "ripple_texels {:.1} ms",
-            ms(&mut || drop(ripple_texels(RIPPLE_SIZE)))
-        );
-        eprintln!(
-            "Water::new {:.1} ms",
-            ms(&mut || drop(Water::new(&layout, frame, 0.0)))
-        );
-    }
-
     #[test]
     fn the_ripples_match_the_golden() {
         // The golden: per channel the sum, and five texels (i, j).
