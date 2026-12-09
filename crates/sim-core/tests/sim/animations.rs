@@ -1,6 +1,8 @@
 //! What the renderer is told a Sim is doing: the `object`, `action`, `objectDef` and
 //! `interaction` snapshot fields, interaction `anim` tags and their fallbacks.
 
+use crate::common;
+
 use sim_core::snapshot::{self, HEADER_LEN, SIM_STRIDE, sim};
 use sim_core::{Command, Content, World};
 
@@ -59,12 +61,7 @@ fn action(w: &World, tag: &str) -> f32 {
 }
 
 fn use_object(w: &mut World, object: u32, interaction: usize) {
-    w.apply(Command::Use {
-        sim: 0,
-        object,
-        interaction,
-    })
-    .unwrap();
+    common::use_(w, 0, object, interaction);
 }
 
 /// Ticks until Sim 0 is using its object (at most a minute of walking).
@@ -96,9 +93,7 @@ fn snapshot_carries_object_and_action_while_using() {
     assert_eq!(row(&w, 1), (-1.0, -1.0), "the other Sim is idle");
 
     // 40 game minutes.
-    for _ in 0..sim_core::mins(40.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, sim_core::mins(40.0));
     assert!(w.sims[0].current().is_none(), "finished");
     assert_eq!(row(&w, 0), (-1.0, -1.0));
 }
@@ -276,9 +271,7 @@ fn walkers_tell_where_their_way_goes() {
         z: 8.5,
     })
     .unwrap();
-    for _ in 0..sim_core::secs(0.5) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, sim_core::secs(0.5));
     let (pos, way, ahead) = at(&w);
     assert!(w.sims[0].is_moving());
     assert!(

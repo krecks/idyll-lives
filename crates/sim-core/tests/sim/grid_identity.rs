@@ -59,9 +59,7 @@ fn structure_hash(w: &World) -> u64 {
 fn fingerprint(name: &str, mut w: World) -> String {
     let loaded = structure_hash(&w);
     w.lod = false;
-    for _ in 0..2 * 60 * sim_core::TICKS_PER_MINUTE {
-        w.tick_once();
-    }
+    common::ticks(&mut w, 2 * 60 * sim_core::TICKS_PER_MINUTE);
     let later = structure_hash(&w);
     format!("{name} {loaded:016x} {later:016x} {:016x}", residents(&w))
 }

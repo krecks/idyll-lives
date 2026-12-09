@@ -1,5 +1,6 @@
 //! Road points, curves and lengths.
 
+pub use client_base::pmath::inside;
 use client_base::{js, noise::lerp, pmath};
 
 pub use client_base::protocol_town::{RoadEnd, RoadPlan};
@@ -182,20 +183,6 @@ pub fn centroid(poly: &[Pt]) -> Pt {
         poly.iter().fold(0.0, |n, p| n + p[0]) / n,
         poly.iter().fold(0.0, |n, p| n + p[1]) / n,
     ]
-}
-
-/// Whether a point is inside a polygon (even-odd).
-pub fn inside(poly: &[Pt], x: f64, z: f64) -> bool {
-    let mut hit = false;
-    let mut j = poly.len().wrapping_sub(1);
-    for i in 0..poly.len() {
-        let ([xi, zi], [xj, zj]) = (poly[i], poly[j]);
-        if (zi > z) != (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi {
-            hit = !hit;
-        }
-        j = i;
-    }
-    hit
 }
 
 #[cfg(test)]

@@ -4,10 +4,7 @@
 //! follow.
 
 use crate::common;
-
-use common::interaction;
-
-use common::buy;
+use common::{buy, interaction, need};
 use sim_core::world::{Phase, TaskKind};
 use sim_core::{Command, World};
 
@@ -23,22 +20,13 @@ fn world() -> World {
     w
 }
 
-fn need(w: &World, id: &str) -> usize {
-    w.content.needs.iter().position(|n| n.id == id).unwrap()
-}
-
 /// Uses the toilet until the tick it's done with it: then washing hands at the sink is the
 /// resident's `follow_up` (not started until the next tick).
 fn finish_on_the_toilet(w: &mut World, toilet: u32) {
     let bladder = need(w, "bladder");
     w.sims[0].needs[bladder] = 0.3;
     let use_it = interaction(w, toilet, "use");
-    w.apply(Command::Use {
-        sim: 0,
-        object: toilet,
-        interaction: use_it,
-    })
-    .unwrap();
+    common::use_(w, 0, toilet, use_it);
     let mut on = false;
     for _ in 0..common::mins(60.0) {
         w.tick_once();
@@ -77,9 +65,7 @@ fn selling_an_earlier_object_while_a_follow_up_is_pending_does_not_panic() {
         object: first,
     })
     .unwrap();
-    for _ in 0..common::mins(2.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, common::mins(2.0));
     common::check(&w);
 }
 
@@ -394,12 +380,7 @@ fn commands_for_an_object_that_moved_on_are_skipped() {
     );
     assert!(w.sims[0].queue().next().is_none(), "nothing queued");
     // The sofa still has its own id: the same command goes ahead.
-    w.apply(Command::Use {
-        sim: 0,
-        object: sofa,
-        interaction: relax,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, sofa, relax);
     assert!(w.sims[0].queue().next().is_some(), "off to the sofa");
     // From the UI: the command's JSON carries the stable id and no `seen`.
     let json = format!(r#"{{"type":"sell","household":0,"object":{sofa}}}"#);
@@ -437,21 +418,11 @@ fn the_neighbours_things_arent_yours_to_use() {
         })
         .unwrap_err();
     assert_eq!(err.to_string(), "the fridge isn't Ada's to use");
-    w.apply(Command::Use {
-        sim: 0,
-        object: home_fridge,
-        interaction: snack,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, home_fridge, snack);
     // On her way to Bo's: a guest may have a snack, not a shower.
     let mut w = street();
     w.apply(Command::Visit { sim: 0, plot: 1 }).unwrap();
-    w.apply(Command::Use {
-        sim: 0,
-        object: bos_fridge,
-        interaction: snack,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, bos_fridge, snack);
     let shower = interaction(&w, bos_shower, "shower");
     let err = w
         .apply(Command::Use {
@@ -474,12 +445,7 @@ fn a_guests_order_goes_when_the_visit_does() {
     let bos_fridge = 1;
     let snack = interaction(&w, bos_fridge, "snack");
     w.apply(Command::Visit { sim: 0, plot: 1 }).unwrap();
-    w.apply(Command::Use {
-        sim: 0,
-        object: bos_fridge,
-        interaction: snack,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, bos_fridge, snack);
     w.apply(Command::Cancel { sim: 0, index: 0 }).unwrap();
     for _ in 0..common::mins(30.0) {
         w.tick_once();

@@ -4161,27 +4161,4 @@ pub(crate) mod tests {
         }
         bless::done();
     }
-
-    /// How long the golden's big world takes to solve (`cargo test --release -p client-worldgen surface_timing -- --ignored --nocapture`).
-    #[test]
-    #[ignore]
-    fn surface_timing() {
-        let g = golden();
-        let b = &g["big"];
-        let roads: Vec<RoadPlan> = from(&b["world"]["meta"]["roads"]);
-        let paths: Vec<PathRect> = from(&b["world"]["meta"]["paths"]);
-        let facing = nums(&b["world"]["meta"]["facing"]);
-        let junctions: Vec<JunctionInfo> = from(&b["world"]["junctions"]);
-        let mut w = world_of(&b["world"], &roads, &paths, &junctions);
-        w.facing = Some(&facing);
-        let land = land_of(&b["land"]);
-        let t0 = std::time::Instant::now();
-        for _ in 0..20 {
-            built_surface_of(&w, land.clone());
-        }
-        println!(
-            "[built surface] 400 x 320 m, 11 roads, 8 lots: {:.2} ms",
-            t0.elapsed().as_secs_f64() * 1000.0 / 20.0
-        );
-    }
 }

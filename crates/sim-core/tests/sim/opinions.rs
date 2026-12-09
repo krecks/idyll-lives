@@ -2,6 +2,8 @@
 //! room better (in its weakest factor), broken things fixed and a second bathroom when the one
 //! they have is always taken (for needs with an accident); the wishes go once they come true.
 
+use crate::common;
+
 use sim_core::planner::{HomeWish, ThoughtKind};
 use sim_core::rooms::FACTORS;
 use sim_core::{Command, World};
@@ -37,20 +39,14 @@ const TOWN: &str = r#"{"width":12,"depth":10,
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, TOWN, 3).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w.sims[0].needs[0] = 1.0;
     w.sims[1].needs[0] = 1.0;
     w
 }
 
 fn hours(w: &mut World, h: f32) {
-    for _ in 0..sim_core::mins(h * 60.0) {
-        w.tick_once();
-    }
+    common::ticks(w, sim_core::mins(h * 60.0));
 }
 
 fn living(w: &World) -> sim_core::rooms::RoomInfo {
@@ -148,12 +144,7 @@ fn broken_things_are_wished_fixed() {
 fn a_bathroom_always_taken_brings_a_wish_for_another() {
     let mut w = world();
     w.sims[1].needs[0] = 0.3;
-    w.apply(Command::Use {
-        sim: 1,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 1, 0, 0);
     hours(&mut w, 0.5);
     w.sims[0].needs[0] = 0.1;
     hours(&mut w, 1.0);
@@ -175,12 +166,7 @@ fn a_bathroom_always_taken_brings_a_wish_for_another() {
     while w.tick < start + sim_core::clock::TICKS_PER_DAY {
         w.tick_once();
         if !w.objects[0].in_use() {
-            w.apply(Command::Use {
-                sim: 1,
-                object: 0,
-                interaction: 0,
-            })
-            .unwrap();
+            common::use_(&mut w, 1, 0, 0);
         }
         w.sims[0].needs[0] = 0.1;
         w.sims[1].needs[0] = 0.3;

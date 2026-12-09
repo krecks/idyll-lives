@@ -4,8 +4,7 @@
 //! leaving for work (`dayRhythm.habits`).
 
 use crate::common;
-
-use common::run_to;
+use common::{need, run_to};
 
 use sim_core::world::{Phase, TaskKind};
 use sim_core::{Command, MINUTES_PER_TICK, World, clock, life};
@@ -31,10 +30,6 @@ fn world(seed: u32, start: f32) -> World {
     run_to(&mut w, 1, start);
     w.autonomy = true;
     w
-}
-
-fn need(w: &World, id: &str) -> usize {
-    w.content.needs.iter().position(|n| n.id == id).unwrap()
 }
 
 /// Everything full but these needs.
@@ -120,12 +115,7 @@ fn a_film_the_player_asked_for_goes_on() {
     let mut w = world(1, 14.0);
     full_but(&mut w, &[("fun", 0.0)]);
     let film = common::interaction(&w, CINEMA, "film");
-    w.apply(Command::Use {
-        sim: 0,
-        object: CINEMA,
-        interaction: film,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, CINEMA, film);
     until_using(&mut w, CINEMA, 0.5).expect("they sit down to the film");
     let b = need(&w, "bladder");
     w.sims[0].needs[b] = 0.12;
@@ -265,12 +255,7 @@ fn needs_stay_between_empty_and_full() {
         .iter()
         .position(|i| i.total_gain[fun] > 0.0)
         .unwrap();
-    w.apply(Command::Use {
-        sim: 0,
-        object: CINEMA,
-        interaction: watch,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, CINEMA, watch);
     for _ in 0..common::mins(60.0) {
         w.tick_once();
         let needs = &w.sims[0].needs[..w.content.needs.len()];

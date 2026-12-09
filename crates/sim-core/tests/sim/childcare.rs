@@ -54,9 +54,7 @@ fn workday(w: &mut World) -> (f32, f32) {
     run_to(w, 2, 10.0);
     let (mut lowest, mut sum, mut n) = (1.0f32, 0.0, 0);
     while clock::hour(w.tick) < 16.0 {
-        for _ in 0..common::mins(15.0) {
-            w.tick_once();
-        }
+        common::ticks(w, common::mins(15.0));
         for &need in &w.sims[2].needs[..2] {
             lowest = lowest.min(need);
             sum += need;
@@ -232,9 +230,7 @@ fn lonely_day(w: &mut World) -> usize {
     let mut away = 0;
     while clock::hour(w.tick) < 21.0 {
         w.sims[0].needs[3] = w.sims[0].needs[3].min(0.3);
-        for _ in 0..common::mins(15.0) {
-            w.tick_once();
-        }
+        common::ticks(w, common::mins(15.0));
         away += usize::from(out(w, 0));
     }
     away
@@ -245,9 +241,7 @@ fn lonely_day(w: &mut World) -> usize {
 fn while_out(w: &mut World) -> (f32, f32, bool) {
     let (mut lowest, mut sum, mut n, mut visited) = (1.0f32, 0.0, 0, false);
     while clock::hour(w.tick) < 14.0 {
-        for _ in 0..common::mins(15.0) {
-            w.tick_once();
-        }
+        common::ticks(w, common::mins(15.0));
         visited |= w.sims[0].visiting.is_some_and(|v| v.plot == 2);
         for &need in &w.sims[1].needs[..2] {
             lowest = lowest.min(need);
@@ -435,9 +429,7 @@ fn with_a_grandparent_at_home_nobody_books_a_babysitter_for_a_visit() {
 fn at_the_park_until(w: &mut World, hour: f32) -> bool {
     let mut seen = false;
     while clock::hour(w.tick) < hour {
-        for _ in 0..common::mins(5.0) {
-            w.tick_once();
-        }
+        common::ticks(w, common::mins(5.0));
         let (x, z) = w.sims[0].tile();
         seen |= w.plot_at(x, z) == Some(1);
     }
@@ -501,12 +493,7 @@ fn without_money_for_a_babysitter_the_last_grown_up_cannot_be_sent_anywhere_else
         z: 6.5,
     })
     .unwrap();
-    w.apply(Command::Use {
-        sim: 0,
-        object: 1,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 1, 0);
 }
 
 #[test]
@@ -514,12 +501,7 @@ fn sent_to_the_park_the_last_grown_up_gets_a_babysitter() {
     let mut w = street_world(true, "");
     run_to(&mut w, 1, 10.0);
     w.households[0].funds = 500;
-    w.apply(Command::Use {
-        sim: 0,
-        object: 3,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 3, 0);
     assert!(at_the_park_until(&mut w, 12.0), "Ada went to the park");
     let booked = told(&w, EventKind::Babysitter, 1);
     assert_eq!(booked.len(), 1, "a babysitter for the day");
@@ -537,12 +519,7 @@ fn with_a_grandparent_at_home_the_last_parent_goes_to_the_park_without_a_babysit
     let mut w = street_world(true, grandma);
     run_to(&mut w, 1, 10.0);
     w.households[0].funds = 10;
-    w.apply(Command::Use {
-        sim: 0,
-        object: 3,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 3, 0);
     assert!(at_the_park_until(&mut w, 12.0), "Ada went to the park");
     assert!(
         !w.events.iter().any(|e| e.kind == EventKind::Babysitter),
@@ -589,9 +566,7 @@ fn without_money_two_quick_orders_out_leave_someone_home() {
     .unwrap_err();
     let mut visited = false;
     while clock::hour(w.tick) < 13.0 {
-        for _ in 0..common::mins(5.0) {
-            w.tick_once();
-        }
+        common::ticks(&mut w, common::mins(5.0));
         visited |= w.sims[0].visiting.is_some_and(|v| v.plot == 2);
         assert!(
             !(out(&w, 0) && out(&w, 3)),
@@ -668,17 +643,10 @@ fn with_money_both_go_out_and_a_babysitter_is_booked_once() {
     w.sims[1].needs[0] = 0.5;
     w.sims[1].needs[1] = 0.5;
     w.apply(Command::Visit { sim: 0, plot: 2 }).unwrap();
-    w.apply(Command::Use {
-        sim: 3,
-        object: 3,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 3, 3, 0);
     let (mut visited, mut park, mut both) = (false, false, false);
     while clock::hour(w.tick) < 12.0 {
-        for _ in 0..common::mins(5.0) {
-            w.tick_once();
-        }
+        common::ticks(&mut w, common::mins(5.0));
         visited |= w.sims[0].visiting.is_some_and(|v| v.plot == 2);
         let (x, z) = w.sims[3].tile();
         park |= w.plot_at(x, z) == Some(1);

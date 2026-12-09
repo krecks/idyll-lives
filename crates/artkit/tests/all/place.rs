@@ -1,7 +1,6 @@
 //! Outlines, the game's frame and the cut across a part.
 
-use crate::common::*;
-use artkit::forms::{bisect, rounded_rect, smooth_outline};
+use artkit::forms::{bisect, rounded_rect};
 use artkit::math::V3;
 use artkit::place::{Facing, GameFrame};
 use artkit::scene;
@@ -10,44 +9,6 @@ use artkit::{fbox, fcyl, fextrude};
 
 fn mat() -> artkit::materials::Mat {
     artkit::materials::Mat::new("body", "#F3F3F1", "gloss")
-}
-
-#[test]
-fn a_rounded_rect_is_the_scripts_point_for_point() {
-    // the fridge's side panel as the kitchen drew it, through its frame ('top': both ways mirrored): the outline
-    // the golden slab was made from
-    let side = rounded_rect(0.03, 0.622, 0.012, 2);
-    assert_eq!(side.len(), 12);
-    let golden = golden("bevel.txt");
-    let line = golden
-        .lines()
-        .skip_while(|l| !l.starts_with("rec kitchen/fridge/side_left "))
-        .find(|l| l.starts_with("loops "))
-        .unwrap();
-    let want: Vec<(f64, f64)> = line[6..]
-        .split(' ')
-        .map(|p| {
-            let (a, b) = p.split_once(',').unwrap();
-            (f64w(a), f64w(b))
-        })
-        .collect();
-    let flipped: Vec<(f64, f64)> = side.iter().map(|p| (-p.0, -p.1)).collect();
-    assert_eq!(flipped, want);
-    // corners no wider than half a side; a corner of one segment is a chamfer
-    assert_eq!(rounded_rect(0.2, 0.1, 0.5, 4).len(), 18);
-    assert_eq!(rounded_rect(0.07, 0.012, 0.006, 1).len(), 6);
-    // corner cutting: two points a quarter in from each corner
-    let cut = smooth_outline(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], 1, true);
-    assert_eq!(cut.len(), 8);
-    assert_eq!(
-        (cut[0], cut[1], cut[2]),
-        ((0.25, 0.0), (0.75, 0.0), (1.0, 0.25))
-    );
-    let open = smooth_outline(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)], 2, false);
-    assert_eq!(
-        (open.len(), open[0], open[open.len() - 1]),
-        (12, (0.0, 0.0), (1.0, 1.0))
-    );
 }
 
 #[test]

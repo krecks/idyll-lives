@@ -9,77 +9,13 @@
 use client_base::render_types::Shading;
 use client_render::device::{Gpu, Hooks, wgpu};
 use client_render::pipelines::{self, DEPTH, How, Key, Layouts, Pass, Set};
-use client_render::units::{self, FrameBlock, Mat4, Output, PostBlock};
+use client_render::units::{self, FrameBlock, Output, PostBlock};
 use client_scene::environment::{Lighting, lighting_at};
 use client_scene::look::LOOK;
 use wgpu::util::DeviceExt;
 
-type V3 = [f32; 3];
-
-/// The sky file's harmonics (`tests/lit.rs`'s).
-const SKY_SH: [f32; 27] = [
-    0.652261, 0.6652939, 0.6840204, -0.0002548, 0.00024, -0.0068002, 0.5658714, 0.6226198,
-    0.7432353, -0.1016733, -0.1066037, -0.1130404, 0.0417731, 0.0410094, 0.0479896, -0.0790211,
-    -0.0749315, -0.0720723, 0.0290797, 0.0206776, 0.0115093, -0.0270804, -0.0291205, -0.0356221,
-    -0.0578669, -0.0628883, -0.0764026,
-];
-
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn dot(a: V3, b: V3) -> f32 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-fn unit(a: V3) -> V3 {
-    let l = dot(a, a).sqrt();
-    [a[0] / l, a[1] / l, a[2] / l]
-}
-fn mul(a: &Mat4, b: &Mat4) -> Mat4 {
-    let mut m = [[0.0; 4]; 4];
-    for (c, col) in m.iter_mut().enumerate() {
-        for (r, x) in col.iter_mut().enumerate() {
-            *x = (0..4).map(|k| a[k][r] * b[c][k]).sum();
-        }
-    }
-    m
-}
-/// The game's left-handed view: x right, y up, z forward.
-fn look_at(eye: V3, target: V3) -> Mat4 {
-    let f = unit(sub(target, eye));
-    let r = unit(cross([0.0, 1.0, 0.0], f));
-    let u = cross(f, r);
-    [
-        [r[0], u[0], f[0], 0.0],
-        [r[1], u[1], f[1], 0.0],
-        [r[2], u[2], f[2], 0.0],
-        [-dot(r, eye), -dot(u, eye), -dot(f, eye), 1.0],
-    ]
-}
-/// Reversed-Z, `hx` × `hy` m either side of the middle.
-fn ortho(hx: f32, hy: f32, near: f32, far: f32) -> Mat4 {
-    [
-        [1.0 / hx, 0.0, 0.0, 0.0],
-        [0.0, 1.0 / hy, 0.0, 0.0],
-        [0.0, 0.0, -1.0 / (far - near), 0.0],
-        [0.0, 0.0, far / (far - near), 1.0],
-    ]
-}
-fn perspective(fov: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
-    let f = 1.0 / (fov * 0.5).tan();
-    [
-        [f / aspect, 0.0, 0.0, 0.0],
-        [0.0, f, 0.0, 0.0],
-        [0.0, 0.0, -near / (far - near), 1.0],
-        [0.0, 0.0, near * far / (far - near), 0.0],
-    ]
-}
+mod common;
+use common::*;
 
 fn srgb_decode(c: V3) -> V3 {
     c.map(|x| x.max(0.0).powf(2.2))
@@ -327,38 +263,6 @@ fn storage(gpu: &Gpu, bytes: &[u8]) -> wgpu::Buffer {
         })
 }
 
-fn group(
-    gpu: &Gpu,
-    layout: &wgpu::BindGroupLayout,
-    resources: &[wgpu::BindingResource],
-) -> wgpu::BindGroup {
-    let entries: Vec<_> = resources
-        .iter()
-        .enumerate()
-        .map(|(i, r)| wgpu::BindGroupEntry {
-            binding: i as u32,
-            resource: r.clone(),
-        })
-        .collect();
-    gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: None,
-        layout,
-        entries: &entries,
-    })
-}
-
-fn read_back(gpu: &Gpu, buffer: &wgpu::Buffer) -> Vec<u8> {
-    buffer
-        .slice(..)
-        .map_async(wgpu::MapMode::Read, |r| r.unwrap());
-    gpu.device
-        .poll(wgpu::PollType::wait_indefinitely())
-        .unwrap();
-    let out = buffer.slice(..).get_mapped_range().unwrap().to_vec();
-    buffer.unmap();
-    out
-}
-
 fn f16_to_f32(h: u16) -> f32 {
     let (s, e, m) = ((h >> 15) as u32, ((h >> 10) & 31) as u32, (h & 1023) as u32);
     let v = if e == 0 {
@@ -528,13 +432,6 @@ fn draw_float(
         .write_buffer(&town.materials, 0, &material(glow, fade));
     let colour = target(gpu, r.key.scene, w, h, 1);
     let depth = target(gpu, DEPTH, w, h, 1);
-    let row = (w * 8).next_multiple_of(256);
-    let read = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: (row * h) as u64,
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
     let pipeline = r
         .set
         .render(pipelines::find("town_building", Pass::Main).unwrap());
@@ -567,33 +464,11 @@ fn draw_float(
         });
         town.draw(&mut pass, &pipeline);
     }
-    encoder.copy_texture_to_buffer(
-        colour.as_image_copy(),
-        wgpu::TexelCopyBufferInfo {
-            buffer: &read,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(row),
-                rows_per_image: None,
-            },
-        },
-        wgpu::Extent3d {
-            width: w,
-            height: h,
-            depth_or_array_layers: 1,
-        },
-    );
     gpu.queue.submit([encoder.finish()]);
-    let bytes = read_back(gpu, &read);
-    let mut out = Vec::with_capacity((w * h) as usize);
-    for y in 0..h {
-        for x in 0..w {
-            let i = (y * row + x * 8) as usize;
-            let c: [u16; 4] = bytemuck::pod_read_unaligned(&bytes[i..i + 8]);
-            out.push(c.map(f16_to_f32));
-        }
-    }
-    out
+    gpu.read_texture(&colour, 8)
+        .chunks(8)
+        .map(|c| bytemuck::pod_read_unaligned::<[u16; 4]>(c).map(f16_to_f32))
+        .collect()
 }
 
 // ---- the golden fragment chunk on the GPU ---------------------------------------------------------------------------
@@ -677,12 +552,6 @@ fn run_golden(
     let cases = input.len() / per;
     let inp = storage(gpu, bytemuck::cast_slice(input));
     let out = storage(gpu, &vec![0u8; cases * 16]);
-    let read = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: (cases * 16) as u64,
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
     let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: None,
         layout: &pipeline.get_bind_group_layout(0),
@@ -705,9 +574,8 @@ fn run_golden(
         let groups = cases.div_ceil(64) as u32;
         pass.dispatch_workgroups(groups.min(65535), groups.div_ceil(65535), 1);
     }
-    encoder.copy_buffer_to_buffer(&out, 0, &read, 0, (cases * 16) as u64);
     gpu.queue.submit([encoder.finish()]);
-    bytemuck::cast_slice(&read_back(gpu, &read)).to_vec()
+    bytemuck::pod_collect_to_vec(&gpu.read_buffer(&out, 0, (cases * 16) as u64))
 }
 
 const GOLDEN_ENTRY: &str = "
@@ -1126,12 +994,6 @@ fn a_town_by_day_and_night_and_its_cost() {
             wgpu::BindingResource::TextureView(&resolved),
         ],
     );
-    let read = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: (w * h * 4) as u64,
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
     let town_pipeline = r
         .set
         .render(pipelines::find("town_building", Pass::Main).unwrap());
@@ -1216,27 +1078,9 @@ fn a_town_by_day_and_night_and_its_cost() {
             pass.set_bind_group(0, &post_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        if picture.is_some() {
-            encoder.copy_texture_to_buffer(
-                shown.as_image_copy(),
-                wgpu::TexelCopyBufferInfo {
-                    buffer: &read,
-                    layout: wgpu::TexelCopyBufferLayout {
-                        offset: 0,
-                        bytes_per_row: Some(w * 4),
-                        rows_per_image: None,
-                    },
-                },
-                wgpu::Extent3d {
-                    width: w,
-                    height: h,
-                    depth_or_array_layers: 1,
-                },
-            );
-        }
         gpu.queue.submit([encoder.finish()]);
         if let Some(name) = picture {
-            let rgba = read_back(gpu, &read);
+            let rgba = gpu.read_texture(&shown, 4);
             let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
             let mut e = png::Encoder::new(
                 std::io::BufWriter::new(std::fs::File::create(&path).unwrap()),

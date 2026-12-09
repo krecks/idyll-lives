@@ -5,11 +5,11 @@
 //! kept through the home edits' undo, and in the save.
 
 use serde_json::{Value, json};
-use sim_core::path::NavGrid;
 use sim_core::world::GameMode;
 use sim_core::{Command, World};
 
 use crate::common;
+use common::nav;
 
 const CONTENT: &str = r#"{
     "needs":[{"id":"hunger","label":"Hunger","decayPerHour":0.02}],
@@ -36,11 +36,7 @@ fn town() -> String {
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, &town(), 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 
@@ -73,16 +69,6 @@ fn shape(w: &mut World, cost: i64, meta: Value, water: Option<Vec<u32>>) -> Resu
 
 fn funds(w: &World) -> i64 {
     w.households[0].funds
-}
-
-fn nav(w: &World) -> NavGrid<'_> {
-    NavGrid {
-        lot: &w.lot,
-        blocked: w.blocked(),
-        stairs: w.stair_map(),
-        kept_off: &[],
-        steps: None,
-    }
 }
 
 /// The way on foot from (20, 7) to (36, 7), across where the pond goes.

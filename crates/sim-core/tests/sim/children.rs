@@ -221,9 +221,7 @@ fn teens_grow_up_into_young_adults() {
         .is_err(),
         "17: too young to work"
     );
-    for _ in 0..common::TICKS_PER_DAY {
-        w.tick_once();
-    }
+    common::ticks(&mut w, common::TICKS_PER_DAY);
     assert!(w.sims[1].adult(&w.content), "18 now");
     assert!(
         w.events
@@ -261,46 +259,29 @@ fn school_grades_homework_and_finishing_school() {
         "objects":[{"def":"desk","x":2,"z":2}], "exits":[[5.5,9.9]],
         "sims":[{"name":"Ada","x":4.5,"z":3.5,"age":35},{"name":"Kit","x":5.5,"z":3.5,"age":12}]}"#;
     let mut w = World::from_json(&content, town, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     assert_eq!(w.sims[1].grade, 60.0);
     // A day at school.
-    for _ in 0..common::TICKS_PER_DAY {
-        w.tick_once();
-    }
+    common::ticks(&mut w, common::TICKS_PER_DAY);
     assert!(
         (w.sims[1].grade - 62.0).abs() < 0.01,
         "a school day: {}",
         w.sims[1].grade
     );
     // After the second school day, homework helps.
-    for _ in 0..common::hours(9.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, common::hours(9.0));
     assert!(
         (w.sims[1].grade - 64.0).abs() < 0.01,
         "two school days: {}",
         w.sims[1].grade
     );
-    w.apply(Command::Use {
-        sim: 1,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
-    for _ in 0..common::hours(1.0) {
-        w.tick_once();
-    }
+    common::use_(&mut w, 1, 0, 0);
+    common::ticks(&mut w, common::hours(1.0));
     assert!(w.sims[1].grade > 73.0, "homework: {}", w.sims[1].grade);
     // Finishing school with a good grade.
     w.sims[1].age = 17.6;
     w.apply(Command::SetSpeed { speed: 1 }).unwrap();
-    for _ in 0..common::TICKS_PER_DAY {
-        w.tick_once();
-    }
+    common::ticks(&mut w, common::TICKS_PER_DAY);
     let done = w
         .events
         .iter()
@@ -329,11 +310,7 @@ fn a_save_and_load_after_school_costs_no_missed_day() {
         "objects":[], "exits":[[5.5,9.9]],
         "sims":[{"name":"Ada","x":4.5,"z":3.5,"age":35},{"name":"Kit","x":5.5,"z":3.5,"age":12}]}"#;
     let mut w = World::from_json(&content, town, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     // Home from Monday's school by 18:00, a day's grade the better.
     let evening = sim_core::clock::tick_at(sim_core::clock::day(w.tick), 18.0 * 60.0).unwrap();
     while w.tick < evening {
@@ -348,9 +325,7 @@ fn a_save_and_load_after_school_costs_no_missed_day() {
     assert_eq!(saved["version"], sim_core::save::SAVE_VERSION);
     let after_load = |save: &serde_json::Value| {
         let mut back = World::from_save_json(&content, &save.to_string()).unwrap();
-        for _ in 0..common::hours(1.0) {
-            back.tick_once();
-        }
+        common::ticks(&mut back, common::hours(1.0));
         back.sims[1].grade
     };
     // Loaded, the day is still the one they went to school, not one missed.

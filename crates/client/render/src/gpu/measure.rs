@@ -1202,39 +1202,7 @@ pub(crate) mod tests {
     /// The stand-in canvas' pixels.
     pub(crate) fn picture(renderer: &Renderer) -> Vec<u8> {
         let gpu = &renderer.gpu;
-        let texture = gpu.stand_in().expect("no canvas");
-        let (width, height) = gpu.size();
-        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: u64::from(width * height * 4),
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let mut encoder = gpu.device.create_command_encoder(&Default::default());
-        encoder.copy_texture_to_buffer(
-            texture.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(width * 4),
-                    rows_per_image: None,
-                },
-            },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-        );
-        gpu.queue.submit([encoder.finish()]);
-        buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
-        buffer
-            .slice(..)
-            .get_mapped_range()
-            .expect("mapped")
-            .to_vec()
+        gpu.read_texture(gpu.stand_in().expect("no canvas"), 4)
     }
 
     /// The share of pixels that differ by more than a step of rounding.

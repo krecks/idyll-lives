@@ -5,6 +5,7 @@
 //! what stands against a wall needs one. Bunk beds put their two sleepers in the middle of the bed.
 
 use crate::common;
+use common::try_buy as buy;
 
 use sim_core::{Command, World};
 
@@ -27,20 +28,6 @@ const TOWN: &str = r#"{"width":12,"depth":12,
     "doors":[{"x":4,"z":7,"axis":"x"}],
     "plots":[{"name":"Home","x":0,"z":0,"w":12,"d":10,"entry":[6.5,9.5]}],
     "households":[{"name":"Player","plot":0,"player":true}]}"#;
-
-fn buy(w: &mut World, def: &str, x: i32, z: i32, rot: i32) -> Result<u32, sim_core::Error> {
-    w.apply(Command::Buy {
-        household: 0,
-        object: def.into(),
-        at: Some([x, z, rot]),
-        colors: Default::default(),
-        turn: None,
-        offset: None,
-        size: None,
-        tall: None,
-    })?;
-    Ok(w.objects.last().unwrap().stable)
-}
 
 #[test]
 fn things_on_a_wall_or_ceiling_share_tiles_with_furniture() {

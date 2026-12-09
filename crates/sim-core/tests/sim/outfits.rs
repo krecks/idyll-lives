@@ -3,8 +3,10 @@
 //! its time even with comfort full; after the last outfit comes the creator's again; and saves
 //! from before outfits (v30, v29) load in the creator's.
 
+use crate::common;
+
 use sim_core::world::{OUTFITS, Phase};
-use sim_core::{Command, TICKS_PER_MINUTE, World};
+use sim_core::{TICKS_PER_MINUTE, World};
 
 const CONTENT: &str = r#"{
     "needs":[{"id":"comfort","label":"Comfort","decayPerHour":0.0}],
@@ -20,11 +22,7 @@ const TOWN: &str = r#"{"width":12,"depth":12,
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 
@@ -33,12 +31,7 @@ fn changing_at_the_wardrobe_puts_on_the_next_outfit_halfway() {
     let mut w = world();
     w.sims[0].needs[0] = 1.0;
     assert_eq!(w.sims[0].outfit, 0, "in the creator's to start with");
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, 0);
     let before = w.structure_version();
     // At the wardrobe: still in the old clothes until halfway, in the new ones after.
     let mut changed_at = None;
@@ -75,12 +68,7 @@ fn changing_at_the_wardrobe_puts_on_the_next_outfit_halfway() {
 
     // After the last one, the creator's again.
     for _ in 1..OUTFITS {
-        w.apply(Command::Use {
-            sim: 0,
-            object: 0,
-            interaction: 0,
-        })
-        .unwrap();
+        common::use_(&mut w, 0, 0, 0);
         for _ in 0..60 * TICKS_PER_MINUTE {
             w.tick_once();
             if w.sims[0].current().is_none() {
@@ -112,15 +100,8 @@ fn the_outfit_is_saved() {
 fn other_uses_leave_the_clothes_alone() {
     let mut w = world();
     w.sims[0].needs[0] = 0.0;
-    w.apply(Command::Use {
-        sim: 0,
-        object: 1,
-        interaction: 0,
-    })
-    .unwrap();
-    for _ in 0..60 * TICKS_PER_MINUTE {
-        w.tick_once();
-    }
+    common::use_(&mut w, 0, 1, 0);
+    common::ticks(&mut w, 60 * TICKS_PER_MINUTE);
     assert_eq!(w.sims[0].outfit, 0);
     assert!(
         !w.save_json().contains(r#""outfit""#),

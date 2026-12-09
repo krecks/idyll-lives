@@ -15,17 +15,10 @@ use client_base::protocol_world::WorldStructure;
 use serde_json::{Value, json};
 use std::rc::Rc;
 
-fn world_of(v: Value) -> WorldStructure {
-    let m = json!({ "positions": [], "normals": [], "uvs": [], "indices": [] });
-    let mut v = v;
-    v["meshes"] = json!({ "walls": m, "wallsLow": m, "floors": m });
-    for k in ["sims", "households", "exits"] {
-        v[k] = json!([]);
-    }
+fn world_of(mut v: Value) -> WorldStructure {
     v["version"] = json!(1);
     v["lotVersion"] = json!(1);
-    v["mode"] = json!("living");
-    serde_json::from_value(v).expect("a world")
+    client_base::testing::world(v)
 }
 
 fn thing(id: u32, def: &str, x: f64, z: f64, w: f64, d: f64) -> Value {

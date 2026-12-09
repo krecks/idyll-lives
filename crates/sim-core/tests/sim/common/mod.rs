@@ -150,18 +150,22 @@ pub fn lod_from_env(w: &mut World) {
 
 /// Buys `def` for household 0 at `x`, `z`, facing the default way: its stable id.
 pub fn buy(w: &mut World, def: &str, x: i32, z: i32) -> u32 {
+    try_buy(w, def, x, z, 0).unwrap_or_else(|e| panic!("{def}: {e}"))
+}
+
+/// The household buys a `def` at (`x`, `z`) turned `rot`: its stable id, or why not.
+pub fn try_buy(w: &mut World, def: &str, x: i32, z: i32, rot: i32) -> Result<u32, sim_core::Error> {
     w.apply(sim_core::Command::Buy {
         household: 0,
         object: def.into(),
-        at: Some([x, z, 0]),
+        at: Some([x, z, rot]),
         colors: Default::default(),
         turn: None,
         offset: None,
         size: None,
         tall: None,
-    })
-    .unwrap_or_else(|e| panic!("{def}: {e}"));
-    w.objects.last().unwrap().stable
+    })?;
+    Ok(w.objects.last().unwrap().stable)
 }
 
 /// The patch of `garden_home()`'s back garden to crowd (`x0, z0, x1, z1`, exclusive), with
@@ -1305,11 +1309,6 @@ impl Long {
         }
     }
 
-    /// Whether the run's story has an event of `kind` (`"Born"`).
-    pub fn told(&self, kind: &str) -> bool {
-        self.story.get(kind).is_some_and(|&n| n > 0)
-    }
-
     /// Panics with every problem noted and everyone found stuck.
     pub fn assert_ok(&self) {
         let counts: Vec<String> = self.noted.iter().map(|(k, n)| format!("{n} {k}")).collect();
@@ -1911,6 +1910,44 @@ pub fn interaction(w: &World, object: u32, id: &str) -> usize {
         .unwrap_or_else(|| panic!("no {id}"))
 }
 
+/// Sim `sim` queues interaction `interaction` on object `object`, as the player tells them to.
+#[track_caller]
+pub fn use_(w: &mut World, sim: u32, object: u32, interaction: usize) {
+    w.apply(sim_core::Command::Use {
+        sim,
+        object,
+        interaction,
+    })
+    .unwrap();
+}
+
+/// Turns every household's free will on or off, as the player does.
+#[track_caller]
+pub fn autonomy(w: &mut World, enabled: bool) {
+    w.apply(sim_core::Command::SetAutonomy {
+        enabled,
+        household: None,
+    })
+    .unwrap();
+}
+
+/// The index of need `id` in `w`'s content.
+#[track_caller]
+pub fn need(w: &World, id: &str) -> usize {
+    w.content
+        .needs
+        .iter()
+        .position(|n| n.id == id)
+        .unwrap_or_else(|| panic!("a need '{id}'"))
+}
+
+/// Ticks `w` `n` times.
+pub fn ticks(w: &mut World, n: u64) {
+    for _ in 0..n {
+        w.tick_once();
+    }
+}
+
 /// Ticks `w` for up to `minutes`, until `done`; true if it got there.
 pub fn until(w: &mut World, minutes: u64, mut done: impl FnMut(&World) -> bool) -> bool {
     for _ in 0..minutes * TICKS_PER_MINUTE {
@@ -1935,8 +1972,52 @@ pub fn apply(w: &mut World, cmd: Value) -> Result<(), sim_core::Error> {
     w.apply(sim_core::Command::from_json(&cmd.to_string()).unwrap())
 }
 
+/// What is walkable on `w`'s lot now: its blocked tiles and stairs, nothing kept off, no cached
+/// steps.
+pub fn nav(w: &World) -> sim_core::path::NavGrid<'_> {
+    sim_core::path::NavGrid {
+        lot: &w.lot,
+        blocked: w.blocked(),
+        stairs: w.stair_map(),
+        kept_off: &[],
+        steps: None,
+    }
+}
+
+/// The household builds `edits` (walls, doors, fences).
+pub fn build(
+    w: &mut World,
+    edits: Vec<sim_core::command::EdgeEdit>,
+) -> Result<(), sim_core::Error> {
+    w.apply(sim_core::Command::Build {
+        household: 0,
+        edits,
+    })
+}
+
+/// The walls of a `w`×`d` room with its corner at `(x, z)`, and a door at the bottom if `door`.
+pub fn room(x: i32, z: i32, w: i32, d: i32, door: bool) -> Vec<sim_core::command::EdgeEdit> {
+    use sim_core::command::{EdgeAxis, EdgeEdit, EdgeKind};
+    let mut edits = Vec::new();
+    for i in 0..w {
+        edits.push(EdgeEdit::new(EdgeAxis::H, x + i, z, EdgeKind::Wall));
+        let kind = if door && i == 1 {
+            EdgeKind::Door
+        } else {
+            EdgeKind::Wall
+        };
+        edits.push(EdgeEdit::new(EdgeAxis::H, x + i, z + d, kind));
+    }
+    for i in 0..d {
+        edits.push(EdgeEdit::new(EdgeAxis::V, x, z + i, EdgeKind::Wall));
+        edits.push(EdgeEdit::new(EdgeAxis::V, x + w, z + i, EdgeKind::Wall));
+    }
+    edits
+}
+
 /// Metres between two points.
 pub fn apart(p: [f32; 2], q: [f32; 2]) -> f32 {
     (p[0] - q[0]).hypot(p[1] - q[1])
 }
+pub mod cars;
 pub mod hamlets;

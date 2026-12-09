@@ -90,14 +90,14 @@ pub fn check(ours: Value, theirs: &Value) {
 
 /// A world from a fixture's JSON: the fields it leaves out filled in.
 pub fn world(v: &Value) -> WorldStructure {
-    let m = json!({ "positions": [], "normals": [], "uvs": [], "indices": [] });
-    let mut w = json!({ "version": 0, "lotVersion": 0, "mode": "living", "exits": [], "sims": [], "households": [], "walls": [], "openings": [], "objects": [], "meshes": { "walls": m, "wallsLow": m, "floors": m } });
-    for (k, x) in v.as_object().unwrap() {
-        if k != "meshes" {
-            w[k] = x.clone();
-        }
-    }
-    for o in w["objects"].as_array_mut().unwrap() {
+    let mut w = v.clone();
+    w.as_object_mut().unwrap().remove("meshes");
+    for o in w
+        .get_mut("objects")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
         if o.get("quality").is_none() {
             o["quality"] = json!(0);
         }
@@ -105,5 +105,5 @@ pub fn world(v: &Value) -> WorldStructure {
             o["sellValue"] = Value::Null;
         }
     }
-    serde_json::from_value(w).expect("a world")
+    client_base::testing::world(w)
 }

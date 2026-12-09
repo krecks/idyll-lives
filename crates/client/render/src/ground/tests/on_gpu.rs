@@ -1,6 +1,5 @@
 //! The ground on this machine's GPU, in a lot: the levels not drawn let go (the one drawn kept) as the core's rows
-//! have it, a stamp written into the levels in place, and the stamp's time
-//! (`cargo test -p client-render --release --lib -- --ignored ground_stamp --nocapture`).
+//! have it, and a stamp written into the levels in place.
 
 use super::fixtures::{SIDE, plain};
 use crate::frame::Diag;
@@ -214,60 +213,4 @@ fn a_stamp_writes_only_its_tiles_rows_in_place() {
         Some(crate::ground::tiles::Dirty::No)
     );
     draw(&mut renderer, &mut lot, 33.0);
-}
-
-/// A brush's stamp as a stroke stamps them (a point a frame, 9 samples across: an 18 m brush), timed: the heights
-/// of the tiles round it worked out again and the rows of the levels they draw written into the core's buffer.
-#[test]
-#[ignore]
-fn ground_stamp_timing() {
-    let world = plain();
-    let Some((mut renderer, mut lot, mut ground)) = grounded(&world) else {
-        return;
-    };
-    ground.frame(&mut lot, &renderer.gpu, (256.0, 256.0), (0.0, 0.0), 0.0);
-    draw(&mut renderer, &mut lot, 16.0);
-    let cols = ground.layout.height_field().expect("a field").cols as usize;
-    let mut times = Vec::new();
-    let mut tiles = 0;
-    for step in 0..120 {
-        let (ci, cj) = (60 + step, 128);
-        let field = ground.layout.height_field_mut().expect("a field");
-        for j in cj - 4..=cj + 4 {
-            for i in ci - 4..=ci + 4 {
-                field.h[j * cols + i] += 10;
-            }
-        }
-        let t = std::time::Instant::now();
-        let rect = SampleRect {
-            i0: (ci - 4) as f64,
-            j0: (cj - 4) as f64,
-            i1: (ci + 5) as f64,
-            j1: (cj + 5) as f64,
-        };
-        tiles += ground.stamp(&mut lot, &renderer.gpu, rect).len();
-        times.push(t.elapsed().as_secs_f64() * 1000.0);
-    }
-    times.sort_by(f64::total_cmp);
-    let mean = times.iter().sum::<f64>() / times.len() as f64;
-    eprintln!(
-        "ground stamp: {} stamps, {:.2} tiles each; ms mean {mean:.3}, median {:.3}, p95 {:.3}, max {:.3}",
-        times.len(),
-        tiles as f64 / times.len() as f64,
-        times[times.len() / 2],
-        times[times.len() * 95 / 100],
-        times[times.len() - 1]
-    );
-    let t = std::time::Instant::now();
-    let rect = SampleRect {
-        i0: 100.0,
-        j0: 120.0,
-        i1: 109.0,
-        j1: 129.0,
-    };
-    ground.stroke_done(&mut lot, &renderer.gpu, rect, false);
-    eprintln!(
-        "ground stroke done: {:.1} ms",
-        t.elapsed().as_secs_f64() * 1000.0
-    );
 }

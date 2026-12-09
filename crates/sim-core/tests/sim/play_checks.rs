@@ -43,9 +43,7 @@ fn free_up(w: &mut World, i: usize) {
             })
             .unwrap();
         }
-        for _ in 0..common::mins(2.0) {
-            w.tick_once();
-        }
+        common::ticks(w, common::mins(2.0));
     }
     panic!("resident {i} doesn't come free");
 }

@@ -3,8 +3,9 @@
 
 mod bake;
 mod farmland;
-mod fixtures;
 mod golden;
 mod grass;
 mod relief;
 mod render_data;
+
+use client_base::testing::lands as fixtures;

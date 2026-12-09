@@ -37,9 +37,7 @@ const TOWN: &str = r#"{"width":20,"depth":12,
     "relationships":[{"a":1,"b":0,"preset":"parent"}]}"#;
 
 fn minutes(w: &mut World, m: u32) {
-    for _ in 0..u64::from(m) * common::TICKS_PER_MINUTE {
-        w.tick_once();
-    }
+    common::ticks(w, u64::from(m) * common::TICKS_PER_MINUTE);
 }
 
 #[test]
@@ -118,12 +116,7 @@ fn a_baby_lying_in_the_crib_grows_up_and_climbs_out() {
         !(2..4).contains(&x) || z != 2,
         "standing in the crib at {x},{z}"
     );
-    w.apply(Command::Use {
-        sim: 1,
-        object: 1,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 1, 1, 0);
     minutes(&mut w, 10);
     assert_eq!(
         w.sims[1].pose,
@@ -232,11 +225,7 @@ const COUPLE: &str = r#"{"width":12,"depth":12,
 fn partners_have_a_baby() {
     use sim_core::social::{EventKind, Kin};
     let mut w = World::from_json(FAMILY, COUPLE, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w.apply(Command::Social {
         sim: 0,
         target: 1,
@@ -435,11 +424,7 @@ fn a_baby_stays_in_the_crib_needing_something_or_rested() {
     for (need, level) in [(2, 0.05), (1, 1.0)] {
         let mut w = nursery();
         // Nobody to see to her: Ada is out of the way.
-        w.apply(Command::SetAutonomy {
-            enabled: false,
-            household: None,
-        })
-        .unwrap();
+        common::autonomy(&mut w, false);
         minutes(&mut w, 1);
         let mut lain = in_crib(&w).expect("Bea is in the crib");
         // Wet (or wide awake), for two hours: she lies there, the same stay all along.
@@ -491,11 +476,7 @@ fn a_baby_lies_awake_in_the_crib_needing_something_or_rested_by_day() {
         out[HEADER_LEN + SIM_STRIDE + sim::ACTION]
     };
     let mut w = nursery();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     let until = |w: &mut World, day: u32, hour: f32, needs: [f32; 3]| {
         let at = sim_core::clock::tick_at(day, hour * 60.0).unwrap();
         while w.tick < at {
@@ -604,12 +585,7 @@ fn woken_by_a_crying_baby_none_of_the_players_orders_are_dropped() {
         Some(sim_core::world::TaskKind::Use { object, .. }) => object,
         other => panic!("Ada in bed: {other:?}"),
     };
-    w.apply(Command::Use {
-        sim: 0,
-        object: bed,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, bed, 0);
     w.tick_once();
     for k in 0..sim_core::world::MAX_QUEUE {
         w.apply(Command::MoveTo {
@@ -838,12 +814,7 @@ fn a_parent_about_to_leave_for_work_leaves_the_crying_baby_to_the_one_asleep() {
 #[test]
 fn a_parent_told_to_watch_tv_leaves_the_crying_baby_to_the_one_asleep() {
     let mut w = night_owl("", 1.0);
-    w.apply(Command::Use {
-        sim: 0,
-        object: 4,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 4, 0);
     w.sims[2].needs[0] = 0.25;
     let (ben, ada) = first_to_feed(&mut w, 2.0);
     assert!(
@@ -1085,12 +1056,7 @@ const HOME: &str = r#"{"width":16,"depth":12,
 #[test]
 fn a_baby_with_a_grown_up_at_home_is_cuddled_and_stays_comfortable() {
     let mut w = World::from_json(&common::content(), HOME, 1).unwrap();
-    let comfort = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "comfort")
-        .unwrap();
+    let comfort = common::need(&w, "comfort");
     let cuddle = common::interaction(&w, 0, "cuddle");
     // Two days, Ada at home (no job): she sees to Bea, cuddling her when she needs it.
     let (mut sum, mut lowest, mut n, mut cuddled) = (0.0, 1.0f32, 0, false);
@@ -1149,12 +1115,7 @@ fn a_baby_loaded_from_a_save_lies_back_in_the_crib() {
             if awake {
                 w.sims[1].needs[0] = 0.1;
             }
-            w.apply(Command::Use {
-                sim: 0,
-                object: 0,
-                interaction: 1,
-            })
-            .unwrap();
+            common::use_(&mut w, 0, 0, 1);
             minutes(&mut w, 1);
             let before = bea(&w);
             assert_eq!(before.3, Some(0), "rot {rot}: Bea lies in the crib's slot");

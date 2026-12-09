@@ -119,9 +119,7 @@ fn flats_are_plots_of_their_own_per_storey() {
         .collect();
     assert_eq!(keepers, [Some(1), Some(2), Some(3), Some(4)]);
     // An hour goes by with them in it.
-    for _ in 0..sim_core::TICKS_PER_MINUTE * 60 {
-        w.tick_once();
-    }
+    common::ticks(&mut w, sim_core::TICKS_PER_MINUTE * 60);
     // Saved and loaded back as they were (the cached tiles made again).
     let back = World::from_save_json(&content, &w.save_json()).unwrap();
     assert_eq!(back.plots, w.plots);

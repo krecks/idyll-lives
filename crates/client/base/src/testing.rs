@@ -1,5 +1,8 @@
-//! What the tests share: the game's files as they ship. Built for this crate's own tests and, for the other
-//! client crates' tests, with the `test-support` feature (their dev-dependency turns it on).
+//! What the tests share: the game's files as they ship, a world from a few fields, hand-made lands (`lands`) and the
+//! goldens' check. Built for this crate's own tests and, for the other client crates' tests, with the `test-support`
+//! feature (their dev-dependency turns it on).
+
+pub mod lands;
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -10,6 +13,20 @@ pub fn public_file(path: &str) -> String {
         .join("../../../web/public")
         .join(path);
     std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+}
+
+/// A world from the fields a test gives, the rest empty (version 0, nothing on it, no meshes).
+pub fn world(fields: serde_json::Value) -> crate::protocol_world::WorldStructure {
+    let m = serde_json::json!({ "positions": [], "normals": [], "uvs": [], "indices": [] });
+    let mut base = serde_json::json!({
+        "version": 0, "lotVersion": 0, "mode": "living", "width": 0, "depth": 0, "objects": [], "sims": [],
+        "households": [], "plots": [], "exits": [], "rooms": [], "walls": [], "openings": [], "meta": null,
+        "meshes": { "walls": m, "wallsLow": m, "floors": m }
+    });
+    for (k, v) in fields.as_object().expect("an object") {
+        base[k] = v.clone();
+    }
+    serde_json::from_value(base).expect("a world structure")
 }
 
 /// The shipped content, `content/base.json` merged with the files it includes: the JSON text the content index is

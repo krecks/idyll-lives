@@ -312,9 +312,7 @@ fn edit(w: &mut World, rng: &mut common::Lcg, h: usize) {
         17 => Command::Redo { household },
         // Time moves on: messes, breakages; the edits kept for undo go.
         _ => {
-            for _ in 0..rng.below(40) + 1 {
-                w.tick_once();
-            }
+            common::ticks(w, (rng.below(40) + 1) as u64);
             return;
         }
     };

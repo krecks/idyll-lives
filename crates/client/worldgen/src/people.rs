@@ -1199,16 +1199,6 @@ mod tests {
     }
 
     #[test]
-    fn one_seeds_households_are_as_pinned() {
-        // (`the_grid_towns_people_match_the_goldens` holds this byte for byte: its counts and first name here.)
-        let w = people(&grid(48), 7.0, None);
-        assert_eq!(w.first.households.len(), 45);
-        assert_eq!(w.filled.households.len(), 56);
-        assert_eq!(w.offer.len(), 27);
-        assert_eq!(w.filled.households[0].household.name, "Lima");
-    }
-
-    #[test]
     fn taking_away_a_lot_elsewhere_leaves_a_homes_household_alone() {
         let town = grid(48);
         let before = people(&town, 99.0, None);

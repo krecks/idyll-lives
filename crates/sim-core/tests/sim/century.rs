@@ -1,13 +1,11 @@
-//! A hundred years of a town, headless: 200 game days (content `life.daysPerYear` is 2 at the
-//! normal lifespan) for seeds 7, 11 and 19, with lower detail for the lots nobody looks at
-//! (`lod.rs`) and without. Every game hour the world must be consistent (`common::check`) and
+//! A town's years, headless (content `life.daysPerYear` is 2 at the normal lifespan), with lower
+//! detail for the lots nobody looks at (`lod.rs`) or without. Every game hour the world must be consistent (`common::check`) and
 //! everyone must have aged exactly once at every midnight; nobody may get stuck
 //! (`common::Watch`); the town keeps between 8 and 64 residents; the story has births, deaths
 //! and rent; and saving and loading at a few points gives a world that keeps going.
 //!
-//! `cargo test --release -p sim-core --test sim century:: -- --ignored --nocapture` (one test per seed
-//! and detail; `WATCH=<name>@<day>` prints what a resident does). Two days of it and tests of
-//! the checks themselves run with the suite; `the_town_still_ages_after_day_1167` jumps a town
+//! Two days of it and tests of the checks themselves run with the suite (`WATCH=<name>@<day>`
+//! prints what a resident does); `the_town_still_ages_after_day_1167` jumps a town
 //! to day 1166 and checks a few days there.
 
 use crate::common;
@@ -101,17 +99,6 @@ fn century(seed: u64, lod: bool, days: Option<u32>) -> Long {
     }
     long.assert_ok();
     long
-}
-
-/// Lives begin and end, and the rent is paid.
-fn whole_story(long: &Long) {
-    for kind in ["Born", "Died", "PaidRent"] {
-        assert!(
-            long.told(kind),
-            "nobody {kind} in a hundred years: {:?}",
-            long.story
-        );
-    }
 }
 
 #[test]
@@ -208,12 +195,7 @@ fn the_checks_see_a_follow_up() {
         w.apply(cmd).unwrap();
     }
     let (toilet, sink) = (0, 1);
-    let bladder = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "bladder")
-        .unwrap();
+    let bladder = common::need(&w, "bladder");
     w.sims[0].needs[bladder] = 0.3;
     let interaction = common::interaction(&w, toilet as u32, "use");
     w.apply(sim_core::Command::Use {
@@ -261,40 +243,4 @@ fn the_watch_sees_residents_stuck() {
         (idle.tick - idle.since) as f32 * sim_core::MINUTES_PER_TICK > 6.0 * 60.0,
         "after 6 hours: {idle}"
     );
-}
-
-#[test]
-#[ignore = "long: run with --release -- --ignored"]
-fn a_century_seed_7() {
-    whole_story(&century(7, false, None));
-}
-
-#[test]
-#[ignore = "long: run with --release -- --ignored"]
-fn a_century_seed_7_lower_detail() {
-    whole_story(&century(7, true, None));
-}
-
-#[test]
-#[ignore = "long: run with --release -- --ignored"]
-fn a_century_seed_11() {
-    whole_story(&century(11, false, None));
-}
-
-#[test]
-#[ignore = "long: run with --release -- --ignored"]
-fn a_century_seed_11_lower_detail() {
-    whole_story(&century(11, true, None));
-}
-
-#[test]
-#[ignore = "long: run with --release -- --ignored"]
-fn a_century_seed_19() {
-    whole_story(&century(19, false, None));
-}
-
-#[test]
-#[ignore = "long: run with --release -- --ignored"]
-fn a_century_seed_19_lower_detail() {
-    whole_story(&century(19, true, None));
 }

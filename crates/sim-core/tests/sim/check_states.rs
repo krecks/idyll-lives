@@ -48,8 +48,7 @@
 //!   `review-resized-base`: the same things at their own size.
 
 use crate::common;
-
-use common::run_to;
+use common::{need, run_to};
 
 use serde_json::{Value, json};
 use sim_core::{Command, World, clock};
@@ -71,23 +70,13 @@ fn free_up(w: &mut World) {
         while w.sims[0].current().is_some() || w.sims[0].queue().next().is_some() {
             w.apply(Command::Cancel { sim: 0, index: 0 }).unwrap();
         }
-        for _ in 0..common::mins(2.0) {
-            w.tick_once();
-        }
+        common::ticks(w, common::mins(2.0));
     }
     panic!(
         "resident 0 doesn't come free: {:?}, holding {:?}",
         w.sims[0].current().map(|a| &a.task),
         w.sims[0].held
     );
-}
-
-fn need(w: &World, id: &str) -> usize {
-    w.content
-        .needs
-        .iter()
-        .position(|n| n.id == id)
-        .unwrap_or_else(|| panic!("a need '{id}'"))
 }
 
 /// Sets resident `i`'s needs: `id` → value, every other need to `rest`.
@@ -401,9 +390,7 @@ fn stage(more: &[Value], hour: f32) -> World {
     // five days would age everyone two and a half years (two days a year).
     world.tick = clock::tick_at(6, hour * 60.0 - 5.0).unwrap();
     assert_eq!(clock::weekday(clock::day(world.tick)), 5);
-    for _ in 0..common::mins(5.0) {
-        world.tick_once();
-    }
+    common::ticks(&mut world, common::mins(5.0));
     free_up(&mut world);
     for i in 0..world.sims.len() {
         // Half full: a use that fills one lasts long enough to watch (at 0.8 a toilet's is
@@ -537,18 +524,8 @@ fn review_baby() {
         json!({"def": "highChair", "x": tx, "z": tz + 1, "rot": 2}),
     ];
     let mut world = stage(&more, 10.0);
-    let hunger = world
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "hunger")
-        .unwrap();
-    let bladder = world
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "bladder")
-        .unwrap();
+    let hunger = need(&world, "hunger");
+    let bladder = need(&world, "bladder");
     world.sims[5].needs[hunger] = 0.25;
     world.sims[5].needs[bladder] = 0.25;
     common::dump_state(&world, "review-baby");

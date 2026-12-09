@@ -38,12 +38,7 @@ fn the_hood_lights_while_the_meal_cooks() {
         lights::lamps_off(&w).contains(&stable),
         "a hood with nothing under it is off"
     );
-    w.apply(Command::Use {
-        sim: 0,
-        object: stove,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, stove, 0);
     let mut lit = 0;
     for _ in 0..TICKS_PER_MINUTE * 40 {
         w.tick_once();
@@ -83,12 +78,7 @@ fn a_hood_hung_again_lights_too() {
     w.tick_once();
     let hood = common::buy(&mut w, "rangeHood", 3, 3);
     let stove = find(&w, "stoveElectric").unwrap() as u32;
-    w.apply(Command::Use {
-        sim: 0,
-        object: stove,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, stove, 0);
     let mut lit = 0;
     for _ in 0..TICKS_PER_MINUTE * 40 {
         w.tick_once();

@@ -506,19 +506,14 @@ mod tests {
             walls.push(json!({"axis": "v", "x": 5, "z": z}));
             walls.push(json!({"axis": "v", "x": 8, "z": z}));
         }
-        let empty = json!({"positions": [], "normals": [], "uvs": [], "indices": []});
-        serde_json::from_value(json!({
-            "version": 1, "lotVersion": 1, "mode": "living", "width": W, "depth": D,
-            "objects": objects, "sims": [], "households": [], "plots": [], "exits": [],
-            "rooms": rooms, "walls": walls, "openings": [],
+        client_base::testing::world(json!({
+            "version": 1, "lotVersion": 1, "width": W, "depth": D,
+            "objects": objects, "rooms": rooms, "walls": walls,
             "fences": [
                 {"axis": "v", "x": 12, "z": 9, "kind": "fence"},
                 {"axis": "v", "x": 12, "z": 10, "kind": "fence"},
             ],
-            "meta": null,
-            "meshes": {"walls": empty, "wallsLow": empty, "floors": empty},
         }))
-        .unwrap()
     }
 
     fn thing(id: u32, def: &str, x: u32, z: u32, w: u32, d: u32) -> Value {

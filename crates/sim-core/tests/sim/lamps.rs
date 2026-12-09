@@ -6,8 +6,9 @@
 //! lamps come on only where someone is; a save opens with them as they were.
 
 use crate::common;
+use crate::curtains::{set_hour, tick};
 
-use sim_core::{Command, TICKS_PER_MINUTE, World, clock, lights};
+use sim_core::{Command, TICKS_PER_MINUTE, World, lights};
 
 const CONTENT: &str = r#"{
     "needs":[{"id":"energy","label":"Energy","decayPerHour":0.0}],
@@ -59,18 +60,6 @@ fn world_at(hour: f32) -> World {
     w.sims[0].needs[0] = 1.0;
     tick(&mut w, 1);
     w
-}
-
-fn set_hour(w: &mut World, hour: f32) {
-    let now = clock::minute_of_day(w.tick);
-    let ahead = (hour * 60.0 - now).rem_euclid(1440.0);
-    w.tick += (ahead * TICKS_PER_MINUTE as f32).round() as u64;
-}
-
-fn tick(w: &mut World, minutes: u64) {
-    for _ in 0..minutes * TICKS_PER_MINUTE {
-        w.tick_once();
-    }
 }
 
 /// Puts Ada at `at` and lets a moment pass.
@@ -287,12 +276,7 @@ fn going_to_sleep_turns_the_room_off_and_waking_on_again() {
     go(&mut w, IN_B);
     assert!(on(&w, B));
     w.sims[0].needs[0] = 0.0;
-    w.apply(Command::Use {
-        sim: 0,
-        object: BED,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, BED, 0);
     let mut slept = false;
     for _ in 0..30 * TICKS_PER_MINUTE {
         w.tick_once();
@@ -317,11 +301,7 @@ fn going_to_sleep_turns_the_room_off_and_waking_on_again() {
 #[test]
 fn without_free_will_the_lights_stay_as_they_were() {
     let mut w = world_at(21.0);
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     go(&mut w, IN_A);
     assert!(A.iter().all(|&l| !on(&w, l)), "nobody switches them on");
     w.apply(Command::SwitchLamp {
@@ -442,12 +422,7 @@ fn a_lamp_bought_is_off_until_someone_comes_in() {
 
 /// Ada goes and sits down by `fire` (and stays there a minute).
 fn warm_up(w: &mut World, fire: u32) {
-    w.apply(Command::Use {
-        sim: 0,
-        object: fire,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(w, 0, fire, 0);
     let [x, z] = w.objects[fire as usize].centre(&w.content);
     let at = |w: &World| (w.sims[0].pos[0] - x).hypot(w.sims[0].pos[1] - z) < 1.2;
     for _ in 0..20 {
@@ -547,12 +522,7 @@ fn a_light_follows_the_use_under_it() {
         "it has no switch of its own"
     );
     let version = w.lights_version();
-    w.apply(Command::Use {
-        sim: 0,
-        object: stove,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, stove, 0);
     let mut using = false;
     for _ in 0..TICKS_PER_MINUTE * 3 {
         w.tick_once();

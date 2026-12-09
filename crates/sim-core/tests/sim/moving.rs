@@ -2,6 +2,8 @@
 //! their own (or leave town when there's none), and the player can keep their household out
 //! of it.
 
+use crate::common;
+
 use sim_core::social::EventKind;
 use sim_core::{Command, World};
 
@@ -41,9 +43,7 @@ fn town(extra_sims: &str, relationships: &str) -> String {
 }
 
 fn days(w: &mut World, d: u32) {
-    for _ in 0..u64::from(d) * sim_core::clock::TICKS_PER_DAY {
-        w.tick_once();
-    }
+    common::ticks(w, u64::from(d) * sim_core::clock::TICKS_PER_DAY);
 }
 
 #[test]
@@ -54,11 +54,7 @@ fn partners_move_in_together_where_there_is_room() {
         1,
     )
     .unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     days(&mut w, 1);
     // Next door is full (two in one bed); the player's double bed has room: Cy moves in.
     assert_eq!(w.sims[1].household, 0, "Cy moved in with Ada");
@@ -301,11 +297,7 @@ fn a_partner_out_on_a_visit_isnt_moved_from_under_it() {
         1,
     )
     .unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     let hour = sim_core::clock::tick_at(1, 11.0 * 60.0).unwrap();
     while w.tick + 1 < hour {
         w.tick_once();

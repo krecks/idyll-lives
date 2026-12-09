@@ -1,8 +1,10 @@
 //! Essentials and accidents: when a need runs out with nothing being done about it, something
 //! visible happens (a puddle, asleep on the floor, takeout), with its mess, feeling and cost.
 
+use crate::common;
+
+use sim_core::World;
 use sim_core::social::EventKind;
-use sim_core::{Command, World};
 
 const CONTENT: &str = r#"{
     "needs":[{"id":"bladder","label":"Bladder","decayPerHour":0.5},{"id":"energy","label":"Energy","decayPerHour":0.0},
@@ -27,19 +29,13 @@ const TOWN: &str = r#"{"width":12,"depth":10,
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w.sims[0].needs = [0.05, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0];
     w
 }
 
 fn hours(w: &mut World, h: f32) {
-    for _ in 0..sim_core::mins(h * 60.0) {
-        w.tick_once();
-    }
+    common::ticks(w, sim_core::mins(h * 60.0));
 }
 
 #[test]
@@ -87,12 +83,7 @@ fn with_no_toilet_it_ends_in_a_puddle() {
 fn on_the_toilet_at_zero_is_no_accident() {
     let mut w = world();
     w.place_object("toilet", 4, 4, 0).unwrap();
-    w.apply(Command::Use {
-        sim: 0,
-        object: 0,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, 0, 0);
     hours(&mut w, 0.5);
     assert!(!w.events.iter().any(|e| e.kind == EventKind::Accident));
 }
