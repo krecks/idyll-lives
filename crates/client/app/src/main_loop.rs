@@ -868,25 +868,22 @@ async fn start_renderer(looped: Rc<Loop>) {
     if query.split('&').any(|p| p == "measure=1") {
         renderer.measure_gpu(true);
     }
-    // Every pipeline of the session's set, made in parallel while the rest starts (`?diag=shaders` logs each).
+    // Every pipeline of the session's set, made while the rest starts (`?diag=shaders` logs each).
     let layouts = pipelines::Layouts::new(&renderer.gpu.device);
     // (The post chain's options take MSAA and the pre-pass away under `?diag=`.)
     let key = client_render::post::key(&renderer.gpu, &renderer.quality.settings, diag);
     let log: Option<fn(&str)> = diag
         .has("shaders")
         .then_some(|line| web_sys::console::log_1(&line.into()));
-    // (In a bench build `&serial=1`: one at a time, to measure one's cost; `&salt=<n>`: new code, a cold measure.)
+    // (In a bench build `&salt=<n>`: new code, a cold measure.)
     #[cfg(feature = "bench")]
-    let (serial, salt) = (
-        query.split('&').any(|p| p == "serial=1"),
-        query
-            .split('&')
-            .find_map(|p| p.strip_prefix("salt=")?.parse().ok())
-            .unwrap_or(0),
-    );
+    let salt = query
+        .split('&')
+        .find_map(|p| p.strip_prefix("salt=")?.parse().ok())
+        .unwrap_or(0);
     #[cfg(not(feature = "bench"))]
-    let (serial, salt) = (false, 0);
-    let how = pipelines::How { serial, log, salt };
+    let salt = 0;
+    let how = pipelines::How { log, salt };
     let (set, fill) = pipelines::Set::start(&renderer.gpu, &layouts, key, how);
     #[cfg(feature = "bench")]
     let fill = {

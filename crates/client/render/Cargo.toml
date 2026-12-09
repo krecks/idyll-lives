@@ -18,7 +18,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 # WebGPU only on the web (no WebGL, GLSL or SPIR-V; WGSL goes straight to the browser: no naga, no wgpu-core);
-# natively the Metal, Vulkan and DX12 backends for tests and offline bakes. The patched copy (patches/wgpu).
+# natively the Metal, Vulkan and DX12 backends for tests and offline bakes.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "webgpu", "wgsl"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

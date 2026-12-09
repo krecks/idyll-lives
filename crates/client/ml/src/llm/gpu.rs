@@ -141,7 +141,7 @@ pub struct Kernel {
     pub layout: wgpu::BindGroupLayout,
 }
 
-/// `consts` are prepended to `src`; made through `createComputePipelineAsync` on the web (OD-3's patch).
+/// `consts` are prepended to `src`.
 pub async fn kernel(
     device: &wgpu::Device,
     label: &str,
@@ -159,16 +159,14 @@ pub async fn kernel(
         bind_group_layouts: &[Some(&bgl)],
         immediate_size: 0,
     });
-    let pipeline = device
-        .create_compute_pipeline_async(&wgpu::ComputePipelineDescriptor {
-            label: Some(label),
-            layout: Some(&pl),
-            module: &module,
-            entry_point: Some(entry),
-            compilation_options: Default::default(),
-            cache: None,
-        })
-        .await;
+    let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some(label),
+        layout: Some(&pl),
+        module: &module,
+        entry_point: Some(entry),
+        compilation_options: Default::default(),
+        cache: None,
+    });
     Kernel {
         pipeline,
         layout: bgl,

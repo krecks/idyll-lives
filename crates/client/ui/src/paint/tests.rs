@@ -165,7 +165,7 @@ fn pass_14_draws_the_picture_then_the_quads() {
         Ok(gpu) => gpu,
         Err(why) => return eprintln!("skipped: {why}"),
     };
-    let mut painter = pollster::block_on(Painter::new(&gpu, false));
+    let mut painter = Painter::new(&gpu, false);
     let preset = GraphicsPreset::Medium;
     let mut renderer = Renderer::new(
         gpu,
