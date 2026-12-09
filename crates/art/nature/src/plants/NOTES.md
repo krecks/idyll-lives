@@ -275,8 +275,7 @@ cargo art plants            # the .glb files, the pack, check-glb
 cargo art plants --preview  # previews/plants/<id>.png, <id>@<clip>.png
 ```
 
-Built in Rust from artkit's botany since 2026-11-18, proved against the last Blender build (`cargo check-glb --against
-ref/blender`). A leaf cut into lobes or leaflets
+Built in Rust from artkit's botany since 2026-11-18, proved against the last Blender build (`ref/blender`). A leaf cut into lobes or leaflets
 has a top and an underside triangle on the same three points wherever a triangle of its outline touches no midrib
 point; artkit's writer takes the second of each such pair out (as Blender's exporter did): those
 leaflets are drawn from one side only, as they were. The rose bush turns the spiral's heading, already degrees,

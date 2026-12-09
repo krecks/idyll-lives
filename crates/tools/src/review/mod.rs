@@ -10,7 +10,6 @@
 //!         [--update-baseline]         first lowers that section to what it finds (only lowers, takes ids out)
 //!         [--seed-baseline]           writes the section where the file has none (the day the check came in)
 //!   cargo review colours [--all]      every model's colours against what real surfaces reflect (`colours.rs`)
-//!   cargo review facets [--all]       every model's round parts whose outline shows its flat sides (`facets.rs`)
 //!   cargo review edges [--all] [keys] every model's hard edges that show unbevelled at the play camera (`edges.rs`)
 //!   cargo review texels [--all] [keys]
 //!                                     every model's textured finishes laid too sparse, dense, stretched or smeared

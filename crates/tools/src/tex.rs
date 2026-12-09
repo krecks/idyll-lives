@@ -327,7 +327,7 @@ mod tests {
         });
     }
 
-    /// `tests/fixtures/tex/materials.json` is the first `materials.json` (but for the sky's URL, since `cargo envconv`'s `.pcenv`,
+    /// `tests/fixtures/tex/materials.json` is the first `materials.json` (but for the sky's URL, since the committed `.pcenv`,
     /// and the finishes added since: the trees' leaf cards, leather, the plain ones a thing is made of, velvet,
     /// lacquer and cloth's sheen; `metallic` 0 on every textured surface).
     #[test]
