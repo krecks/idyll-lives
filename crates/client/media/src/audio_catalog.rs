@@ -1,9 +1,8 @@
-//! Playback levels, playlist, guard bands: a port of web/src/audio/catalog.ts (W0-088).
+//! Playback levels, playlist, guard bands.
 //!
-//! Every sound the game makes and the level it plays each at: what `world.ts` and `ui/sfx.ts` play by,
-//! what `bun run sounds` (`tools/audio/listen.ts`) renders and what the tests hold to the mix
-//! (`web/tests/sounds.test.ts`). No DOM or audio context here: a sound is samples made at a sample rate
-//! (`everySound`'s `heard` makes them with the `sound` crate).
+//! Every sound the game makes and the level it plays each at: what the world and the interface play by, what
+//! `cargo sounds` renders and what the tests hold to the mix. No DOM or audio context here: a sound is samples made at
+//! a sample rate (`everySound`'s `heard` makes them with the `sound` crate).
 //!
 //! The level is a plain gain on the sound as made (the water's and the things' are made to an average
 //! level each, `crates/sound` `set_level`; the others to a peak of 1). A sound of one channel goes through a
@@ -32,7 +31,7 @@ const MUSIC_LEVEL: f64 = 0.235;
 
 /// The loops of things in use, by the key the content names them with (`sound`, `sounds`, `ambient`). `music` is
 /// whichever piece suits the hour and the dancing (`pieceAt`); a thing can name a piece of its own (`musicSlow`
-/// for a gramophone's waltz). In the order of the TypeScript's object.
+/// for a gramophone's waltz).
 pub const LOOPS: [(&str, LoopDef); 57] = [
     (
         "sizzle",
@@ -522,7 +521,7 @@ pub const AMBIENCE: Ambience = Ambience {
     knock: 1.0,
 };
 
-/// Footsteps (`footsteps.ts`): the level of a step by what is walked on and in what (shoes on tiles the
+/// Footsteps: the level of a step by what is walked on and in what (shoes on tiles the
 /// loudest, bare feet on carpet next to nothing), what a jog and a run add (`gear`, by gait), how the level of
 /// each falls with the walkers in view (`crowd` over the square root of how many), how many can sound at once
 /// (`voices`) and start on one look (`perLook`), how far ahead a step is started (`ahead` s) and how close two of
@@ -587,7 +586,7 @@ pub struct CarEvents {
     pub per_look: f64,
 }
 
-/// Things that happen (`events.ts`): doors and gates (`gate`: a gate's share of a door's level; at most `voices`
+/// Things that happen: doors and gates (`gate`: a gate's share of a door's level; at most `voices`
 /// within `within` s and never two closer than `apart` s; none past `farthest` of the camera's distance gain, nor
 /// above game speed `fastest`), curtains (`most` a change) and cars (heard from nearness `near` up, `perLook` a look).
 pub struct Events {
@@ -635,7 +634,7 @@ pub struct OutsideLeaves {
     pub far: f64,
 }
 
-/// The street and the weather (`outside.ts`, the loops of `crates/sound/src/outdoors.rs`).
+/// The street and the weather (the loops of `crates/sound/src/outdoors.rs`).
 /// - `car`: a car driving past: its engine's and its tyres' level right by the middle of the picture at `full` m/s
 ///   on screen or more (a street's 32 km/h on the traffic's clock, four times as fast as real time: 35 m/s; stood at a light the engine idles at `idle` of that, the tyres are silent); how near it
 ///   counts as (`reach` of the camera's distance, `least` m at least: half the level that far from where the
@@ -673,7 +672,7 @@ pub const OUTSIDE: Outside = Outside {
     },
 };
 
-/// The interface's sounds are quiet by design: the level of their bus (`mixer.ts`).
+/// The interface's sounds are quiet by design: the level of their bus.
 pub const EFFECTS_LEVEL: f64 = 0.5;
 
 /// What a sound belongs to: a thing in the world, a resident's feet, the outdoors, or the interface.
@@ -686,7 +685,7 @@ pub enum Group {
 }
 
 impl Group {
-    /// The group's name as the TypeScript writes it.
+    /// The group's name.
     pub fn as_str(self) -> &'static str {
         match self {
             Group::Things => "things",
@@ -697,7 +696,7 @@ impl Group {
     }
 }
 
-/// Where each group's sounds sit as the game plays them (LUFS, `loudness.ts`; `bun run sounds` lists them):
+/// Where each group's sounds sit as the game plays them (LUFS, `loudness`; `cargo sounds` lists them):
 /// things in use between a pottery wheel's hum (-35) and a shower (-20), one footstep under the quietest of
 /// them (shoes on tiles -38, bare feet on carpet -48: they are many), the outdoors under most of them (it is
 /// always there: -40 to -32), the interface's blips from a tab's tick (-45) to a wall's thump (-28; they are a
@@ -722,7 +721,7 @@ pub enum Plays {
     Once,
 }
 
-/// A sound as `bun run sounds` renders it and the tests measure it.
+/// A sound as `cargo sounds` renders it and the tests measure it.
 pub struct Listed {
     pub name: String,
     pub group: Group,
@@ -791,7 +790,7 @@ fn step_samples(surface: &str, wear: &str, version: u32, rate: f64) -> Vec<f32> 
         .unwrap_or_else(|| panic!("synth: no sound {surface} {wear}"))
 }
 
-/// A typical unseen bird of a species (`world.ts` `FLOCK`): the middle of its pitch range, a garden away.
+/// A typical unseen bird of a species (`FLOCK`): the middle of its pitch range, a garden away.
 const FLOCK_NEAR: f64 = 0.575;
 
 /// Who sounds the things happening that no content names (the rest are named by content).
@@ -806,7 +805,7 @@ fn happens(name: &str) -> Option<&'static str> {
     }
 }
 
-/// Every sound the game makes, in the order `bun run sounds` lists them.
+/// Every sound the game makes, in the order `cargo sounds` lists them.
 pub fn every_sound() -> Vec<Listed> {
     let mut list: Vec<Listed> = Vec::new();
     let mut once: Vec<&str> = once_kinds();
@@ -1041,7 +1040,7 @@ mod tests {
         assert_eq!(piece_at(19.9, false), "musicFolk");
     }
 
-    /// Every sound as the game plays it: whole, under full scale (a loop's seam is `sounds.test.ts`' too).
+    /// Every sound as the game plays it: whole, under full scale.
     #[test]
     #[allow(clippy::neg_cmp_op_on_partial_ord)] // `!(sum > 0.0)`: a NaN is not whole either
     fn every_sound_is_whole_and_under_full_scale() {

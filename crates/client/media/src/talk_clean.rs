@@ -1,4 +1,4 @@
-//! Cleaning a written line: a port of web/src/talk/clean.ts (W0-102).
+//! Cleaning a written line.
 
 use regex_lite::Regex;
 use std::sync::LazyLock;
@@ -305,7 +305,6 @@ mod tests {
 
     #[test]
     fn names_beyond_ascii_in_any_case() {
-        // bun -e: the TS cleanLine on these.
         let o = |me: &str, names: &[&str]| CleanOptions {
             me: me.into(),
             names: names.iter().map(|n| n.to_string()).collect(),
@@ -321,5 +320,4 @@ mod tests {
         );
         assert_eq!(clean_line("ZOË says hi", &o("Mia", &["Zoë"])), None);
     }
-    // not ported: talkClean.test.ts "fetchCached ..." needs ml/assets (not this unit)
 }

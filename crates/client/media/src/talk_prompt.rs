@@ -1,7 +1,7 @@
-//! The prompt for a line: a port of web/src/talk/prompt.ts (W0-103).
+//! The prompt for a line.
 
 // The chat messages that ask the language model for a resident's line, in three parts whose
-// model state is kept as far as it's the same (`llm/chat.ts`, `llm/generate.ts`):
+// model state is kept as far as it's the same (`llm_chat`):
 //
 // 1. the rules and a few worked examples (residents of their own, moments unlike the real
 //    ones, so there's nothing to copy): the same for everyone;
@@ -467,7 +467,7 @@ mod tests {
     use super::*;
     use client_base::testing::public_file;
 
-    // No TS test file: goldens from `bun -e` with content/talk/en.json.
+    // Goldens with content/talk/en.json.
     fn en() -> TalkText {
         serde_json::from_str(&public_file("content/talk/en.json")).unwrap()
     }
@@ -519,7 +519,7 @@ mod tests {
     }
 
     #[test]
-    fn golden_from_ts() {
+    fn matches_the_golden() {
         let t = en();
         let mia = Persona {
             first: "Mia".into(),

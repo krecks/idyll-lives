@@ -1,6 +1,6 @@
-//! The space graph applied to samples: a port of web/src/audio/offline.ts (W0-092).
+//! The space graph applied to samples.
 //!
-//! What the mix's space does to a sound (`space.ts`: a wall, a room's reverb, the camera's distance), worked out on
+//! What the mix's space does to a sound (a wall, a room's reverb, the camera's distance), worked out on
 //! the samples off the browser: for the tools and the tests, not something the game runs. The filters and the rooms'
 //! responses are the synthesis's (the `sound` crate).
 
@@ -92,7 +92,7 @@ pub fn convolve(x: &[f32], h: &[f32], loop_: bool) -> Vec<f32> {
     out
 }
 
-/// Where a sound is heard from (`space.ts` `Place` and the camera's distance).
+/// Where a sound is heard from (its place and the camera's distance).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Hearing {
     /// The room it is made in (its reverb); none: outdoors.
@@ -103,7 +103,7 @@ pub struct Hearing {
     pub radius: Option<f64>,
 }
 
-/// A sound as heard in the middle of the picture (`catalog.ts` `Listed.heard`) from `from`: behind its wall,
+/// A sound as heard in the middle of the picture (`Listed::heard`) from `from`: behind its wall,
 /// with its room, at the camera's distance. `loop_`: it is one (the room's tail and the filters run on round
 /// its seam); a sound played once comes back longer by its room's tail.
 pub fn spaced(sound: &Stereo, rate: f64, from: &Hearing, loop_: bool) -> Stereo {

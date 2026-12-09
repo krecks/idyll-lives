@@ -1,4 +1,4 @@
-//! Event rules and the small generator: a port of web/src/audio/events.ts, web/src/audio/random.ts (W0-089).
+//! Event rules and the small generator.
 
 use crate::audio_catalog::EVENTS;
 use client_base::content_types_a::InteractionDef;
@@ -48,7 +48,7 @@ pub fn car_events(was: Option<CarLook>, shown: i32, doors: i32, taxi: bool) -> C
 }
 
 /// The ids that joined or left a set; none on the first sight of it (`was` None). Order: joined, then left, each in
-/// the sets' iteration order (a `HashSet` has none: callers sort, as the TS test does).
+/// the sets' iteration order (a `HashSet` has none: callers sort).
 pub fn changed(was: Option<&HashSet<i32>>, now: &HashSet<i32>) -> Vec<i32> {
     let Some(was) = was else { return Vec::new() };
     let mut out: Vec<i32> = now.iter().filter(|id| !was.contains(id)).copied().collect();

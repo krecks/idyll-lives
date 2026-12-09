@@ -1,4 +1,4 @@
-//! Hand-written lines: a port of web/src/voice/lines.ts:33-61,74-199, web/src/voice/writer.ts (W0-098).
+//! Hand-written lines.
 //!
 //! What residents say, per language (`content/voice/<lang>.json`), keyed by content ids: social
 //! interactions, objects and their interactions, interaction ids, animation tags, emotions and
@@ -632,8 +632,8 @@ mod tests {
     }
 
     #[test]
-    fn golden_from_ts() {
-        // bun -e: the TS `scripted` on these requests in this order (one `Lines`), with content/voice/en.json.
+    fn matches_the_golden() {
+        // `scripted` on these requests in this order (one `Lines`), with content/voice/en.json.
         let mut l = en();
         let s = |x: &str| Some(x.to_string());
         let use_ = |object: Option<String>, interaction: Option<String>, tag: &str, seed: f64| {

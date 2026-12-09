@@ -1,4 +1,4 @@
-//! The seeded noise of a spoken line: a port of web/src/voice/supertonic.ts:115-136 (W0-099).
+//! The seeded noise of a spoken line.
 
 /// 32-bit FNV-1a of a string (over its UTF-16 units).
 pub fn hash_string(s: &str) -> u32 {
@@ -51,8 +51,8 @@ mod tests {
 
     #[test]
     #[allow(clippy::excessive_precision)] // the values as JavaScript prints them
-    fn golden_from_ts() {
-        // bun -e: the TS hashString/noise on "Mia: Hello there, é!".
+    fn matches_the_golden() {
+        // hashString/noise on "Mia: Hello there, é!".
         let seed = hash_string("Mia: Hello there, é!");
         assert_eq!(seed, 4212993328);
         let want: [f32; 16] = [

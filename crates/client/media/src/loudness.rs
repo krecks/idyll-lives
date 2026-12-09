@@ -1,7 +1,7 @@
-//! LUFS: a port of web/src/audio/loudness.ts (W0-091).
+//! LUFS.
 //!
-//! How loud a sound is to the ear, to level one against another by: a measure for the tools and the tests
-//! (`tools/audio/listen.ts`, `web/tests/sounds.test.ts`), not something the game runs.
+//! How loud a sound is to the ear, to level one against another by: a measure for the tools and the tests,
+//! not something the game runs.
 
 use client_base::js;
 
@@ -93,7 +93,7 @@ pub fn loudness(l: &[f32], r: &[f32], rate: f64) -> f64 {
             sum += a[i] * a[i] + b[i] * b[i];
         }
         powers.push(sum / block as f64);
-        // A zero step would never end; the TS would hang too, but no rate under 5 Hz is meant.
+        // A zero step would never end, but no rate under 5 Hz is meant.
         start += step.max(1);
     }
     let lufs = |power: f64| {
@@ -189,6 +189,4 @@ mod tests {
             0
         ));
     }
-
-    // sounds.test.ts "the mix": in `audio_catalog`.
 }

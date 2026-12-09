@@ -1,4 +1,4 @@
-//! Viseme tracks: a port of web/src/voice/visemes.ts (W0-096).
+//! Viseme tracks.
 
 /// The 15 Oculus/Meta visemes, in index order.
 pub const VISEMES: [&str; 15] = [
@@ -60,7 +60,6 @@ pub fn parse_visemes(flat: &[f32]) -> VisemeTrack {
     }
 }
 
-// not ported: no web/tests file covers voice/visemes.ts.
 #[cfg(test)]
 mod tests {
     use super::*;

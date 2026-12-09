@@ -1,4 +1,4 @@
-//! Street and weather levels: a port of web/src/audio/outside.ts:27-60 (W0-093).
+//! Street and weather levels.
 
 use crate::audio_catalog::OUTSIDE;
 use client_base::lens::town_blend;

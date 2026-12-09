@@ -1,8 +1,8 @@
-//! Chat format and model spec: a port of web/src/llm/chat.ts, web/src/llm/models.ts (W0-100).
+//! Chat format and model spec.
 
 // Chat messages to the text the model reads, in ChatML (`<|im_start|>role\n…<|im_end|>\n`, as
 // LFM2.5 writes it): a small function instead of the model's Jinja template. The text comes in
-// `parts`; the model's state after each part but the last is kept (`generate.ts`), so calls that
+// `parts`; the model's state after each part but the last is kept, so calls that
 // start the same only read what differs:
 //
 // 1. the start, the system message and the turns before the last user message (worked examples);
@@ -130,7 +130,7 @@ pub struct GenParams {
     pub stop_at: Option<Vec<String>>,
     /// The reply may not start the way any of these does (their first token is barred).
     pub avoid_start: Option<Vec<String>>,
-    /// Exactly this many sentences of plain speech (see `generate.ts`).
+    /// Exactly this many sentences of plain speech.
     pub sentences: Option<f64>,
 }
 
@@ -257,8 +257,8 @@ mod tests {
     }
 
     #[test]
-    fn golden_from_ts() {
-        // bun -e formatChat({bos:"B"}, [system S, user ex, assistant a, user U, assistant x], "R", "L")
+    fn matches_the_golden() {
+        // formatChat({bos:"B"}, [system S, user ex, assistant a, user U, assistant x], "R", "L")
         let msgs = [
             m(ChatRole::System, "S"),
             m(ChatRole::User, "ex"),

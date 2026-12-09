@@ -1,4 +1,4 @@
-//! Token sampling and sentence rules: a port of web/src/llm/generate.ts:168-212,275-294,429-516 (W0-101).
+//! Token sampling and sentence rules.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -43,7 +43,7 @@ pub fn sentences_in(text: &str) -> usize {
     count
 }
 
-/// Plain speech: Latin letters (with accents), digits, spaces and plain punctuation (as `talk/clean.ts` keeps).
+/// Plain speech: Latin letters (with accents), digits, spaces and plain punctuation (as `talk_clean` keeps).
 fn is_plain(t: &str) -> bool {
     !t.is_empty()
         && t.chars().all(|c| {
@@ -90,11 +90,11 @@ fn end_and_quote(t: &str) -> Option<String> {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PlainOnly {
     pub barred: Vec<u32>,
-    /// Token id to its plain stand-in (ids are added in ascending order, as the TS map was filled).
+    /// Token id to its plain stand-in (ids added in ascending order).
     pub ends: BTreeMap<u32, u32>,
 }
 
-/// One pass over the vocabulary (the TS caches it per engine in a `WeakMap`; the caller keeps the result here).
+/// One pass over the vocabulary (the caller keeps the result).
 pub fn plain_tokens(
     tokenizer: &dyn LlmTokenizer,
     stop_ids: &HashSet<u32>,
@@ -423,8 +423,8 @@ mod tests {
     }
 
     #[test]
-    fn golden_from_ts() {
-        // bun -e: 12 draws of the TS `sample` at MODEL's defaults, mulberry32(5), and `sentencesIn`.
+    fn matches_the_golden() {
+        // 12 draws of `sample` at MODEL's defaults, mulberry32(5), and `sentencesIn`.
         let p = crate::llm_chat::MODEL.defaults;
         let mut g = mulberry32(5.0);
         let mut r = move || g.next();
