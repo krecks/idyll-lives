@@ -1,6 +1,5 @@
 //! The big worlds held to `goldens/macro.json` (each world's canonical JSON hash, and its parts'): every world is made
-//! again and hashed the same way. `G07_FULL=/tmp/r07` writes each world's canonical JSON (`/tmp/r07.<label>.json`)
-//! to diff by hand.
+//! again and hashed the same way.
 
 use serde_json::Value;
 
@@ -29,13 +28,6 @@ impl Check {
         assert!(!want.is_null(), "{label}: not in macro.json");
         let v = draft_value(d);
         let text = canon(&v);
-        if let Ok(dir) = std::env::var("G07_FULL") {
-            let file: String = label
-                .chars()
-                .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-                .collect();
-            std::fs::write(format!("{dir}.{file}.json"), &text).unwrap();
-        }
         let obj = v.as_object().unwrap();
         let part = |k: &str| match k.strip_prefix("open.") {
             Some(o) => obj.get("open").and_then(|x| x.get(o)),

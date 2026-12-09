@@ -4,8 +4,7 @@
 //! place, and for a part with a bevel the mesh its modifier made.
 //!
 //! The goldens are a choice of what the capture script wrote for every family (each kind of call of each
-//! function; the script, outside the repo, wraps `gamekit.kit`'s functions and builds every model). Set
-//! KIT_CAPTURE to a folder of its files to check them all.
+//! function; the script, outside the repo, wraps `gamekit.kit`'s functions and builds every model).
 
 use crate::common::*;
 use artkit::bevel::apply;
@@ -996,22 +995,10 @@ fn the_kit_is_gamekits_in_blender() {
     let mut report = BTreeMap::new();
     let mut totals = BTreeMap::new();
     let mut worst = 0.0;
-    let all = std::env::var("KIT_CAPTURE").ok();
-    let files: Vec<std::path::PathBuf> = match &all {
-        Some(dir) => {
-            let mut files: Vec<_> = std::fs::read_dir(dir)
-                .unwrap()
-                .map(|e| e.unwrap().path())
-                .filter(|p| p.extension().is_some_and(|e| e == "txt"))
-                .collect();
-            files.sort();
-            files
-        }
-        None => GOLDENS
-            .iter()
-            .map(|name| format!("{}/tests/golden/{name}", env!("CARGO_MANIFEST_DIR")).into())
-            .collect(),
-    };
+    let files: Vec<std::path::PathBuf> = GOLDENS
+        .iter()
+        .map(|name| format!("{}/tests/golden/{name}", env!("CARGO_MANIFEST_DIR")).into())
+        .collect();
     for path in &files {
         check(
             &std::fs::read_to_string(path).unwrap(),
@@ -1032,10 +1019,8 @@ fn the_kit_is_gamekits_in_blender() {
     }
     let faults: Vec<String> = report.values().flatten().cloned().collect();
     assert!(faults.is_empty(), "\n{}", faults.join("\n"));
-    if all.is_none() {
-        assert_eq!(totals.len(), 12, "every function of the kit");
-        assert_eq!(totals.values().map(|t| t[0]).sum::<usize>(), 176);
-    }
+    assert_eq!(totals.len(), 12, "every function of the kit");
+    assert_eq!(totals.values().map(|t| t[0]).sum::<usize>(), 176);
 }
 
 /// One of the kit's own examples (the goldens' kit/full cases) against what a call written as the scripts wrote

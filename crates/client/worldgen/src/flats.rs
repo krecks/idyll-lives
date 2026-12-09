@@ -2791,9 +2791,6 @@ mod tests {
             want["houses"].as_u64().unwrap() as usize,
             want["flats"].as_u64().unwrap() as usize,
         );
-        if let Ok(dir) = std::env::var("G05_FULL") {
-            std::fs::write(format!("{dir}.sample"), &got).unwrap();
-        }
         let length = got.encode_utf16().count();
         crate::bless::check("length", length.into(), &want["length"]);
         crate::bless::check(

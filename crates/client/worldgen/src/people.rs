@@ -1217,7 +1217,7 @@ mod tests {
         )
         .unwrap();
         check.text("grid file", file_canon(&file), &goldens()["gridFile"]);
-        check.done("grid");
+        check.done();
     }
 
     // ---- seeded people ----

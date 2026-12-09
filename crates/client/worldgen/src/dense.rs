@@ -1325,6 +1325,6 @@ mod tests {
                 &g["designs"],
             );
         }
-        check.done("dense");
+        check.done();
     }
 }

@@ -5216,32 +5216,23 @@ pub(crate) mod tests {
         crate::bless::file("houses.json", include_str!("../goldens/houses.json"))
     }
 
-    /// Each item's hash against the golden's; with `G05_FULL` set, every item's canonical JSON written there too (to
-    /// diff by hand).
+    /// Each item's hash against the golden's.
     pub(crate) struct Check {
         bad: Vec<String>,
-        full: Vec<String>,
     }
 
     impl Check {
         pub(crate) fn new() -> Check {
-            Check {
-                bad: vec![],
-                full: vec![],
-            }
+            Check { bad: vec![] }
         }
         pub(crate) fn hash<T: serde::Serialize>(&mut self, label: String, v: &T, want: &Value) {
             let s = canon(v);
             if crate::bless::held(fnv(&s).into(), want).is_err() {
-                self.bad.push(label.clone());
+                self.bad.push(label);
             }
-            self.full.push(format!("{label}\t{s}"));
         }
-        pub(crate) fn done(self, file: &str) {
+        pub(crate) fn done(self) {
             crate::bless::done();
-            if let Ok(dir) = std::env::var("G05_FULL") {
-                std::fs::write(format!("{dir}.{file}"), self.full.join("\n") + "\n").unwrap();
-            }
             assert!(
                 self.bad.is_empty(),
                 "{} differ from the golden, first: {:?}",
@@ -5310,7 +5301,7 @@ pub(crate) mod tests {
                 &case["hash"],
             );
         }
-        check.done("houses");
+        check.done();
     }
 
     // Every building of flats, flats over a place and place with floors of the golden, bare and lived in.
@@ -5342,7 +5333,7 @@ pub(crate) mod tests {
             let id = case["id"].as_str().unwrap();
             check.hash(format!("floors {id}"), &place_floors(&t, id), &case["hash"]);
         }
-        check.done("flats");
+        check.done();
         // The slots a town takes, drawn as it draws them.
         for (zone, slots) in [(FlatsZone::Centre, 5.0), (FlatsZone::Town, 6.0)] {
             let mut m = mulberry32(slots);

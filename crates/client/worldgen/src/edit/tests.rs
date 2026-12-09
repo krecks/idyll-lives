@@ -52,14 +52,6 @@ impl Check {
         w
     }
     pub fn draft(&mut self, label: &str, d: &NeighbourhoodDraft) {
-        if std::env::var("G08_FULL").is_ok() {
-            let dir = std::env::var("G08_FULL").unwrap();
-            let file: String = label
-                .chars()
-                .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-                .collect();
-            std::fs::write(format!("{dir}.{file}.json"), canon(&draft_value(d))).unwrap();
-        }
         let w = self.want(label);
         if crate::bless::held(hash(d).into(), w).is_err() {
             self.bad.push(label.into());
@@ -69,14 +61,6 @@ impl Check {
         let got = match e {
             Err(why) => json!({ "refused": why }),
             Ok(m) => {
-                if let Ok(dir) = std::env::var("G08_FULL") {
-                    let file: String = label
-                        .chars()
-                        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-                        .collect();
-                    std::fs::write(format!("{dir}.{file}.json"), canon(&draft_value(&m.draft)))
-                        .unwrap();
-                }
                 let mut v = json!({ "draft": hash(&m.draft), "cleared": m.cleared });
                 if let Some(n) = &m.notes {
                     v["notes"] = json!(n);
