@@ -49,7 +49,8 @@ const CENSUS: &str = "(async () => (await window.__memCensus?.()) ?? null)()";
 const MINUTE: &str = "(async () => (await window.__osw?.snapshotMinute?.()) ?? null)()";
 const SPEED: &str = "[...document.querySelectorAll('.speeds button')].findIndex((b) => b.getAttribute('aria-pressed') === 'true')";
 const COUNTS: &str = "(async () => { const osw = window.__osw; const home = (await osw?.home?.()) ?? null; \
-    const sims = (await osw?.sims?.()) ?? null; return { plots: null, households: null, residents: sims?.length ?? null, \
+    const sims = (await osw?.sims?.()) ?? null; const world = (await window.__world?.()) ?? null; \
+    return { plots: world?.plots?.length ?? null, households: world?.households?.length ?? null, residents: sims?.length ?? null, \
     atHome: sims && home ? sims.filter((s) => s.plot === home.id).length : null, \
     objects: (await osw?.objects?.())?.length ?? null, minute: (await osw?.snapshotMinute?.()) ?? null }; })()";
 /// Every drawn frame's time and the gap before it (ms, the page's clock), from before the game's first script; the
@@ -59,6 +60,10 @@ const FRAME_RECORDER: &str = "(() => { performance.setResourceTimingBufferSize?.
     last = t; requestAnimationFrame(tick); }; requestAnimationFrame(tick); })()";
 const DRAIN: &str =
     "(() => { const f = window.__frames ?? []; window.__frames = []; return f; })()";
+/// Every `<canvas>` of the page at its own size (RGBA, 4 bytes a pixel: outside the JS heap and the client's GPU count).
+const CANVASES: &str = "(() => { const c = [...document.querySelectorAll('canvas')].map((c) => ({ w: c.width, h: c.height, \
+    mb: +((c.width * c.height * 4) / 1048576).toFixed(1), cls: c.className || c.id || '' })); return { canvases: c.length, \
+    canvasMB: +c.reduce((a, x) => a + x.mb, 0).toFixed(1), largest: c.sort((a, b) => b.mb - a.mb).slice(0, 6) }; })()";
 const RESOURCES: &str = "performance.getEntriesByType('resource').map((e) => ({ name: e.name, start: e.startTime, \
     transfer: e.transferSize, decoded: e.decodedBodySize }))";
 
@@ -84,6 +89,8 @@ const METRICS: &[(&str, &str)] = &[
     ("heapMB", "JS heap (MB)"),
     ("backingMB", "JS external, ArrayBuffers (MB)"),
     ("heapTotalMB", "V8 heap total (MB)"),
+    ("workersHeapMB", "workers' JS heaps (MB)"),
+    ("workersBackingMB", "workers' JS external (MB)"),
     ("vramMB", "GPU memory (MB)"),
     ("vramTexMB", "GPU memory: textures (MB)"),
     ("vramGeomMB", "GPU memory: geometry (MB)"),
@@ -92,20 +99,22 @@ const METRICS: &[(&str, &str)] = &[
     ("frameAllocsMost", "most allocations in one frame so far"),
     ("domNodes", "DOM nodes"),
 ];
-/// The steady samples' memory keys kept as a series (start, end, peak, growth in the summary).
-const SERIES: [&str; 12] = [
-    "rssRendererMB",
-    "rssRenderersMB",
-    "rssTreeMB",
-    "rssGpuMB",
-    "heapMB",
-    "backingMB",
-    "heapTotalMB",
-    "vramMB",
-    "vramTexMB",
-    "vramGeomMB",
-    "simMemoryMB",
-    "domNodes",
+/// The steady samples' memory keys kept as a series: its name for each, the sample's key.
+const SERIES: [(&str, &str); 14] = [
+    ("rendererMB", "rssRendererMB"),
+    ("renderersMB", "rssRenderersMB"),
+    ("treeMB", "rssTreeMB"),
+    ("gpuMB", "rssGpuMB"),
+    ("heapMB", "heapMB"),
+    ("backingMB", "backingMB"),
+    ("heapTotalMB", "heapTotalMB"),
+    ("workersHeapMB", "workersHeapMB"),
+    ("workersBackingMB", "workersBackingMB"),
+    ("vramMB", "vramMB"),
+    ("vramTexMB", "vramTexMB"),
+    ("vramGeomMB", "vramGeomMB"),
+    ("simMemoryMB", "simMemoryMB"),
+    ("domNodes", "domNodes"),
 ];
 
 struct Opts {
@@ -325,9 +334,17 @@ struct Ctx<'a> {
     dir: &'a Path,
     t0: Instant,
     errors: Arc<Mutex<Vec<String>>>,
+    workers: Option<Arc<browser::Workers>>,
 }
 
 impl Ctx<'_> {
+    async fn worker_heaps(&self) -> Vec<Value> {
+        match &self.workers {
+            Some(w) => w.heaps().await,
+            None => vec![],
+        }
+    }
+
     fn at(&self) -> u64 {
         browser::ms_since(self.t0)
     }
@@ -365,6 +382,8 @@ impl Ctx<'_> {
         let usage = heap_usage(&self.page).await;
         let game = eval(&self.page, GAME_STATS).await.unwrap_or(Value::Null);
         let census = eval(&self.page, CENSUS).await.unwrap_or(Value::Null);
+        let canvases = eval(&self.page, CANVASES).await.unwrap_or(Value::Null);
+        let wh = self.worker_heaps().await;
         let dump = if self.o.dumps {
             match memory_dump(self.browser, false).await {
                 Ok(d) => {
@@ -383,6 +402,9 @@ impl Ctx<'_> {
             "heapMB": mb(m.get("JSHeapUsedSize").copied()), "backingMB": mb(usage["backingStorageSize"].as_f64()),
             "heapTotalMB": mb(usage["totalSize"].as_f64()), "vramMB": mb(game["vram"]["total"].as_f64()),
             "vramTexMB": mb(game["vram"]["tex"].as_f64()), "simMemoryMB": mb(game["simMemoryBytes"].as_f64()),
+            "canvases": canvases["canvases"], "canvasMB": canvases["canvasMB"], "canvasLargest": canvases["largest"],
+            "workers": wh, "workersHeapMB": browser::workers_sum(&wh, "usedMB"),
+            "workersBackingMB": browser::workers_sum(&wh, "backingMB"),
             "domNodes": m.get("Nodes"), "procs": tree.len(),
             "treeCpuS": round(tree.iter().map(|p| p.cpu_s).sum(), 2), "census": census, "dump": dump,
         });
@@ -427,6 +449,13 @@ impl Ctx<'_> {
             }
             let gc = cdp(p, "HeapProfiler.collectGarbage", json!({}));
             within(&mut missed, "collect garbage", 15_000, gc).await;
+            if let Some(w) = &self.workers {
+                let gc = async {
+                    w.collect().await;
+                    Ok::<_, String>(())
+                };
+                within(&mut missed, "collect the workers' garbage", 15_000, gc).await;
+            }
         }
         browser::sleep(500).await;
         let tree = procs(self.pid);
@@ -448,6 +477,13 @@ impl Ctx<'_> {
         let usage = within(&mut missed, "heap usage", 15_000, usage)
             .await
             .unwrap_or(Value::Null);
+        let wh = match &self.workers {
+            Some(w) => {
+                let heaps = async { Ok::<_, String>(w.heaps().await) };
+                within(&mut missed, "workers' heaps", 15_000, heaps).await
+            }
+            None => None,
+        };
         let paused = within(&mut missed, "paused minute", 15_000, eval(p, MINUTE))
             .await
             .unwrap_or(Value::Null);
@@ -474,6 +510,8 @@ impl Ctx<'_> {
             "gpuFootprintMB": gpu_fp, "rendererRssMB": rss(r.renderer), "gpuRssMB": rss(r.gpu),
             "renderer": dump["renderer"], "gpu": dump["gpu"], "dumpError": dump["error"],
             "heapMB": mb(usage["usedSize"].as_f64()), "backingMB": mb(usage["backingStorageSize"].as_f64()),
+            "workersHeapMB": wh.as_deref().map(|w| browser::workers_sum(w, "usedMB")),
+            "workersBackingMB": wh.as_deref().map(|w| browser::workers_sum(w, "backingMB")), "workers": wh,
             "simWasmMB": mb(game["simMemoryBytes"].as_f64()), "vramMB": mb(game["vram"]["total"].as_f64()),
             "census": census, "counts": counts, "missed": missed,
         });
@@ -518,10 +556,30 @@ async fn run_once(
         ..Net::default()
     }));
     let mut errors = Arc::default();
+    let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
     let done = async {
         let pid = chrome.pid().ok_or("no browser process id")?;
         let page = chrome.page(None).await?;
         errors = browser::page_log(&page, false).await?;
+        // Each worker as it starts (its name, the stage, ms from the bench's start), and its heap from then on.
+        let on_start = {
+            let (seen, net, log) = (seen.clone(), net.clone(), log.clone());
+            move |name: &str| {
+                let stage = net.lock().expect("net").stage;
+                let w = json!({ "worker": name, "stage": stage, "at": browser::ms_since(t0) });
+                log.put(
+                    &json!({ "type": "worker", "worker": name, "stage": stage, "at": w["at"] }),
+                );
+                seen.lock().expect("seen").push(w);
+            }
+        };
+        let workers = match browser::Workers::watch(&chrome, &page, on_start).await {
+            Ok(w) => Some(Arc::new(w)),
+            Err(e) => {
+                eprintln!("  (the workers' heaps not measured: {e})");
+                None
+            }
+        };
         let c = Ctx {
             o,
             page,
@@ -531,6 +589,7 @@ async fn run_once(
             dir: &dir,
             t0,
             errors: errors.clone(),
+            workers,
         };
         stages(&c, &mut s, url, save, &net, launch_at).await
     }
@@ -562,32 +621,53 @@ async fn run_once(
         .iter()
         .map(|x| {
             let mut e = json!({ "t": x["t"] });
-            SERIES.iter().for_each(|k| e[*k] = x["metrics"][*k].clone());
+            SERIES
+                .iter()
+                .for_each(|(k, from)| e[*k] = x["metrics"][*from].clone());
             e
         })
         .collect();
-    let mut over = Map::new();
-    for k in SERIES {
-        let xs: Vec<f64> = series.iter().filter_map(|e| e[k].as_f64()).collect();
-        let (a, b) = (xs.first(), xs.last());
-        let growth = a.zip(b).map(|(a, b)| round(b - a, 1));
-        over.insert(k.into(), json!({ "start": a, "end": b, "peak": xs.iter().copied().reduce(f64::max), "growth": growth }));
+    // Each series' first and last sample's value, its peak and growth, flat: `rendererStartMB`, `domNodesEnd`.
+    let mut memory = Map::new();
+    let (first, last_one) = (series.first(), series.last());
+    for (k, _) in SERIES {
+        let peak = series.iter().filter_map(|e| e[k].as_f64()).reduce(f64::max);
+        let (a, b) = (
+            first.map_or(&Value::Null, |e| &e[k]),
+            last_one.map_or(&Value::Null, |e| &e[k]),
+        );
+        let growth = a.as_f64().zip(b.as_f64()).map(|(a, b)| round(b - a, 1));
+        let name = |what: &str| match k.strip_suffix("MB") {
+            Some(base) => format!("{base}{what}MB"),
+            None => format!("{k}{what}"),
+        };
+        memory.insert(name("Start"), a.clone());
+        memory.insert(name("End"), b.clone());
+        memory.insert(name("Peak"), json!(peak));
+        memory.insert(name("Growth"), json!(growth));
     }
-    let entry_peak: Map<String, Value> =
-        ["rendererMB", "renderersMB", "gpuMB", "heapMB", "backingMB"]
-            .iter()
-            .map(|k| {
-                (
-                    k.to_string(),
-                    json!(
-                        s.entry
-                            .iter()
-                            .filter_map(|e| e[*k].as_f64())
-                            .reduce(f64::max)
-                    ),
-                )
-            })
-            .collect();
+    let entry_peak: Map<String, Value> = [
+        "rendererMB",
+        "renderersMB",
+        "gpuMB",
+        "heapMB",
+        "backingMB",
+        "workersHeapMB",
+        "workersBackingMB",
+    ]
+    .iter()
+    .map(|k| {
+        (
+            k.to_string(),
+            json!(
+                s.entry
+                    .iter()
+                    .filter_map(|e| e[*k].as_f64())
+                    .reduce(f64::max)
+            ),
+        )
+    })
+    .collect();
 
     // The decoded bytes from the page's resource timings, by the stage their start falls in (the page's clock).
     let marks = (
@@ -653,17 +733,24 @@ async fn run_once(
         .collect();
     let last = samples.last().map_or(&Value::Null, |x| &x["metrics"]);
     let page_log = errors.lock().expect("log").clone();
+    for (k, v) in [
+        ("series", json!(series)),
+        ("entrySamples", json!(s.entry.len())),
+        ("entryPeak", json!(entry_peak)),
+        ("collected", collected_stats(&s.reads)),
+        ("reads", json!(s.reads)),
+        ("boundaries", json!(s.boundaries)),
+    ] {
+        memory.insert(k.into(), v);
+    }
     let summary = json!({
         "run": n, "runType": if o.warm { "warm" } else { "cold" }, "browserVersion": version, "url": url,
         "seed": o.seed, "played": { "home": "village", "household": "Novak" }, "preset": o.preset, "hud": o.hud,
         "viewport": "1280x720@1", "timeline": s.timeline, "backend": last["backend"], "presetDrawn": last["preset"],
         "renderSize": last["renderWidth"].as_f64().map(|w| format!("{w}x{}", f(&last["renderHeight"]))),
         "pageLog": page_log, "stages": per_stage,
-        "memory": {
-            "series": series, "over": over, "entrySamples": s.entry.len(), "entryPeak": entry_peak,
-            "reads": s.reads, "collected": collected_stats(&s.reads), "boundaries": s.boundaries,
-        },
-        "heapSites": s.heap_sites, "entryHeapSites": s.entry_heap_sites,
+        "memory": memory,
+        "heapSites": s.heap_sites, "entryHeapSites": s.entry_heap_sites, "workersSeen": *seen.lock().expect("seen"),
         "net": { "perStage": per_stage_net, "total": net.len(), "external": external.len(), "externalUrls": external,
             "disk": { "available": false, "reason": "macOS: per-process disk I/O needs root (fs_usage); not faked" } },
         "perf": s.perf, "raw": raw_path, "samples": samples.len(),
@@ -693,10 +780,11 @@ async fn stages(
     browser::init(page, FRAME_RECORDER).await?;
     cdp(page, "Performance.enable", json!({})).await?;
     watch_net(page, net.clone(), c.t0).await?;
+    // (No response bodies kept for DevTools: kept, they are the renderer's memory, which a player's tab hasn't.)
     cdp(
         page,
         "Network.enable",
-        json!({ "maxTotalBufferSize": 50_000_000, "maxResourceBufferSize": 10_000_000 }),
+        json!({ "maxTotalBufferSize": 0, "maxResourceBufferSize": 0 }),
     )
     .await?;
 
@@ -731,7 +819,13 @@ async fn stages(
     // The entry's peaks: the renderer's RSS and the page's heap twice a second until the game is up.
     let stop = Arc::new(AtomicBool::new(false));
     let sampler = tokio::spawn({
-        let (page, stop, log, pid) = (page.clone(), stop.clone(), c.log.clone(), c.pid);
+        let (page, stop, log, pid, workers) = (
+            page.clone(),
+            stop.clone(),
+            c.log.clone(),
+            c.pid,
+            c.workers.clone(),
+        );
         async move {
             let mut out = Vec::new();
             while !stop.load(Ordering::Relaxed) {
@@ -739,9 +833,15 @@ async fn stages(
                 let tree = procs(pid);
                 let r = roles(&tree);
                 let u = heap_usage(&page).await;
+                let wh = match &workers {
+                    Some(w) => w.heaps().await,
+                    None => vec![],
+                };
                 let e = json!({ "type": "entrySample", "t": round((t - entry_from).as_secs_f64(), 2),
                     "rendererMB": rss(r.renderer), "renderersMB": sum_mb(&r.renderers), "gpuMB": rss(r.gpu),
-                    "heapMB": mb(u["usedSize"].as_f64()), "backingMB": mb(u["backingStorageSize"].as_f64()) });
+                    "heapMB": mb(u["usedSize"].as_f64()), "backingMB": mb(u["backingStorageSize"].as_f64()),
+                    "workersHeapMB": browser::workers_sum(&wh, "usedMB"),
+                    "workersBackingMB": browser::workers_sum(&wh, "backingMB") });
                 log.put(&e);
                 out.push(e);
                 browser::sleep(500u64.saturating_sub(browser::ms_since(t))).await;
@@ -831,6 +931,7 @@ async fn stages(
         let tree = procs(c.pid);
         let r = roles(&tree);
         let usage = heap_usage(page).await;
+        let wh = c.worker_heaps().await;
         let cpu_s: f64 = tree.iter().map(|p| p.cpu_s).sum();
         let dt = prev
             .as_ref()
@@ -851,7 +952,8 @@ async fn stages(
         let sample = json!({ "type": "sample", "stage": "steady", "t": round(secs_in, 3), "at": c.at(), "metrics": {
             "taskBusyPct": busy("TaskDuration"), "scriptPct": busy("ScriptDuration"), "layoutPct": busy("LayoutDuration"),
             "heapMB": mb(m.get("JSHeapUsedSize").copied()), "backingMB": mb(usage["backingStorageSize"].as_f64()),
-            "heapTotalMB": mb(usage["totalSize"].as_f64()), "domNodes": m.get("Nodes"), "documents": m.get("Documents"),
+            "heapTotalMB": mb(usage["totalSize"].as_f64()), "workersHeapMB": browser::workers_sum(&wh, "usedMB"),
+            "workersBackingMB": browser::workers_sum(&wh, "backingMB"), "domNodes": m.get("Nodes"), "documents": m.get("Documents"),
             // (The sum counts shared pages once per process: the renderer's own RSS is the number to read.)
             "rssTreeMB": sum_mb(&tree.iter().collect::<Vec<_>>()), "rssRendererMB": rss(r.renderer),
             "rssRenderersMB": sum_mb(&r.renderers), "rendererProcs": r.renderers.len(), "rssGpuMB": rss(r.gpu),
@@ -1433,6 +1535,8 @@ fn read_keys(r: &Value) -> Vec<(String, Option<f64>)> {
         ),
         ("page JS heap", &r["heapMB"]),
         ("page JS external", &r["backingMB"]),
+        ("workers JS heap", &r["workersHeapMB"]),
+        ("workers JS external", &r["workersBackingMB"]),
         ("sim WASM", &r["simWasmMB"]),
         ("VRAM (client)", &r["vramMB"]),
     ]
@@ -1632,7 +1736,7 @@ fn report(o: &Opts, env: &Value, runs: &[Value], out: &Path) -> String {
     md.push("Frame gap and frames/s: the page's own `requestAnimationFrame` times; renderer and GPU frame: `window.__gameStats()`; busy, script, layout: `Performance.getMetrics` deltas; CPU: `ps` CPU-time deltas (may pass 100% across cores). Startup and entry have only frames.\n".into());
 
     md.push("## Memory\n\nAt each stage boundary (MB):\n".into());
-    let memory_cols = "/rssRendererMB /rssTreeMB /rssGpuMB /heapMB /domNodes";
+    let memory_cols = "/rendererMB /treeMB /gpuMB /heapMB /workersHeapMB /domNodes";
     md.extend(grid(
         "run | boundary | renderer RSS | tree RSS | GPU proc RSS | JS heap | DOM nodes",
         rows("/memory/boundaries"),
@@ -1645,35 +1749,36 @@ fn report(o: &Opts, env: &Value, runs: &[Value], out: &Path) -> String {
             .is_some_and(|t| (t.round() as u64).is_multiple_of(30))
     });
     md.extend(grid(
-        "run | t (s) | renderer RSS | tree RSS | GPU proc RSS | JS heap | DOM nodes",
+        "run | t (s) | renderer RSS | tree RSS | GPU proc RSS | JS heap | workers' heaps | DOM nodes",
         every_30,
         &format!("/t {memory_cols}"),
     ));
     let names = [
-        ("renderer", "rssRendererMB"),
-        ("renderers", "rssRenderersMB"),
-        ("tree", "rssTreeMB"),
-        ("GPU proc", "rssGpuMB"),
-        ("JS heap", "heapMB"),
-        ("GPU memory", "vramMB"),
-        ("GPU textures", "vramTexMB"),
-        ("sim WASM", "simMemoryMB"),
-        ("DOM nodes", "domNodes"),
+        ("renderer", "renderer", "MB"),
+        ("renderers", "renderers", "MB"),
+        ("tree", "tree", "MB"),
+        ("GPU proc", "gpu", "MB"),
+        ("JS heap", "heap", "MB"),
+        ("workers' heaps", "workersHeap", "MB"),
+        ("GPU memory", "vram", "MB"),
+        ("GPU textures", "vramTex", "MB"),
+        ("sim WASM", "simMemory", "MB"),
+        ("DOM nodes", "domNodes", ""),
     ];
     for (i, x) in runs.iter().enumerate() {
-        let over = |k: &str| {
-            let o = &x["memory"]["over"][k];
-            let growth = o["growth"].as_f64().unwrap_or(0.0);
+        let over = |(base, unit): (&str, &str)| {
+            let m = |what: &str| &x["memory"][format!("{base}{what}{unit}")];
+            let growth = m("Growth").as_f64().unwrap_or(0.0);
             format!(
                 "{} → {} (peak {}, {growth:+})",
-                f(&o["start"]),
-                f(&o["end"]),
-                f(&o["peak"])
+                f(m("Start")),
+                f(m("End")),
+                f(m("Peak"))
             )
         };
         let parts: Vec<String> = names
             .iter()
-            .map(|(name, k)| format!("{name} {}", over(k)))
+            .map(|(name, base, unit)| format!("{name} {}", over((base, unit))))
             .collect();
         md.push(format!("run {}: {}.", i + 1, parts.join(", ")));
     }
@@ -1685,9 +1790,9 @@ fn report(o: &Opts, env: &Value, runs: &[Value], out: &Path) -> String {
     {
         md.push("## Collected reads\n\nEach read pauses the game, collects the page's heap twice, sends a critical memory-pressure notification and collects again, then reads `phys_footprint` (`/usr/bin/footprint`, what Activity Monitor shows) of the renderer and the GPU process and takes a memory-infra dump. Its time is left out of the play. MB:\n".into());
         md.extend(grid(
-            "run | t (s) | read (ms) | renderer footprint | GPU process footprint | renderer v8 | partition_alloc | malloc | renderer gpu | GPU process gpu | sim WASM | residents | objects",
+            "run | t (s) | read (ms) | renderer footprint | GPU process footprint | renderer v8 | partition_alloc | malloc | renderer gpu | GPU process gpu | workers' heaps | sim WASM | plots | households | residents | objects",
             rows("/memory/reads"),
-            "/t /ms /rendererFootprintMB /gpuFootprintMB /renderer/allocators/v8 /renderer/allocators/partition_alloc /renderer/allocators/malloc /renderer/allocators/gpu /gpu/allocators/gpu /simWasmMB /counts/residents /counts/objects",
+            "/t /ms /rendererFootprintMB /gpuFootprintMB /renderer/allocators/v8 /renderer/allocators/partition_alloc /renderer/allocators/malloc /renderer/allocators/gpu /gpu/allocators/gpu /workersHeapMB /simWasmMB /counts/plots /counts/households /counts/residents /counts/objects",
         ));
         md.push("Over the reads (median, least–most):\n".into());
         let keys: std::collections::BTreeSet<&String> = runs
@@ -1723,9 +1828,47 @@ fn report(o: &Opts, env: &Value, runs: &[Value], out: &Path) -> String {
     ));
     md.push("## Entry peak\n\nSampled twice a second from Load game to the game up; the highest each reached (MB):\n".into());
     md.extend(grid(
-        "run | samples | renderer RSS | renderers RSS | GPU proc RSS | JS heap | JS external | entry (ms)",
+        "run | samples | renderer RSS | renderers RSS | GPU proc RSS | JS heap | JS external | workers' heaps | workers' external | entry (ms)",
         rows(""),
-        "/memory/entrySamples /memory/entryPeak/rendererMB /memory/entryPeak/renderersMB /memory/entryPeak/gpuMB /memory/entryPeak/heapMB /memory/entryPeak/backingMB /timeline/entryMs",
+        "/memory/entrySamples /memory/entryPeak/rendererMB /memory/entryPeak/renderersMB /memory/entryPeak/gpuMB /memory/entryPeak/heapMB /memory/entryPeak/backingMB /memory/entryPeak/workersHeapMB /memory/entryPeak/workersBackingMB /timeline/entryMs",
+    ));
+    md.push("## Workers started\n".into());
+    md.extend(grid(
+        "run | worker | stage | at (ms from the start)",
+        rows("/workersSeen"),
+        "/worker /stage /at",
+    ));
+    md.push("## Workers\n\nEach worker's own V8 heap at each boundary (`Runtime.getHeapUsage` on its session); a wasm worker's linear memory is in its external bytes. MB:\n".into());
+    let workers = rows("/memory/boundaries").into_iter().flat_map(|(run, b)| {
+        list(b.get("workers"))
+            .iter()
+            .map(|w| (format!("{run} | {}", f(&b["stage"])), w.clone()))
+            .collect::<Vec<_>>()
+    });
+    md.extend(grid(
+        "run | boundary | worker | heap used | heap total | external",
+        workers,
+        "/worker /usedMB /totalMB /backingMB",
+    ));
+    md.push("## Canvases\n\nEvery `<canvas>` of the page at its own pixel size (RGBA, 4 bytes a pixel): Chrome keeps these outside the JS heap and the client's GPU count. MB:\n".into());
+    let canvases = rows("/memory/boundaries").into_iter().map(|(run, b)| {
+        let largest: Vec<String> = list(b.get("canvasLargest"))
+            .iter()
+            .map(|c| {
+                let cls = c["cls"].as_str().filter(|s| !s.is_empty());
+                let cls = cls.map(|c| format!(" .{c}")).unwrap_or_default();
+                format!("{}×{}{cls} ({})", f(&c["w"]), f(&c["h"]), f(&c["mb"]))
+            })
+            .collect();
+        (
+            format!("{run} | {}", f(&b["stage"])),
+            json!({ "n": b["canvases"], "mb": b["canvasMB"], "largest": largest.join(", ") }),
+        )
+    });
+    md.extend(grid(
+        "run | boundary | canvases | canvas MB | largest",
+        canvases,
+        "/n /mb /largest",
     ));
 
     let notable = regex::Regex::new(r"partitions/(array_buffer|buffer|fast_malloc)$|^v8/(main|workers)$|^gpu/(gl|dawn|shared_images)$").expect("regex");
@@ -1881,7 +2024,6 @@ fn report(o: &Opts, env: &Value, runs: &[Value], out: &Path) -> String {
         "## Not measured\n
 - GPU utilisation: the browser doesn't expose it; the GPU frame time and the GPU process's CPU stand in.
 - Disk I/O per process: needs root on macOS.
-- The workers' own JS heaps (sim, voice, language model, assets): the memory dumps' `v8/workers` allocator stands in.
 - The display: its refresh rate still paces frames; headless has no visible window's vsync (`--headed` for one).
 - Other load on the machine; the runs are sequential, not isolated. `Math.random` seeding covers the game, not the browser.
 

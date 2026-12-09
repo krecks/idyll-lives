@@ -26,6 +26,23 @@ async fn main() {
         std::process::exit(2);
     }
     let what = argv.remove(0);
+    // Ctrl-C or SIGTERM: the browsers and servers stopped whatever the bench waits for, then out.
+    tokio::spawn(async {
+        use tokio::signal::unix::{SignalKind, signal};
+        let (Ok(mut int), Ok(mut term)) = (
+            signal(SignalKind::interrupt()),
+            signal(SignalKind::terminate()),
+        ) else {
+            return;
+        };
+        let code = tokio::select! {
+            _ = int.recv() => 130,
+            _ = term.recv() => 143,
+        };
+        eprintln!("webbench: stopped; closing the browser and the server");
+        browser::stop_all();
+        std::process::exit(code);
+    });
     let args = Args(argv);
     let done = match what.as_str() {
         "render" => render::main(args).await,

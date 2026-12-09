@@ -12,7 +12,8 @@ pub(crate) mod tests;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 
-/// What the tests check with: written by `oracle.mjs` from ONNX Runtime and its tokenizer.
+/// What the tests check with: the tokens, text and top choices ONNX Runtime and the model's own tokenizer gave for the
+/// same prompts, recorded once.
 #[cfg(test)]
 pub(crate) const FIXTURES: &str = include_str!("fixtures.json");
 

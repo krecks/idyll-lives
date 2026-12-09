@@ -267,6 +267,12 @@ impl Client {
                             if name == "__gameStats" || name == "__osw.stats" {
                                 self.bench.session =
                                     self.lot.as_ref().and_then(lot_view::LotView::session_stats);
+                                self.bench.sim_memory = self
+                                    .lot
+                                    .as_ref()
+                                    .and_then(|l| l.with_bridge(|b| b.thread_stats()))
+                                    .flatten()
+                                    .map(|s| s.memory_bytes);
                                 // (The HUD's cost rules beside the session's.)
                                 if let (Some(shell), Some(stats)) =
                                     (&self.shell, &mut self.bench.session)

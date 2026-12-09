@@ -715,8 +715,7 @@ pub(crate) fn f32s(name: &str, dims: Vec<u64>, v: &[f32]) -> Packed {
 
 /// Multiply-adds a frame (a time step) of every weight-reading op of a graph: `MatMulNBits` N·K, `Conv` and `Gemm`
 /// by their weight's size; its stored weight bytes; and its matrix ops (MatMulNBits, MatMul, Conv, Gemm: a
-/// hand-written graph has at least a dispatch each). The spike's estimate of a whole line (gate-3.md) scales its
-/// measured block by these.
+/// hand-written graph has at least a dispatch each). The speech pack's header carries them per graph.
 pub fn cost(m: &Onnx) -> (u64, u64, u64) {
     let size = |n: &str| -> u64 {
         [n.to_string(), format!("{n}__q8"), format!("{n}__fp16")]
@@ -745,80 +744,6 @@ pub fn cost(m: &Onnx) -> (u64, u64, u64) {
         m.inits.values().map(|t| t.bytes.len() as u64).sum(),
         ops,
     )
-}
-
-/// One Supertonic ConvNeXt block (the vector estimator's `main_blocks.0.convnext.0`: depthwise conv k5, LayerNorm,
-/// 512 → 2048 → 512 8-bit pointwise, GELU, gamma, residual) as the spike runs it, and the four graphs' costs in meta.
-/// The 8-bit weights stay as shipped (`[N][K/32][32]` bytes, zero 128, an f16 scale a block, here as f32).
-pub fn voice(graphs: &[(&str, &[u8])]) -> Result<Vec<u8>, String> {
-    let mut costs = vec![];
-    let mut out = vec![];
-    for (name, bytes) in graphs {
-        let m = read(bytes, &[])?;
-        let (macs, stored, ops) = cost(&m);
-        costs.push(format!(
-            r#""{name}":{{"macs":{macs},"bytes":{stored},"ops":{ops}}}"#
-        ));
-        if *name != "vector_estimator" {
-            continue;
-        }
-        let p = "vector_estimator.tts.ttl.vector_field.main_blocks.0.convnext.0";
-        let (dims, w) = floats(&m, &format!("{p}.dwconv.weight"))?;
-        out.push(f32s("dw.w", dims, &w));
-        for (to, from) in [
-            ("dw.b", "dwconv.bias"),
-            ("ln.w", "norm.norm.weight"),
-            ("ln.b", "norm.norm.bias"),
-            ("pw1.b", "pwconv1.bias"),
-            ("pw2.b", "pwconv2.bias"),
-            ("gamma", "gamma"),
-        ] {
-            let (dims, v) = floats(&m, &format!("{p}.{from}"))?;
-            out.push(f32s(to, dims, &v));
-        }
-        for (pw, to) in [("pwconv1", "pw1"), ("pwconv2", "pw2")] {
-            let q = take(&m, &format!("{p}.{pw}.weight__nb8"))?;
-            out.push(Packed {
-                name: format!("{to}.q"),
-                dtype: "u8",
-                dims: q.dims.clone(),
-                bytes: q.bytes.clone(),
-            });
-            let (dims, s) = floats(&m, &format!("{p}.{pw}.weight__nb8s"))?;
-            out.push(f32s(&format!("{to}.s"), dims, &s));
-        }
-        let pads = take(
-            &m,
-            "/vector_estimator/vector_field/main_blocks.0/convnext.0/dwconv/Pad",
-        )
-        .or_else(|_| {
-            take(
-                &m,
-                "/vector_estimator/vector_field/main_blocks.0/convnext.0/dwconv/Cast_output_0",
-            )
-        })?;
-        let pads: Vec<i64> = pads
-            .bytes
-            .as_chunks::<8>()
-            .0
-            .iter()
-            .map(|c| i64::from_le_bytes(*c))
-            .collect();
-        costs.push(format!(
-            r#""pads":[{}]"#,
-            pads.iter()
-                .map(i64::to_string)
-                .collect::<Vec<_>>()
-                .join(",")
-        ));
-    }
-    Ok(write(
-        &out,
-        &format!(
-            "{{\"kind\":\"supertonic-block\",\"channels\":512,\"hidden\":2048,\"kernel\":5,\"dilation\":1,\"eps\":1e-6,{}}}",
-            costs.join(",")
-        ),
-    ))
 }
 
 #[cfg(test)]

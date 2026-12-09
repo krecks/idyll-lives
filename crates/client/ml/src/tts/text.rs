@@ -1,7 +1,7 @@
 //! A line's text as Supertonic reads it: `prepareText` and the character
 //! ids through the model's indexer.
 
-/// Unicode NFKD through the pack's table (`oracle.mjs nfkd`: the browser's own decompositions) and the Hangul
+/// Unicode NFKD through the pack's table (the browser's own decompositions, recorded once) and the Hangul
 /// formula.
 // shortcut: no canonical reordering of combining marks across characters (a letter with two marks typed apart);
 // English lines and names never have them; take a normalization crate if a language with stacked marks comes.

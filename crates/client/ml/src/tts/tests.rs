@@ -1,4 +1,4 @@
-//! Checks against ONNX Runtime (`fixtures/`, written by `oracle.mjs` with ONNX Runtime on the CPU) and the
+//! Checks against ONNX Runtime (`fixtures/`: what ONNX Runtime gave on the CPU, recorded once) and the
 //! check:voice cases (`check_voice`). Without the pack (`cargo ml-pack tts`, after `cargo fetch-voice`) they say so and
 //! pass. Run them in release (`cargo test -p client-ml --release tts`): the CPU path is a reference, not quick.
 
@@ -218,7 +218,7 @@ fn gpu_matches_cpu() {
     );
 }
 
-// ---- check:voice (tools/voice/check.mjs) as a cargo test ----
+// ---- check:voice ----
 
 const LINES: [&str; 3] = [
     "Hello there!",
@@ -276,7 +276,7 @@ fn rms(x: &[f32]) -> f32 {
     (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
 }
 
-/// Mean spectral centroid (Hz) of the loud frames, by a direct DFT (as check.mjs).
+/// Mean spectral centroid (Hz) of the loud frames, by a direct DFT.
 fn centroid(x: &[f32]) -> f64 {
     let n = 512;
     let (mut sum, mut count) = (0.0, 0);
@@ -307,7 +307,7 @@ fn centroid(x: &[f32]) -> f64 {
     sum / count as f64
 }
 
-/// What check.mjs checks, on our runtime: the same samples every time and in a fresh session, the golden samples
+/// check:voice, on our runtime: the same samples every time and in a fresh session, the golden samples
 /// (CPU), every style speaking, the voice controls, the dictionary, silence trimmed. The GPU (when there is one)
 /// makes the lines and is held to the CPU's within float rounding.
 #[test]

@@ -1,6 +1,6 @@
 //! A `?bench=<scene>` page's measurement: the scene's state fetched, `warmup`
 //! seconds of the camera path, `__benchReady`, then `secs` seconds measured and the result as `__benchResult`, in
-//! the shape `tools/bench/render.mjs` reads. Every time is the client thread's: the intervals between its frame
+//! the shape `cargo webbench render` reads. Every time is the client thread's: the intervals between its frame
 //! callbacks, its frame's work (its own part and the renderer's), the GPU's per frame (timestamps).
 
 use super::{Bench, report};

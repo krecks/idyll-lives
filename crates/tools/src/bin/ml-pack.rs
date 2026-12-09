@@ -4,7 +4,6 @@
 //!   cargo ml-pack llm [<out>]     LFM2.5's pack (default web/public/llm/lfm2.5-350m/model.llpk)
 //!   cargo ml-pack tts [<out>]     Supertonic 3's whole pack for the speech runtime (default web/public/voice/supertonic-3/tts.llpk)
 //!   cargo ml-pack tokenizer [<out>]   the tokenizer's rank table (default web/public/llm/lfm2.5-350m/tokenizer.lltk)
-//!   cargo ml-pack voice [<out>]   one Supertonic block and the four graphs' costs (default web/public/voice/supertonic-3/block.llpk)
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let run = || -> Result<(), String> {
@@ -75,32 +74,6 @@ fn main() {
                 );
                 Ok(())
             }
-            Some("voice") => {
-                let root = ll_tools::repo_root().join("web/public/voice/supertonic-3");
-                let to = args
-                    .get(1)
-                    .map(std::path::PathBuf::from)
-                    .unwrap_or_else(|| root.join("block.llpk"));
-                let names = [
-                    "duration_predictor",
-                    "text_encoder",
-                    "vector_estimator",
-                    "vocoder",
-                ];
-                let graphs: Vec<Vec<u8>> = names
-                    .iter()
-                    .map(|n| read(root.join(format!("{n}.onnxz")).to_str().unwrap()))
-                    .collect::<Result<_, _>>()?;
-                let list: Vec<(&str, &[u8])> = names
-                    .iter()
-                    .zip(&graphs)
-                    .map(|(n, g)| (*n, g.as_slice()))
-                    .collect();
-                let pack = ll_tools::mlpack::voice(&list)?;
-                std::fs::write(&to, &pack).map_err(|e| format!("{}: {e}", to.display()))?;
-                println!("ml-pack: {} ({} bytes)", to.display(), pack.len());
-                Ok(())
-            }
             Some("tts") => {
                 let root = ll_tools::repo_root().join("web/public/voice/supertonic-3");
                 let to = args
@@ -144,7 +117,7 @@ fn main() {
                 );
                 Ok(())
             }
-            _ => Err("usage: cargo ml-pack list <model> [<weights>] | llm [<out>] | tokenizer [<out>] | tts [<out>] | voice [<out>]".into()),
+            _ => Err("usage: cargo ml-pack list <model> [<weights>] | llm [<out>] | tokenizer [<out>] | tts [<out>]".into()),
         }
     };
     if let Err(e) = run() {
