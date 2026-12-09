@@ -915,7 +915,9 @@ mod tests {
                         } else {
                             at(img, x, y + i)
                         };
-                        let wt = (1.0 - (sd - d) * (sd - d)).max(0.0);
+                        // (The shader's `EDGE`: a share of the depth.)
+                        let off = (sd - d) / (0.015 * d);
+                        let wt = (1.0 - off * off).max(0.0);
                         sum += s * wt;
                         total += wt;
                     }
