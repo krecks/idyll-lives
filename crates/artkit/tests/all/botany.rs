@@ -1,7 +1,7 @@
 //! The botany (leaves, tubes, pots, lumps, leaf cards) against what Blender 5.2 made of families/plants.py's
 //! (tests/golden/botany.txt: each shape at full detail and as a far version, and two little crowns built, their
 //! perches found and their leaves clad in cards, as the trees do it; captured with plants.py and trees.py as they
-//! were when the botany was ported, d8038732).
+//! were at d8038732).
 
 use crate::common::*;
 use artkit::botany::{self, _with_part, CARD_OF, Cards, Tiles, card_of, join_still, stand_in};
