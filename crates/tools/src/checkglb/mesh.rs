@@ -102,8 +102,8 @@ pub(super) fn even(g: &Glb, sampler: &J) -> R<bool> {
     Ok(true)
 }
 
-/// A material named for its finish (`stone@matte`, `tunic@fabric#body`) maps itself to it (models.ts
-/// `namedFinish`; a tint slot `#body`, `#skin` or `#hair` in the name aside).
+/// A material named for its finish (`stone@matte`, `tunic@fabric#body`) maps itself to it (a tint slot `#body`,
+/// `#skin` or `#hair` in the name aside).
 pub(super) fn named_finish(name: &str) -> Option<J> {
     // re.sub(r'#(body|skin|hair)(?=@|$)', '', name)
     let mut s = String::with_capacity(name.len());
@@ -239,7 +239,7 @@ pub(super) fn loops(motions: &J) -> R<HashSet<String>> {
     Ok(out)
 }
 
-/// What's wrong with the fields of an entry's `motions` (objectMotion.ts): a use's `delay` and `hold` are
+/// What's wrong with the fields of an entry's `motions`: a use's `delay` and `hold` are
 /// seconds (0 or more), `every` and `out` more than 0, `slot` a slot number, `over` 1 or -1 (along with the use,
 /// forward or back); `clock` names its hands' clips.
 pub(super) fn motions_errors(motions: &J) -> Vec<String> {

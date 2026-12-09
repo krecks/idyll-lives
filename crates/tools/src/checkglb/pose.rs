@@ -140,7 +140,7 @@ pub(super) fn aside_nodes(gltf: &J) -> HashSet<usize> {
         .collect()
 }
 
-/// The file's bounds in game axes (glTF x -> game -x, as `render/pc/models.ts` bakes a file), from
+/// The file's bounds in game axes (glTF x -> game -x, as the game bakes a file), from
 /// each primitive's box through its node, and each moving part's (None: the still body), in the order
 /// they're met; the nodes in `skip` left out.
 pub(super) fn bounds(gltf: &J, pose: &Pose, skip: &HashSet<usize>) -> R<(Bounds, PartBounds)> {

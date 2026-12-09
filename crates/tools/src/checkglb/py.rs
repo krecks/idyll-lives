@@ -597,7 +597,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn float_repr_is_pythons() {
+    fn float_repr_shortest_with_a_point() {
         for (v, s) in [
             (0.0, "0.0"),
             (-0.0, "-0.0"),
@@ -617,7 +617,7 @@ mod tests {
     }
 
     #[test]
-    fn repr_is_pythons() {
+    fn repr_of_nested_values() {
         let v: J = super::super::json::loads_text(
             br#"{"a": [1, 2.0, null, true, "it's"], "b": {"c": "x\ny"}}"#,
         )

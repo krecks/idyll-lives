@@ -44,7 +44,7 @@ pub const VALIDATOR_IGNORED: &[(&str, &str, &str)] = &[
     (
         "BUFFER_VIEW_TARGET_MISSING",
         "",
-        "a hint for loaders that upload whole buffer views; PlayCanvas makes its buffers from the accessors",
+        "a hint for loaders that upload whole buffer views; the game makes its buffers from the accessors",
     ),
 ];
 

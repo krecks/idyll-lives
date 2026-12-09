@@ -38,14 +38,14 @@ pub const SCALE: f64 = 0.001;
 pub const COLOUR: f64 = 1.0 / 255.0;
 /// A clip's first and last keys may be this far off (s): a sixteenth of a frame at 60 Hz, so no frame shows it.
 pub const CLIP_LENGTH: f64 = 0.001;
-/// The clips are compared where the game samples them (modelClips.ts): 60 times a second.
+/// The clips are compared where the game samples them (`clip_pose`): 60 times a second.
 pub const CLIP_HZ: f64 = 60.0;
 /// A part's place in a clip may be this far off at a sample (m), as its origin at rest.
 pub const CLIP_MOVE: f64 = 1e-4;
 /// A part's turn in a clip may be this far off at a sample (degrees): 2 mm at the end of a 1 m door, and what two
 /// ways of joining the same keys (an arc, a straight line) differ by between keys 5 degrees apart.
 pub const CLIP_TURN: f64 = 0.1;
-/// A perch may be this far off (m). The birds' recorded day (web/tests/birds.test.ts) takes them as written, so
+/// A perch may be this far off (m). The birds' recorded day takes them as written, so
 /// one that is off at all is said even where it passes.
 pub const PERCH: f64 = 0.001;
 /// A node's box, a model's size and its functional heights may be this far off (m): half a millimetre, an
@@ -64,7 +64,7 @@ pub const SURFACE_MEAN: f64 = 0.0002;
 /// camera, room for a bevel's band cut another way.
 pub const SURFACE_MAX: f64 = 0.002;
 /// The same for a moving part and for fruit (m): a hand, a hinge or a lid is fitted to them
-/// (web/src/render/shared/characters/clips/uses.ts `FRUIT`, `HARVEST_APPLE`).
+/// (`client_scene`'s clips/uses.rs `FRUIT`, `HARVEST_APPLE`).
 pub const SURFACE_FITTED: f64 = 0.0005;
 /// Materials that are fruit a resident reaches for (their names start so): held to `SURFACE_FITTED`.
 pub const FRUIT: [&str; 3] = ["fruit", "apple", "lemon"];

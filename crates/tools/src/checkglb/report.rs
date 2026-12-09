@@ -301,8 +301,7 @@ pub(super) fn model_entries(stack: &[(String, J)]) -> (BTreeMap<String, (J, Stri
         {
             let kind = entry.get("type");
             if kind == Some(&J::Str("model".into())) {
-                // A pack's entry replaces the entry, keeping its `vary` unless it gives its own
-                // (registry.ts `extended`).
+                // A pack's entry replaces the entry, keeping its `vary` unless it gives its own.
                 let mut entry = entry.clone();
                 if let Some((old, _)) = entries.get(k).filter(|(old, _)| old.truthy())
                     && let (Some(vary), J::Obj(fields)) = (old.get("vary"), &mut entry)

@@ -16,9 +16,8 @@ pub(super) fn drawn(parts: &[Part], surfaces: &Surfaces) -> Vec<Mesh> {
         .collect()
 }
 
-/// The cutaway's look bits (web/src/render/shared/geometry.ts `LOOK`) for a camera the way `way` from what it looks at,
-/// as the renderer sets them (`PlayCanvasRenderer.updateCutaway`: a bit where the camera looks more than 0.3 along
-/// an axis). The dump's z is the game's mirrored.
+/// The cutaway's look bits for a camera the way `way` from what it looks at, as the renderer sets them
+/// (`client_render`'s `rooms::look_bits`: a bit where the camera looks more than 0.3 along an axis). The dump's z is the game's mirrored.
 pub(super) fn look_bits(way: V3) -> u8 {
     let flat = (way[0] * way[0] + way[2] * way[2]).sqrt().max(1e-12);
     let (dx, dz) = (-way[0] / flat, way[2] / flat);
@@ -30,7 +29,7 @@ pub(super) fn look_bits(way: V3) -> u8 {
 
 /// A house's parts as drawn with the camera near (no roofs) on storey `storey` (those above it hidden), the walls
 /// cut away for a camera looking `look` (0: every wall standing): a vertex whose two masks both have a bit of
-/// `look` drops to the stub's height over its storey's floor, or goes with its triangles (`shaders/cutaway.ts`).
+/// `look` drops to the stub's height over its storey's floor, or goes with its triangles (`cutaway.wgsl`).
 pub(super) fn cut_away(
     parts: &[Part],
     surfaces: &Surfaces,

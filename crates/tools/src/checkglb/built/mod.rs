@@ -2,8 +2,8 @@
 //! neighbours' and the far houses, the lots' buildings closed, roads, sidewalks, junctions, bridges, fences, cars),
 //! held to the rules the models are held to.
 //!
-//! The game builds all of it in TypeScript (web/src/render/shared), so there is no file to read as a model's is.
-//! `bun tools/built/dump.ts <dir>` writes a fixed set of samples there, made by the game's own generators, a `.glb`
+//! The game builds all of it in code, so there is no file to read as a model's is.
+//! `cargo built-dump <dir>` writes a fixed set of samples there, made by the game's own generators, a `.glb`
 //! each and `built.json`, which lists them; this reads them as plain meshes and runs
 //!
 //! - `built.edges`: the models' hard-edge rule (`edges::hard_edges`). A house is not seen as a model is: its roof

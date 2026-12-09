@@ -18,8 +18,8 @@ const PROBE: f64 = 0.05;
 /// A seat this low (m) is the ground (furniture.json `seats` `shade`: against a tree's trunk), not the model's to measure.
 const GROUND: f64 = 0.02;
 
-/// furniture.json: where residents sit and lie on each object (characters.ts `SEATS`, `BEDS`, `BUNKS` and their
-/// defaults). An object in `seats` takes that seat over the content's `seat` (characters.ts `seatOf`).
+/// furniture.json: where residents sit and lie on each object. An object in `seats` takes
+/// that seat over the content's `seat` (`seat_of`).
 pub struct Furniture {
     pub(super) seats: J,
     pub(super) default_seat: J,
@@ -629,7 +629,7 @@ pub(super) fn heights(
             None,
             seat.disagrees,
         );
-        // Where its top ends in front (the shins clear of a deep cushion: characters.ts `perch`), the worst point.
+        // Where its top ends in front (the shins clear of a deep cushion: `perch`), the worst point.
         if let Some(front) = seat.front {
             let mut worst: Option<([f64; 2], Option<f64>)> = None;
             for p in &seat.points {
@@ -719,14 +719,14 @@ pub(super) fn heights(
                         "furniture.json `defaultBed`",
                     ),
                 };
-                // (A baby lies at its slot, on its back along the bed, even on one lain on across: characters.ts.)
+                // (A baby lies at its slot, on its back along the bed, even on one lain on across.)
                 let across =
                     !for_baby(object) && bed.and_then(|b| b.get("across")).is_some_and(J::truthy);
                 let slots = slot_points(object, fwd);
                 let n = if every_slot { slots.len() } else { 1 };
                 let points: Vec<[f64; 2]> = if across {
                     // Lain on across, along it: moved to its middle from the slot, then `fwd` along it, at the
-                    // slot's depth (residents.ts `bedFwd`).
+                    // slot's depth (`bed_fwd`).
                     let depth = slot_points(object, 0.0).first().map_or(0.0, |p| p[1]);
                     vec![[fwd, depth]]
                 } else {

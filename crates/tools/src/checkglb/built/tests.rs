@@ -546,7 +546,7 @@ fn a_house_s_detail_is_what_its_meshes_have() {
     assert!((sunk.roofs[&0][3] - 1.8).abs() < 1e-9, "{:?}", sunk.roofs);
 }
 
-/// `parts` as the dump writes a sample's file (tools/built/glb.ts).
+/// `parts` as the dump writes a sample's file (built.rs `glb_of`).
 fn file_of(parts: &[Part]) -> Vec<u8> {
     let mut bin: Vec<u8> = Vec::new();
     let (mut views, mut accessors, mut meshes, mut nodes, mut materials) = (

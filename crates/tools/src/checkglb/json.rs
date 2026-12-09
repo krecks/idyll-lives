@@ -370,7 +370,7 @@ mod tests {
 
     /// What Python 3.13's `json.loads` says of each.
     #[test]
-    fn errors_as_python_says_them() {
+    fn errors_word_for_word() {
         for (text, msg) in [
             ("", "Expecting value: line 1 column 1 (char 0)"),
             (" ", "Expecting value: line 1 column 2 (char 1)"),
@@ -464,7 +464,7 @@ mod tests {
     }
 
     #[test]
-    fn values_as_python_reads_them() {
+    fn non_finite_numbers_ints_and_repeated_keys() {
         let v = loads_text(br#"[Infinity, NaN, -0, -0.0, 1E400, 12, 1.5e3, "\ud83d\ude00", "\u00e9\n", {"a": 1, "a": 2, "b": 3}]"#).unwrap();
         let J::Arr(v) = v else { panic!() };
         assert_eq!(v[0], J::Float(f64::INFINITY));

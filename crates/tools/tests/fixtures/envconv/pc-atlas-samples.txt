@@ -1,5 +1,5 @@
-# PlayCanvas 2.23.3's own environment atlas of the committed .pcenv (the TS client's, read back from the GPU:
-# WebGPU, Chromium 1248, M3 Pro; web/src/debug/gallery.ts, `await window.__scene.envAtlas.read(0, 0, 512, 512, { immediate: true })`),
+# PlayCanvas 2.23.3's own environment atlas of the committed .pcenv (read back from the GPU: WebGPU, Chromium 1248,
+# M3 Pro),
 # sampled: rect (0-5 shiny, 6-11 rough), the texel (x, y) in the Rust atlas (game space), and PlayCanvas's texel there
 # (its x half the rectangle's inside width round: the half turn of `atlas.rs`), RGBP r g b a.
 0 121 78 225 236 255 249

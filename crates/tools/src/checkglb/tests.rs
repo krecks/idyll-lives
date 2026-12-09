@@ -677,7 +677,7 @@ fn the_review_takes_a_cribs_mattress_at_slot_0() {
     assert!((mesh.unwrap() - 0.8).abs() < 1e-6);
 }
 
-/// A sofa lain on across is lain on along it (residents.ts `bedFwd`): its mattress is `fwd` along it at the slots'
+/// A sofa lain on across is lain on along it (`bed_fwd`): its mattress is `fwd` along it at the slots'
 /// depth, on the seat, not `fwd` back on the back's foot; a place stood at (a masseur's) is no mattress.
 #[test]
 fn a_mattress_is_where_the_renderer_lays_the_sleeper() {

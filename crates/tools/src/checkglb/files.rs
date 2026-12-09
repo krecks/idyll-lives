@@ -278,7 +278,7 @@ const TAGGED: [&str; 2] = ["opened", "unmoved"];
 /// The strict `unmoved` warnings of a model file (not a far version's): each named part no clip moves, but the
 /// still `body`, where the model has more than one still part. Not a part it carries (`ASIDE`), nor one a
 /// content object draws it with takes in the hand (`held.part`); not a held `tool.*`, a bird or a vehicle, whose
-/// parts the game moves by code (birds.ts, vehicles.ts).
+/// parts the game moves by code.
 pub(super) fn unmoved(key: &str, entry: &J, g: &Glb, facts: Option<&Vec<Facts>>) -> R<Vec<String>> {
     let objects: Vec<&J> = facts.into_iter().flatten().map(|f| &f.object).collect();
     let vehicle = objects
@@ -432,7 +432,7 @@ fn check_file(
     let accessors = gltf.get("accessors").unwrap_or(&empty);
     let no_overrides = J::Obj(Vec::new());
     let overrides = entry.get("materials").unwrap_or(&no_overrides);
-    // Mirror glass (a material with `mirror`): flat, on one part (models.ts `fileMirror`).
+    // Mirror glass (a material with `mirror`): flat, on one part (`file_mirror`).
     let mut glass: BTreeMap<String, (Bounds, Option<usize>)> = BTreeMap::new();
     for (name, ov) in overrides.entries().unwrap_or(&[]) {
         let mirror = ov.opt("mirror");
@@ -511,7 +511,7 @@ fn check_file(
             };
             let n = key(counted, "count")?.num().map_or(0, |n| n.f() as i64);
             tris += n.div_euclid(3);
-            // Bounds: the accessor's box through the node matrix, then glTF x -> game -x (as `render/pc/models.ts` bakes it).
+            // Bounds: the accessor's box through the node matrix, then glTF x -> game -x (as the game bakes it).
             let (bl, bh) = box_of(pos)?;
             for cx in [bl[0], bh[0]] {
                 for cy in [bl[1], bh[1]] {
@@ -662,7 +662,7 @@ fn check_file(
         errors.push(format!("materials with a coloured COLOR_0: {names} (the game multiplies it in as baked shading, grey: artkit's shade.rs)"));
     }
 
-    // Units and origin: on the floor, centred on the footprint (models.ts lines files up by neither).
+    // Units and origin: on the floor, centred on the footprint (the game lines files up by neither).
     let fit = entry.get("fit").is_some_and(J::truthy);
     let scale = if fit {
         Num::I(1)
