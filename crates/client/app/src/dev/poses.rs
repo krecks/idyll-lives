@@ -1,4 +1,4 @@
-//! The pose bench (`debug/poses.ts`, `/rs/?dev=poses`): residents at real furniture, driven through the game's own
+//! The pose bench (`debug/poses.ts`, `/?dev=poses`): residents at real furniture, driven through the game's own
 //! `Characters` with a synthetic snapshot, to check activity animations without a game. Each station is one object and
 //! one resident (two for a social one) doing an activity tag; a station with a `script` cycles through poses.
 //! `Spec` is the page's flags and stations, `layout` where everything stands (pure, tested natively); `Bench` is the

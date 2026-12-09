@@ -1008,47 +1008,6 @@ fn a_gate_swings_open_for_one_going_through_and_shuts_after() {
 }
 
 #[test]
-fn a_porch_on_the_viewed_lot_brings_its_landing_posts_and_canopy() {
-    let with = |porch: Option<Value>| {
-        let mut world = town();
-        if let Some(p) = porch {
-            world.porches = Some(serde_json::from_value(json!([p])).expect("a porch"));
-        }
-        let world = Rc::new(world);
-        let mut street = Street::new(Options::default());
-        planned(&mut street, &world, 0.0);
-        let Some(mut s) = shot() else { return None };
-        let mut lot = lot_with(&mut s, &mut street);
-        let share = street.lot_share.as_ref()?;
-        Some((
-            share.added.meshes.len(),
-            share.added.instances.len(),
-            lot.draws.0,
-            share.porches.len(),
-        ))
-    };
-    let none = with(None);
-    // The test town's north house is [3, 5, 13, 14]: its front wall at z 14 (out 1) and its back at z 5 (out -1).
-    for (what, p) in [
-        (
-            "front",
-            json!({ "plot": 0, "axis": "h", "x": 8, "z": 14, "out": 1 }),
-        ),
-        (
-            "back",
-            json!({ "plot": 0, "axis": "h", "x": 8, "z": 5, "out": -1 }),
-        ),
-        (
-            "side",
-            json!({ "plot": 0, "axis": "v", "x": 3, "z": 9, "out": -1 }),
-        ),
-    ] {
-        let some = with(Some(p));
-        println!("{what:6} no porch: {none:?}   porch: {some:?}");
-    }
-}
-
-#[test]
 fn a_porch_built_after_the_lot_is_up_is_drawn_too() {
     // The client's case: the street is up without a porch, then the world comes again with one on the viewed lot.
     let first = Rc::new(town());

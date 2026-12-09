@@ -194,7 +194,7 @@ const isolatedSoon = (d) =>
   d.evaluate
     ? until(async () => (await state(d)).isolated && (await state(d)).controller !== null, 'isolated under the worker')
     : // (Safari: the client's module is fetched only once the page is isolated.)
-      until(async () => hashedAsked().some((p) => /^\/assets\/client-[\w-]{8}\.wasm$/.test(p)) || asked.some((p) => p.startsWith('/')), 'the page asked for');
+      until(async () => hashedAsked().some((p) => /^\/assets\/client-[\w-]{8}\.wasm$/.test(p)) || asked.some((p) => p === '/' || p.startsWith('/?')), 'the page asked for');
 
 async function streamChecks(d) {
   const { page, close } = await d.stream();
@@ -254,7 +254,7 @@ for (const name of browsers) {
     // 2. Second load.
     asked.length = 0;
     await d.reload();
-    await until(async () => asked.some((p) => p.startsWith('/')), 'the page asked for again');
+    await until(async () => asked.some((p) => p === '/' || p.startsWith('/?')), 'the page asked for again');
     await sleep(5000);
     // (A file the first visit did not ask for may come now: WebKit starts the sound only on the reload.)
     const again = hashedAsked().filter((p) => served.has(p));

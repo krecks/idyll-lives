@@ -1,6 +1,6 @@
 //! Start-up (RUST-PLAN.md 1.3, 1.5): isolation first (the client needs `SharedArrayBuffer`; OD-5, no second path),
 //! then the canvas, the threads (`channel.rs`: the modules compiled while they download, the sim worker, the client)
-//! and the page's listeners (`events.rs`). The loading bar in `rs/index.html` shows the steps.
+//! and the page's listeners (`events.rs`). The loading bar in `index.html` shows the steps.
 
 use crate::{channel, events};
 use js_sys::Reflect;

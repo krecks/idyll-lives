@@ -9,7 +9,7 @@ node_modules
 /bench-results
 /dev-logs
 /web/.assets
-# The Rust client's build (cargo client-loader): served at /rs/ by cargo serve, copied into the site by cargo site
+# The Rust client's build (cargo client-loader): served at / by cargo serve, copied into the site by cargo site
 /web/.rs
 # cargo site: the site as Pages serves it
 /web/.site

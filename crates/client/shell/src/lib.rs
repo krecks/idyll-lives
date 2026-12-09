@@ -2,7 +2,7 @@
 //! modules' streaming compile, the sim worker and the client (in its worker, or here with `?thread=main`), the DOM's
 //! events and their rules, and what only the main thread has. Later: the text field and the ARIA mirror (U-01), the
 //! crash screen (U-06). The service worker is its own small module (`client-sw`, A-08).
-//! `rs/index.html`'s one generated line calls `shell_main`.
+//! `index.html`'s one generated line calls `shell_main`.
 
 pub mod boot;
 pub mod channel;

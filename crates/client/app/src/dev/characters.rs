@@ -1,4 +1,4 @@
-//! The residents' sheets (`debug/characters.ts`, `/rs/?dev=characters`): residents in a grid, drawn by the game's own
+//! The residents' sheets (`debug/characters.ts`, `/?dev=characters`): residents in a grid, drawn by the game's own
 //! `Characters` with stage directions and a synthetic snapshot, to check bodies, faces, hair and clothes without a
 //! game. `Spec` is the page's layout from its flags (pure, tested natively); `Sheet` is the residents running on it.
 //!

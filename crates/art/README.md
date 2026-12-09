@@ -104,8 +104,8 @@ reads it: `<id>.png` (the front three-quarter), `<id>@<clip>.png` (each clip whe
 `<id>.far.png`, `<id>@perches.png` and `.top`; `--sheet` adds `<id>.sheet.png` (four sides and the baked
 shading, then a row a clip at 0, 25, 50, 75 and 100 %). The pictures draw faces from the front only, as the game
 does: one built inside out shows as a hole. The lit, textured view is the game's: build the client (`cargo client-loader --dev`),
-`cargo serve`, then `/rs/?gallery=1&keys=model.<id>` (the model as the game draws it) and
-`/rs/?dev=clips&keys=model.<id>` (its clips).
+`cargo serve`, then `/?gallery=1&keys=model.<id>` (the model as the game draws it) and
+`/?dev=clips&keys=model.<id>` (its clips).
 
 `tools/art/centres.json` holds each model's `centre` (key → `[x, depth]`; `[0, 0]`, the middle, for most): where
 `settle` centred it, so the gate can tell a file that is off it (a stale build, a part moved). The game doesn't
@@ -368,7 +368,7 @@ How the parts work:
   is a warning to check. A part a clip grows is measured grown; one flattened to nothing at rest fails if its flat
   shape shows (traps).
 - **Pictures.** `--preview` draws each clip open (`<id>@<clip>.png`), `--sheet` each along its length;
-  `/rs/?dev=clips&keys=model.<id>` plays every clip as the game does.
+  `/?dev=clips&keys=model.<id>` plays every clip as the game does.
 - **Examples.** The template (`src/template.rs`): a lid and a drawer. `crates/art/wet/src/kitchen`: the fridge's
   doors, played by uses. `crates/art/rooms/src/living`: the wall bed, built open, folded to rest, held down while
   open.
@@ -388,12 +388,12 @@ Add `--quality low` for the Low preset. By hand, start your own server from your
 <free port>`, never one that's already running) and drive Playwright headless with full Chrome for Testing, at 1 %
 volume (`page.addInitScript(quiet)` from `tools/bench/quiet.mjs`):
 
-- **Gallery.** `/rs/?gallery=1&keys=model.<id>&cols=4`, from the front right; `&alpha`, `&beta`, `&radius`,
+- **Gallery.** `/?gallery=1&keys=model.<id>&cols=4`, from the front right; `&alpha`, `&beta`, `&radius`,
   `&target=1.4` (or `x,y,z`) move the camera; `&scale=adult` (`child`, `all`; a `--dev` build) stands residents
   beside it.
-- **Clips bench.** `/rs/?dev=clips&keys=model.<id>` (a `--dev` build) plays every clip in turn as the game does;
+- **Clips bench.** `/?dev=clips&keys=model.<id>` (a `--dev` build) plays every clip in turn as the game does;
   `&clip=<name>` one, `&t=0.5` holds every clip there (`&t=99`: open). Without `keys`, every model with `motions`.
-- **A house.** `/rs/?lot=1&state=bathroom-check&debug` (a bench build): resident 0 at home, needs at 0.8, plenty of money (`needy-check`,
+- **A house.** `/?lot=1&state=bathroom-check&debug` (a bench build): resident 0 at home, needs at 0.8, plenty of money (`needy-check`,
   `office-night`, `town-things` too; made by `DUMP_STATES=1 cargo test -p sim-core --test sim check_states::`
   into `debug-states/`).
   - Wait until `__sims()` answers and the strip shows "House 0"; turn free will off with
