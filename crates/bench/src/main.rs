@@ -4,14 +4,19 @@
 
 mod browser;
 mod check;
+mod e2e;
 mod gameplay;
+mod land;
 mod loading;
+mod persist;
 mod profile;
 mod render;
+mod site;
+mod voices;
 
 use browser::Args;
 
-const USAGE: &str = "usage: cargo webbench <render|gameplay|loading|profile|check> [options] (tools/bench/README.md)";
+const USAGE: &str = "usage: cargo webbench <render|gameplay|loading|profile|check|voices|site|persist|land> [options] (tools/bench/README.md)";
 
 #[tokio::main]
 async fn main() {
@@ -28,6 +33,10 @@ async fn main() {
         "loading" => loading::main(args).await,
         "profile" => profile::main(args).await,
         "check" => check::main(args).await,
+        "voices" => voices::main(args).await,
+        "site" => site::main(args).await,
+        "persist" => persist::main(args).await,
+        "land" => land::main(args).await,
         _ => Err(USAGE.to_string()),
     };
     if let Err(why) = done {

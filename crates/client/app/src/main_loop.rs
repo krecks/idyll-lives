@@ -16,6 +16,10 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
+#[cfg(feature = "bench")]
+mod land_hook;
+#[cfg(feature = "bench")]
+pub(crate) use land_hook::NAMES as LAND_HOOKS;
 mod lot_view;
 mod setup;
 mod shell_ui;
@@ -235,6 +239,27 @@ impl Client {
                     #[cfg(feature = "bench")]
                     ToClient::Hook { id, name, args } => {
                         if self.debug_hook(id, &name) {
+                            return;
+                        }
+                        // (`__land`: New game's step 1 while its steps are up, else the game's Land tab.)
+                        if name.starts_with("__land.") {
+                            let a: Vec<serde_json::Value> =
+                                serde_json::from_str(&args).unwrap_or_default();
+                            let answered = self
+                                .shell
+                                .as_mut()
+                                .is_some_and(|s| s.land_hook(id, &name, &a))
+                                || self
+                                    .lot
+                                    .as_mut()
+                                    .is_some_and(|l| l.land_hook(id, &name, &a));
+                            if !answered {
+                                land_hook::answer(
+                                    &self.link,
+                                    id,
+                                    Err("no land to shape here".into()),
+                                );
+                            }
                             return;
                         }
                         let lot = self.lot.as_mut();
