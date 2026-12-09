@@ -1,9 +1,8 @@
-//! The street (S-06, RUST-PLAN.md 8.3): the town outside the viewed lot as the game and the menus draw it, engine-free, a
-//! port of `render/shared/{street,buildingDress,townBuildings,fences,shownFences,signals,gardenPools}.ts` and of
-//! `game/gardenFences.ts`'s `townFences` (`garden_fences`). `TownStreet` lays the town out once and plans it per 64 m
-//! chunk for a focus lot (`ChunkPlan`); the renderer (R-17) draws the plans. No GPU code.
+//! The street: the town outside the viewed lot as the game and the menus draw it, engine-free, with its buildings,
+//! fences, signals and garden pools. `TownStreet` lays the town out once and plans it per 64 m
+//! chunk for a focus lot (`ChunkPlan`); the renderer draws the plans. No GPU code.
 
-// The TS's own literals (`6.28`, not TAU: the turns it gives), its nested ifs and its tuple-shaped caches, kept.
+// `6.28`, not TAU (the goldens hold its turns); nested ifs and tuple-shaped caches kept.
 #![allow(
     clippy::approx_constant,
     clippy::collapsible_if,
@@ -38,8 +37,7 @@ pub use crate::roads::street_ground::GroundLayer;
 pub use plan::{NO_FOCUS, StreetBase, TownStreet, lot_dresses};
 pub use town_buildings::TownBuilding;
 
-/// A thin instance: x, z, scale across, scale up, yaw, and how high it stands (a thing on a top; None: left out, as the
-/// TS's five-number instance).
+/// A thin instance: x, z, scale across, scale up, yaw, and how high it stands (a thing on a top; None: five numbers).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Inst {
     pub x: f64,
@@ -68,7 +66,7 @@ impl Inst {
     pub fn height(&self) -> f64 {
         self.y.unwrap_or(0.0)
     }
-    /// `dy` m higher (the TS's `lifted`).
+    /// `dy` m higher.
     pub fn lifted(self, dy: f64) -> Inst {
         if dy != 0.0 {
             self.with_y(self.height() + dy)
@@ -76,7 +74,7 @@ impl Inst {
             self
         }
     }
-    /// Its numbers as the TS's array has them (five, or six with a height).
+    /// Its numbers in a row (five, or six with a height).
     pub fn values(&self) -> Vec<f64> {
         let mut v = vec![self.x, self.z, self.s, self.sy, self.yaw];
         if let Some(y) = self.y {
@@ -105,7 +103,7 @@ pub struct ObjectLook {
     pub stand_in: StandIn,
 }
 
-/// What `TownStreet` needs to know of the game (see the TS's `StreetSource`).
+/// What `TownStreet` needs to know of the game.
 pub struct StreetSource<'a> {
     /// Whether the manifests have model `key` (a missing one is left out).
     pub has: &'a dyn Fn(&str) -> bool,
@@ -221,12 +219,12 @@ impl Parts {
     }
 }
 
-/// Instances' numbers in a row (the TS's `list.flat()`).
+/// Instances' numbers in a row.
 pub fn flat(list: &[Inst]) -> Vec<f64> {
     list.iter().flat_map(|i| i.values()).collect()
 }
 
-/// The viewed lot's own share (see the TS's `StreetPlan.lot`): its garage and porch, their lamps; the porches' lamps apart.
+/// The viewed lot's own share: its garage and porch, their lamps; the porches' lamps apart.
 #[derive(Clone)]
 pub struct LotPlan {
     pub silhouettes: SilhouettePlan<'static>,
@@ -245,7 +243,7 @@ pub struct PorchLamps {
     pub pools: Geo,
 }
 
-/// One stream chunk of the street, as planned for a focus lot (see the TS's `ChunkPlan`).
+/// One stream chunk of the street, as planned for a focus lot.
 pub struct ChunkPlan {
     pub id: f64,
     pub key: String,
@@ -261,7 +259,7 @@ pub struct ChunkPlan {
     pub ground: Vec<GroundLayer>,
     /// The viewed lot's own ground (its focus chunk's): its paths and fields, the town's paving on it.
     pub lot_ground: Vec<GroundLayer>,
-    /// What the menus' town draws in the stead of the layers of `ground` and `lot_ground` of the same names, as the TS's
+    /// What the menus' town draws in the stead of the layers of `ground` and `lot_ground` of the same names, as the
     /// overview draws them: the garden paths, fields and the town's paving laid flat at their heights over the datum
     /// (`pathLayers`, `pavingLayers(world, null)`: under the land where it stands higher), the trails in the road's
     /// material (`townRoadMesh`'s surface).

@@ -1,4 +1,4 @@
-//! Bridges and overpasses (`render/shared/street.ts` `bridge`, `overpass`): a deck's stone or concrete along its middle
+//! Bridges and overpasses: a deck's stone or concrete along its middle
 //! line, in pieces at most a pier apart, each written into the painter `into` gives for where it is (the street's chunks).
 
 use super::painter::Painter;
@@ -18,7 +18,7 @@ impl PainterAt for Painter {
     }
 }
 
-/// A stone bridge's measures (m), as the TS's `BRIDGE`.
+/// A stone bridge's measures (m).
 pub struct Bridge {
     pub apron: f64,
     pub under: f64,
@@ -59,7 +59,7 @@ pub struct DeckHeights<'h> {
     pub stops: Vec<f64>,
 }
 
-/// A bridge's (or a causeway's) stone along `deck` for a road `width` wide (see the TS's `bridge`).
+/// A bridge's (or a causeway's) stone along `deck` for a road `width` wide.
 pub fn bridge(
     deck: &[[f64; 2]],
     width: f64,
@@ -157,7 +157,7 @@ pub fn bridge(
 
 const OVERPASS_PARAPET: &str = "#BCB9B1";
 
-/// Options of an overpass (see the TS's `overpass`): its pair's side, the slab's reach there, a solid ramp, and the
+/// Options of an overpass: its pair's side, the slab's reach there, a solid ramp, and the
 /// stretches over the roads it passes (no pier on them).
 #[derive(Default)]
 pub struct OverpassOptions {
@@ -167,7 +167,7 @@ pub struct OverpassOptions {
     pub clear: Vec<[f64; 2]>,
 }
 
-/// An overpass along `deck` for a road `width` wide: its slab, parapets, piers and abutments (see the TS's `overpass`).
+/// An overpass along `deck` for a road `width` wide: its slab, parapets, piers and abutments.
 pub fn overpass(
     deck: &[[f64; 2]],
     width: f64,
@@ -377,7 +377,7 @@ pub fn pier_stations(total: f64, n: f64, clear: &[[f64; 2]]) -> Vec<f64> {
 }
 const PIER_END: f64 = 2.0;
 
-/// A piece of a deck as `deck_pieces` walks it (see the TS's `DeckPiece`).
+/// A piece of a deck as `deck_pieces` walks it.
 pub struct DeckPiece<'p> {
     pub p: &'p mut Painter,
     pub l: f64,
@@ -395,7 +395,7 @@ pub struct DeckPiece<'p> {
     pub u0: f64,
 }
 
-/// A deck along `deck` in pieces (see the TS's `deckPieces`): `piers` given the deck's length and how many lengths of
+/// A deck along `deck` in pieces: `piers` given the deck's length and how many lengths of
 /// `every` it is shared into; `bend`: how far out from its middle the deck reaches (0: no reaching round bends).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn deck_pieces(
@@ -567,7 +567,7 @@ fn nose(p: &mut Painter, side: f64, half: f64, at: f64, down: f64) {
 
 const PRISM_CUT: f64 = 0.03;
 
-/// An upright prism over the convex `outline` from `y0` up to `top(x, z)` (see the TS's `easedPrism`).
+/// An upright prism over the convex `outline` from `y0` up to `top(x, z)`.
 fn eased_prism(
     p: &mut Painter,
     outline: &[[f64; 2]],

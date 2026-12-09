@@ -1,4 +1,4 @@
-//! web/tests/fencePosts.test.ts and fenceWalls.test.ts, the same cases and values: posts drawn by the part of the street
+//! Fence posts and walls: posts drawn by the part of the street
 //! whose fences end at them; a fence or gate meeting a wall has no post in it; a hedge beside a gate stops short of its post.
 
 use crate::geometry::Geo;

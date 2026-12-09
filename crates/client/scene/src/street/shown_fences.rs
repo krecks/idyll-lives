@@ -1,6 +1,6 @@
-//! The fences the renderer draws (`render/shared/shownFences.ts`): the world's own, and in a town from before real garden
-//! fences (no `WorldMeta.gardenFences`) the ones its town would have put up (`garden_fences`), drawn only. The TS keeps
-//! the answer per world object; here the caller keeps it (`TownStreet` asks again only when what it is made from changed).
+//! The fences the renderer draws: the world's own, and in a town from before real garden
+//! fences (no `WorldMeta.gardenFences`) the ones its town would have put up (`garden_fences`), drawn only. The caller
+//! keeps the answer (`TownStreet` asks again only when what it is made from changed).
 
 use super::garden_fences::{Blocker, FenceInput, FencePlot, edge_key, town_fences};
 use client_base::content_types_b::FenceStyleDef;
@@ -10,7 +10,7 @@ use client_base::storeys::ground_depth;
 use client_worldgen::garage::Rect;
 use std::collections::HashSet;
 
-/// Driveways are paths at least this wide (`game/town.ts` `DRIVEWAY_MIN_WIDTH`).
+/// Driveways are paths at least this wide.
 const DRIVEWAY: f64 = 1.8;
 
 /// Whether `world`'s fences are only its own (`shown_fences` plans none).
