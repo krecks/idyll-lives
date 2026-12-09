@@ -20,7 +20,10 @@ and [docs/playing.md](docs/playing.md) (what the game does).
 - `crates/client/audio` · `audio-engine` · `ml` — sound directors, the audio-worklet mixer, speech and language model.
 - `crates/artkit` · `crates/art` (+ `art-nature`, `-outside`, `-packs`, `-rooms`, `-things`, `-wet`) — the item models,
   built in code into `.glb` files and packs (`cargo art`; guide in `crates/art/README.md`).
-- `crates/tools` (`ll-tools`) — the repo's tools behind the cargo aliases in `.cargo/config.toml` (`crates/tools/README.md`).
+- `crates/content-pack` — the content files' merge (`sim_core::pack`), apart so client tests need no sim-core.
+- `crates/tools` (`ll-tools`) — the repo's tools behind the cargo aliases in `.cargo/config.toml` (`crates/tools/README.md`)
+  that run sim or client code. `crates/dev` (`ll-dev`) — the light ones on neither: serve, site, client-loader, assets,
+  pins, release-version, licenses, fetch-voice, fetch-llm (a sim or client edit rebuilds none of them).
 - `web/public/content` (gameplay JSON) and `web/public/assets` (manifest, models, packs); `tools/` holds CI, pin, bench
   (`tools/bench/README.md`) and art-gate scripts.
 
@@ -33,6 +36,7 @@ cargo site [--bench]               # the site as Pages serves it, in web/.site
 cargo nextest run -p <crate>       # tests of the crates you touched (cargo test --doc for doctests)
 cargo clippy --workspace --all-targets -- -D warnings   # CI gates on it; cargo fmt --all too
 cargo pins                         # check the pinned files (tools/pins/pins.json) are unchanged
+cargo nextest run --cargo-profile tools -p ll-tools -p ll-dev   # the tools' tests, in the profile the aliases use
 tools/ci-local.sh --quick          # pins fmt clippy sim clients clips; no argument: every CI step (~20 min)
 tools/worktree-new.sh <branch> [<base>]   # a worktree in ../idyll-lives-worktrees, target/ seeded
 ```

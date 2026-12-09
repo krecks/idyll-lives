@@ -537,7 +537,7 @@ are the examples; `hinged`, `turn`, `swing!` and `slide!` do the work.
 
 ## Optimisation and registration
 
-- **Optimisation is automatic.** `cargo site` runs `cargo assets` (`crates/tools/src/assets.rs`),
+- **Optimisation is automatic.** `cargo site` runs `cargo assets` (`crates/dev/src/assets.rs`),
   which writes a quantised, meshopt-compressed copy of every `.glb` (`KHR_mesh_quantization`:
   positions to 14 bits of the mesh's box, normals to 10, the baked shading to 8; a model with foliage
   keeps its floats) and an index the game reads; the dev server serves the source files. Both load
