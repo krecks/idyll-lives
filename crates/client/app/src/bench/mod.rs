@@ -190,6 +190,8 @@ pub struct Bench {
     pub working: u8,
     /// The session's counts, taken as `__gameStats` is called.
     pub session: Option<Value>,
+    /// The sim worker's wasm memory as its last report said, taken with `session`.
+    pub sim_memory: Option<f64>,
     hour: Option<f64>,
     ticks: Option<f64>,
     frozen: bool,
@@ -304,7 +306,9 @@ impl Bench {
             f.scene = String::new();
             f
         });
-        link.to_shell(&ToShell::Hooks(HOOKS.map(String::from).to_vec()));
+        // (With `__land`, which New game's step 1 and the game's Land tab answer: `main_loop::land_hook`.)
+        let names = HOOKS.iter().chain(&crate::main_loop::LAND_HOOKS);
+        link.to_shell(&ToShell::Hooks(names.map(|n| n.to_string()).collect()));
         let origin = url
             .split_once("://")
             .map(|(scheme, rest)| format!("{scheme}://{}", rest.split('/').next().unwrap_or("")))
@@ -318,6 +322,7 @@ impl Bench {
             busy: false,
             working: 0,
             session: None,
+            sim_memory: None,
             hour: flags.hour,
             ticks: None,
             frozen: flags.diag.contains(&"freeze"),
@@ -914,7 +919,7 @@ impl Bench {
                 stats["framesDrawn"] = json!(renderer.stats.frames);
                 stats["bundlesRecorded"] = json!(renderer.stats.bundles);
                 // (The sim worker's memory comes with its reports.)
-                stats["simMemoryBytes"] = Value::Null;
+                stats["simMemoryBytes"] = json!(self.sim_memory);
                 // The session's cost rules, each with its count.
                 stats["session"] = self.session.take().unwrap_or(Value::Null);
                 Some(stats)

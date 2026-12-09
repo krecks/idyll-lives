@@ -1560,6 +1560,10 @@ impl LotView {
                         "grid": p.grid.is_some(), "leftDrag": p.left_drag, "keepHidden": p.keep_hidden,
                     })
                 })),
+                "__voices.say" => {
+                    g.voices.asked.push((num(0).unwrap_or(-1.0), text(1).to_string()));
+                    Ok(Value::Null)
+                }
                 "__osw.visible" => {
                     s.visible(args.first().and_then(Value::as_bool).unwrap_or(true));
                     Ok(Value::Null)
@@ -1763,7 +1767,7 @@ impl LotView {
 /// `__osw.click`, `__osw.openMenu`, `__osw.visible`. The renderer's (`__renderer`, `__sims`, `__content`,
 /// `__places`...) are `crate::hooks`'.
 #[cfg(feature = "bench")]
-pub const HOOKS: [&str; 79] = [
+pub const HOOKS: [&str; 80] = [
     "__sims",
     "__cars",
     "__lights",
@@ -1810,6 +1814,7 @@ pub const HOOKS: [&str; 79] = [
     "__osw.sound",
     "__osw.mix",
     "__osw.soundOf",
+    "__voices.say",
     "__send",
     "__world",
     "__items",

@@ -87,7 +87,7 @@ pub fn asked(url: &str) -> bool {
         .all(|k| param(url, k).is_none())
 }
 
-/// A bench page asked to keep the game's interface (`?bench=…&hud=1` or `hud=game`: `render.mjs --hud 1`): the HUD
+/// A bench page asked to keep the game's interface (`?bench=…&hud=1` or `hud=game`: `cargo webbench render --hud 1`): the HUD
 /// over the bench's game, no menu. Only when asked for, so the other tools' bench
 /// pages stay as they were.
 pub fn over_bench(url: &str) -> bool {
@@ -2906,6 +2906,15 @@ impl ShellUi {
             self.shown = true;
             self.link.to_shell(&ToShell::Shown);
         }
+    }
+
+    /// A `__land` call while New game's steps are up, answered by step 1's land (bench builds). Whether it was.
+    #[cfg(feature = "bench")]
+    pub fn land_hook(&mut self, id: u32, name: &str, args: &[serde_json::Value]) -> bool {
+        let link = self.link.clone();
+        self.setup
+            .as_mut()
+            .is_some_and(|ng| ng.land_stage.hook(id, name, args, &link))
     }
 
     /// The HUD's cost rules, counted (`__gameStats().session.hud`).

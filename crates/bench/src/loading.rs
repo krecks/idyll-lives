@@ -10,12 +10,17 @@
 //!   --code <world code>  --household 0  --newgame  --thread main  --shots  --headed
 //!   --port 5222 | --url <u>  --out <dir> (default bench-results/loading-<time>/)
 
-use crate::browser::{self, Args, Res, cdp, eval, median, sleep, wait};
+use crate::browser::{self, Args, Res, cdp, eval, median, sleep, wait, within};
 use chromiumoxide::page::Page;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+/// The most a visit (or `--back`'s way out and in) may take, its own waits' limits and the pauses between them
+/// included: past it the run fails (and is tried again) instead of hanging.
+const VISIT_SECS: u64 = 900;
 
 const MENU: &str = "!!document.querySelector('.menu') && !!document.querySelector('.backdrop') && !document.querySelector('#boot') && !document.querySelector('.loading')";
 const IN_GAME: &str =
@@ -30,6 +35,15 @@ struct Run<'a> {
     save: &'a Path,
     out: &'a Path,
     shot: String,
+}
+
+/// A task stopped when this is dropped (a visit that fails stops polling its page too).
+struct Abort(tokio::task::JoinHandle<()>);
+
+impl Drop for Abort {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
 }
 
 async fn now(page: &Page) -> Res<f64> {
@@ -83,13 +97,12 @@ impl Run<'_> {
         wait(page, IN_GAME, 180_000, 100).await?;
         let entered = now(page).await?;
         self.picture(page, "game").await?;
+        let marks = json!({ "boot": boot, "pressed": pressed, "entered": entered });
         let mut v = Map::new();
         v.insert("boot".into(), json!(boot));
         v.insert("entry".into(), json!(entered - pressed));
-        v.insert(
-            "marks".into(),
-            json!({ "boot": boot, "pressed": pressed, "entered": entered }),
-        );
+        v.insert("report".into(), json!({ "entries": [], "marks": marks }));
+        v.insert("marks".into(), marks);
         Ok(v)
     }
 
@@ -97,7 +110,7 @@ impl Run<'_> {
     async fn new_game(&self, page: &Page) -> Res<Map<String, Value>> {
         let spans: Arc<Mutex<BTreeMap<String, Value>>> = Arc::default();
         let (p, s) = (page.clone(), spans.clone());
-        let keep = tokio::spawn(async move {
+        let keep = Abort(tokio::spawn(async move {
             loop {
                 if let Ok(r) = eval(
                     &p,
@@ -113,7 +126,7 @@ impl Run<'_> {
                 }
                 sleep(1000).await;
             }
-        });
+        }));
         browser::goto(page, &self.url(true)).await?;
         wait(page, MENU, 180_000, 100).await?;
         let boot = now(page).await?;
@@ -174,7 +187,7 @@ impl Run<'_> {
             .unwrap_or(Value::Null);
         self.picture(page, "game").await?;
         let people = eval(page, "(async () => { const s = (await window.__osw?.sims?.()) ?? []; return { residents: s.length, homes: new Set(s.map((x) => x.plot)).size }; })()").await?;
-        keep.abort();
+        drop(keep);
         let d = |a: &str, b: &str| m[b] - m[a];
         let mut v = Map::new();
         for (k, x) in [
@@ -192,18 +205,15 @@ impl Run<'_> {
         v.insert("faces".into(), faces);
         v.insert("camera".into(), camera);
         v.extend(people.as_object().cloned().unwrap_or_default());
+        let mut entries: Vec<Value> = spans.lock().expect("spans").values().cloned().collect();
+        entries.sort_by(|a, b| {
+            a["start"]
+                .as_f64()
+                .unwrap_or(0.0)
+                .total_cmp(&b["start"].as_f64().unwrap_or(0.0))
+        });
+        v.insert("report".into(), json!({ "entries": entries, "marks": m }));
         v.insert("marks".into(), json!(m));
-        v.insert(
-            "spans".into(),
-            json!(
-                spans
-                    .lock()
-                    .expect("spans")
-                    .values()
-                    .cloned()
-                    .collect::<Vec<_>>()
-            ),
-        );
         Ok(v)
     }
 
@@ -308,6 +318,14 @@ pub async fn main(args: Args) -> Res<()> {
     let out = browser::out_dir(&args, "loading-");
     let server = browser::server(args.opt("url"), args.num("port", 5222.0) as u16, None).await?;
     let save = browser::village_save(&out);
+    // (The world's flags as the page's URL has them; `random=`, `opt=` and `thread=` aside.)
+    let (world, options) = browser::world(&args);
+    let query = std::iter::once("profile".to_string())
+        .chain(world.map(|w| format!("world={w}")))
+        .chain((!options.is_empty()).then(|| format!("options={options}")))
+        .chain(args.opt("code").map(|c| format!("code={c}")))
+        .collect::<Vec<_>>()
+        .join("&");
     let mut run = Run {
         args: &args,
         base: server.url.clone(),
@@ -326,16 +344,30 @@ pub async fn main(args: Args) -> Res<()> {
     let mut results: Vec<(String, Map<String, Value>)> = Vec::new();
     let (mut r, mut retried) = (0, 0);
     while r < runs {
-        let context = chrome.context().await?;
-        let page = chrome.page(Some(context.clone())).await?;
-        for js in [
-            browser::settings_script(""),
-            browser::seeded(seed),
-            LONG_TASKS.to_string(),
-        ] {
-            browser::init(&page, &js).await?;
-        }
-        let log = browser::page_log(&page, false).await?;
+        let opened = within(120, "a new browser context and page", async {
+            let context = chrome.context().await?;
+            let page = chrome.page(Some(context.clone())).await?;
+            for js in [
+                browser::settings_script(""),
+                browser::seeded(seed),
+                LONG_TASKS.to_string(),
+            ] {
+                browser::init(&page, &js).await?;
+            }
+            Ok((
+                context,
+                page.clone(),
+                browser::page_log(&page, false).await?,
+            ))
+        })
+        .await;
+        let (context, page, log) = match opened {
+            Ok(p) => p,
+            Err(e) => {
+                chrome.close().await;
+                return Err(format!("run {}: {e}", r + 1));
+            }
+        };
         let mut visits = Vec::new();
         let mut failed = None;
         for (i, label) in ["first", "again"]
@@ -344,18 +376,24 @@ pub async fn main(args: Args) -> Res<()> {
             .take(if again { 2 } else { 1 })
         {
             run.shot = format!("webgpu-{}{}", r + 1, if i == 1 { "-again" } else { "" });
-            let mut v = match if newgame {
-                run.new_game(&page).await
-            } else {
-                run.by_continue(&page).await
-            } {
+            let what = format!("run {}'s {label} visit", r + 1);
+            let visit = async {
+                if newgame {
+                    run.new_game(&page).await
+                } else {
+                    run.by_continue(&page).await
+                }
+            };
+            let mut v = match within(VISIT_SECS, &what, visit).await {
                 Ok(v) => v,
                 Err(e) => {
                     failed = Some(e);
                     break;
                 }
             };
-            if back && let Err(e) = run.back_and_in(&page, &mut v).await {
+            let what = format!("run {}'s way back and in", r + 1);
+            if back && let Err(e) = within(VISIT_SECS, &what, run.back_and_in(&page, &mut v)).await
+            {
                 failed = Some(e);
                 break;
             }
@@ -364,7 +402,13 @@ pub async fn main(args: Args) -> Res<()> {
         if let Some(e) = browser::errors_since(&log, 0) {
             eprintln!("  page: {e}");
         }
-        chrome.close_context(context).await;
+        // (A context that won't close is left to the browser's own close.)
+        if tokio::time::timeout(Duration::from_secs(30), chrome.close_context(context))
+            .await
+            .is_err()
+        {
+            eprintln!("  run {}: its browser context did not close in 30 s", r + 1);
+        }
         if let Some(e) = failed {
             // (Headless Chromium's page sometimes crashes on a load with others running: that run again, twice at most.)
             if retried >= 2 {
@@ -435,6 +479,7 @@ pub async fn main(args: Args) -> Res<()> {
             }
             let mut file = v.clone();
             file.insert("seed".into(), json!(seed));
+            file.insert("query".into(), json!(query));
             browser::write(
                 &out.join(format!("run{}-{label}.json", r + 1)),
                 browser::pretty(&Value::Object(file)),
@@ -547,7 +592,8 @@ fn report(results: &[(String, Map<String, Value>)], runs: usize, seed: i64, back
         let mut names: Vec<String> = Vec::new();
         for v in &list {
             for e in v
-                .get("spans")
+                .get("report")
+                .and_then(|r| r.get("entries"))
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
@@ -582,7 +628,8 @@ fn report(results: &[(String, Map<String, Value>)], runs: usize, seed: i64, back
             let per: Vec<Vec<f64>> = list
                 .iter()
                 .map(|v| {
-                    v.get("spans")
+                    v.get("report")
+                        .and_then(|r| r.get("entries"))
                         .and_then(Value::as_array)
                         .into_iter()
                         .flatten()

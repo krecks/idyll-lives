@@ -16,6 +16,10 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
+#[cfg(feature = "bench")]
+mod land_hook;
+#[cfg(feature = "bench")]
+pub(crate) use land_hook::NAMES as LAND_HOOKS;
 mod lot_view;
 mod setup;
 mod shell_ui;
@@ -237,11 +241,38 @@ impl Client {
                         if self.debug_hook(id, &name) {
                             return;
                         }
+                        // (`__land`: New game's step 1 while its steps are up, else the game's Land tab.)
+                        if name.starts_with("__land.") {
+                            let a: Vec<serde_json::Value> =
+                                serde_json::from_str(&args).unwrap_or_default();
+                            let answered = self
+                                .shell
+                                .as_mut()
+                                .is_some_and(|s| s.land_hook(id, &name, &a))
+                                || self
+                                    .lot
+                                    .as_mut()
+                                    .is_some_and(|l| l.land_hook(id, &name, &a));
+                            if !answered {
+                                land_hook::answer(
+                                    &self.link,
+                                    id,
+                                    Err("no land to shape here".into()),
+                                );
+                            }
+                            return;
+                        }
                         let lot = self.lot.as_mut();
                         if !lot.is_some_and(|l| l.hook(id, &name, &args)) {
                             if name == "__gameStats" || name == "__osw.stats" {
                                 self.bench.session =
                                     self.lot.as_ref().and_then(lot_view::LotView::session_stats);
+                                self.bench.sim_memory = self
+                                    .lot
+                                    .as_ref()
+                                    .and_then(|l| l.with_bridge(|b| b.thread_stats()))
+                                    .flatten()
+                                    .map(|s| s.memory_bytes);
                                 // (The HUD's cost rules beside the session's.)
                                 if let (Some(shell), Some(stats)) =
                                     (&self.shell, &mut self.bench.session)
@@ -1010,8 +1041,11 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
     );
     // The client's warnings and errors kept for debug reports; a dev build's play log.
     crate::debug::log::install();
+    // (Not on a built site, `cargo site --bench`'s too: only the dev server takes the log's lines.)
     #[cfg(feature = "dev")]
-    crate::debug::devlog::start(&client.url, client.worker);
+    if build.is_none() {
+        crate::debug::devlog::start(&client.url, client.worker);
+    }
     let isolated = worker::isolated();
     let thread = if client.worker {
         "worker"

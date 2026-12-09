@@ -1,4 +1,4 @@
-//! Checks against ONNX Runtime: `fixtures.json` (written by `oracle.mjs` with ONNX Runtime) and the pack
+//! Checks against ONNX Runtime: `fixtures.json` (what ONNX Runtime gave, recorded once) and the pack
 //! (`cargo ml-pack llm`). Without the pack (a checkout without `cargo fetch-llm`) they say so and pass.
 
 use super::cpu::{CpuLlm, argmax};
