@@ -2,7 +2,6 @@
 //! (its flags' layout, pure and tested natively) and what runs it; `lot_view` draws them as it draws its gallery (the
 //! dev pages' stage light, the orbit camera) and ticks the page's residents.
 
-pub mod audio_spike;
 pub mod characters;
 pub mod clips;
 pub mod labels;

@@ -30,8 +30,6 @@ client-worldgen = { path = "../worldgen" }
 js-sys = "0.3"
 serde.workspace = true
 serde_json.workspace = true
-# (The audio spike dev page makes its sounds.)
-sound = { path = "../../sound" }
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["DedicatedWorkerGlobalScope", "MessageEvent", "MessagePort", "Response", "console"] }
