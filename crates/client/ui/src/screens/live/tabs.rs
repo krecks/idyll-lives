@@ -1,4 +1,4 @@
-//! The resident panel's Career, Skills and Phone tabs (`CareerTab.svelte`, `SkillsTab.svelte`, `PhoneTab.svelte`).
+//! The resident panel's Career, Skills and Phone tabs.
 
 use super::job_board::{level_fit, pay_per_hour, skill_slot, weekly_pay};
 use super::{Hud, View, face, rel_track};

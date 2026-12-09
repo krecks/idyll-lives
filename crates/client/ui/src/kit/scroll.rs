@@ -1,4 +1,4 @@
-//! Scrolling (RUST-PLAN.md 4.2 "Scrolling"; inventory `ui.md` 13.6) and lists.
+//! Scrolling and lists.
 //!
 //! - `scroll`: a box whose content is cut at its edges and moved by the wheel (the browser's deltas as they come,
 //!   a trackpad's momentum with them), by its bar, and by the focus going to something out of view. Scrolling

@@ -1,8 +1,8 @@
-//! The land brushes' palette (RUST-PLAN.md 4.3 "Town editor and land", U-07E; today's `LandPalette.svelte`): the tools
+//! The land brushes' palette: the tools
 //! in four groups, the brush's size (1 to 120 m on a log scale) and strength (a mountain's height instead), one line
 //! of what the tool does or why the last stroke stopped, Undo, Redo and "Reset the land" (asked first). Down step 1's
-//! side panel (`row` false) or across Build mode's dock (`row`: `LandTools`). The mirror's classes are today's
-//! (`.palette`, `.group`, `.tool`, `.slider`, `.value`, `.hint`), as `land.mjs` reads them.
+//! side panel (`row` false) or across Build mode's dock (`row`: `LandTools`). The mirror's classes
+//! (`.palette`, `.group`, `.tool`, `.slider`, `.value`, `.hint`) are what `land.mjs` reads.
 
 use crate::a11y::Kind;
 use crate::kit::path::Drawing;

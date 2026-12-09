@@ -1,6 +1,6 @@
-//! A mountain's ghost while a peak or a range is dragged out (`TownStage`'s and `LandTools`' `svg.ghost path`): the
+//! A mountain's ghost while a peak or a range is dragged out: the
 //! path (SVG data, canvas CSS pixels) drawn by the interface over the render scale and the post chain, at the device's
-//! pixels, so its lines are as crisp as the TS's SVG: each segment a quad round it whose pixels take their distance to
+//! pixels, so its lines are crisp: each segment a quad round it whose pixels take their distance to
 //! it (`ui.wgsl` kind 8): a line 1.4 px wide in white at 0.85 over its drop shadow (`drop-shadow(0 0 1.5px rgba(40,
 //! 46, 90, 0.7))`, the line blurred across it).
 

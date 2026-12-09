@@ -1,4 +1,4 @@
-//! The town tags' contents (`ui/town/tags.ts`): who and what gets a tag, what it says, where it stands and what a
+//! The town tags' contents: who and what gets a tag, what it says, where it stands and what a
 //! click on it does; which of them are up at a zoom (`places_in_view`, `nearest_few`) and how they rank.
 
 use super::places::{HomeForSale, NameLabel, open_state, open_text};

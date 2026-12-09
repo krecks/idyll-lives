@@ -1,5 +1,4 @@
-//! What lies over the game: the stream pill (`StreamIndicator.svelte`), the performance overlay
-//! (`PerfOverlay.svelte`'s rows) and the toasts (`Toasts.svelte`).
+//! What lies over the game: the stream pill, the performance overlay's rows and the toasts.
 
 use super::Shell;
 use crate::a11y::Kind;
@@ -44,7 +43,7 @@ pub(super) fn stream(b: &mut Build, s: &Shell, now: f64) {
         .bg(rgb(0x1d2230, 0.72), RADIUS_PILL)
         .shadow(SHADOW_SM)
         .through()
-        // (Its words and percent as the TS's `role=status` reads them.)
+        // (Its words and percent as `role=status` reads them.)
         .access(Kind::Box, &format!("{words} {percent}%"))
         .role("status")
         .class("stream")
@@ -71,7 +70,7 @@ pub(super) fn stream(b: &mut Build, s: &Shell, now: f64) {
             )
             .tabular(),
         );
-        // A hairline under the pill: how much of the plan is cached (the TS's `.bar`; drawn at once, not eased).
+        // A hairline under the pill: how much of the plan is cached (drawn at once, not eased).
         b.with(
             El::new()
                 .absolute(Some(12.0), None, Some(12.0), Some(3.0))

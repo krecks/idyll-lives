@@ -1,13 +1,12 @@
-//! Build mode's screens (RUST-PLAN.md 4.3 "Build mode", U-04; `web/src/ui/buy/*`, `FurnishPanel`, `HomePanel`,
-//! `BuildPanel`): the dock at the foot of the screen with its four tabs (Furnish: the catalog; Construct: the tools
-//! and their looks, blueprints; Home: the rooms and the family; Land: its brushes are U-07's `LandTools`), the cards
+//! Build mode's screens: the dock at the foot of the screen with its four tabs (Furnish: the catalog; Construct: the
+//! tools and their looks, blueprints; Home: the rooms and the family; Land: its brushes, `LandTools`), the cards
 //! over the lot (the item pointed at, the thing in hand or picked), the colour studio, and the tag by the pointer
 //! that says what a click does and costs, with the money each edit moves.
 //!
 //! The screen reads the game (`View`) and asks for what it wants done as closures on a `Host` (the session:
 //! `GameControls` and the state its panels write), run after the build (`BuildUi::run`). What the app does for it:
-//! the catalog's pictures (`BuildUi::pictures`: R-20's atlas, `View::picture`), the item on its stage
-//! (`BuildUi::stage`: R-20's `ItemStage` drawn into image `STAGE_IMAGE`), the first-use tips seen and the blueprints
+//! the catalog's pictures (`BuildUi::pictures`: the renderer's atlas, `View::picture`), the item on its stage
+//! (`BuildUi::stage`: the renderer's `ItemStage` drawn into image `STAGE_IMAGE`), the first-use tips seen and the blueprints
 //! deleted (`BuildUi::tips`, `removed`: the settings and `Prefs`).
 
 mod construct;
@@ -38,7 +37,7 @@ use client_logic::game_state::{BuildTab, Game, GameMode, MoneyFloats};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// The painter's images of the catalog's pictures (R-20's atlas) and of the item's stage.
+/// The painter's images of the catalog's pictures (the renderer's atlas) and of the item's stage.
 pub const PICTURES_IMAGE: u32 = 0x4000_0001;
 pub const STAGE_IMAGE: u32 = 0x4000_0002;
 
@@ -90,7 +89,7 @@ pub struct View<'a> {
     pub blueprints: &'a [Blueprint],
 }
 
-/// The item the app is asked to draw live (R-20's `ItemStage`): the detail card's turntable or the colour studio's
+/// The item the app is asked to draw live (the renderer's `ItemStage`): the detail card's turntable or the colour studio's
 /// stage.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stage {
@@ -255,7 +254,7 @@ impl BuildUi {
         self.asks.push(Box::new(f));
     }
 
-    /// An interface sound (`sfx.ts`'s `play`).
+    /// An interface sound.
     fn play(&mut self, name: &'static str) {
         self.ask(move |h| h.sound(name));
     }

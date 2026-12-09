@@ -1,4 +1,4 @@
-//! Painting (RUST-PLAN.md 2.1 pass 14, 4.2, U-01, U-02): the interface as one list of quads drawn in the present
+//! Painting: the interface as one list of quads drawn in the present
 //! pass, over the kept picture composed onto the canvas.
 //!
 //! - `List`: the quads (80 bytes each) in paint order, in runs that share a clip window and an image: rounded
@@ -12,8 +12,8 @@
 //!   quads. An interface-only frame is `present` alone. `upload` and `quads` are `present`'s two halves, for a
 //!   pass somebody else opened.
 //!
-//! The kept picture is a stand-in drawn here until the renderer's own present pass takes the quads (R-10's
-//! `Post::finish`): the glass copy and pass 14 read it the way they will read the real one.
+//! The kept picture is a stand-in drawn here until the renderer's own present pass takes the quads
+//! (`Post::finish`): the glass copy and pass 14 read it the way they will read the real one.
 
 use crate::kit::path::Drawings;
 use crate::layout::{Flow, Look, Paint, Placed, Tree, clipped, sense};

@@ -1,4 +1,4 @@
-//! Walk mode (`WalkView.svelte`): the crosshair F aims with, the keys, and the typed chat with a resident (the
+//! Walk mode: the crosshair F aims with, the keys, and the typed chat with a resident (the
 //! language model answers: `GameControls::answer`, the reply in `Live::talk_reply`).
 
 use super::{Hud, View, first_name};

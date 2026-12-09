@@ -1,4 +1,4 @@
-//! The loading screen (`LoadingScreen.svelte`): the backdrop, the game's name, what is loading and a bar that never
+//! The loading screen: the backdrop, the game's name, what is loading and a bar that never
 //! runs backwards; after 30 s a way back to the menu. A game that would not start says why, with the way back.
 
 use super::{Ask, SLOW_MS, Shell};

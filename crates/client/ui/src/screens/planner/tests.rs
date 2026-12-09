@@ -25,10 +25,9 @@ fn a_clock_is_a_quarter_hour_of_the_day() {
     assert_eq!(parse_clock(""), None);
 }
 
-/// Goals from Bun over `web/src/ui/story.ts` `goalText` and `web/src/ui/planner/homeWishes.ts` `describeHomeWish`
-/// with the shipped content (`words_golden.json`).
+/// `goal_text` and `describe_home_wish` with the shipped content against the golden (`words_golden.json`).
 #[test]
-fn the_words_are_the_ts_ones() {
+fn the_words_match_the_golden() {
     let g: Value = serde_json::from_str(include_str!("words_golden.json")).unwrap();
     let content = content();
     let goals = [

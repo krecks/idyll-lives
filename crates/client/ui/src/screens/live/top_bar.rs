@@ -1,4 +1,4 @@
-//! The top bar (`TopBar.svelte`): three islands of glass with the game between them. Who you are and the mode on
+//! The top bar: three islands of glass with the game between them. Who you are and the mode on
 //! the left; the clock centred on the screen with the day bar and the speeds; what you can do now on the right
 //! (planner, journal, town map, the funds with their changes floating off, the storeys, the walls, the menu).
 

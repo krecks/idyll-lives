@@ -1,5 +1,4 @@
-//! The HUD over a game in Live mode (RUST-PLAN.md 4.3 "HUD, Live", U-03; today's `Hud.svelte` and the panels it
-//! holds): the top bar, the place pill, the household strip, the resident's panel and its tabs, the pie and social
+//! The HUD over a game in Live mode: the top bar, the place pill, the household strip, the resident's panel and its tabs, the pie and social
 //! menus, the feed and the journal, walk mode's chat, the town map and the job board. The town view's tags, side
 //! cards and pin are `screens::town`.
 //!
@@ -8,7 +7,7 @@
 //! app between builds, so the build after a press already shows it. What the HUD keeps of its own (a tab, a filter,
 //! the map's zoom, the polls and their counts) is `Hud`.
 //!
-//! The cost rules of RUST-PLAN.md 5 that are the HUD's are kept here and counted (`Counts`, `__gameStats().hud`):
+//! The HUD's cost rules are kept here and counted (`Counts`, `__gameStats().hud`):
 //! the place pill is looked up every 300 ms, the town map's dots twice a second while it is open, its camera marker
 //! moves only past 0.25 m; the town tags lay out only when something they read changed and measure a tag's words
 //! only when they change; the quiet HUD builds nothing while it is quiet.
@@ -30,7 +29,7 @@ pub use feed::{story_icon, story_text};
 pub use job_board::JobBoard;
 pub use town_map::{MAP_IMAGE, MapState};
 
-/// The painter's image of the residents' portraits (R-20's atlas).
+/// The painter's image of the residents' portraits (the renderer's atlas).
 pub const PORTRAITS_IMAGE: u32 = 0x4000_0003;
 
 use crate::a11y::Kind;
@@ -49,8 +48,7 @@ use client_logic::game_state::{Game, GameMode, MoneyFloats, TownHud, TownMap};
 use client_logic::place::{Lots, PlaceArea, PlaceHousehold, place_at};
 use std::sync::Arc;
 
-/// What the HUD asks of the game: its controls, and its state where a panel writes it as the TS's do
-/// (`game.townOpen = …`). The session implements it.
+/// What the HUD asks of the game: its controls, and its state where a panel writes it. The session implements it.
 pub trait Play: GameControls {
     fn game_mut(&mut self) -> &mut Game;
     fn town_hud_mut(&mut self) -> &mut TownHud;
@@ -248,7 +246,7 @@ pub struct Hud {
     /// The town view's tags (`screens::town`), and the tag menu's filters toggled (the app keeps them).
     pub tags: crate::screens::town::Tags,
     tag_toggles: Vec<&'static str>,
-    /// The funds changed in Live: money came (true) or went, for its sound (`TopBar.svelte`'s `play`).
+    /// The funds changed in Live: money came (true) or went, for its sound.
     coin: Option<bool>,
     /// The frame's clock (ms).
     now: f64,
@@ -430,7 +428,7 @@ pub fn icons(content: &Content) -> Vec<String> {
     all
 }
 
-/// A resident's first name (`talk/context.ts` `firstName`).
+/// A resident's first name.
 fn first_name(v: &View, id: Option<f64>) -> String {
     id.and_then(|id| v.name_of(id))
         .and_then(|n| n.split_whitespace().next())
@@ -438,7 +436,7 @@ fn first_name(v: &View, id: Option<f64>) -> String {
         .to_string()
 }
 
-/// The HUD for this frame (`Hud.svelte`): the town view's tags under everything, then the panels.
+/// The HUD for this frame: the town view's tags under everything, then the panels.
 pub fn hud(b: &mut Build, h: &mut Hud, v: &View) {
     let g = v.game;
     let quiet = g.live.watching && v.settings.hide_hud_while_watching && !g.live.hud_awake;
@@ -478,7 +476,7 @@ pub fn hud(b: &mut Build, h: &mut Hud, v: &View) {
     });
 }
 
-/// Live: where the camera is, under the top bar (`PlacePill.svelte`).
+/// Live: where the camera is, under the top bar.
 fn place_pill(b: &mut Build, h: &Hud) {
     if h.place.is_empty() {
         return;
@@ -556,7 +554,7 @@ pub(crate) fn tool(
     })
 }
 
-/// A resident's face (`SimPreview`): their portrait from R-20's atlas (`PORTRAITS_IMAGE`), ringed in `ring`; their
+/// A resident's face: their portrait from the renderer's atlas (`PORTRAITS_IMAGE`), ringed in `ring`; their
 /// initials until it is drawn, or when their look is not known.
 pub(crate) fn face(b: &mut Build, v: &View, id: f64, name: &str, ring: Option<Color>, size: f32) {
     portrait(b, (v.picture.portrait)(id), name, ring, size);
@@ -595,7 +593,7 @@ pub(crate) fn portrait_on(
     }
     b.with(el, |b| match portrait {
         Some(uv) => {
-            // (Inside the ring, as the TS's sits inside its shadow ring.)
+            // (Inside the ring.)
             let side = if ring.is_some() { size - 4.0 } else { size };
             let mut img = El::new().size(side, side).fixed();
             img.look = crate::layout::Look {

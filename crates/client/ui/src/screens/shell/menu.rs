@@ -1,4 +1,4 @@
-//! The main menu (`MainMenu.svelte`) over its backdrop (`MenuBackdrop.svelte`): a golden-hour landscape, and over
+//! The main menu over its backdrop: a golden-hour landscape, and over
 //! it the picture of the last world made where there is one.
 
 use super::{Ask, Overlay, Shell};
@@ -57,7 +57,7 @@ fn rgba(px: &[[f32; 4]]) -> Vec<u8> {
         .collect()
 }
 
-/// The backdrop (`MenuBackdrop.svelte`) for a canvas of `width` × `height`, drawn once: the sky, its sun and clouds
+/// The backdrop for a canvas of `width` × `height`, drawn once: the sky, its sun and clouds
 /// and the haze with the vignette are soft gradients, so small pictures stretched over the canvas show them; the
 /// hills' edges are drawn at the canvas' own width. Each: its image id, size and pixels.
 pub fn backdrop_images(width: u32, height: u32) -> Vec<(u32, u32, u32, Vec<u8>)> {
@@ -362,8 +362,8 @@ fn nav(b: &mut Build, s: &mut Shell) {
         }
         let plus = icon(b, "icon.ui.plus");
         let first = s.latest.is_none();
-        // shortcut: New game is P4's (U-07): shown, not to be picked, until its five steps are in (the app's
-        // `?newgame` starts one as the steps open).
+        // shortcut: New game is shown, not to be picked, unless the app's `?newgame` opens it; open it to all once
+        // its five steps are done.
         let r = b.menu_item(MenuItem {
             label: "New game",
             icon: plus,

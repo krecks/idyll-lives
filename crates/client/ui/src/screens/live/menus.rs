@@ -1,5 +1,4 @@
-//! The menus over the scene: a thing's pie menu (`PieMenu.svelte`) and a resident's social menu
-//! (`SocialMenu.svelte`). Neither has a backdrop: the world behind keeps its clicks and camera drags (a click on
+//! The menus over the scene: a thing's pie menu and a resident's social menu. Neither has a backdrop: the world behind keeps its clicks and camera drags (a click on
 //! the scene closes them: the session's), Escape closes them (the session's Escape ladder).
 
 use super::{Hud, View, face, rel_track};

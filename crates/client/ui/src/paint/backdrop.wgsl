@@ -1,6 +1,6 @@
-// The picture under the interface (RUST-PLAN.md 2.1 pass 14, U-01): the kept HDR picture composed onto the canvas,
-// and its blurred quarter-size copy for glass. `scene` is a stand-in for the scene's pass until the renderer keeps
-// a real picture (R-05, R-10); `tone` is a stand-in for R-10's compose maths with the same kinds of steps.
+// The picture under the interface (pass 14): the kept HDR picture composed onto the canvas, and its blurred
+// quarter-size copy for glass. `scene` is a stand-in for the scene's pass until the renderer keeps a real picture;
+// `tone` is a stand-in for the renderer's compose maths with the same kinds of steps.
 
 struct U {
   // The target's size in pixels.

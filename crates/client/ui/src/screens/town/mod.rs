@@ -1,6 +1,6 @@
-//! The town view's screens (RUST-PLAN.md 4.3 "Town view", U-03): the tags over the residents, places, homes and
-//! streets (`TownTags.svelte`, as overlay quads), the left column with the card of the tag clicked, "Today in …"
-//! and the tag menu (`TownSide.svelte`), and the pin over the building the card is about (`ChosenPin.svelte`).
+//! The town view's screens: the tags over the residents, places, homes and streets (as overlay quads), the left
+//! column with the card of the tag clicked, "Today in …" and the tag menu, and the pin over the building the card is
+//! about.
 //!
 //! The tags fade in with the town view's blend; the household's own come first and always, the rest by rank, each
 //! kept near its point or hidden, all inside the screen and clear of the HUD's panels (`client_logic::tag_layout`).
@@ -317,7 +317,7 @@ impl Tags {
     }
 }
 
-/// The tags as the game's state says them (`TownTags.svelte`'s `tags`), and the household's members away at no
+/// The tags as the game's state says them, and the household's members away at no
 /// place (id, name, where).
 fn make_tags(v: &View, filters: [bool; 5], on: bool) -> (Vec<TownTag>, Vec<(f64, String, String)>) {
     let g = v.game;
@@ -485,7 +485,7 @@ fn tone_of(tone: &str) -> ([f32; 4], [f32; 4]) {
     }
 }
 
-/// The tags over the town (`TownTags.svelte`): under everything else.
+/// The tags over the town: under everything else.
 pub(crate) fn tags(b: &mut Build, h: &mut Hud, v: &View) {
     // (The panels no tag covers: the HUD's glass, from the last layout.)
     let panels: Vec<[f32; 4]> = [
@@ -720,7 +720,7 @@ fn chosen_anchor(v: &View, c: &Chosen) -> Option<([f64; 2], f64, &'static str)> 
     }
 }
 
-/// The pin over the building the card is about (`ChosenPin.svelte`); in the town view a place's own tag stands there.
+/// The pin over the building the card is about; in the town view a place's own tag stands there.
 pub(crate) fn chosen_pin(b: &mut Build, h: &mut Hud, v: &View) {
     let Some(c) = &v.town_hud.chosen else { return };
     if h.tags.on && matches!(c.kind, ChosenKind::Place { .. }) {
@@ -769,7 +769,7 @@ pub(crate) fn chosen_pin(b: &mut Build, h: &mut Hud, v: &View) {
     h.tags.near |= false;
 }
 
-/// The town view's left column (`TownSide.svelte`): the card of the tag clicked, "Today in …", the tag menu.
+/// The town view's left column: the card of the tag clicked, "Today in …", the tag menu.
 pub(crate) fn side(b: &mut Build, h: &mut Hud, v: &View) {
     let g = v.game;
     let chosen = v.town_hud.chosen.clone();

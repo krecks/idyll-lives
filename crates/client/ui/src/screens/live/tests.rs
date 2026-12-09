@@ -1,5 +1,5 @@
-//! The HUD without a browser: the story's words against the TS's (`story_golden.json`, from Bun over
-//! `web/src/ui/story.ts` with the shipped content), the job board's career rules, and the HUD built headless (what
+//! The HUD without a browser: the story's words against the golden (`story_golden.json`, with the shipped
+//! content), the job board's career rules, and the HUD built headless (what
 //! it shows in the mirror, what a press asks of the game, the quiet HUD).
 
 use super::*;
@@ -78,9 +78,9 @@ fn story_game() -> Game {
     game
 }
 
-/// `storyText`, `storyIcon`, `storyTone` and `aboutUs` say what the TS says, event by event.
+/// `story_text`, `story_icon`, `story_tone` and `about_us` say what the golden says, event by event.
 #[test]
-fn the_story_reads_as_the_ts_writes_it() {
+fn the_story_reads_as_recorded() {
     let g: Value = serde_json::from_str(include_str!("story_golden.json")).unwrap();
     let content = content();
     let game = story_game();
@@ -106,7 +106,7 @@ fn the_story_reads_as_the_ts_writes_it() {
     }
 }
 
-/// `adjustDays` (`JobBoard.svelte`'s mirror of the career rules): days after the last, the latest dropped, one kept.
+/// `adjust_days` (the job board's mirror of the career rules): days after the last, the latest dropped, one kept.
 #[test]
 fn the_workweek_moves_as_the_sims() {
     use job_board::adjust_days;

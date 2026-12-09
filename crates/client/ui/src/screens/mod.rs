@@ -1,4 +1,4 @@
-//! The screens, one folder each (U-03 to U-07).
+//! The screens, one folder each.
 
 pub mod build;
 pub mod editor;

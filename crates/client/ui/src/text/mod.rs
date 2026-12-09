@@ -1,12 +1,12 @@
-//! Text (RUST-PLAN.md 4.2, U-01): the one shipped face (`web/public/assets/fonts/Inter.ttf`: Inter Variable, the
+//! Text: the one shipped face (`web/public/assets/fonts/Inter.ttf`: Inter Variable, the
 //! weight and optical-size axes, cut to today's coverage) shaped and measured by cosmic-text, with no system fonts
 //! and no font scanning. Sizes are CSS pixels (half-pixel sizes as they come); the weight is the variable axis
 //! (550, 650 and 750 are in use). Shaping is kept by (text, style, width). Glyphs are rasterised one by one for the
 //! atlas (`paint::Atlas`) at the device's pixels, at a quarter-pixel place along the line, unhinted as Chrome draws
 //! them on a Mac, and a line's baseline is where Chrome puts it there.
 //!
-//! The faces the TS takes from the system (`system-ui`, `ui-monospace`) and the letters Inter lacks ("≈", which the
-//! TS's `system-ui` fallback draws) come from the browser where it is given (`Browser`: an `OffscreenCanvas`, in a
+//! The system's faces (`system-ui`, `ui-monospace`) and the letters Inter lacks ("≈", drawn by the `system-ui`
+//! fallback) come from the browser where it is given (`Browser`: an `OffscreenCanvas`, in a
 //! worker too): measured and rasterised by Chrome into the same atlas, a letter a glyph, kept as Inter's are.
 //!
 //! Not here: the optical-size axis above 14 px (cosmic-text sets the weight axis only; at 14 px and under the
@@ -32,7 +32,7 @@ pub struct Style {
     /// Tabular numerals (`font-variant-numeric: tabular-nums`).
     pub tabular: bool,
     /// The line's height as a multiple of the size; 0 is CSS's `normal` (the face's ascent and descent, rounded as
-    /// Chrome lays lines out on a Mac), which is what the TS's text has unless a rule says otherwise.
+    /// Chrome lays lines out on a Mac).
     pub line: f32,
     /// `font-style: italic`.
     pub italic: bool,
@@ -122,7 +122,7 @@ pub trait Browser {
     fn raster(&mut self, font: &str, text: &str, x: f32) -> Option<Mask>;
 }
 
-/// The TS's families the browser draws.
+/// The families the browser draws.
 const SYSTEM: &str = "system-ui";
 const MONO: &str = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
@@ -379,7 +379,7 @@ impl Text {
             buffer.set_ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(1)));
         }
         buffer.set_size(width, None);
-        // "≈" (step 2's figures) is outside the face (the TS's comes from the system's): the browser's, or without
+        // "≈" (step 2's figures) is outside the face: the browser's, or without
         // one two of the face's "~", one over the other (`APPROX`), where the text has it.
         let browser = self.browser.is_some();
         let drawn = if browser {
@@ -442,7 +442,7 @@ impl Text {
         shaped
     }
 
-    /// The letters the face has no glyph for drawn by the browser in `system-ui` (the TS's fallback), the rest of
+    /// The letters the face has no glyph for drawn by the browser in `system-ui`, the rest of
     /// their line moved by the difference of the advances (shortcut: a wrapped line is not wrapped again for it).
     fn fall_back(&mut self, shaped: &mut Shaped, text: &str, style: Style) {
         if shaped.glyphs.iter().all(|(g, _)| g.glyph_id != 0) {

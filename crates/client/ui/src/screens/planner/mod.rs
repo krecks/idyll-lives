@@ -1,10 +1,10 @@
-//! The planner and goals (RUST-PLAN.md U-05; `web/src/ui/planner/{Planner,WeekGrid,GoalsPanel}.svelte`): each
+//! The planner and goals: each
 //! resident's week (routine blocks they are strongly nudged toward) and life goals, plus the household's template
 //! that everyone follows. Edits apply as they are made: a change shows at once and is sent 300 ms after the last one
 //! (never while two blocks overlap).
 //!
 //! The screen takes what the game knows as `Data` and says what it wants as `Cmd`s (`Planner::take`): the session
-//! (G-10) shows `Planner::view` in its frame, passes the `Cmd`s on to the sim, and asks `Planner::due` for a frame
+//! shows `Planner::view` in its frame, passes the `Cmd`s on to the sim, and asks `Planner::due` for a frame
 //! when a send is waiting.
 
 mod goals;

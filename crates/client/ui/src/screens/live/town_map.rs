@@ -1,4 +1,4 @@
-//! The town map (`TownPanel.svelte`): who lives where, who is home, and visiting. It pans (drag) and zooms (the
+//! The town map: who lives where, who is home, and visiting. It pans (drag) and zooms (the
 //! wheel, + and −: 1 to 12 times), north up (`client_logic::map_view`); its names the same size on screen at any
 //! zoom. "Look here" (or a double click) takes the camera to the lot or point picked; the lots take the keyboard
 //! (Tab to one, Enter picks it, Enter again looks there).

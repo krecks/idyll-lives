@@ -1,4 +1,4 @@
-//! The weekly calendar (`web/src/ui/planner/WeekGrid.svelte`): 7 day columns by 24 hours. Blocks are dragged to
+//! The weekly calendar: 7 day columns by 24 hours. Blocks are dragged to
 //! move (also to other days), resized from their bottom edge, clicked to select, and moved by the keys; a click on
 //! an empty slot is the planner's (it adds the chosen activity there). Read-only layers: the household's template
 //! (tinted, dimmed where skipped), work shifts, and how this week's blocks went.

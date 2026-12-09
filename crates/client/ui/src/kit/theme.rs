@@ -1,4 +1,4 @@
-//! The theme (`web/src/ui/theme.css`'s tokens): colours, radii, shadows, times and the type the kit's widgets are
+//! The theme: colours, radii, shadows, times and the type the kit's widgets are
 //! set in. Change the look of the whole interface here.
 
 use crate::layout::{Look, Paint, Shadow};
@@ -96,7 +96,7 @@ pub fn mix(a: Color, b: Color, t: f32) -> Color {
     [0, 1, 2, 3].map(|i| a[i] + (b[i] - a[i]) * t)
 }
 
-/// Body text (14 px, 400 as the TS's body), small text, the eyebrow over a group, a panel's title, a dialog's.
+/// Body text (14 px, 400), small text, the eyebrow over a group, a panel's title, a dialog's.
 pub const BODY: Style = Style::new(14.0, 400);
 pub const STRONG: Style = Style::new(14.0, 600);
 pub const SMALL: Style = Style::new(12.0, 400);
@@ -153,7 +153,7 @@ mod tests {
 
     #[test]
     fn the_curve_is_the_themes() {
-        // Values of cubic-bezier(0.22, 1, 0.36, 1) (bun: the same curve solved by Newton's method to 1e-9).
+        // Values of cubic-bezier(0.22, 1, 0.36, 1) (the same curve solved by Newton's method to 1e-9).
         for (t, y) in [
             (0.0, 0.0),
             (0.1, 0.401_097),

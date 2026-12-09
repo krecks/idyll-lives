@@ -1,4 +1,4 @@
-//! The ARIA mirror's model (RUST-PLAN.md 4.2, U-01, U-02): what the shell shows of the interface to screen readers
+//! The ARIA mirror's model: what the shell shows of the interface to screen readers
 //! and to Playwright. One node a widget, with its kind, text, value, attributes (role, states, classes, data), its
 //! parent node and its place in CSS pixels; `Mirror::diff` says what changed since the shell was last told. The
 //! shell (`client-shell/src/mirror.rs`) makes one transparent element a node over the widget: a `<button>`, a real

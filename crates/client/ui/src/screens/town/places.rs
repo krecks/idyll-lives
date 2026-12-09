@@ -1,6 +1,5 @@
-//! What the town tags know of the town itself (`ui/town/places.ts`): its places (the town file's, else made from the
-//! public lots), whether a place is open, the homes for sale and what they cost (`game/price.ts`'s `landAndBuilt`,
-//! `roundPrice`, `flatLandShare`), and the streets' and areas' names.
+//! What the town tags know of the town itself: its places (the town file's, else made from the public lots), whether
+//! a place is open, the homes for sale and what they cost, and the streets' and areas' names.
 
 use client_base::content_types_b::HomePrice;
 use client_base::js;
@@ -202,7 +201,7 @@ pub struct HomeForSale {
     pub d: f64,
 }
 
-/// A flat's floor costs this share of a house's a tile (`game/price.ts`).
+/// A flat's floor costs this share of a house's a tile.
 pub const FLAT_FLOOR: f64 = 0.25;
 
 /// The homes nobody lives in, priced from what the views carry (`homesForSale`).

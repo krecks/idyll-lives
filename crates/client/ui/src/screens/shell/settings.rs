@@ -1,4 +1,4 @@
-//! Settings (`SettingsPanel.svelte`, `SettingRow.svelte`): seven pages in a column of tabs, each a list of rows (a
+//! Settings: seven pages in a column of tabs, each a list of rows (a
 //! name, a hint, badges, the control), and "Reset this page" (asked first). The screen edits `Shell::settings`; the
 //! app writes and applies them (`Ask::Settings`).
 

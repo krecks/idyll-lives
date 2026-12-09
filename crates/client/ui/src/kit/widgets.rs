@@ -1,7 +1,6 @@
-//! The widgets in place (RUST-PLAN.md 4.3 "Kit"; inventory `ui.md` 13.4): each a method of `Build` that says its
-//! elements and gives back what happened. Looks are `theme.css`'s (`.btn`, `.input`, `kit/Toggle`, `Segmented`,
-//! `MenuItem`, `Busy`). Every widget has its side in the mirror: the element, role, name and states today's
-//! components have, so the tools' selectors and a screen reader find the same things.
+//! The widgets in place: each a method of `Build` that says its elements and gives back what happened. Looks are
+//! the theme's. Every widget has its side in the mirror: the element, role, name and states, so the tools'
+//! selectors and a screen reader find the same things.
 //!
 //! | Widget | Mirror | Keys |
 //! |---|---|---|
@@ -241,7 +240,7 @@ pub struct Typed {
     pub focused: bool,
 }
 
-/// One entry of a menu over the scene (`kit/MenuItem.svelte`).
+/// One entry of a menu over the scene.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MenuItem<'a> {
     pub label: &'a str,
@@ -261,7 +260,7 @@ pub fn number(value: f64) -> String {
     format!("{value}")
 }
 
-/// Which entry an arrow key goes to from `at` among `enabled` entries (`Segmented.svelte`, `menuKeys.ts`):
+/// Which entry an arrow key goes to from `at` among `enabled` entries:
 /// → and ↓ to the next one that is enabled, ← and ↑ to the one before, round the ends; Home and End to the first
 /// and the last.
 pub fn rove(key: &str, at: usize, enabled: &[bool]) -> Option<usize> {
@@ -446,7 +445,7 @@ impl Build<'_> {
         })
     }
 
-    /// One entry of a menu over the scene: dark glass, light words (`kit/MenuItem.svelte`).
+    /// One entry of a menu over the scene: dark glass, light words.
     pub fn menu_item(&mut self, item: MenuItem) -> Response {
         const LIGHT: Color = crate::paint::rgb(0xf6f2ea, 1.0);
         const MARK: Color = crate::paint::rgb(0x8fe07a, 1.0);
@@ -532,7 +531,7 @@ impl Build<'_> {
         })
     }
 
-    /// ↑ and ↓ move the focus through a menu's entries (`menuKeys.ts`): `entries` are the entries' responses
+    /// ↑ and ↓ move the focus through a menu's entries: `entries` are the entries' responses
     /// and whether each can be chosen, in order.
     pub fn menu_keys(&mut self, entries: &[(Response, bool)]) {
         let enabled: Vec<bool> = entries.iter().map(|e| e.1).collect();
@@ -548,7 +547,7 @@ impl Build<'_> {
         }
     }
 
-    /// A switch (`kit/Toggle.svelte`). Whether it was flipped.
+    /// A switch. Whether it was flipped.
     pub fn toggle(&mut self, label: &str, checked: &mut bool) -> bool {
         let own = key(("toggle", label));
         let id = self.id_of(own);
@@ -698,7 +697,7 @@ impl Build<'_> {
         picked.filter(|i| *i != chosen)
     }
 
-    /// A segmented control: a radio group (`kit/Segmented.svelte`). `options`: each one's words and whether it
+    /// A segmented control: a radio group. `options`: each one's words and whether it
     /// is disabled (shown, not to be picked: arrow keys pass over it). Whether another was picked.
     pub fn segmented(
         &mut self,
@@ -1038,7 +1037,7 @@ impl Build<'_> {
         });
     }
 
-    /// Something is being worked on (`kit/Busy.svelte`): a spinner, what it is, and a bar: how far it got when
+    /// Something is being worked on: a spinner, what it is, and a bar: how far it got when
     /// that is known (`progress` 0..1), else a sweep.
     pub fn busy(&mut self, label: &str, progress: Option<f32>) {
         let percent = progress.map(|p| (p.clamp(0.0, 1.0) * 100.0).round());
