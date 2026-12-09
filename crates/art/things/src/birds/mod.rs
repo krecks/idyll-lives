@@ -129,33 +129,28 @@ pub fn family() -> Family {
         vec![
             Model::new("blueTit", blue_tit, (0.185, 0.072, 0.106))
                 .centre(0.0, -0.0021)
-                .key("model.bird.blueTit")
                 .code()
                 .on_wall()
                 .sink(0.01)
                 .bird(facts(&BLUE_TIT)),
             Model::new("chaffinch", chaffinch, (0.26, 0.072, 0.135))
                 .centre(0.0, -0.0059)
-                .key("model.bird.chaffinch")
                 .code()
                 .on_wall()
                 .sink(0.01)
                 .bird(facts(&CHAFFINCH)),
             Model::new("warbler", willow_warbler, (0.19, 0.054, 0.103))
                 .centre(0.0, -0.0019)
-                .key("model.bird.warbler")
                 .code()
                 .on_wall()
                 .bird(facts(&WARBLER)),
             Model::new("blackbird", blackbird, (0.36, 0.11, 0.241))
                 .centre(0.0, -0.0077)
-                .key("model.bird.blackbird")
                 .code()
                 .on_wall()
                 .bird(facts(&BLACKBIRD)),
             Model::new("collaredDove", collared_dove, (0.51, 0.11, 0.312))
                 .centre(0.0, -0.0313)
-                .key("model.bird.collaredDove")
                 .code()
                 .on_wall()
                 .bird(facts(&COLLARED_DOVE)),
@@ -166,6 +161,7 @@ pub fn family() -> Family {
              while perched). `bird`: length (bill to tail tip) and wingspan, the body's middle over the feet \
              (`perchHeight`) and the perched torso's rise from level (`pitch`, degrees), in metres.",
     )
+    .prefix("model.bird")
 }
 
 #[cfg(test)]

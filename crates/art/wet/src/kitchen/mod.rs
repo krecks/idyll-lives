@@ -107,7 +107,6 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("fridge", fridge::fridge, (0.74, 1.8, 0.722))
-                .key("model.fridge")
                 .centre(0.0, -0.069)
                 // Taking food or a drink out opens the fridge door (snacks, a meal's ingredients (cook), a cold
                 // drink, putting dishes away); ice cream (`frozenTreat`) opens the freezer door.
@@ -121,7 +120,6 @@ pub fn family() -> Family {
                     ("liner", "Inside"),
                 ]),
             Model::new("fridgeMini", fridges::fridge_mini, (0.60, 0.87, 0.60))
-                .key("model.fridgeMini")
                 .centre(0.0, -0.128)
                 .motions(json!({"uses": {"fetch": "fridge_open", "cook": "fridge_open"}, "hold": 3.0}))
                 .paint(&[("body", "Body"), ("chrome", "Handles"), ("trim", "Plinth")]),
@@ -130,7 +128,6 @@ pub fn family() -> Family {
                 built_in::fridge_built_in,
                 (0.84, 2.025, 0.656),
             )
-            .key("model.fridgeBuiltIn")
             .centre(0.0, -0.099)
             // the tall door serves every use but ice cream, which opens the freezer door
             .motions(json!({"uses": (fridge_uses()), "hold": (HOLD)}))
@@ -140,7 +137,6 @@ pub fn family() -> Family {
                 french::fridge_french_door,
                 (0.90, 1.82, 0.76),
             )
-            .key("model.fridgeFrenchDoor")
             .centre(0.0, -0.052)
             // both doors for a snack or a meal; the right door alone for a cold drink
             .motions(json!({"uses": {"frozenTreat": "freezer_open", "fetch": "fridge_open", "cook": "fridge_open",
@@ -148,7 +144,6 @@ pub fn family() -> Family {
                     "hold": (HOLD)}))
             .paint(&[("steel", "Body"), ("chrome", "Handles"), ("trim", "Plinth")]),
             Model::new("fridgeRetro", retro::fridge_retro, (0.72, 1.64, 0.715))
-                .key("model.fridgeRetro")
                 .centre(0.0, -0.067)
                 .motions(json!({"uses": {"fetch": (retro_open()), "cook": (retro_open()), "drink": (retro_open())}, "hold": (HOLD)}))
                 .paint(&[("mint", "Body"), ("chrome", "Handle"), ("mint2", "Trim")]),
@@ -157,7 +152,6 @@ pub fn family() -> Family {
                 mini_retro::fridge_mini_retro,
                 (0.58, 0.86, 0.58),
             )
-            .key("model.fridgeMiniRetro")
             .centre(0.0, -0.14)
             .motions(json!({"uses": {"fetch": "fridge_open", "cook": "fridge_open", "drink": "fridge_open"}, "hold": 3.0}))
             .paint(&[
@@ -166,13 +160,11 @@ pub fn family() -> Family {
                 ("pink2", "Trim"),
             ]),
             Model::new("wineFridge", wine::wine_fridge, (1.00, 0.95, 0.66))
-                .key("model.wineFridge")
                 .centre(0.0, -0.10)
                 // pouring a glass opens the door, then slides the top shelf of bottles out (back in before it shuts)
                 .motions(json!({"uses": {"drink": ["door_open", {"clip": "rack_out", "delay": 0.9, "hold": 0.9}]}, "hold": 2.5}))
                 .paint(&[("panel", "Body"), ("doorframe", "Door frame")]),
             Model::new("farmhouseSink", sinks::farmhouse_sink, (1.0, 1.253, 0.67))
-                .key("model.farmhouseSink")
                 .centre(0.0, -0.095)
                 .motions(json!({"uses": {"wash": "water_on"}}))
                 .paint(&[
@@ -187,7 +179,6 @@ pub fn family() -> Family {
                 sinks::counter_sink_double,
                 (2.0, 1.265, 0.66),
             )
-            .key("model.counterSinkDouble")
             .centre(0.0, -0.10)
             .motions(json!({"uses": {"wash": [{"clip": "water_on_0", "slot": 0}, {"clip": "water_on_1", "slot": 1}]}}))
             .paint(&[
@@ -199,12 +190,10 @@ pub fn family() -> Family {
             ]),
 
             Model::new("chestFreezer", freezers::chest_freezer, (1.90, 0.89, 0.70))
-                .key("model.chestFreezer")
                 .centre(0.0, -0.08)
                 .motions(json!({"uses": {"fetch": "lid_open"}, "hold": 3.5}))
                 .paint(&[("body", "Body"), ("chrome", "Handles"), ("trim", "Plinth")]),
             Model::new("uprightFreezer", freezers::upright_freezer, (0.60, 1.82, 0.69))
-                .key("model.uprightFreezer")
                 .centre(0.0, -0.0805)
                 // the middle drawer out once the door is open, back in before it shuts
                 .motions(json!({"uses": {"fetch": ["door_open", {"clip": "drawer_open", "delay": 0.9, "hold": 1.6}]}, "hold": 3.5}))
@@ -218,4 +207,5 @@ pub fn family() -> Family {
          fridge's top shelf of bottles and the upright freezer's middle drawer slide out once their doors are open; every freezer door and \
          the French freezer drawer open for 'Get some ice cream'.",
     )
+    .prefix("model")
 }

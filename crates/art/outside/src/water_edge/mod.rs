@@ -44,21 +44,18 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("jetty", structures::jetty, (1.92, 0.985, 3.82))
-                .key("model.waterEdge.jetty")
                 .paint(&[("plank", "Decking"), ("post", "Posts")]),
             Model::new("rowingBoat", boats::rowing_boat, (1.28, 0.696, 2.965))
-                .key("model.waterEdge.rowingBoat")
                 .paint(&[("hull", "Hull"), ("inside", "Interior"), ("seat", "Seats")]),
-            Model::new("reeds", plants::reeds, (0.801, 1.539, 1.086)).key("model.waterEdge.reeds"),
+            Model::new("reeds", plants::reeds, (0.801, 1.539, 1.086)),
             Model::new("beachHut", structures::beach_hut, (1.939, 2.51, 1.95))
-                .key("model.waterEdge.beachHut")
                 .paint(&[("wall", "Walls"), ("stripe", "Stripes"), ("door", "Door")]),
             Model::new("bench", seats::bench, (1.746, 0.928, 0.521))
-                .key("model.waterEdge.bench")
                 .paint(&[("bench_wood", "Slats"), ("bench_iron", "Frame")]),
         ],
         "The water's edge (crates/art/outside/src/water_edge, built by cargo art): a plank jetty on \
          posts, a painted rowing boat, a clump of reeds and bulrushes, a striped beach hut on skids and \
          a slatted bench that faces the water. Listed in the base manifest's packs.",
     )
+    .prefix("model.waterEdge")
 }

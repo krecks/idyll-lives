@@ -32,7 +32,6 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("cinemaWall", cinema::cinema_wall, (1.88, 1.52, 0.91))
-                .key("model.couchPotato.cinemaWall")
                 .centre(0.0, 0.025)
                 .motions(json!({"uses": {"marathon": "curtains", "channelSurf": "curtains"}}))
                 .paint(&[
@@ -41,7 +40,6 @@ pub fn family() -> Family {
                     ("curtain", "Curtains"),
                 ]),
             Model::new("gameConsole", cinema::game_console, (0.89, 1.34, 0.9))
-                .key("model.couchPotato.gameConsole")
                 .centre(0.0, 0.02)
                 .motions(json!({"uses": {"play": "tray", "speedrun": "tray"}, "hold": 1.5}))
                 .paint(&[
@@ -50,7 +48,6 @@ pub fn family() -> Family {
                     ("mustard", "Cushion"),
                 ]),
             Model::new("recliner", lounge::recliner, (0.94, 0.948, 0.77))
-                .key("model.couchPotato.recliner")
                 .centre(-0.01, -0.015)
                 .motions(
                     json!({"uses": {"recline": "recline", "doze": "recline"}, "ride": "recline"}),
@@ -61,12 +58,10 @@ pub fn family() -> Family {
                     ("throw", "Throw"),
                 ]),
             Model::new("snackFridge", lounge::snack_fridge, (0.58, 0.538, 0.539))
-                .key("model.couchPotato.snackFridge")
                 .centre(0.0, 0.0)
                 .motions(json!({"uses": {"snack": "fridge_open", "takeout": "fridge_open"}}))
                 .paint(&[("mint", "Body"), ("lid", "Upholstery")]),
             Model::new("fitnessGame", lounge::fitness_game, (0.8, 1.155, 0.301))
-                .key("model.couchPotato.fitnessGame")
                 .centre(0.032, 0.01)
                 .motions(json!({"uses": {"workout": "board"}}))
                 .paint(&[
@@ -75,7 +70,6 @@ pub fn family() -> Family {
                     ("board", "Board"),
                 ]),
             Model::new("lavaLamp", lounge::lava_lamp, (0.26, 1.155, 0.26))
-                .key("model.couchPotato.lavaLamp")
                 .centre(0.0019, 0.0232)
                 .motions(json!({"uses": {"zoneOut": "blobs"}, "idle": "drift"}))
                 .paint(&[
@@ -89,4 +83,5 @@ pub fn family() -> Family {
          finish group. The cinema's curtains are drawn apart, the console's tray slides out, the recliner \
          reclines, the fridge door swings, the balance board tilts and the lava lamp's wax rises and drifts.",
     )
+    .prefix("model.couchPotato")
 }

@@ -30,7 +30,6 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("chefStove", stove::chef_stove, (1.62, 1.221, 0.662))
-                .key("model.chefStove")
                 .centre(0.0, -0.099)
                 // a meal on the hob lights the burner; a bake (practise, or any `bake` step) drops the oven door
                 // for 3 s; by the cooking step's tag too (`stir`, `bake`), for a meal started at the fridge
@@ -38,7 +37,6 @@ pub fn family() -> Family {
                     "practise": {"clip": "oven_open", "hold": 3.0}, "bake": {"clip": "oven_open", "hold": 3.0}}}))
                 .paint(&[("body", "Body"), ("chrome", "Handles & knobs"), ("tile", "Tiles")]),
             Model::new("whirlpoolTub", tub::whirlpool_tub, (1.86, 0.814, 1.86))
-                .key("model.whirlpoolTub")
                 .motions(json!({"uses": {"soak": "fill"}, "loops": {"soak": "bubbles"}}))
                 .paint(&[("shell", "Tub"), ("wood", "Surround"), ("pillow", "Headrests")]),
         ],
@@ -47,4 +45,5 @@ pub fn family() -> Family {
          group. The stove's oven door drops and its front burner lights; the tub fills and bubbles while residents \
          soak.",
     )
+    .prefix("model")
 }

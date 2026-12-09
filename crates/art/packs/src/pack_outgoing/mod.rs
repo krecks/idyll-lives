@@ -31,7 +31,6 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("partyBar", bar::party_bar, (1.84, 2.0, 0.875))
-                .key("model.outgoing.partyBar")
                 .centre(0.0, 0.008)
                 .motions(json!({"uses": {"mixDrinks": "tap", "soda": "tap"}, "hold": 2.0}))
                 .paint(&[
@@ -44,12 +43,10 @@ pub fn family() -> Family {
                 bar::conversation_sectional,
                 (1.9, 0.863, 1.563),
             )
-            .key("model.outgoing.conversationSectional")
             .centre(0.0, 0.0026)
             .motions(json!({"uses": {"hangOut": "sink_in"}}))
             .paint(&[("frame", "Body"), ("upholstery", "Upholstery")]),
             Model::new("karaokeStage", stage::karaoke_stage, (1.9, 1.63, 0.894))
-                .key("model.outgoing.karaokeStage")
                 // (centred on 0.007 before 2026-10-22: its screen's foot stood 1 cm into the wall)
                 .centre(0.0, 0.012)
                 .motions(json!({"uses": {"practise": "mic_up", "perform": "mic_up"}}))
@@ -59,7 +56,6 @@ pub fn family() -> Family {
                 stage::video_call_nook,
                 (0.84, 0.989, 0.768),
             )
-            .key("model.outgoing.videoCallNook")
             .centre(0.0, 0.081)
             .motions(json!({"uses": {"call": "ring_light"}}))
             .paint(&[
@@ -68,12 +64,10 @@ pub fn family() -> Family {
                 ("wood", "Wood"),
             ]),
             Model::new("danceFloor", floor::dance_floor, (1.92, 2.33, 1.88))
-                .key("model.outgoing.danceFloor")
                 .centre(0.0, 0.0)
                 .motions(json!({"loops": {"dance": "tiles"}}))
                 .paint(&[("base", "Body"), ("speaker", "Speakers")]),
             Model::new("photoWall", floor::photo_wall, (0.9, 2.16, 0.492))
-                .key("model.outgoing.photoWall")
                 .centre(0.0, -0.184)
                 .motions(json!({"uses": {"reminisce": "photo"}}))
                 .paint(&[("wood", "Body"), ("cork", "Board")]),
@@ -83,4 +77,5 @@ pub fn family() -> Family {
          moves while it is used: the bar's tap lever pulls, the sectional's cushions sink, the mics rise, the ring \
          light swings up, the dance floor's tiles pulse and a new photo grows.",
     )
+    .prefix("model.outgoing")
 }

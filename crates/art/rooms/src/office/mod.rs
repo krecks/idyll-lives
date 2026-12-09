@@ -119,11 +119,9 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("deskSimple", catalog_desks::desk_simple, (1.5, 0.74, 0.69))
-                .key("model.deskSimple")
                 .centre(0.0, -0.085)
                 .paint(&[("oak", "Top"), DESK[0], DESK[1]]),
             Model::new("deskCorner", catalog_desks::desk_corner, (1.86, 0.742, 1.86))
-                .key("model.deskCorner")
                 .paint(&[
                     ("laminate", "Top"),
                     ("oak_panel", "Frame"),
@@ -131,12 +129,10 @@ pub fn family() -> Family {
                     ("chair", "Chair"),
                 ]),
             Model::new("deskStanding", catalog_desks::desk_standing, (0.96, 1.05, 0.63))
-                .key("model.deskStanding")
                 .centre(0.0, -0.115)
                 .motions(json!({"uses": {"browse": "tray_out", "code": "tray_out"}}))
                 .paint(&[("birch", "Top"), ("frame", "Frame"), ("shelf", "Shelf")]),
             Model::new("deskExecutive", catalog_desks::desk_executive, (1.8, 0.754, 0.771))
-                .key("model.deskExecutive")
                 .centre(0.0, -0.0445)
                 .paint(&[
                     ("walnut", "Top"),
@@ -147,7 +143,6 @@ pub fn family() -> Family {
                 ]),
             // its own size: the monitor, the things on it and the chair at it are not measured
             Model::new("computerDesk", desks::computer_desk, (1.54, 0.752, 0.5))
-                .key("model.computerDesk")
                 .centre(0.0, 0.0142)
                 .motions(json!({"uses": {"code": "tray_out", "write": "tray_out", "markets": "tray_out", "browse": "tray_out", "homework": "tray_out"}}))
                 .paint(&[
@@ -159,13 +154,11 @@ pub fn family() -> Family {
                 ]),
             // its own size: the chair drawn at it and what lies on it are not measured (a desk is 0.75 m tall)
             Model::new("deskWriting", desks::desk_writing, (1.54, 0.752, 0.5))
-                .key("model.deskWriting")
                 .centre(0.0, 0.0142)
                 .motions(json!({"uses": {"write": "drawer_open", "homework": "drawer_open"}, "hold": 2.5}))
                 .paint(&[("oak", "Top"), DESK[0], DESK[1], ("chair_sage", "Chair")]),
             // its own size: the chair at it and what lies on it are not measured
             Model::new("deskLaptop", desks::desk_laptop, (0.9, 0.773, 0.429))
-                .key("model.deskLaptop")
                 .centre(0.0, 0.0142)
                 .motions(json!({"uses": {"browse": "lid_open", "code": "lid_open", "write": "lid_open", "homework": "lid_open"}}))
                 .paint(&[
@@ -176,7 +169,6 @@ pub fn family() -> Family {
                     ("chair", "Chair"),
                 ]),
             Model::new("computerGaming", desks::computer_gaming, (1.7, 1.299, 0.9))
-                .key("model.computerGaming")
                 .centre(0.0, 0.016)
                 .motions(json!({"loops": {"game": "fans"}}))
                 .paint(&[
@@ -186,33 +178,27 @@ pub fn family() -> Family {
                     ("chair_gamer", "Chair"),
                 ]),
             Model::new("chairExecutive", chairs::chair_executive, (0.615, 1.336, 0.637))
-                .key("model.chairExecutive")
                 .centre(0.0, 0.0276)
                 .motions(swivel.clone())
                 .paint(&[("frame", "Frame"), ("leather", "Seat")]),
             Model::new("chairTask", chairs::chair_task, (0.615, 1.048, 0.603))
-                .key("model.chairTask")
                 .centre(0.0, 0.0445)
                 .motions(swivel)
                 .paint(&[("frame", "Frame"), ("fabric", "Seat"), ("mesh", "Back")]),
             Model::new("officeChair", chairs::office_chair, (0.615, 1.157, 0.624))
-                .key("model.officeChair")
                 .centre(0.0, -0.0162)
                 .motions(json!({"uses": {"sit": "swivel"}, "hold": 0.6, "ride": "swivel"}))
                 .paint(&[("frame", "Frame"), ("upholstery", "Seat")]),
             Model::new("filingCabinet", cabinet::filing_cabinet, (0.46, 1.21, 0.64))
-                .key("model.filingCabinet")
                 .centre(0.0, -0.11)
                 .motions(json!({"uses": {"file": "drawer_open"}, "hold": 2.0}))
                 .paint(&[("steel", "Cabinet"), ("chrome", "Handles")]),
             Model::new("whiteboard", boards::whiteboard, (0.93, 0.647, 0.07))
-                .key("model.whiteboard")
                 .centre(0.0, -0.395)
                 .on_wall()
                 .motions(json!({"uses": {"plan": "scribble"}}))
                 .paint(&[("board", "Board"), ("aluminium", "Frame")]),
             Model::new("corkboard", boards::corkboard, (0.74, 0.52, 0.033))
-                .key("model.corkboard")
                 .centre(0.0, -0.4135)
                 .on_wall()
                 .paint(&[("cork", "Board"), ("cork_frame", "Frame")]),
@@ -223,4 +209,5 @@ pub fn family() -> Family {
          drawer opens (`drawer_open`), the laptop opens (`lid_open`), the gaming PC's fans spin (`fans`), the \
          chairs swivel (`swivel`) and the whiteboard fills with a plan (`scribble`) while residents use them.",
     )
+    .prefix("model")
 }

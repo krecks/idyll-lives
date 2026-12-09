@@ -38,7 +38,7 @@ pub struct Model {
     pub build: Build,
     /// (width, height, depth) in game metres, checked within `tolerance`.
     pub size: [f64; 3],
-    /// The manifest key it draws for (default model.<family>.<id>).
+    /// The manifest key it draws for (default `Family::key`'s).
     pub key: Option<&'static str>,
     pub tolerance: Tolerance,
     /// The pack entry's `motions` for its clips (docs/design/objects.md, "Moving parts").
@@ -198,6 +198,8 @@ pub struct Family {
     pub comment: &'static str,
     /// The pack's folder (packs/<pack>/manifest.json).
     pub pack: &'static str,
+    /// Its models' keys are `<prefix>.<id>` (default `model.<name>`).
+    pub prefix: Option<&'static str>,
 }
 
 impl Family {
@@ -224,6 +226,7 @@ impl Family {
             models,
             comment,
             pack: name,
+            prefix: None,
         }
     }
 
@@ -232,11 +235,18 @@ impl Family {
         self
     }
 
+    /// Keys its models `<prefix>.<id>` (`model`: the base game's `model.<id>`); a model's own `key` still wins.
+    pub fn prefix(mut self, prefix: &'static str) -> Family {
+        self.prefix = Some(prefix);
+        self
+    }
+
     pub fn key(&self, model: &Model) -> String {
-        model
-            .key
-            .map(String::from)
-            .unwrap_or_else(|| format!("model.{}.{}", self.name, model.id))
+        match (model.key, self.prefix) {
+            (Some(key), _) => key.to_string(),
+            (None, Some(prefix)) => format!("{prefix}.{}", model.id),
+            (None, None) => format!("model.{}.{}", self.name, model.id),
+        }
     }
 }
 

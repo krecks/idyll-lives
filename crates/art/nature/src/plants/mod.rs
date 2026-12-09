@@ -86,12 +86,10 @@ pub fn family() -> Family {
             ),
             pot(
                 Model::new("monstera", houseplants::monstera, (0.784, 0.911, 0.791))
-                    .key("model.garden.monstera")
                     .palette(plain_leaves(BASE.palette())),
             ),
             pot(
                 Model::new("fiddleFig", houseplants::fiddle_fig, (0.528, 1.626, 0.527))
-                    .key("model.garden.fiddleFig")
                     .palette(plain_leaves(BASE.palette()))
                     .accept(
                         "edges",
@@ -99,33 +97,26 @@ pub fn family() -> Family {
                     ),
             ),
             pot(
-                Model::new("snakePlant", houseplants::snake_plant, (0.397, 1.292, 0.407))
-                    .key("model.garden.snakePlant"),
+                Model::new("snakePlant", houseplants::snake_plant, (0.397, 1.292, 0.407)),
             ),
             pot(
-                Model::new("cacti", houseplants::cacti, (0.568, 0.521, 0.465))
-                    .key("model.garden.cacti"),
+                Model::new("cacti", houseplants::cacti, (0.568, 0.521, 0.465)),
             ),
             pot(
-                Model::new("succulents", houseplants::succulents, (0.62, 0.17, 0.62))
-                    .key("model.garden.succulents"),
+                Model::new("succulents", houseplants::succulents, (0.62, 0.17, 0.62)),
             ),
             pot(Model::new(
                 "bostonFern",
                 houseplants::boston_fern,
                 (0.732, 1.128, 0.748),
-            )
-            .key("model.garden.bostonFern")),
-            pot(Model::new("palm", houseplants::palm, (0.770, 0.905, 0.693))
-                .key("model.garden.palm")),
+            )),
+            pot(Model::new("palm", houseplants::palm, (0.770, 0.905, 0.693))),
             pot(
                 Model::new("orchid", houseplants::orchid, (0.431, 1.228, 0.381))
-                    .key("model.garden.orchid")
                     .palette(plain_leaves(BASE.palette())),
             ),
             pot(
                 Model::new("bonsai", houseplants::bonsai, (0.62, 1.354, 0.407))
-                    .key("model.garden.bonsai")
                     .palette(plain_wood(BASE.palette())),
             )
             .motions(json!({"uses": {"prune": "trim"}})),
@@ -136,73 +127,59 @@ pub fn family() -> Family {
                 .far_low()
                 .paint(&[("wood", "Box")]),
             bed(
-                Model::new("tulips", flowers::tulips, (0.84, 0.622, 0.843))
-                    .key("model.garden.tulips"),
+                Model::new("tulips", flowers::tulips, (0.84, 0.622, 0.843)),
                 &[],
             ),
             bed(
-                Model::new("daffodils", flowers::daffodils, (0.84, 0.491, 0.84))
-                    .key("model.garden.daffodils"),
+                Model::new("daffodils", flowers::daffodils, (0.84, 0.491, 0.84)),
                 &[("bloom", "Petals")],
             ),
             bed(
-                Model::new("daisies", flowers::daisies, (0.84, 0.15, 0.84))
-                    .key("model.garden.daisies"),
+                Model::new("daisies", flowers::daisies, (0.84, 0.15, 0.84)),
                 &[("bloom", "Petals")],
             ),
             bed(
                 Model::new("sunflowers", flowers::sunflowers, (0.84, 2.108, 0.907))
-                    .key("model.garden.sunflowers")
                     .palette(leafy_petals(BASE.palette(), &["bloom", "bloom2"])),
                 &[("bloom", "Petals")],
             ),
             bed(
-                Model::new("poppies", flowers::poppies, (0.84, 0.657, 0.84))
-                    .key("model.garden.poppies"),
+                Model::new("poppies", flowers::poppies, (0.84, 0.657, 0.84)),
                 &[("bloom", "Petals")],
             ),
             bed(
-                Model::new("marigolds", flowers::marigolds, (0.885, 0.334, 0.84))
-                    .key("model.garden.marigolds"),
+                Model::new("marigolds", flowers::marigolds, (0.885, 0.334, 0.84)),
                 &[],
             ),
             bed(
-                Model::new("pansies", flowers::pansies, (0.84, 0.264, 0.84))
-                    .key("model.garden.pansies"),
+                Model::new("pansies", flowers::pansies, (0.84, 0.264, 0.84)),
                 &[],
             ),
             bed(
-                Model::new("lilies", flowers::lilies, (0.84, 1.08, 0.869))
-                    .key("model.garden.lilies"),
+                Model::new("lilies", flowers::lilies, (0.84, 1.08, 0.869)),
                 &[],
             ),
             bed(
-                Model::new("lupins", flowers::lupins, (0.84, 0.987, 0.84))
-                    .key("model.garden.lupins"),
+                Model::new("lupins", flowers::lupins, (0.84, 0.987, 0.84)),
                 &[],
             ),
             bed(
-                Model::new("forgetMeNots", flowers::forget_me_nots, (0.866, 0.28, 0.84))
-                    .key("model.garden.forgetMeNots"),
+                Model::new("forgetMeNots", flowers::forget_me_nots, (0.866, 0.28, 0.84)),
                 &[],
             ),
             bed(
-                Model::new("cosmos", flowers::cosmos, (0.885, 0.879, 0.84))
-                    .key("model.garden.cosmos"),
+                Model::new("cosmos", flowers::cosmos, (0.885, 0.879, 0.84)),
                 &[],
             ),
             Model::new("meadow", boxes::meadow, (0.872, 0.575, 0.91))
-                .key("model.garden.meadow")
                 .tolerance(TOLERANCE)
                 .far_low()
                 .motions(json!({"uses": {"pickFlower": "pick"}})),
             Model::new("geraniums", boxes::geraniums, (0.424, 0.65, 0.468))
-                .key("model.garden.geraniums")
                 .tolerance(TOLERANCE)
                 .far_low()
                 .paint(&[("body", "Pot"), ("bloom", "Flowers")]),
             Model::new("flowerBox", boxes::flower_box, (0.945, 0.732, 0.505))
-                .key("model.garden.flowerBox")
                 .tolerance(TOLERANCE)
                 .far_low()
                 .paint(&[("body", "Box")]),
@@ -229,89 +206,75 @@ pub fn family() -> Family {
             )
             .habitat("hedge"),
             shrub(
-                Model::new("boxwood", shrubs::boxwood, (0.696, 0.752, 0.722))
-                    .key("model.garden.boxwood"),
+                Model::new("boxwood", shrubs::boxwood, (0.696, 0.752, 0.722)),
             )
             .habitat("bush")
             .motions(json!({"uses": {"trim": "trim"}})),
             shrub(
-                Model::new("topiaryCone", shrubs::topiary_cone, (0.643, 1.805, 0.66))
-                    .key("model.garden.topiaryCone"),
+                Model::new("topiaryCone", shrubs::topiary_cone, (0.643, 1.805, 0.66)),
             )
             .habitat("bush")
             .paint(&[("body", "Pot")])
             .motions(json!({"uses": {"trim": "trim"}})),
             shrub(
-                Model::new("hedge", shrubs::garden_hedge, (1.546, 1.167, 0.92))
-                    .key("model.garden.hedge"),
+                Model::new("hedge", shrubs::garden_hedge, (1.546, 1.167, 0.92)),
             )
             .habitat("hedge")
             .motions(json!({"uses": {"trim": "trim"}})),
             shrub(
-                Model::new("hydrangea", shrubs::hydrangea, (1.196, 0.957, 1.182))
-                    .key("model.garden.hydrangea"),
+                Model::new("hydrangea", shrubs::hydrangea, (1.196, 0.957, 1.182)),
             )
             .habitat("bush")
             .paint(&[("blossom", "Flowers")]),
             shrub(
-                Model::new("rosebush", shrubs::rosebush, (0.755, 1.054, 0.733))
-                    .key("model.garden.rosebush"),
+                Model::new("rosebush", shrubs::rosebush, (0.755, 1.054, 0.733)),
             )
             .habitat("bush")
             .paint(&[("bloom", "Roses")])
             .motions(json!({"uses": {"prune": "cut"}})),
             shrub(
-                Model::new("azalea", shrubs::azalea, (1.158, 1.013, 1.152))
-                    .key("model.garden.azalea"),
+                Model::new("azalea", shrubs::azalea, (1.158, 1.013, 1.152)),
             )
             .habitat("bush")
             .paint(&[("blossom", "Flowers")])
             .motions(json!({"uses": {"trim": "trim"}})),
             shrub(
-                Model::new("lavender", grasses::lavender, (0.49, 0.56, 0.55))
-                    .key("model.garden.lavender"),
+                Model::new("lavender", grasses::lavender, (0.49, 0.56, 0.55)),
             )
             .paint(&[("bloom", "Flowers")])
             .motions(json!({"uses": {"cut": "cut"}})),
             shrub(
-                Model::new("fern", grasses::garden_fern, (0.793, 0.478, 0.932))
-                    .key("model.garden.fern"),
+                Model::new("fern", grasses::garden_fern, (0.793, 0.478, 0.932)),
             ),
             shrub(
-                Model::new("grass", grasses::ornamental_grass, (1.218, 1.21, 1.28))
-                    .key("model.garden.grass"),
+                Model::new("grass", grasses::ornamental_grass, (1.218, 1.21, 1.28)),
             ),
             shrub(
-                Model::new("hosta", grasses::hosta, (0.621, 0.395, 0.675))
-                    .key("model.garden.hosta"),
+                Model::new("hosta", grasses::hosta, (0.621, 0.395, 0.675)),
             ),
             // G4: edibles
             shrub(
-                Model::new("vegPatch", edibles::veg_patch, (0.92, 0.398, 0.92))
-                    .key("model.garden.vegPatch"),
+                Model::new("vegPatch", edibles::veg_patch, (0.92, 0.398, 0.92)),
             )
             .paint(&[("body", "Bed")])
             .motions(json!({"growth": "grow"})),
             shrub(
-                Model::new("tomatoes", edibles::tomatoes, (0.8, 1.19, 0.8))
-                    .key("model.garden.tomatoes"),
+                Model::new("tomatoes", edibles::tomatoes, (0.8, 1.19, 0.8)),
             )
             .paint(&[("bed", "Bed")])
             .motions(json!({"growth": "grow"})),
             shrub(
-                Model::new("strawberries", edibles::strawberries, (0.88, 0.21, 0.88))
-                    .key("model.garden.strawberries"),
+                Model::new("strawberries", edibles::strawberries, (0.88, 0.21, 0.88)),
             )
             .paint(&[("bed", "Bed")])
             .motions(json!({"growth": "grow"})),
             shrub(
-                Model::new("herbs", edibles::herbs, (0.84, 0.98, 0.46)).key("model.garden.herbs"),
+                Model::new("herbs", edibles::herbs, (0.84, 0.98, 0.46)),
             )
             .paint(&[("body", "Bed")])
             .motions(json!({"uses": {"pickHerbs": "harvest"}})),
             shrub(
-                Model::new("pumpkins", edibles::pumpkins, (1.112, 0.269, 0.947))
-                    .key("model.garden.pumpkins"),
+                Model::new("pumpkins", edibles::pumpkins, (1.112, 0.269, 0.947)),
             )
             .paint(&[("bed", "Bed")])
             .motions(json!({"growth": "grow"})),
@@ -324,4 +287,5 @@ pub fn family() -> Family {
          while they are picked; the crops grow from seedlings to ripe and lose their crop when \
          harvested (`motions.growth`).",
     )
+    .prefix("model.garden")
 }

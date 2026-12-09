@@ -33,7 +33,6 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("shopCounter", counter::shop_counter, (1.96, 1.276, 0.78))
-                .key("model.shopCounter")
                 .centre(0.0, -0.04)
                 // buying a little something: the shopkeeper's till drawer pops as they take the money
                 .motions(motions(&format!(
@@ -42,23 +41,19 @@ pub fn family() -> Family {
                 .paint(&[("counter", "Counter"), ("walnut", "Trim")])
                 .far_ratio(FAR),
             Model::new("bakeryCase", bakery::bakery_case, (1.94, 1.29, 0.86))
-                .key("model.bakeryCase")
                 .centre(0.0, 0.0)
                 // buying a pastry or a slice of cake: the baker slides the back door aside to reach in
                 .motions(motions(&format!(r#"{{"uses": {{"pastry": {door}, "takeCake": {door}}}}}"#)))
                 .paint(&[("case", "Counter"), ("rim", "Trim")])
                 .far_ratio(FAR),
             Model::new("groceryShelf", shelves::grocery_shelf, (1.92, 1.72, 0.48))
-                .key("model.groceryShelf")
                 .centre(0.0, -0.19)
                 .paint(&[("shelf", "Shelves"), ("trim", "Trim")])
                 .far_ratio(FAR),
             Model::new("cafeTable", cafe::cafe_table, (0.62, 0.745, 0.62))
-                .key("model.cafeTable")
                 .paint(&[("marble", "Top"), ("iron", "Frame")])
                 .far_low(),
             Model::new("cafeChair", cafe::cafe_chair, (0.446, 0.952, 0.472))
-                .key("model.cafeChair")
                 .centre(0.0, -0.008)
                 .paint(&[("bentwood", "Frame"), ("cane", "Seat")])
                 .far_ratio(FAR),
@@ -68,6 +63,7 @@ pub fn family() -> Family {
          slides out (`till`) while a resident buys a treat; the bakery case's back glass door slides aside (`door`) \
          for a pastry.",
     )
+    .prefix("model")
 }
 
 #[cfg(test)]

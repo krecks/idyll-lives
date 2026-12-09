@@ -30,32 +30,26 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("microwaveCart", cart::microwave_cart, (0.735, 1.159, 0.465))
-                .key("model.slob.microwaveCart")
                 .centre(0.011, -0.0386)
                 .motions(json!({"uses": {"nuke": "door_open", "invent": "door_open"}, "hold": 1.5}))
                 .paint(&[("body", "Body")]),
             Model::new("beanbag", lounge::beanbag, (0.888, 0.663, 0.875))
-                .key("model.slob.beanbag")
                 .centre(0.0, 0.007)
                 .motions(json!({"uses": {"flop": "squash", "snooze": "squash"}}))
                 .paint(&[("bag", "Body")]),
             Model::new("snackNightstand", lounge::snack_nightstand, (0.597, 0.452, 0.468))
-                .key("model.slob.snackNightstand")
                 .centre(0.0155, 0.031)
                 .motions(json!({"uses": {"midnightSnack": "drawer_open"}}))
                 .paint(&[("stand", "Body"), ("pad", "Top")]),
             Model::new("spritzStation", play::spritz_station, (0.6, 1.62, 0.294))
-                .key("model.slob.spritzStation")
                 .centre(0.0325, -0.031)
                 .motions(json!({"uses": {"spritz": "spritz"}}))
                 .paint(&[("shelf", "Body")]),
             Model::new("arcadeCabinet", play::arcade_cabinet, (0.765, 1.88, 0.784))
-                .key("model.slob.arcadeCabinet")
                 .centre(0.031, -0.039)
                 .motions(json!({"loops": {"chaseHighScore": "joystick", "quickRound": "joystick"}}))
                 .paint(&[("cabinet", "Body"), ("side", "Sides")]),
             Model::new("gamingRecliner", lounge::gaming_recliner, (0.916, 1.104, 0.873))
-                .key("model.slob.gamingRecliner")
                 .centre(0.005, 0.01)
                 .motions(json!({"uses": {"marathon": "recline", "armrestSoda": "cup_out"}, "ride": "recline"}))
                 .paint(&[("seat", "Body"), ("stripe", "Stripes")]),
@@ -65,4 +59,5 @@ pub fn family() -> Family {
          it is used: the microwave's door opens, the beanbag squashes, the snack drawer slides out, the spray tips, the \
          joystick waggles, and the recliner reclines and swings its cup holder out.",
     )
+    .prefix("model.slob")
 }

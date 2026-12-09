@@ -119,10 +119,8 @@ pub fn family() -> Family {
             // K7: dining tables
             Model::new("diningTable", sets::dining_table, (1.674, 1.027, 0.75))
                 .centre(0.0, 0.1)
-                .key("model.diningTable")
                 .paint(&DINING_TOP),
             Model::new("bistroSet", sets::bistro_set, (0.62, 1.004, 0.912))
-                .key("model.bistroSet")
                 .centre(0.0, 0.024)
                 .paint(&[
                     ("top_oak", "Top"),
@@ -131,69 +129,53 @@ pub fn family() -> Family {
                 ]),
             Model::new("diningGlass", sets::dining_glass, (1.666, 1.073, 0.8))
                 .centre(0.0, 0.1)
-                .key("model.diningGlass")
                 .paint(&[("glass", "Top"), ("legs_chrome", "Legs")]),
             Model::new("diningOak", sets::dining_oak, (1.674, 1.077, 0.8))
                 .centre(0.0, 0.1)
-                .key("model.diningOak")
                 .paint(&DINING_TOP),
             Model::new("tableSquare2", tables::table_square2, (0.82, 0.75, 0.82))
-                .key("model.tableSquare2")
                 .paint(&DINING_TOP),
             Model::new(
                 "tableBistroRound",
                 pedestals::table_bistro_round,
                 (0.72, 0.75, 0.72),
             )
-            .key("model.tableBistroRound")
             .paint(&[("top_white", "Top"), ("legs_black", "Legs")]),
             Model::new("tableDining4", tables::table_dining4, (1.84, 0.75, 0.88))
-                .key("model.tableDining4")
                 .paint(&[("top_oak", "Top"), ("legs_oak", "Legs")]),
             Model::new("tableDining6", tables::table_dining6, (2.84, 0.75, 0.88))
-                .key("model.tableDining6")
                 .paint(&[("top_walnut", "Top"), ("legs_walnut", "Legs")]),
             Model::new("tableBanquet8", tables::table_banquet8, (3.84, 0.751, 0.88))
-                .key("model.tableBanquet8")
                 .paint(&[("top_banquet", "Top"), ("legs_banquet", "Legs")]),
             Model::new("tableRound4", pedestals::table_round4, (1.52, 0.75, 1.52))
-                .key("model.tableRound4")
                 .paint(&[("top_birch", "Top"), ("legs_birch", "Legs")]),
             Model::new("tableSquare8", tables::table_square8, (1.86, 0.75, 1.86))
-                .key("model.tableSquare8")
                 .paint(&[("top_white_satin", "Top"), ("legs_black", "Legs")]),
             Model::new(
                 "tableFarmhouse6",
                 tables::table_farmhouse6,
                 (2.86, 0.751, 0.88),
             )
-            .key("model.tableFarmhouse6")
             .paint(&[("top_farm", "Top"), ("legs_farm", "Legs")]),
             Model::new("tableBarHigh", pedestals::table_bar_high, (0.7, 1.06, 0.7))
-                .key("model.tableBarHigh")
                 .paint(&[("top_black", "Top"), ("legs_black", "Legs")]),
             // K8: chairs and stools
             Model::new("barStool", stools::bar_stool, (0.39, 0.717, 0.39))
-                .key("model.barStool")
                 .motions(stool.clone())
                 .paint(&SEAT),
             Model::new("stoolCounter", stools::stool_counter, (0.39, 0.687, 0.39))
                 .centre(0.0, 0.05)
-                .key("model.stoolCounter")
                 .motions(stool.clone())
                 .paint(&SEAT),
             Model::new("stoolBarHigh", stools::stool_bar_high, (0.39, 1.117, 0.398))
                 .centre(0.0, 0.046)
-                .key("model.stoolBarHigh")
                 .motions(stool)
                 .paint(&[("legs_black", "Frame"), ("leather", "Seat")]),
             Model::new("diningChair", chairs::dining_chair, (0.44, 1.002, 0.463))
                 .centre(0.0, -0.002)
-                .key("model.diningChair")
                 .paint(&[("frame_cream", "Frame"), ("seat_sage", "Seat")]),
             Model::new("chairWood", chairs::chair_wood, (0.44, 0.902, 0.45))
                 .centre(0.0, 0.035)
-                .key("model.chairWood")
                 .paint(&[("frame_honey", "Frame"), ("seat_honey", "Seat")]),
             Model::new(
                 "chairUpholstered",
@@ -201,15 +183,12 @@ pub fn family() -> Family {
                 (0.46, 0.992, 0.496),
             )
             .centre(0.0, 0.032)
-            .key("model.chairUpholstered")
             .paint(&[("legs_walnut", "Frame"), ("upholstery", "Upholstery")]),
             Model::new("chairModern", shells::chair_modern, (0.448, 0.793, 0.499))
                 .centre(0.0, 0.032)
-                .key("model.chairModern")
                 .paint(&[("legs_black", "Frame"), ("shell", "Seat")]),
             Model::new("chairWindsor", shells::chair_windsor, (0.47, 0.968, 0.47))
                 .centre(0.0, 0.041)
-                .key("model.chairWindsor")
                 .paint(&[("frame_windsor", "Frame"), ("seat_windsor", "Seat")]),
             Model::new(
                 "chairBentwood",
@@ -217,7 +196,6 @@ pub fn family() -> Family {
                 (0.434, 0.968, 0.452),
             )
             .centre(0.0, 0.041)
-            .key("model.chairBentwood")
             .paint(&[("frame_bent", "Frame"), ("seat_bent", "Seat")]),
             Model::new(
                 "chairFolding",
@@ -225,20 +203,16 @@ pub fn family() -> Family {
                 (0.46, 0.892, 0.48),
             )
             .centre(0.0, 0.06)
-            .key("model.chairFolding")
             .paint(&[("frame_steel", "Frame"), ("seat_teal", "Seat")]),
             Model::new("chairArm", upholstered::chair_arm, (0.57, 0.922, 0.47))
                 .centre(0.0, 0.035)
-                .key("model.chairArm")
                 .paint(&SEAT),
             Model::new("benchDining", upholstered::bench_dining, (1.6, 0.468, 0.36))
                 .centre(0.0, 0.05)
-                .key("model.benchDining")
                 .paint(&[("legs_oakd", "Frame"), ("seat_oak", "Seat")]),
             // K9: dining storage
             Model::new("sideboard", storage::sideboard, (1.82, 1.04, 0.668))
                 .centre(0.0, -0.096)
-                .key("model.sideboard")
                 .motions(put_away.clone())
                 .paint(&[
                     ("body_walnut", "Body"),
@@ -247,7 +221,6 @@ pub fn family() -> Family {
                 ]),
             Model::new("buffet", storage::buffet, (1.88, 0.9, 0.668))
                 .centre(0.0, -0.096)
-                .key("model.buffet")
                 .motions(put_away.clone())
                 .paint(&[
                     ("body_sage", "Body"),
@@ -256,7 +229,6 @@ pub fn family() -> Family {
                 ]),
             Model::new("chinaCabinet", china::china_cabinet, (0.98, 2.1, 0.548))
                 .centre(0.0, -0.156)
-                .key("model.chinaCabinet")
                 .motions(put_away)
                 .paint(&[
                     ("body_china", "Body"),
@@ -265,7 +237,6 @@ pub fn family() -> Family {
                 ]),
             Model::new("barCart", china::bar_cart, (0.769, 1.09, 0.45))
                 .centre(-0.017, 0.0)
-                .key("model.barCart")
                 .motions(json!({"uses": {"mix": "shake"}}))
                 .paint(&[("frame_brass", "Frame"), ("tray", "Trays")]),
         ],
@@ -275,4 +246,5 @@ pub fn family() -> Family {
          stools' seats swivel 20 degrees as a resident sits (`swivel`, carrying them), and the bar cart's cocktail \
          shaker is taken off it while a drink is mixed (`shake`).",
     )
+    .prefix("model")
 }

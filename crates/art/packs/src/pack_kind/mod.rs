@@ -28,7 +28,6 @@ pub fn family() -> Family {
                 bake::neighbourly_oven,
                 (1.832, 1.08, 0.640),
             )
-            .key("model.kind.neighbourlyOven")
             // the door drops while the dish goes in, then shuts for the bake (`hold`). Keyed by the bake step's
             // tag, not the uses: the recipes' mixing is done at its worktop too, where the oven stays shut.
             .centre(-0.004, -0.110)
@@ -39,7 +38,6 @@ pub fn family() -> Family {
                 ("cabinet", "Cupboards"),
             ]),
             Model::new("givingJar", bake::giving_jar, (0.44, 1.32, 0.44))
-                .key("model.kind.givingJar")
                 .centre(0.101, 0.057)
                 .motions(json!({"uses": {"donate": "coin"}}))
                 .paint(&[("pedestal", "Body"), ("ribbon", "Fabric")]),
@@ -48,7 +46,6 @@ pub fn family() -> Family {
                 home::knitting_rocker,
                 (0.723, 1.046, 0.867),
             )
-            .key("model.kind.knittingRocker")
             .centre(0.09, 0.007)
             .motions(json!({"loops": {"knitGift": "rock", "rock": "rock"}, "ride": "rock"}))
             .paint(&[("rocker", "Body"), ("cushion", "Fabric")]),
@@ -57,7 +54,6 @@ pub fn family() -> Family {
                 home::welcome_tea_table,
                 (0.403, 0.501, 0.56),
             )
-            .key("model.kind.welcomeTeaTable")
             .centre(0.0, -0.005)
             .motions(json!({"uses": {"shareTea": "pour"}, "hold": 1.5}))
             .paint(&[
@@ -71,12 +67,10 @@ pub fn family() -> Family {
                 garden::songbird_feeder,
                 (0.901, 1.698, 0.884),
             )
-            .key("model.kind.songbirdFeeder")
             .centre(0.0, 0.012)
             .motions(json!({"uses": {"refill": "lid_open", "watchBirds": "bird"}}))
             .paint(&[("feeder", "Body"), ("sack", "Fabric"), ("roof", "Roof")]),
             Model::new("hearthSettee", home::hearth_settee, (1.9, 0.945, 0.828))
-                .key("model.kind.hearthSettee")
                 .centre(0.0, -0.016)
                 .motions(json!({"uses": {"curlUp": "sink_in", "quiltNap": "sink_in"}}))
                 .paint(&[("body", "Body"), ("quilt", "Fabric")]),
@@ -86,4 +80,5 @@ pub fn family() -> Family {
          while it is used: the oven door drops, a coin drops into the jar, the rocker rocks, the teapot pours, the \
          feeder's roof lifts and songbirds fly out, and the settee's cushions sink.",
     )
+    .prefix("model.kind")
 }

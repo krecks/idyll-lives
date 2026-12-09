@@ -22,12 +22,10 @@ mod wall_lights;
 
 use common::M;
 
-/// A lamp keyed `model.<id>`.
+/// A lamp.
 macro_rules! model {
     ($id:literal, $build:expr, $size:expr, $paint:expr $(,)?) => {
-        Model::new($id, $build, $size)
-            .key(concat!("model.", $id))
-            .paint($paint)
+        Model::new($id, $build, $size).paint($paint)
     };
 }
 
@@ -190,4 +188,5 @@ pub fn family() -> Family {
          materials map onto the game's finishes so a model costs one draw call per finish group. Shades, diffusers \
          and bulbs glow at night (`glow`); the ceiling fan's blades turn while it is on, near the camera (`idle`).",
     )
+    .prefix("model")
 }

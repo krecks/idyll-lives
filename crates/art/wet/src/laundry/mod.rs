@@ -84,17 +84,14 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("laundryWasher", machines::laundry_washer, (0.6, 0.98, 0.65))
-                .key("model.laundryWasher")
                 .centre(0.0, -0.105)
                 .motions(machine())
                 .paint(&[("body", "Body"), ("door", "Door"), ("panel", "Panel")]),
             Model::new("laundryDryer", machines::laundry_dryer, (0.6, 1.08, 0.65))
-                .key("model.laundryDryer")
                 .centre(0.0, -0.105)
                 .motions(machine())
                 .paint(&[("body", "Body"), ("door_dryer", "Door"), ("panel", "Panel")]),
             Model::new("towelRail", rest::towel_rail, (0.73, 0.595, 0.098))
-                .key("model.towelRail")
                 .centre(0.0, -0.381)
                 .on_wall()
                 .paint(&[
@@ -103,7 +100,6 @@ pub fn family() -> Family {
                     ("towel2", "Hand towel"),
                 ]),
             Model::new("towelLadder", rest::towel_ladder, (0.52, 1.707, 0.359))
-                .key("model.towelLadder")
                 .centre(0.0, -0.25)
                 .paint(&[
                     ("birch", "Ladder"),
@@ -112,23 +108,19 @@ pub fn family() -> Family {
                     ("towel3", "Bottom towel"),
                 ]),
             Model::new("laundryBasket", rest::laundry_basket, (0.54, 0.39, 0.421))
-                .key("model.laundryBasket")
                 .centre(0.0, -0.2)
                 .paint(&[("wicker", "Basket"), ("wicker_rim", "Rim & weave")]),
             Model::new("bathMat", rest::bath_mat, (0.76, 0.025, 0.5))
-                .key("model.bathMat")
                 .paint(&[("mat", "Mat"), ("mat_pile", "Pile")]),
             Model::new(
                 "vacuumCleaner",
                 cleaning::vacuum_cleaner,
                 (0.435, 1.087, 0.308),
             )
-            .key("model.vacuumCleaner")
             .centre(0.0275, -0.2837)
             .motions(json!({"uses": {"vacuum": "vacuum_off"}}))
             .paint(&[("vac_body", "Body"), ("vac_cup", "Dust cup")]),
             Model::new("mopBucket", cleaning::mop_bucket, (0.327, 1.325, 0.32))
-                .key("model.mopBucket")
                 .centre(0.0, -0.23)
                 .motions(json!({"uses": {"mop": "mop_off"}}))
                 .paint(&[("bucket", "Bucket"), ("wringer", "Wringer")]),
@@ -137,7 +129,6 @@ pub fn family() -> Family {
                 cleaning::broom_dustpan,
                 (0.64, 1.395, 0.266),
             )
-            .key("model.broomDustpan")
             .centre(0.0502, -0.2831)
             .motions(json!({"uses": {"sweep": "broom_off"}}))
             .paint(&[("pan", "Dustpan"), ("broom_wood", "Broom")]),
@@ -146,7 +137,6 @@ pub fn family() -> Family {
                 cleaning::ironing_board,
                 (1.427, 1.028, 0.391),
             )
-            .key("model.ironingBoard")
             .centre(0.0908, 0.1)
             .motions(json!({"uses": {"iron": "iron_off"}}))
             .paint(&[("board_cover", "Cover"), ("iron_accent", "Iron")]),
@@ -165,4 +155,5 @@ pub fn family() -> Family {
          mop, the broom and the iron leave their place (`*_off`) while a resident has them in hand. The \
          basket of washing and the piece held up to fold are carried (content `items`).",
     )
+    .prefix("model")
 }
