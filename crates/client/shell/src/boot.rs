@@ -1,4 +1,4 @@
-//! Start-up (RUST-PLAN.md 1.3, 1.5): isolation first (the client needs `SharedArrayBuffer`; OD-5, no second path),
+//! Start-up: isolation first (the client needs `SharedArrayBuffer`; there is no second path),
 //! then the canvas, the threads (`channel.rs`: the modules compiled while they download, the sim worker, the client)
 //! and the page's listeners (`events.rs`). The loading bar in `index.html` shows the steps.
 

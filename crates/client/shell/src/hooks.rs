@@ -1,4 +1,4 @@
-//! The bench builds' `window.__*` hooks on the page (RUST-PLAN.md 1.2, `render-plan/hooks.md`). The client names
+//! The bench builds' `window.__*` hooks on the page. The client names
 //! them (`ToShell::Hooks`); each becomes a function on `window` (or a method of `window.__bench`...) that posts the
 //! call to the client and returns a Promise answered by id (`ToShell::Answer`): the tools act and then read, and
 //! every time is taken in the client's thread. Values the tools poll without arguments (`__benchReady`) are set on

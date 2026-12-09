@@ -1,5 +1,5 @@
-//! The text-field bridge (RUST-PLAN.md 4.2, U-01): a text field of the interface is a real `<input>` in the ARIA
-//! mirror (U-02: of type text, search or number), placed over the drawn field. Without the focus it is transparent and the interface draws the text; with
+//! The text-field bridge: a text field of the interface is a real `<input>` in the ARIA mirror (of type text, search
+//! or number), placed over the drawn field. Without the focus it is transparent and the interface draws the text; with
 //! it (`live`, said by the client on the focus reported here) it is the field: its text shows in the same face,
 //! size, weight and colour, and the caret, the selection, the composition window, paste and the right-click menu
 //! are the browser's. What is typed goes to the client as the whole value on every `input` event, a composition's
