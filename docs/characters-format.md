@@ -674,7 +674,7 @@ skin, `HeadFrame::moved`).
 ## Clips
 
 `clips/dsl.rs` defines clips as key poses (`clip`) or functions of the phase (`cycle`), with
-layers (`layer`), leg IK (`leg_ik`) and mirroring; `clips/mod.rs` lists them and `dsl.rs` `bake` bakes them into
+layers (`layer`) and mirroring; `clips/mod.rs` lists them and `dsl.rs` `bake` bakes them into
 the runtime's `Clip`s at load (30 fps; loops sample `i / frames`, one-shots get one more frame).
 
 - A pose names bones with Euler angles in degrees, `[x, y, z]`, applied about x, then y, then z of
@@ -954,11 +954,11 @@ its file in `crates/client/app/src/dev/`.
   stage), `?hair=all` (or `?hair=long,beard`: only those), `?tops=all`, `?skins=all`, `?builds=all`, `?face=moods`,
   `?faces=all` (each identity channel at -1 and +1 beside the shared face, and eight random faces; `?only=jawWidth,noseLength`,
   `?per=2` channels a line, `?faces=random`, `?faces=ends` for the sliders' corners; `?hairStyle=bob`, `?beard=1`; the
-  `characters-identity*` pages of `tools/bench/render.mjs`),
+  `characters-identity*` pages of `cargo webbench render --pages`),
   `?clip=<name>&t=<s>`, `?view=side|back`, `?closeup=1` (`?y=`: the height it looks at), `?build=1.2`, `?cols=`, `?manual`
   (the page stands after its first second); `?hair=long,ponytail,braid&body=walk&stop=1.5` walks a sheet's residents and stops them
   (hair and hems swinging on; `&sway=0`: rigid, to compare; `&alpha=-1.57` from behind, `&alpha=0` in profile); `?hd=1` draws everyone with the close-up body (the `characters-creator` pages of
-  `tools/bench/render.mjs` frame one resident as the creator's face view does, to shoot both).
+  `cargo webbench render --pages` frame one resident as the creator's face view does, to shoot both).
 - `/?dev=previews&stage=male|female&zoom=1`: the household creator's stage itself (`?hd=0`: with the body, where it
   draws the close-up body; the `previews-stage` pages).
 - `/?dev=poses`: residents at real furniture, seats and beds, cooking, carrying, socials.

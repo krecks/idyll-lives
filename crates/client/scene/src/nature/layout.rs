@@ -22,7 +22,7 @@ use crate::land_bake::{
 };
 use crate::math::{compose, quat_axis_angle};
 use crate::roads::country_roads::{CountryRoads, ROAD_VERGE, RoadLand};
-use crate::roads::land_surface::{junction_key, surface_of};
+use crate::roads::land_surface::surface_of;
 use crate::roads::road_meshes::{TownExit, town_exits};
 use crate::roads::street_ground::lots_filled;
 use crate::tune::tuned;
@@ -30,7 +30,7 @@ use crate::zones::{ZONE_CELL, ZoneField};
 use client_base::js;
 use client_base::noise::{Mulberry32, fbm, hash, mulberry32, ridged, smoothstep, value_noise};
 use client_base::protocol_town::{
-    LandscapeParams, LandscapeWater, RoadPlan, WaterSide, WorldSize, WorldZone, ZoneKind,
+    LandscapeParams, LandscapeWater, WaterSide, WorldSize, WorldZone, ZoneKind,
 };
 use client_base::protocol_world::WorldStructure;
 use client_worldgen::built_surface::{BuiltSurface, SETTLE_PASSES, SurfaceChange};
@@ -135,8 +135,6 @@ const BEACH: f64 = 8.0;
 /// The woods in this many sectors round the town.
 const FOREST_SECTORS: f64 = 8.0;
 pub const SPLIT_TRIANGLES: f64 = 36_000.0;
-/// The most samples a side of each part `take_roads` says to draw again (128 m).
-const TAKEN_BLOCK: f64 = 64.0;
 
 /// `values` (a `cols` × `rows` grid of `LAND_CELL` m samples) at (`x`, `z`) on the triangles the terrain draws them as
 /// (each cell split from its corner at (x, z + cell) to the one at (x + cell, z)), the edge's past the edge.
@@ -444,16 +442,6 @@ fn canonical_json(v: &Value) -> String {
         }
         other => js::stringify(other),
     }
-}
-
-/// The same road laid out again (not just another object of it): its middle, width, kind, ends and decks.
-fn same_road(a: &RoadPlan, b: &RoadPlan) -> bool {
-    a.width == b.width
-        && a.kind == b.kind
-        && a.ends == b.ends
-        && a.points == b.points
-        && a.bridge == b.bridge
-        && a.bridges.as_deref().unwrap_or(&[]) == b.bridges.as_deref().unwrap_or(&[])
 }
 
 /// A relief grid's checksum (for `LandscapeLayout::key`).
@@ -1200,113 +1188,6 @@ impl<'w> LandscapeLayout<'w> {
         self.measure_land(Some(rect));
         self.land_version += 1;
         out
-    }
-
-    /// Takes on `world`'s roads and junctions on this land: the surface is solved again for it, on the same land. Says
-    /// the samples to draw again, in blocks of `TAKEN_BLOCK` samples at most; none: nothing to draw.
-    pub fn take_roads(&mut self, world: &'w WorldStructure) -> Vec<LandRect> {
-        if self.surface.is_none() {
-            return Vec::new();
-        }
-        let before = self.laid_out;
-        if std::ptr::eq(world, before) {
-            return Vec::new();
-        }
-        let none = Vec::new();
-        let old = before
-            .meta
-            .as_ref()
-            .and_then(|m| m.roads.as_ref())
-            .unwrap_or(&none);
-        let now = world
-            .meta
-            .as_ref()
-            .and_then(|m| m.roads.as_ref())
-            .unwrap_or(&none);
-        if now == old
-            && junction_key(world.junctions.as_deref()) == junction_key(before.junctions.as_deref())
-        {
-            return Vec::new();
-        }
-        let drawn = self.terrain_field.clone();
-        self.laid_out = world;
-        let land = self
-            .surface
-            .take()
-            .map(|s| s.land)
-            .or(self.field_own.take());
-        self.adopt_land(land);
-        self.built_moved = true;
-        self.land_version += 1;
-        let Some(field) = self.height_field() else {
-            return Vec::new();
-        };
-        let (cols, rows) = (field.cols, field.rows);
-        let mut blocks: Vec<(f64, [f64; 4])> = Vec::new();
-        let mut take = |i0: f64, j0: f64, i1: f64, j1: f64| {
-            let (i0, j0, i1, j1) = (i0.max(0.0), j0.max(0.0), i1.min(cols), j1.min(rows));
-            let mut bj = (j0 / TAKEN_BLOCK).floor();
-            while bj * TAKEN_BLOCK < j1 {
-                let mut bi = (i0 / TAKEN_BLOCK).floor();
-                while bi * TAKEN_BLOCK < i1 {
-                    let r = [
-                        i0.max(bi * TAKEN_BLOCK),
-                        j0.max(bj * TAKEN_BLOCK),
-                        i1.min((bi + 1.0) * TAKEN_BLOCK),
-                        j1.min((bj + 1.0) * TAKEN_BLOCK),
-                    ];
-                    let key = bj * 65536.0 + bi;
-                    match blocks.iter_mut().find(|(k, _)| *k == key) {
-                        Some((_, b)) => {
-                            *b = [
-                                b[0].min(r[0]),
-                                b[1].min(r[1]),
-                                b[2].max(r[2]),
-                                b[3].max(r[3]),
-                            ]
-                        }
-                        None => blocks.push((key, r)),
-                    }
-                    bi += 1.0;
-                }
-                bj += 1.0;
-            }
-        };
-        match (&drawn, &self.terrain_field) {
-            (Some(dr), Some(t)) if dr.len() == t.len() => {
-                for k in 0..t.len() {
-                    if (f64::from(dr[k]) - f64::from(t[k])).abs() > 1e-3 {
-                        let (i, j) = (k as f64 % cols, (k as f64 / cols).floor());
-                        take(i, j, i + 1.0, j + 1.0);
-                    }
-                }
-            }
-            _ => take(0.0, 0.0, cols, rows),
-        }
-        let pad = 4.0;
-        for (i, r) in now.iter().enumerate() {
-            if i < old.len() && same_road(r, &old[i]) {
-                continue;
-            }
-            let xs = r.points.iter().map(|p| p[0]);
-            let zs = r.points.iter().map(|p| p[1]);
-            let (x0, x1) = xs.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| {
-                (a.min(v), b.max(v))
-            });
-            let (z0, z1) = zs.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| {
-                (a.min(v), b.max(v))
-            });
-            take(
-                (x0 / LAND_CELL).floor() - pad,
-                (z0 / LAND_CELL).floor() - pad,
-                (x1 / LAND_CELL).ceil() + pad,
-                (z1 / LAND_CELL).ceil() + pad,
-            );
-        }
-        blocks
-            .into_iter()
-            .map(|(_, [i0, j0, i1, j1])| LandRect { i0, j0, i1, j1 })
-            .collect()
     }
 
     /// An earth stroke done over the samples in `rect`, on a land its town follows: the land settled under what is

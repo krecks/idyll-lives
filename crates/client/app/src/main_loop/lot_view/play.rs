@@ -474,11 +474,6 @@ pub(super) fn deliver(
         }
         #[cfg(feature = "bench")]
         link.to_shell(&worker::ToShell::Hooks(HOOKS.map(String::from).to_vec()));
-        // (The Land tab's `__land` and the street's reads, `land.rs`.)
-        #[cfg(feature = "bench")]
-        link.to_shell(&worker::ToShell::Hooks(
-            super::land::HOOKS.map(String::from).to_vec(),
-        ));
         *game = Some(Play {
             land,
             walls: session.game.place.wall_mode,
@@ -1326,7 +1321,7 @@ impl LotView {
         stats["watching"] = g.session.game.live.watching.into();
         // (The lot's builds give the frame a turn between their pieces: the last build's.)
         stats["buildTurns"] = self.build_ms.1.into();
-        // (Whether the lot, the street or the plants are still being built: what `room.mjs` waits on.)
+        // (Whether the lot, the street or the plants are still being built: what a bench waits on.)
         stats["busy"] = self.busy().into();
         let (n, mean, most) = g.shows;
         stats["buildShows"] = serde_json::json!({ "count": n, "mean": mean, "most": most });
@@ -1372,22 +1367,6 @@ impl LotView {
     pub fn hook(&mut self, id: u32, name: &str, args: &str) -> bool {
         use client_game::state::{BuildTab, GameControls, GameMode};
         use serde_json::{Value, json};
-        #[cfg(feature = "bench")]
-        if super::land::HOOKS.contains(&name) && !self.hidden {
-            let Some(mut g) = self.game.take() else {
-                return false;
-            };
-            let args: Vec<serde_json::Value> = serde_json::from_str(args).unwrap_or_default();
-            if let Some(r) = self.land_hook(&mut g, id, name, &args) {
-                let (ok, json) = match r {
-                    Ok(v) => (true, v.to_string()),
-                    Err(why) => (false, why),
-                };
-                g.link.to_shell(&worker::ToShell::Answer { id, ok, json });
-            }
-            self.game = Some(g);
-            return true;
-        }
         if !HOOKS.contains(&name) || self.hidden {
             return false;
         }
@@ -1535,7 +1514,7 @@ impl LotView {
                     }
                     Ok(Value::Null)
                 }
-                // The game's camera posed (`__camera`, as `room.mjs` and `check.mjs` pose it): what it is then.
+                // The game's camera posed (`__camera`, as the bench tools pose it): what it is then.
                 "__camera" => {
                     if let Some(pose) = args.first().filter(|p| p.is_object()) {
                         // (The camera the player's: one watching on its own stops.)
@@ -1581,17 +1560,6 @@ impl LotView {
                         "grid": p.grid.is_some(), "leftDrag": p.left_drag, "keepHidden": p.keep_hidden,
                     })
                 })),
-                "__voices.stats" => Ok(g.voices.json(s, self.life.as_ref())),
-                "__voices.say" => {
-                    g.voices
-                        .asked
-                        .push((num(0).unwrap_or(-1.0), text(1).to_string()));
-                    Ok(Value::Null)
-                }
-                "__voices.stall" => {
-                    g.voices.stall = num(0).unwrap_or(0.0);
-                    Ok(Value::Null)
-                }
                 "__osw.visible" => {
                     s.visible(args.first().and_then(Value::as_bool).unwrap_or(true));
                     Ok(Value::Null)
@@ -1795,7 +1763,7 @@ impl LotView {
 /// `__osw.click`, `__osw.openMenu`, `__osw.visible`. The renderer's (`__renderer`, `__sims`, `__content`,
 /// `__places`...) are `crate::hooks`'.
 #[cfg(feature = "bench")]
-pub const HOOKS: [&str; 82] = [
+pub const HOOKS: [&str; 79] = [
     "__sims",
     "__cars",
     "__lights",
@@ -1842,9 +1810,6 @@ pub const HOOKS: [&str; 82] = [
     "__osw.sound",
     "__osw.mix",
     "__osw.soundOf",
-    "__voices.stats",
-    "__voices.say",
-    "__voices.stall",
     "__send",
     "__world",
     "__items",

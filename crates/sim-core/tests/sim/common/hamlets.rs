@@ -264,6 +264,37 @@ pub fn two_hamlets_with_parking(content: &str, seed: u64) -> Hamlets {
     )
 }
 
+/// Two hamlets 330 m apart along the country road, cars on the driveways, and a parking bay
+/// off the second hamlet's street by its park (`hamlets_with_parking`), free will off; and the
+/// park (plot).
+pub fn trip_world(seed: u64) -> (sim_core::World, Hamlets, u32) {
+    let content = super::content();
+    let h = hamlets_with_parking(
+        &content,
+        seed,
+        3,
+        &[Place { x: 0, z: 0 }, Place { x: 330, z: 60 }],
+        (512, 160),
+        Some(1),
+    );
+    let town: Value = serde_json::from_str(&with_cars(&h)).unwrap();
+    let park = h.plots[1]
+        .clone()
+        .find(|&p| town["plots"][p]["public"].as_bool() == Some(true))
+        .expect("a park in the second hamlet");
+    let mut w = sim_core::World::from_json(&content, &town.to_string(), seed as u32)
+        .expect("the town loads");
+    w.autonomy = false;
+    for hh in 0..w.households.len() as u32 {
+        w.apply(sim_core::Command::SetAutonomy {
+            enabled: false,
+            household: Some(hh),
+        })
+        .unwrap();
+    }
+    (w, h, park as u32)
+}
+
 /// `h` with a driveway in the front corner of every house's plot (the strip clear of the house
 /// layouts) and a car on each, every other one parked nose in.
 pub fn with_cars(h: &Hamlets) -> String {

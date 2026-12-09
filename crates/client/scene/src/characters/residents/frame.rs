@@ -1307,17 +1307,14 @@ impl<V: ResidentView> Characters<V> {
             shadows[m + 15] = 1.0;
             self.sims[i] = Some(rig);
         }
-        if !self.ghosts.is_empty() {
-            self.pose_ghosts(&mut set, count, dt, time);
-        }
-        self.face_detail(count + self.ghosts.len());
+        self.face_detail(count);
         let ring_t = if self.reduced_motion {
             0.0
         } else {
             now * 0.001
         };
         self.write_ring(ring_t);
-        for i in count + self.ghosts.len()..MAX_CHARACTERS {
+        for i in count..MAX_CHARACTERS {
             if self.visible[i] == 0 {
                 continue;
             }

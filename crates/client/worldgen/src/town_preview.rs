@@ -381,7 +381,7 @@ pub fn preview_world(
     }
 }
 
-/// The preview's `meta` (`TownMeta`, and a big world's land and areas as the town file carries them).
+/// The preview's `meta` (`WorldMeta`, and a big world's land and areas as the town file carries them).
 fn preview_meta(
     t: &Templates,
     town: &NeighbourhoodDraft,

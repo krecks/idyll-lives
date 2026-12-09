@@ -67,22 +67,3 @@ pub fn town_key(world: &WorldStructure, roads: &str) -> String {
     ]
     .join("|")
 }
-
-/// What a town's lots with a look are drawn closed from (`lotLookBuilding`): their looks, their places' hours and the flats
-/// on them, and on a land it follows the surface's roads (as the road mesh is keyed: `road_key`).
-pub fn looks_key(world: &WorldStructure, surface: Option<&BuiltSurface>) -> String {
-    let meta = world.meta.as_ref();
-    let hours: Vec<_> = meta
-        .and_then(|m| m.places.as_ref())
-        .into_iter()
-        .flatten()
-        .map(|p| json!(p.hours))
-        .collect();
-    let flats: Vec<_> = world.flats.iter().flatten().map(|f| json!(f.of)).collect();
-    let text = stringify(&json!([
-        hours,
-        meta.and_then(|m| m.lot_looks.as_ref()),
-        flats
-    ]));
-    format!("{}|{}", hash_string(&text, FNV_OFFSET), sig(surface))
-}

@@ -12,6 +12,7 @@
 //! the land as drawn (`LandView::survey`), and the land is drawn from the editor's field from then on.
 
 use super::land_view::LandView;
+use super::stage::{CLICK_PX, PAN_RATE, TILT_PX, TILT_RATE, TURN_PX, TURN_RATE, ZOOM_PX, key_move};
 use client_base::render_types::ShotFrame;
 use client_game::menu::{MenuScene, Shot, TownLook};
 use client_logic::land_tools::{BrushState, brush_of, cursor_of, start_brush};
@@ -23,43 +24,6 @@ use client_worldgen::land_brush::{LandTool, aim_of};
 use client_worldgen::land_edit::{Generated, LandEditor, built_of};
 use client_worldgen::town_types::NeighbourhoodDraft;
 
-/// How far (radians) a CSS px of a drag turns the camera across, and tilts it.
-const TURN_PX: f64 = 0.006;
-const TILT_PX: f64 = 0.005;
-/// Held keys: the pan (a share of the camera's distance a second), the turn and the tilt (radians a second).
-const PAN_RATE: f64 = 0.9;
-const TURN_RATE: f64 = 1.4;
-const TILT_RATE: f64 = 0.9;
-/// The wheel's zoom: `exp(-deltaY · ZOOM_PX)`.
-const ZOOM_PX: f64 = 0.0015;
-/// A press that moves further than this (CSS px, across plus down) is a drag.
-const CLICK_PX: f64 = 5.0;
-
-/// The camera's keys (by `KeyboardEvent.code`): pan right and forward, turn, tilt.
-fn key_move(code: &str) -> Option<[f64; 4]> {
-    Some(match code {
-        "KeyW" | "ArrowUp" => [0.0, 1.0, 0.0, 0.0],
-        "KeyS" | "ArrowDown" => [0.0, -1.0, 0.0, 0.0],
-        "KeyA" | "ArrowLeft" => [-1.0, 0.0, 0.0, 0.0],
-        "KeyD" | "ArrowRight" => [1.0, 0.0, 0.0, 0.0],
-        "KeyQ" => [0.0, 0.0, 1.0, 0.0],
-        "KeyE" => [0.0, 0.0, -1.0, 0.0],
-        "KeyR" => [0.0, 0.0, 0.0, -1.0],
-        "KeyF" => [0.0, 0.0, 0.0, 1.0],
-        _ => return None,
-    })
-}
-
-/// A tool by the name the tools spell it with.
-#[cfg(feature = "bench")]
-pub fn tool_named(name: &str) -> Option<LandTool> {
-    client_logic::land_tools::LAND_GROUPS
-        .iter()
-        .flat_map(|g| g.tools)
-        .map(|t| t.id)
-        .find(|t| t.name() == name)
-}
-
 #[derive(Clone, Copy, PartialEq)]
 enum Drag {
     Orbit,
@@ -70,20 +34,6 @@ enum Drag {
 
 /// A change of the land to draw: its samples, and whether it is a stroke's whole change.
 type Change = (LandRect, bool);
-
-/// A stroke scripted by `__land.stroke` (bench builds): its hook call, points, the frames' times, the stamps' times.
-#[cfg(feature = "bench")]
-struct Script {
-    id: u32,
-    brush: client_worldgen::land_brush::Brush,
-    points: Vec<[f64; 2]>,
-    next: usize,
-    frames: Vec<f64>,
-    stamps: Vec<f64>,
-    last: f64,
-    /// Seconds between the points, if the call gave them (else each frame's own, as the player's brush).
-    dt: Option<f64>,
-}
 
 /// The stage of steps 1 and 2 (see the file's comment).
 pub struct LandStage {
@@ -117,14 +67,6 @@ pub struct LandStage {
     pub tick: u64,
     /// The land's key on screen when last looked at.
     shown_was: Option<String>,
-    #[cfg(feature = "bench")]
-    script: Option<Script>,
-    /// `__landDebug.settled()` calls waiting for the land to be drawn whole.
-    #[cfg(feature = "bench")]
-    settling: Vec<u32>,
-    /// A scripted stroke's answer, to go.
-    #[cfg(feature = "bench")]
-    pending_answer: Option<(u32, serde_json::Value)>,
 }
 
 impl LandStage {
@@ -153,12 +95,6 @@ impl LandStage {
             ghost: String::new(),
             tick: 0,
             shown_was: None,
-            #[cfg(feature = "bench")]
-            script: None,
-            #[cfg(feature = "bench")]
-            settling: Vec::new(),
-            #[cfg(feature = "bench")]
-            pending_answer: None,
         }
     }
 
@@ -571,19 +507,6 @@ impl LandStage {
         }
     }
 
-    /// The camera panned by (`dx`, `dz`) m and zoomed by `factor` (`__land.pan`, `__land.zoom`).
-    #[cfg(feature = "bench")]
-    pub fn pan_zoom(&mut self, dx: f64, dz: f64, factor: f64) {
-        if let Some(rig) = &mut self.view.rig {
-            if dx != 0.0 || dz != 0.0 {
-                rig.pan(dx, dz);
-            }
-            if factor != 1.0 {
-                rig.nudge(0.0, factor, 0.0);
-            }
-        }
-    }
-
     /// How far the camera is from what it looks at (m).
     #[cfg(feature = "bench")]
     pub fn distance(&self) -> Option<f64> {
@@ -613,11 +536,6 @@ impl LandStage {
             self.step(client_web::worker::now());
             self.show_ghost();
         }
-        #[cfg(feature = "bench")]
-        let scripted =
-            self.script_frame(now) || !self.settling.is_empty() || self.pending_answer.is_some();
-        #[cfg(not(feature = "bench"))]
-        let scripted = false;
         // The land's changes drawn: taken whole (surveyed; the editor's land on screen again, back from step 2), else
         // each stamp's and stroke's. (Only on the editor's land: another one shown has its own.)
         let shown = self.view.shown().map(String::from);
@@ -625,7 +543,6 @@ impl LandStage {
             self.whole |= shown.is_some() && shown == self.editor_of;
             self.shown_was = shown.clone();
         }
-        let drawing = client_web::worker::now();
         if let Some(e) = self
             .editor
             .as_ref()
@@ -643,13 +560,6 @@ impl LandStage {
                 }
             }
         }
-        // (A scripted stroke's stamp is timed with its land drawn again.)
-        #[cfg(feature = "bench")]
-        if let Some(last) = self.script.as_mut().and_then(|s| s.stamps.last_mut()) {
-            *last += client_web::worker::now() - drawing;
-        }
-        #[cfg(not(feature = "bench"))]
-        let _ = drawing;
         self.view.reduced_motion = reduced;
         let mut more = self.view.frame(now, renderer, pipelines, shading);
         let Some(world) = self.view.world() else {
@@ -700,10 +610,7 @@ impl LandStage {
                 f64::signum(tilt) * f64::from(tilt != 0.0) * TILT_RATE * dt,
             );
         }
-        more |= !self.keys.is_empty()
-            || !self.scene.settled(now)
-            || self.stroke_at.is_some()
-            || scripted;
+        more |= !self.keys.is_empty() || !self.scene.settled(now) || self.stroke_at.is_some();
         more
     }
 
@@ -716,197 +623,3 @@ impl LandStage {
         self.view.draw_top(frame, top)
     }
 }
-
-/// `__land` and `__landDebug` (bench builds): scripted strokes through the same editor and drawing as
-/// the player's, and the land read at a point.
-#[cfg(feature = "bench")]
-mod hooks {
-    use super::{LandStage, Script, tool_named};
-    use client_web::worker::{Link, ToShell};
-    use client_worldgen::land_brush::Brush;
-    use serde_json::{Value, json};
-
-    /// The hooks' names, put up with the stage.
-    pub const NAMES: [&str; 17] = [
-        "__land.stroke",
-        "__land.undo",
-        "__land.redo",
-        "__land.stats",
-        "__land.pick",
-        "__land.free",
-        "__land.heightAt",
-        "__land.refusal",
-        "__land.nearestRoad",
-        "__land.wet",
-        "__land.findFree",
-        "__land.findWater",
-        "__land.pan",
-        "__land.zoom",
-        "__land.simWet",
-        "__land.sample",
-        "__landDebug.settled",
-    ];
-
-    fn answer(link: &Link, id: u32, r: Result<Value, String>) {
-        let (ok, json) = match r {
-            Ok(v) => (true, v.to_string()),
-            Err(why) => (false, why),
-        };
-        link.to_shell(&ToShell::Answer { id, ok, json });
-    }
-
-    impl LandStage {
-        /// A `__land` call: answered now, or (a stroke, `settled`) once done. False: not one of them.
-        pub fn hook(&mut self, id: u32, name: &str, args: &str, link: &Link) -> bool {
-            if !NAMES.contains(&name) {
-                return false;
-            }
-            let args: Vec<Value> = serde_json::from_str(args).unwrap_or_default();
-            let num = |i: usize| args.get(i).and_then(Value::as_f64);
-            let r = match name {
-                "__land.pick" => Ok(json!(
-                    self.pick(num(0).unwrap_or(0.0), num(1).unwrap_or(0.0))
-                        .map(|p| json!({ "x": p[0], "z": p[2] }))
-                )),
-                "__land.pan" => {
-                    self.pan_zoom(num(0).unwrap_or(0.0), num(1).unwrap_or(0.0), 1.0);
-                    Ok(Value::Null)
-                }
-                "__land.zoom" => {
-                    self.pan_zoom(0.0, 0.0, num(0).unwrap_or(1.0));
-                    Ok(Value::Null)
-                }
-                "__land.refusal" | "__land.simWet" => Ok(Value::Null),
-                "__landDebug.settled" => {
-                    self.settling.push(id);
-                    return true;
-                }
-                _ if self.editor.is_none() => Err("no land to shape yet".into()),
-                "__land.undo" => {
-                    self.undo();
-                    Ok(self.stats())
-                }
-                "__land.redo" => {
-                    self.redo();
-                    Ok(self.stats())
-                }
-                "__land.stats" => Ok(self.stats()),
-                "__land.stroke" => {
-                    let Some(tool) = args.first().and_then(Value::as_str).and_then(tool_named)
-                    else {
-                        answer(link, id, Err("no such tool".into()));
-                        return true;
-                    };
-                    let points: Vec<[f64; 2]> = args
-                        .get(1)
-                        .and_then(Value::as_array)
-                        .map(|a| {
-                            a.iter()
-                                .filter_map(|p| Some([p.get(0)?.as_f64()?, p.get(1)?.as_f64()?]))
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    if points.is_empty() {
-                        answer(link, id, Err("no points".into()));
-                        return true;
-                    }
-                    let (strength, height) = (num(3).unwrap_or(0.5), num(4));
-                    self.script = Some(Script {
-                        id,
-                        brush: Brush {
-                            tool,
-                            radius: num(2).unwrap_or(10.0),
-                            strength,
-                            height,
-                        },
-                        points,
-                        next: 0,
-                        frames: Vec::new(),
-                        stamps: Vec::new(),
-                        last: f64::NAN,
-                        dt: num(5),
-                    });
-                    return true;
-                }
-                _ => {
-                    let e = self.editor.as_ref().expect("there");
-                    super::super::land_hooks::read(e, name, &args)
-                }
-            };
-            answer(link, id, r);
-            true
-        }
-
-        /// The editor's stacks, the world's size, what has changed (`stats`).
-        fn stats(&self) -> Value {
-            let Some(e) = &self.editor else {
-                return Value::Null;
-            };
-            let s = e.stats();
-            let c = e.changed();
-            json!({ "undo": s.undo, "redo": s.redo, "bytes": s.bytes, "edited": s.edited, "cols": e.land.cols,
-                "rows": e.land.rows, "changed": { "heights": c.heights, "water": c.water, "cover": c.cover } })
-        }
-
-        /// The scripted stroke's frame: its next point stamped (the first begins it), its frame's and stamps' times;
-        /// answered once the last is in and the stroke ended. Whether one is under way.
-        pub(super) fn script_frame(&mut self, now: f64) -> bool {
-            let Some(s) = &mut self.script else {
-                return false;
-            };
-            let Some(e) = &mut self.editor else {
-                return false;
-            };
-            let t = client_web::worker::now();
-            if s.next == 0 {
-                if let Some(rect) = e.begin(s.brush, s.points[0][0], s.points[0][1]) {
-                    self.changes.push((rect, false));
-                }
-            } else if s.next < s.points.len() {
-                s.frames.push(now - s.last);
-                let dt = s.dt.unwrap_or(((now - s.last) / 1000.0).min(0.1));
-                let [x, z] = s.points[s.next];
-                if let Some(rect) = e.move_to(x, z, dt) {
-                    self.changes.push((rect, false));
-                }
-            } else {
-                // (The frame after the last point: the stroke ended.)
-                s.frames.push(now - s.last);
-                let patch = e.end().and_then(|id| e.patch(id)).map(|p| p.rect);
-                if let Some(rect) = patch {
-                    self.changes.push((rect, true));
-                }
-                self.tick += 1;
-                let s = self.script.take().expect("there");
-                self.pending_answer = Some((
-                    s.id,
-                    json!({ "changed": patch.is_some(),
-                    "rect": patch.map(|r| json!({ "i0": r.i0, "j0": r.j0, "i1": r.i1, "j1": r.j1 })),
-                    "hint": e.hint, "refused": null, "frames": s.frames, "stamps": s.stamps }),
-                ));
-                return true;
-            }
-            s.next += 1;
-            s.last = now;
-            // (The stamp's own time, its drawing counted where it is drawn: `frame`'s `stamped`.)
-            s.stamps.push(client_web::worker::now() - t);
-            true
-        }
-    }
-
-    impl LandStage {
-        /// Answers what waits: a scripted stroke done, `settled` once the land is drawn whole.
-        pub fn answer_waiting(&mut self, link: &Link) {
-            if let Some((id, v)) = self.pending_answer.take() {
-                answer(link, id, Ok(v));
-            }
-            if !self.settling.is_empty() && !self.view.busy() && self.changes.is_empty() {
-                for id in std::mem::take(&mut self.settling) {
-                    answer(link, id, Ok(Value::Null));
-                }
-            }
-        }
-    }
-}
-#[cfg(feature = "bench")]
-pub use hooks::NAMES as HOOKS;

@@ -18,7 +18,7 @@ use client_scene::characters::residents::{CharacterFiles, Characters};
 use std::rc::Rc;
 use std::sync::OnceLock;
 use std::task::{Context, Poll, Waker};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 pub(crate) fn block_on<F: Future>(f: F) -> F::Output {
     let mut f = std::pin::pin!(f);
@@ -149,13 +149,7 @@ pub(crate) fn bench(w: u32, h: u32) -> Option<Bench> {
     let (set, fill) = Set::start(&renderer.gpu, &layouts, key, How::default());
     pollster::block_on(fill);
     let content = Rc::new(Content::new(client_base::testing::merged_content()).unwrap());
-    let mut chars = Characters::new(
-        View::default(),
-        assets(),
-        Some(content.clone()),
-        false,
-        false,
-    );
+    let mut chars = Characters::new(View::default(), assets(), Some(content.clone()), false);
     assert!(block_on(chars.init(&mut Public)), "the shipped set");
     let sun = SunShadow::new(
         &renderer.gpu,
@@ -306,75 +300,6 @@ fn portraits_draw_into_the_atlas() {
         assert!((0.25..0.9).contains(&cover), "covered {cover}");
     }
     assert_eq!(b.work.atlas.get(&keys[1]), cells[1].1);
-}
-
-/// 118 portraits in 2.6 s at most (the time after the portraits' work of commit dc4883c41),
-/// frames paced at 60 Hz, each waited for on the GPU. `cargo test --release -p client-render --lib
-/// preview::tests::measure -- --ignored --nocapture`.
-#[test]
-#[ignore]
-fn measure() {
-    let Some(mut b) = bench(1920, 1080) else {
-        return;
-    };
-    let looks: Vec<Look> = (0..118).map(look).collect();
-    let t0 = since_start();
-    for l in &looks {
-        b.work
-            .queue
-            .request(&look_key(l, Shading::Soft), l, Priority::Now, None);
-    }
-    let (mut answered, mut frames, mut worst, mut builds) = (0, 0, 0.0f64, 0.0);
-    let mut drawn_frames = Vec::new();
-    while answered < looks.len() && since_start() - t0 < 20_000.0 {
-        let start = since_start();
-        if let Some(bu) = b.studio.want_build() {
-            let t = since_start();
-            b.studio.built(block_on(bu.run(&mut Public)));
-            builds += since_start() - t;
-        }
-        let f0 = since_start();
-        let n = b.refresh(start);
-        let _ = b
-            .renderer
-            .gpu
-            .device
-            .poll(wgpu::PollType::wait_indefinitely());
-        let ms = since_start() - f0;
-        if n > 0 {
-            worst = worst.max(ms);
-            drawn_frames.push((n, ms));
-        }
-        answered += b.work.queue.answers().len();
-        frames += 1;
-        let left = 1000.0 / 60.0 - (since_start() - start);
-        if left > 0.0 {
-            std::thread::sleep(Duration::from_secs_f64(left / 1000.0));
-        }
-    }
-    let total = since_start() - t0;
-    let pixels = b.atlas();
-    let a = &b.work.atlas;
-    save("portraits-118", a.px * a.cols, a.px * a.rows, &pixels);
-    let per: f64 = drawn_frames.iter().map(|d| d.1).sum::<f64>() / f64::from(b.work.drawn.max(1));
-    println!(
-        "118 portraits: {total:.0} ms, {frames} frames ({} drawing), builds {builds:.0} ms, a portrait {per:.2} ms \
-         (thread and GPU), the worst drawing frame {worst:.1} ms, drawing {:.0} ms on the thread, the atlas {:.1} MB",
-        drawn_frames.len(),
-        b.work.ms,
-        b.work.atlas.bytes() as f64 / 1e6,
-    );
-    let shown: Vec<String> = drawn_frames
-        .iter()
-        .map(|(n, ms)| format!("{n}:{ms:.1}"))
-        .collect();
-    println!("frames drawing (portraits:ms): {}", shown.join(" "));
-    println!(
-        "the job on the thread at most {:.1} ms a frame, its posing at most {:.1} ms",
-        b.work.worst, b.work.worst_pose
-    );
-    assert_eq!(answered, looks.len());
-    assert!(total <= 2600.0, "{total} ms");
 }
 
 /// The item studio on a renderer: its sun's map made once, its atlas and job.

@@ -40,9 +40,7 @@ fn a_lonely_housemate_calls_another_over() {
             z: spot[1],
         })
         .unwrap();
-        for _ in 0..sim_core::TICKS_PER_SECOND * 10 {
-            w.tick_once();
-        }
+        common::ticks(&mut w, u64::from(sim_core::TICKS_PER_SECOND) * 10);
         let p = w.sims[b].pos;
         there = (p[0] - spot[0]).hypot(p[1] - spot[1]) < 0.3 && w.within_earshot(w.sims[a].pos, p);
         if there {
@@ -54,12 +52,7 @@ fn a_lonely_housemate_calls_another_over() {
         let n = w.content.needs.len();
         w.sims[i].needs[..n].fill(1.0);
     }
-    let social = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "social")
-        .unwrap();
+    let social = common::need(&w, "social");
     w.sims[a].needs[social] = 0.05;
     for x in (0..w.sims.len()).filter(|&x| x != a && x != b) {
         *w.relationships.get_mut(a, x) = Default::default();
@@ -154,12 +147,7 @@ fn someone_on_the_sofa_stays_sitting_when_called_and_is_walked_over_to() {
         }
     }
     assert!(there, "A found nowhere to stand within earshot of the sofa");
-    let social = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "social")
-        .unwrap();
+    let social = common::need(&w, "social");
     let n = w.content.needs.len();
     w.sims[a].needs[..n].fill(1.0);
     w.sims[a].needs[social] = 0.05;

@@ -5,20 +5,9 @@ use crate::open_draft::OpenWorldDraft;
 use crate::roads_basics::Pt;
 use client_base::household_types::HouseholdDraft;
 use client_base::js::Record;
-use client_base::protocol_town::{
-    CentreInfo, LandscapeParams, LotLook, PavedPiece, RoadPlan, TownArea, TownPlace, WorldLook,
-    WorldOptions, WorldSize, WorldZone,
-};
-use serde::{Deserialize, Deserializer, Serialize};
-use std::collections::BTreeMap;
+use client_base::protocol_town::{LandscapeParams, LotLook, RoadPlan, WorldOptions, WorldSize};
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-
-/// `Option<Option<T>>` for a field that may be missing, `null` or a value.
-fn nullable<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
-    d: D,
-) -> Result<Option<Option<T>>, D::Error> {
-    Option::<T>::deserialize(d).map(Some)
-}
 
 pub type Wall = [f64; 4];
 
@@ -508,7 +497,7 @@ pub struct NeighbourhoodDraft {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorldInfo {
-    /// Its place (`WorldKind`); a classic world's kind, or an older draft's (`LEGACY_KINDS`).
+    /// Its place (`WorldKind`), or a classic world's kind.
     pub kind: String,
     /// How big the world is (always `big`; missing in drafts from older code).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -524,61 +513,6 @@ pub struct WorldInfo {
     /// Its town was laid on a land the player shaped (`WorldLook.shaped`); always `true` when present.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shaped: Option<bool>,
-}
-
-/// `TownMeta.kind`: always `town`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum TownKind {
-    Town,
-}
-
-/// Presentation data the renderer reads back from the world (it survives save/load).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TownMeta {
-    pub kind: TownKind,
-    pub name: String,
-    /// Older towns' straight streets (newer ones have `roads`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub streets: Option<Vec<Rect>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub roads: Option<Vec<RoadPlan>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub greens: Option<Vec<Vec<Pt>>>,
-    pub paths: Vec<Rect>,
-    /// Each plot's `Facing`, by plot index (missing in older saves: worked out from the streets).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub facing: Option<Vec<Facing>>,
-    pub seed: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub world: Option<WorldLook>,
-    /// The menus' preview only (`previewWorld`): the plot drawn as the player's house. `Some(None)`: `null`.
-    #[serde(
-        default,
-        deserialize_with = "nullable",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub home: Option<Option<f64>>,
-    /// See `WorldMeta.gardenFences`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub garden_fences: Option<bool>,
-    /// Big worlds.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub zones: Option<Vec<WorldZone>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pads: Option<BTreeMap<u32, f64>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub areas: Option<Vec<TownArea>>,
-    /// The living town: the places, the main towns' centres and the lots' paved ground.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub places: Option<Vec<TownPlace>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub paving: Option<Vec<PavedPiece>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub centre: Option<Vec<CentreInfo>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lot_looks: Option<BTreeMap<u32, LotLook>>,
 }
 
 /// What `slotDims` reads of a plot (`Pick<PlotSlot, 'lot' | 'w' | 'd'>`): a slot or an unplaced lot.
@@ -789,9 +723,5 @@ mod tests {
         let text = serde_json::to_string(&s).unwrap();
         assert!(text.contains("\"facing\":3") && text.contains("\"lot\":\"terrace\""));
         assert_eq!(serde_json::from_str::<PlotSlot>(&text).unwrap(), s);
-        let meta: TownMeta = serde_json::from_str(r#"{"kind":"town","name":"A","paths":[{"x":1,"z":2,"w":3,"d":4}],"facing":[0,2],"seed":7,"home":null}"#).unwrap();
-        assert_eq!(meta.home, Some(None));
-        let again = serde_json::to_string(&meta).unwrap();
-        assert_eq!(serde_json::from_str::<TownMeta>(&again).unwrap(), meta);
     }
 }

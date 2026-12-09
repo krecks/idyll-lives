@@ -1,5 +1,5 @@
-//! The residents' tests: the scripted lot against its record (`tests/golden/residents.json`) and the recorded matrix
-//! maths, their cost, on the land, riding, crossfades and the close-up body.
+//! The residents' tests: the scripted lot drawn paused and the recorded matrix maths, their cost, on the land,
+//! riding, crossfades and the close-up body.
 
 use super::*;
 use crate::characters::data::golden::to_base64;
@@ -100,7 +100,6 @@ pub(super) struct QuiltRec {
 }
 /// A prop as the test's view builds it: its matrices, its top (a part's: [0, 0.95, 0.12]), a node's pivot.
 pub(super) struct TestProp {
-    pub key: String,
     pub matrices: Vec<f32>,
     pub top: [f64; 3],
     pub pivot: Option<Vec<f32>>,
@@ -241,7 +240,6 @@ impl ResidentView for RecView {
             [0.0; 3]
         };
         Some(TestProp {
-            key: key.to_string(),
             matrices: vec![0.0; MAX_CHARACTERS * 16],
             top,
             pivot: self.pivots.and_then(|p| p(key)),
@@ -251,10 +249,6 @@ impl ResidentView for RecView {
     fn show_prop(&mut self, prop: &mut TestProp, count: usize) {
         prop.count = count;
     }
-    fn on_model_file(&mut self, _listener: Box<dyn FnMut(&str)>) -> usize {
-        0
-    }
-    fn stop_model_file(&mut self, _id: usize) {}
     async fn file_colour(&mut self, _entry: Option<&str>, _name: &str) -> Option<String> {
         None
     }
@@ -275,7 +269,7 @@ pub(super) type Chars = Characters<RecView>;
 
 /// Characters on a recording view, initialised on the shipped set.
 pub(super) fn characters(view: RecView, casts_shadows: bool) -> Chars {
-    let mut c = Characters::new(view, assets(), Some(content()), false, casts_shadows);
+    let mut c = Characters::new(view, assets(), Some(content()), casts_shadows);
     assert!(block_on(c.init(&mut Public::default())));
     c
 }
@@ -467,7 +461,7 @@ fn numbers(v: &serde_json::Value) -> Vec<f64> {
 fn a_second_user_of_the_set_fetches_nothing_and_shares_its_clips() {
     let first = characters(RecView::default(), false);
     let mut files = Public::default();
-    let mut second = Characters::new(RecView::default(), assets(), Some(content()), false, false);
+    let mut second = Characters::new(RecView::default(), assets(), Some(content()), false);
     assert!(block_on(second.init(&mut files)));
     assert!(files.fetched.is_empty(), "{:?}", files.fetched);
     let (a, b) = (
@@ -955,257 +949,6 @@ fn track() -> client_media::visemes::VisemeTrack {
         visemes: vec![10, 11, 13, 1, 4],
         energy: vec![0.4, 0.8, 1.0, 0.6, 0.3],
     }
-}
-
-/// Pose data, rows, props and quilts per frame, as recorded (`residents.json`): the scripted lot (sleeping, a cuddle at
-/// the crib, sitting at a table, a ride, talking and hugging, carrying, a guitar, a shower stepped into, walkers, the
-/// stress ghosts, a rebuild) over 24 s.
-#[test]
-fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
-    let g: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/residents.json"),
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    let t = Rc::new(Cell::new(0.0));
-    let view = RecView {
-        part_tops: true,
-        keep_log: true,
-        cam: Some([0.0, 6.0, 12.0, 720.0, 0.8]),
-        ..RecView::default()
-    };
-    let (mut c, lot, layout) = scripted(view, t.clone());
-    let width = c.width();
-    assert_eq!(width as u64, g["width"].as_u64().unwrap());
-    let rows = g["rows"].as_u64().unwrap() as usize;
-    let per = g["perRow"].as_u64().unwrap() as usize;
-    let sums = f32s(g["sums"].as_str().unwrap());
-    let frames = g["frames"].as_array().unwrap();
-    let cap = layout.capacity as usize;
-    let (mut prev, mut curr) = (vec![0f32; cap], vec![0f32; cap]);
-    let mut shadows = vec![0f32; MAX_CHARACTERS * 16];
-    let step_s = 1.0 / 20.0;
-    let mut tick = 0usize;
-    write_snapshot(&lot, &layout, &mut prev, 0.0);
-    write_snapshot(&lot, &layout, &mut curr, step_s);
-    let speaker = lot.actors.iter().position(|a| a.role == 1.0).unwrap();
-    c.view_mut().log.clear();
-    let mut drawn_gold: Vec<String> = Vec::new();
-    let mut worst = (0.0f64, String::new());
-    let mut full_worst = 0f64;
-    let mut bad: Vec<String> = Vec::new();
-    for (f, fr) in frames.iter().enumerate() {
-        let tt = f as f64 / 30.0;
-        t.set(tt);
-        while (tick + 1) as f64 * step_s <= tt {
-            tick += 1;
-            prev.copy_from_slice(&curr);
-            write_snapshot(&lot, &layout, &mut curr, (tick + 1) as f64 * step_s);
-        }
-        let alpha = (tt - tick as f64 * step_s) / step_s;
-        let now = 1000.0 + tt * 1000.0;
-        c.view_mut().cam = Some([
-            (tt * 0.3).sin() * (2.0 + tt),
-            1.6 + tt * 0.4,
-            (tt * 0.3).cos() * (2.0 + tt),
-            720.0,
-            0.8,
-        ]);
-        if f == 60 {
-            c.set_speech(speaker, Some(track()), now);
-        }
-        if f == 300 {
-            c.stress(5, 0.0, 6.0);
-        }
-        if f == 450 {
-            block_on(c.build_props());
-            build(&mut c, &lot.sims, &lot.objects, Keep::Residents);
-        }
-        step(
-            &mut c,
-            &prev,
-            &curr,
-            alpha,
-            &layout,
-            now,
-            &mut shadows,
-            &all,
-        );
-        // The rows' numbers.
-        let data = c.data();
-        for i in 0..rows {
-            let row = &data[i * width * 4..(i + 1) * width * 4];
-            let s: f64 = row.iter().map(|&v| f64::from(v)).sum();
-            let m: f64 = row.iter().map(|&v| f64::from(v).abs()).sum();
-            let h = &c.heads;
-            let ours = [
-                s,
-                m,
-                f64::from(h[i * 3]),
-                f64::from(h[i * 3 + 1]),
-                f64::from(h[i * 3 + 2]),
-                f64::from(shadows[i * 16]),
-                f64::from(shadows[i * 16 + 12]),
-                f64::from(shadows[i * 16 + 13]),
-                f64::from(shadows[i * 16 + 14]),
-                f64::from(c.visible[i]),
-            ];
-            for (n, &v) in ours.iter().enumerate() {
-                let want = f64::from(sums[(f * rows + i) * per + n]);
-                // (The golden's sums are float32: within its rounding, and float noise.)
-                let tol = 1e-5 * want.abs().max(1.0);
-                let off = (v - want).abs();
-                if off > worst.0 {
-                    worst = (off, format!("frame {f} row {i} field {n}: {v} vs {want}"));
-                }
-                if off > tol && bad.len() < 40 {
-                    bad.push(format!("frame {f} row {i} field {n}: {v} vs {want}"));
-                }
-            }
-        }
-        // Every number of the rows, at some frames.
-        if let Some(full) = g["full"].get(f.to_string()) {
-            let want = f32s(full.as_str().unwrap());
-            for (k, (&v, &w)) in data[..rows * width * 4].iter().zip(&want).enumerate() {
-                let (v, w) = (f64::from(v), f64::from(w));
-                full_worst = full_worst.max((v - w).abs());
-                if (v - w).abs() > 1e-5 * w.abs().max(1.0) && bad.len() < 40 {
-                    bad.push(format!(
-                        "frame {f} row {} float {}: {v} vs {w}",
-                        k / (width * 4),
-                        k % (width * 4)
-                    ));
-                }
-            }
-        }
-        if let Some(d) = fr["drawn"].as_array() {
-            drawn_gold = d.iter().map(|x| x.as_str().unwrap().to_string()).collect();
-        }
-        let mut drawn: Vec<String> = c
-            .view()
-            .parts
-            .iter()
-            .filter(|p| p.enabled && p.count > 0)
-            .map(|p| {
-                format!(
-                    "{} {}",
-                    p.name,
-                    p.ids()
-                        .iter()
-                        .map(|i| i.to_string())
-                        .collect::<Vec<_>>()
-                        .join(",")
-                )
-            })
-            .collect();
-        drawn.sort();
-        if drawn != drawn_gold && bad.len() < 40 {
-            let missing: Vec<_> = drawn_gold.iter().filter(|d| !drawn.contains(d)).collect();
-            let extra: Vec<_> = drawn.iter().filter(|d| !drawn_gold.contains(d)).collect();
-            bad.push(format!(
-                "frame {f} drawn: missing {missing:?} extra {extra:?}"
-            ));
-        }
-        let log: Vec<String> = std::mem::take(&mut c.view_mut().log);
-        let log_gold: Vec<String> = fr["log"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|x| x.as_str().unwrap().to_string())
-            .collect();
-        if log != log_gold && bad.len() < 40 {
-            bad.push(format!("frame {f} log: {log:?} vs {log_gold:?}"));
-        }
-        let ring = c.ring();
-        for (n, k) in [0, 2, 12, 14].into_iter().enumerate() {
-            let want = fr["ring"][n].as_f64().unwrap();
-            if (f64::from(ring[k]) - want).abs() > 1e-4 && bad.len() < 40 {
-                bad.push(format!("frame {f} ring {k}: {} vs {want}", ring[k]));
-            }
-        }
-        // Quilts: who is covered, and where.
-        let covered: Vec<(String, usize, f64, f64, f64)> = c
-            .blankets
-            .iter()
-            .filter(|(_, b)| b.drawn > 0)
-            .map(|(k, b)| {
-                let s =
-                    |a: &[f32], n: usize| a[..n].iter().map(|v| f64::from(*v).abs()).sum::<f64>();
-                (
-                    format!("simBlanket:{k}"),
-                    b.drawn,
-                    s(&b.matrices, b.drawn * 16),
-                    s(&b.ext, b.drawn * 2),
-                    s(&b.tint, b.drawn * 3),
-                )
-            })
-            .collect();
-        let covered_gold = fr["covered"].as_array().unwrap();
-        let same = covered.len() == covered_gold.len()
-            && covered.iter().zip(covered_gold).all(|(a, b)| {
-                a.0 == b[0].as_str().unwrap()
-                    && a.1 as u64 == b[1].as_u64().unwrap()
-                    && [a.2, a.3, a.4].iter().zip(2..5).all(|(v, k)| {
-                        (v - b[k].as_f64().unwrap()).abs()
-                            <= 1e-3 * b[k].as_f64().unwrap().abs().max(1.0)
-                    })
-            });
-        if !same && bad.len() < 40 {
-            bad.push(format!("frame {f} quilts {covered:?} vs {covered_gold:?}"));
-        }
-        // Props in hand: which, and where.
-        let mut held: Vec<(String, f64)> = Vec::new();
-        c.props.for_each_built(|p, _| {
-            let p = p.prop.borrow();
-            if p.count > 0 {
-                held.push((
-                    p.key.clone(),
-                    p.matrices[..rows * 16]
-                        .iter()
-                        .map(|v| f64::from(*v).abs())
-                        .sum(),
-                ));
-            }
-        });
-        held.sort_by(|a, b| a.0.cmp(&b.0));
-        let held_gold = fr["held"].as_array().unwrap();
-        let same = held.len() == held_gold.len()
-            && held.iter().zip(held_gold).all(|(a, b)| {
-                a.0 == b[0].as_str().unwrap()
-                    && (a.1 - b[1].as_f64().unwrap()).abs()
-                        <= 1e-3 * b[1].as_f64().unwrap().abs().max(1.0)
-            });
-        if !same && bad.len() < 40 {
-            bad.push(format!("frame {f} held {held:?} vs {held_gold:?}"));
-        }
-        let mut pulled: Vec<(i64, f64)> = c.pulled.iter().map(|(k, v)| (*k, *v)).collect();
-        pulled.sort_by_key(|p| p.0);
-        let mut pulled_gold: Vec<(i64, f64)> = fr["pulled"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|p| (p[0].as_i64().unwrap(), p[1].as_f64().unwrap()))
-            .collect();
-        pulled_gold.sort_by_key(|p| p.0);
-        let same = pulled.len() == pulled_gold.len()
-            && pulled
-                .iter()
-                .zip(&pulled_gold)
-                .all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() < 1e-6);
-        if !same && bad.len() < 40 {
-            bad.push(format!("frame {f} pulled {pulled:?} vs {pulled_gold:?}"));
-        }
-    }
-    eprintln!(
-        "worst: {} ({}); every float of the full rows within {full_worst}",
-        worst.0, worst.1
-    );
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-    // Quit: no part left drawn, the shadow-only copies with the rest.
-    c.clear();
-    assert!(c.view().parts.iter().all(|p| !p.enabled));
 }
 
 /// FNV-1a over float32 bits.

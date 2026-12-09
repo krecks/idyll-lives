@@ -10,8 +10,8 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 default = ["entries"]
-# The module's own entries (`ml_main`, `ml_page_main`): off where another module links the services (the client),
-# so they and the runtime behind them stay out of it.
+# The module's own entry (`ml_main`): off where another module links the services (the client),
+# so it and the runtime behind it stay out of it.
 entries = []
 
 [dependencies]
@@ -26,7 +26,7 @@ wasm-bindgen = "=0.2.130"
 serde.workspace = true
 serde_json.workspace = true
 
-# As client-render: WebGPU only on the web, the patched copy (OD-3; `subgroups` reductions).
+# As client-render: WebGPU only on the web.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 client-web = { path = "../web" }
 # The bench pages and ML worker entry (spike/web.rs): fetch, streams, workers, messages.

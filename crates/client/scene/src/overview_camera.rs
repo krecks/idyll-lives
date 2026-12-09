@@ -226,20 +226,6 @@ impl OverviewCamera {
         }
     }
 
-    /// Copies the camera's pose (entering the overview from the game).
-    pub fn sync_from_camera(&mut self) {
-        let c = &self.camera;
-        self.cur = Pose {
-            alpha: c.alpha,
-            beta: c.beta,
-            radius: c.radius,
-            tx: c.target.x,
-            tz: c.target.z,
-            ox: c.target_screen_offset.x,
-            oy: c.target_screen_offset.y,
-        };
-    }
-
     pub fn set_viewport(&mut self, width: f64, height: f64) {
         if width == self.view_w && height == self.view_h {
             return;

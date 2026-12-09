@@ -2,6 +2,7 @@
 //! turn a face, smear a material), that it reaches its count and gives the same mesh twice; and the committed
 //! models whose far versions are their model decimated, held to the rule for a decimated far version: the size, the floor, the count and how far the new
 //! surface is from the old far file's.
+use crate::common::closed;
 use artkit::family::{Family, Model, build_model};
 use artkit::far::{self, Surface};
 use artkit::materials::{Finish, Finishes, Mat};
@@ -182,24 +183,6 @@ fn bytes(mesh: &Mesh) -> Vec<u8> {
         out.extend(b.to_le_bytes());
     }
     out
-}
-
-/// Whether every edge of the mesh has two faces that run it opposite ways: a closed surface, wound one way.
-fn closed(mesh: &Mesh) -> bool {
-    let mut runs: BTreeMap<(u32, u32), (u32, u32)> = BTreeMap::new();
-    for f in 0..mesh.faces.len() {
-        let c = mesh.corners(f);
-        for i in 0..c.len() {
-            let (a, b) = (c[i], c[(i + 1) % c.len()]);
-            let e = runs.entry(edge(a, b)).or_default();
-            if a < b {
-                e.0 += 1;
-            } else {
-                e.1 += 1;
-            }
-        }
-    }
-    !runs.is_empty() && runs.values().all(|&r| r == (1, 1))
 }
 
 fn free(mesh: &Mesh) -> Vec<bool> {

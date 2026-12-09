@@ -265,12 +265,6 @@ impl super::LotView {
         self.drafted
     }
 
-    /// A draft on screen whose game's town is not yet in, or a town being taken on in place.
-    #[cfg(feature = "bench")]
-    pub fn stage_behind(&self) -> bool {
-        self.drafted || self.relay || self.relaying.is_some() || self.stage_draft.is_some()
-    }
-
     /// New game's stage's lots laid otherwise than its simulation has them (step 5's empty lot, a garden of
     /// another size), all of them (none: the simulation's town): taken on in place at the next frame as an edited town
     /// is (`relay_town`: the lots' ground, the street's chunks there and the lawn drawn again, the camera kept).
@@ -1205,16 +1199,11 @@ mod tests {
             )
             .expect("walls"),
         );
-        let empty: client_base::protocol_world::WorldStructure = serde_json::from_value(json!({
-            "version": 0, "lotVersion": 0, "mode": "living", "width": 100, "depth": 100, "objects": [], "sims": [],
-            "households": [], "exits": [], "rooms": [], "walls": [], "openings": [],
+        let empty = client_base::testing::world(json!({
+            "width": 100, "depth": 100,
             "plots": [{ "id": 0, "name": "", "x": 0, "z": 0, "w": 12, "d": 10, "public": false, "entry": null,
-                "house": null }],
-            "meshes": { "walls": { "positions": [], "normals": [], "uvs": [], "indices": [] },
-                "wallsLow": { "positions": [], "normals": [], "uvs": [], "indices": [] },
-                "floors": { "positions": [], "normals": [], "uvs": [], "indices": [] } }
-        }))
-        .expect("a lot laid alone");
+                "house": null }]
+        }));
         let w = spliced(&base, &[(0, Rc::new(empty))]);
         assert_eq!(w.walls.len(), 1);
         assert_eq!(w.walls[0].x, 24.0);

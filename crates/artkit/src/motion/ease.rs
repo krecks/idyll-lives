@@ -12,8 +12,6 @@ pub enum Ease {
     Out,
     In,
     InOut,
-    /// A snap off, a long glide in (a drawer let run).
-    ExpoOut,
     /// Past the end and back: a door swung open, settling.
     BackOut,
     /// Dropping onto the end and bouncing (a lid let fall).

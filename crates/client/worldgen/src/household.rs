@@ -1225,7 +1225,7 @@ mod golden {
             check.canon(&format!("look {seed} stages"), &stages, &g["stages"]);
             parents.push(look);
         }
-        check.done("households");
+        check.done();
     }
 
     #[test]

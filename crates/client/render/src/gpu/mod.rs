@@ -271,26 +271,6 @@ mod tests {
     use super::measure::tests::{ball, renderer};
     use super::*;
 
-    /// `bytes` bytes of `buffer` from `offset`, read back.
-    fn read(gpu: &Gpu, buffer: &wgpu::Buffer, offset: u64, bytes: u64) -> Vec<u8> {
-        let staging = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: bytes,
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let mut encoder = gpu.device.create_command_encoder(&Default::default());
-        encoder.copy_buffer_to_buffer(buffer, offset, &staging, 0, bytes);
-        gpu.queue.submit([encoder.finish()]);
-        staging.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
-        staging
-            .slice(..)
-            .get_mapped_range()
-            .expect("mapped")
-            .to_vec()
-    }
-
     /// The cull run once for `views` outside a frame, and its lists read back.
     fn culled(gpu: &Gpu, core: &mut Core, views: &[View]) -> (Vec<u32>, Vec<u32>) {
         core.upload(&gpu.device, views, |buffer, offset, data| {
@@ -465,10 +445,9 @@ mod tests {
         // What was there is in the new buffer too.
         let row = *meshes.row(b);
         let first = u64::from(row.first_index) * 4;
-        let back = read(gpu, &meshes.indices.buffer, first, i.len() as u64 * 4);
+        let back = gpu.read_buffer(&meshes.indices.buffer, first, i.len() as u64 * 4);
         assert_eq!(back, bytemuck::cast_slice::<u32, u8>(&i));
-        let back = read(
-            gpu,
+        let back = gpu.read_buffer(
             &meshes.vertices.buffer,
             u64::from(row.base_vertex) * 32,
             v.len() as u64 * 32,

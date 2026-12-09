@@ -30,11 +30,7 @@ const HIGH_CHAIR: u32 = 2;
 /// themselves; Bea in her crib.
 fn home(town: &str, hour: f32) -> World {
     let mut w = World::from_json(&common::content(), town, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     common::run_to(&mut w, 1, hour);
     let n = w.content.needs.len();
     for s in &mut w.sims {
@@ -74,20 +70,10 @@ fn until(
 #[test]
 fn by_day_the_baby_is_carried_to_the_high_chair_fed_there_and_carried_back() {
     let mut w = home(HOME, 10.0);
-    let hunger = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "hunger")
-        .unwrap();
+    let hunger = common::need(&w, "hunger");
     w.sims[1].needs[hunger] = 0.2;
     let feed = interaction(&w, CRIB, "feed");
-    w.apply(Command::Use {
-        sim: 0,
-        object: CRIB,
-        interaction: feed,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, CRIB, feed);
 
     // Over to the crib, Bea lifted out and carried in Ada's arms, going where she goes.
     let (mut lifted, mut carried_with) = (false, 0);
@@ -172,20 +158,10 @@ fn by_day_the_baby_is_carried_to_the_high_chair_fed_there_and_carried_back() {
 #[test]
 fn at_night_the_feed_stays_at_the_crib() {
     let mut w = home(HOME, 23.0);
-    let hunger = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "hunger")
-        .unwrap();
+    let hunger = common::need(&w, "hunger");
     w.sims[1].needs[hunger] = 0.2;
     let feed = interaction(&w, CRIB, "feed");
-    w.apply(Command::Use {
-        sim: 0,
-        object: CRIB,
-        interaction: feed,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, CRIB, feed);
     let fed = until(
         &mut w,
         30,
@@ -205,12 +181,7 @@ fn with_no_high_chair_the_feed_is_at_the_crib() {
     let town = HOME.replace(r#"{"def":"highChair","x":8,"z":5,"rot":2},"#, "");
     let mut w = home(&town, 10.0);
     let feed = interaction(&w, CRIB, "feed");
-    w.apply(Command::Use {
-        sim: 0,
-        object: CRIB,
-        interaction: feed,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, CRIB, feed);
     assert!(
         until(
             &mut w,
@@ -225,20 +196,10 @@ fn with_no_high_chair_the_feed_is_at_the_crib() {
 #[test]
 fn the_baby_is_changed_at_the_changing_table() {
     let mut w = home(HOME, 10.0);
-    let bladder = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "bladder")
-        .unwrap();
+    let bladder = common::need(&w, "bladder");
     w.sims[1].needs[bladder] = 0.1;
     let change = interaction(&w, CRIB, "change");
-    w.apply(Command::Use {
-        sim: 0,
-        object: CRIB,
-        interaction: change,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, CRIB, change);
     assert!(
         until(
             &mut w,
@@ -262,12 +223,7 @@ fn the_baby_is_changed_at_the_changing_table() {
 fn a_baby_put_down_anywhere_else_is_back_in_the_crib() {
     let mut w = home(HOME, 10.0);
     let feed = interaction(&w, CRIB, "feed");
-    w.apply(Command::Use {
-        sim: 0,
-        object: CRIB,
-        interaction: feed,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, CRIB, feed);
     assert!(
         until(&mut w, 30, |_| {}, |w| w.sims[1].carried_by == Some(0)),
         "carried"
@@ -285,18 +241,9 @@ fn a_baby_put_down_anywhere_else_is_back_in_the_crib() {
 #[test]
 fn left_to_herself_a_parent_feeds_the_hungry_baby_at_the_high_chair() {
     let mut w = home(HOME, 10.0);
-    let hunger = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "hunger")
-        .unwrap();
+    let hunger = common::need(&w, "hunger");
     w.sims[1].needs[hunger] = 0.15;
-    w.apply(Command::SetAutonomy {
-        enabled: true,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, true);
     assert!(
         until(&mut w, 60, |_| {}, |w| using(w, 0, HIGH_CHAIR, "feed")),
         "fed at the high chair"
@@ -312,12 +259,7 @@ fn left_to_herself_a_parent_feeds_the_hungry_baby_at_the_high_chair() {
 fn a_baby_left_in_the_high_chair_is_back_in_the_crib_when_its_time_is_up() {
     let mut w = home(HOME, 10.0);
     let feed = interaction(&w, CRIB, "feed");
-    w.apply(Command::Use {
-        sim: 0,
-        object: CRIB,
-        interaction: feed,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, CRIB, feed);
     assert!(
         until(&mut w, 30, |_| {}, |w| using(w, 1, HIGH_CHAIR, "sit")),
         "in the high chair"
@@ -342,12 +284,7 @@ fn a_baby_left_in_the_high_chair_is_back_in_the_crib_when_its_time_is_up() {
 fn a_baby_in_the_high_chair_saved_and_loaded_is_back_in_the_crib_or_the_chair() {
     let mut w = home(HOME, 10.0);
     let feed = interaction(&w, CRIB, "feed");
-    w.apply(Command::Use {
-        sim: 0,
-        object: CRIB,
-        interaction: feed,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, CRIB, feed);
     for done in [
         |w: &World| w.sims[1].carried_by.is_some(),
         |w: &World| using(w, 1, HIGH_CHAIR, "sit"),

@@ -90,7 +90,7 @@ part of its own (two draws):
   screen (`laptop_screen`, dark glass lit a cool white while the laptop is used, `screen`, `#A9C8E8`) and on the
   base a keyboard and a touchpad.
 
-In play (`check.mjs play --state review-stage --objects kettle,breadBin,laptopClosed --use all`, headless WebGPU) each
+In play (`cargo webbench check play --state review-stage --objects kettle,breadBin,laptopClosed --use all`, headless WebGPU) each
 clip played with its use at the counter. The play runner sets the laptop down at rot 0 whatever way the counter
 faces, so its screen faced along the counter there; set down facing the one using it (as the house generator does,
 about the way its host faces) the screen faces them.

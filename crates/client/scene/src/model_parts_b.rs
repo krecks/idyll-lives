@@ -2,17 +2,14 @@
 
 use client_base::assets_types::{PartShape, PrimitivePart};
 use client_base::js;
-use client_base::noise::smoothstep;
 
 use crate::math::{
     Mat4, compose, identity, invert, multiply, quat_from_euler, rotation_x, rotation_y, scaling,
     transform_normal, transform_point, translation,
 };
-use crate::model_entry::{Align, ExtraShapes, MaterialOverride, MirrorSide, Resize};
+use crate::model_entry::{Align, MaterialOverride, MirrorSide};
 use crate::model_parts_a::{
-    Floats, VData, bake_data, blob_data, capsule_data, compute_normals, cylinder_data, has_uvs,
-    lathe_data, normalize3, push_tri, rounded_box_data, sphere_data, torus_data, transform_data,
-    transpose,
+    Floats, VData, compute_normals, has_uvs, normalize3, push_tri, transform_data, transpose,
 };
 
 /// Rounds a matrix to 32 bits (the game's matrices are 32-bit).
@@ -22,18 +19,8 @@ fn round32(m: &mut [f64]) {
     }
 }
 
-/// JavaScript's `x || 1` for a length.
-fn or_one(x: f64) -> f64 {
-    if x == 0.0 || x.is_nan() { 1.0 } else { x }
-}
-
-/// `Math.hypot(x, y, z)`.
-fn hypot3(x: f64, y: f64, z: f64) -> f64 {
-    libm::hypot(libm::hypot(x, y), z)
-}
-
 /// World-aligned planar UVs (metres) by dominant normal axis, so textures keep their scale.
-pub fn box_project_uvs(data: &mut VData) {
+pub(crate) fn box_project_uvs(data: &mut VData) {
     let Some(nor) = &data.normals else { return };
     let pos = &data.positions;
     let n = pos.len() / 3 * 2;
@@ -62,34 +49,6 @@ pub fn box_project_uvs(data: &mut VData) {
     data.uvs = Some(uvs);
 }
 
-// ---- primitive parts ----------------------------------------------------------------
-
-/// A part's shape including the two beyond the manifest schema (`torus` and `lathe`, see `ExtraShapes`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PartShapeX {
-    Box,
-    Cylinder,
-    Cone,
-    Sphere,
-    Capsule,
-    Blob,
-    Torus,
-    Lathe,
-}
-
-impl From<PartShape> for PartShapeX {
-    fn from(s: PartShape) -> Self {
-        match s {
-            PartShape::Box => PartShapeX::Box,
-            PartShape::Cylinder => PartShapeX::Cylinder,
-            PartShape::Cone => PartShapeX::Cone,
-            PartShape::Sphere => PartShapeX::Sphere,
-            PartShape::Capsule => PartShapeX::Capsule,
-            PartShape::Blob => PartShapeX::Blob,
-        }
-    }
-}
-
 /// A part's turn (`rotate`, degrees about x, y, z) as Euler angles (`quatFromEuler`).
 fn part_turn(p: &PrimitivePart) -> [f64; 4] {
     let r = p.rotate.unwrap_or([0.0, 0.0, 0.0]);
@@ -97,119 +56,11 @@ fn part_turn(p: &PrimitivePart) -> [f64; 4] {
     quat_from_euler(rx, ry, rz)
 }
 
-/// A primitive part's geometry in model space, sized, turned and placed, with box-projected UVs and
-/// its colour (sRGB) per vertex, `alpha` the vertex alpha (the plain finish's roughness and
-/// metalness, `encodeFinish`). `lod` 1 is the coarser one for far copies; `index` seeds a blob's lumps.
-///
-/// `shape` is the part's shape (`PartShapeX::from(p.shape)`, or `Torus` / `Lathe`, which the manifest schema
-/// lacks) and `ext` its `ExtraShapes` (a lathe's profile).
-pub fn part_data(
-    p: &PrimitivePart,
-    shape: PartShapeX,
-    ext: &ExtraShapes,
-    lod: u8,
-    index: f64,
-    alpha: f64,
-) -> VData {
-    let [sx, sy, sz] = p.size;
-    let lo = lod == 1;
-    let mut scale = [1.0, 1.0, 1.0];
-    let mut shade = false;
-    let seg = |lo_n: f64, hi_n: f64| p.segments.unwrap_or(if lo { lo_n } else { hi_n });
-    let mut data = match shape {
-        PartShapeX::Torus => {
-            // size: [outer diameter x, tube thickness, outer diameter z].
-            scale = [1.0, 1.0, sz / sx];
-            torus_data((sx - sy).max(1e-3), sy, seg(12.0, 24.0))
-        }
-        PartShapeX::Lathe => {
-            scale = [sx, sy, sz];
-            let default = [[0.0, -0.5], [0.5, -0.5], [0.5, 0.5], [0.0, 0.5]];
-            lathe_data(ext.profile.as_deref().unwrap_or(&default), seg(12.0, 24.0))
-        }
-        PartShapeX::Cylinder | PartShapeX::Cone => {
-            let cone = shape == PartShapeX::Cone;
-            let top = if cone {
-                p.taper.unwrap_or(0.0)
-            } else {
-                p.taper.unwrap_or(1.0)
-            };
-            scale = [sx, 1.0, sz];
-            cylinder_data(sy, top, 1.0, seg(8.0, if cone { 16.0 } else { 20.0 }))
-        }
-        PartShapeX::Sphere => sphere_data(sx, sy, sz, seg(6.0, 12.0)),
-        PartShapeX::Capsule => {
-            scale = [1.0, 1.0, sz / sx];
-            capsule_data(sy, sx / 2.0, 16.0, 6.0)
-        }
-        PartShapeX::Blob => {
-            // Fake ambient occlusion: undersides and the inner canopy are darker.
-            shade = true;
-            blob_data(
-                sx,
-                sy,
-                sz,
-                p.noise.unwrap_or(0.18),
-                seg(1.0, 2.0),
-                index * 7.31 + sx * 3.7,
-            )
-        }
-        PartShapeX::Box => {
-            let r = p
-                .radius
-                .unwrap_or_else(|| (0.012f64).min(sx.min(sy).min(sz) * 0.25));
-            rounded_box_data(sx, sy, sz, if lo { 0.0 } else { r })
-        }
-    };
-    let q = if p.rotate.is_some() {
-        part_turn(p)
-    } else {
-        [0.0, 0.0, 0.0, 1.0]
-    };
-    let mut m = [0.0f64; 16];
-    compose(
-        scale[0], scale[1], scale[2], &q, p.at[0], p.at[1], p.at[2], &mut m,
-    );
-    round32(&mut m);
-    bake_data(&mut data, &m);
-    box_project_uvs(&mut data);
-
-    let [cr, cg, cb] = hex_color(&p.color);
-    let count = data.positions.len() / 3;
-    let mut colors = vec![0.0f32; count * 4];
-    let positions = &data.positions;
-    for i in 0..count {
-        let mut k = 1.0;
-        if shade {
-            // Use the direction from the part centre (not the bumpy normal) for smooth occlusion.
-            let dx = (positions.get(i * 3) - p.at[0]) / (sx / 2.0);
-            let dy = (positions.get(i * 3 + 1) - p.at[1]) / (sy / 2.0);
-            let dz = (positions.get(i * 3 + 2) - p.at[2]) / (sz / 2.0);
-            let len = or_one(hypot3(dx, dy, dz));
-            // (the shade depends on ny only)
-            k = 0.55 + 0.45 * smoothstep(-0.7, 0.75, dy / len);
-        }
-        colors[i * 4] = (cr * k) as f32;
-        colors[i * 4 + 1] = (cg * k) as f32;
-        colors[i * 4 + 2] = (cb * k) as f32;
-        colors[i * 4 + 3] = alpha as f32;
-    }
-    data.colors = Some(Floats::F32(colors));
-    data
-}
-
 /// The box (`lo`, `hi`: corners along x, y, z) of a mesh's positions.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DataBox {
     pub lo: [f64; 3],
     pub hi: [f64; 3],
-}
-
-/// A part's bounds in model space (`lo`, `hi`: along x, y, z) as it is drawn: the box of the mesh
-/// `partData` makes for it at `lod` 0 (`index` seeds a blob's lumps), so a round or turned part is
-/// bounded by its own vertices, never bigger or smaller than its mesh.
-pub fn part_box(p: &PrimitivePart, shape: PartShapeX, ext: &ExtraShapes, index: f64) -> DataBox {
-    data_box(&part_data(p, shape, ext, 0, index, 1.0).positions)
 }
 
 /// A mirror's reflecting face in model space: `matrix` takes the unit square (or, `round`, the
@@ -367,126 +218,6 @@ pub fn file_mirror(data: &VData, b: &DataBox, side: MirrorSide) -> MirrorFace {
 }
 
 // ---- resizing and fitting -----------------------------------------------------------
-
-/// Share of a model's height above which everything rises with it (seats, tops, backs; sim-core `Top::of`).
-const RISE_FROM: f64 = 0.4;
-/// Along the floor: the band at each edge (m, at most this share of half the width) that moves with the edge unstretched.
-const EDGE_BAND: f64 = 0.35;
-const EDGE_SHARE: f64 = 0.4;
-
-/// Whether `resize` changes a model of `from` tiles.
-pub fn resizes(from: [f64; 2], resize: &Resize) -> bool {
-    resize.size[0] != from[0]
-        || resize.size[1] != from[1]
-        || (resize.tall != 0.0 && !resize.tall.is_nan())
-}
-
-/// A map of one axis: where a point goes, or its slope there.
-pub type AxisFn = Box<dyn Fn(f64) -> f64>;
-
-/// The result of `resize_maps`: per axis (x, y, z) where a point goes (`maps`) and its slope there (`slopes`).
-pub struct ResizeMaps {
-    pub maps: Vec<AxisFn>,
-    pub slopes: Vec<AxisFn>,
-    pub span: f64,
-}
-
-/// `Math.sign`.
-fn sign_of(v: f64) -> f64 {
-    if v > 0.0 {
-        1.0
-    } else if v < 0.0 {
-        -1.0
-    } else {
-        v
-    }
-}
-
-/// The resizing of a model of `from` tiles whose height runs from `bottom` to `top`, as a map per
-/// axis (x, y, z) of where a point goes, and its slope there (how much the axis stretches).
-pub fn resize_maps(from: [f64; 2], resize: &Resize, bottom: f64, top: f64) -> ResizeMaps {
-    let [tw, td] = resize.size;
-    let dy = resize.tall / 100.0;
-    let span = (top - bottom).max(1e-3);
-    let ceiling = resize.ceiling.unwrap_or(false);
-    // Upward (or, from the ceiling, downward): what lies past the line moves by `dy`.
-    let line = if ceiling {
-        top - RISE_FROM * span
-    } else {
-        bottom + RISE_FROM * span
-    };
-    let lift = move |v: f64| {
-        if ceiling {
-            if v < line { v - dy } else { v }
-        } else if v > line {
-            v + dy
-        } else {
-            v
-        }
-    };
-    // Along the floor: a band at each edge moves with it; the middle scales to fill.
-    let across = |half: f64, half2: f64| -> (AxisFn, AxisFn) {
-        let band = EDGE_BAND.min(EDGE_SHARE * half);
-        let band2 = band.min(EDGE_SHARE * half2);
-        let inner = half - band;
-        let inner2 = half2 - band2;
-        let map = move |v: f64| {
-            let a = v.abs();
-            let mapped = if a <= inner {
-                (a * inner2) / inner.max(1e-6)
-            } else {
-                inner2 + ((a - inner) * band2) / band
-            };
-            sign_of(v) * mapped
-        };
-        let slope = move |v: f64| {
-            if v.abs() <= inner {
-                inner2 / inner.max(1e-6)
-            } else {
-                band2 / band
-            }
-        };
-        (Box::new(map), Box::new(slope))
-    };
-    let (xm, xs) = across(from[0] / 2.0, tw / 2.0);
-    let (zm, zs) = across(from[1] / 2.0, td / 2.0);
-    ResizeMaps {
-        maps: vec![xm, Box::new(lift), zm],
-        slopes: vec![xs, Box::new(|_| 1.0), zs],
-        span,
-    }
-}
-
-/// Geometry resized by `resizeMaps`, point by point: the edges move out keeping their thickness, the
-/// middle stretches, and what lies above the rise line rises (a triangle across it stretches).
-/// Normals follow the stretch.
-pub fn resize_data(
-    positions: &mut Floats,
-    mut normals: Option<&mut Floats>,
-    maps: &[AxisFn],
-    slopes: &[AxisFn],
-) {
-    let mut i = 0;
-    while i < positions.len() {
-        let (x, y, z) = (positions.get(i), positions.get(i + 1), positions.get(i + 2));
-        if let Some(nor) = normals.as_deref_mut() {
-            // A normal scales by the inverse of the stretch.
-            let n = [
-                nor.get(i) / slopes[0](x),
-                nor.get(i + 1) / slopes[1](y),
-                nor.get(i + 2) / slopes[2](z),
-            ];
-            let l = or_one(hypot3(n[0], n[1], n[2]));
-            for k in 0..3 {
-                nor.set(i + k, n[k] / l);
-            }
-        }
-        positions.set(i, maps[0](x));
-        positions.set(i + 1, maps[1](y));
-        positions.set(i + 2, maps[2](z));
-        i += 3;
-    }
-}
 
 /// The box (`lo`, `hi`: corners along x, y, z) of `positions`.
 pub fn data_box(positions: &Floats) -> DataBox {
@@ -719,127 +450,6 @@ pub fn hex_color(hex: &str) -> [f64; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::Value;
-
-    fn b64(s: &str) -> Vec<u8> {
-        let val = |c: u8| match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' => 62,
-            _ => 63,
-        } as u32;
-        let mut out = Vec::new();
-        let mut acc = 0u32;
-        let mut bits = 0;
-        for c in s.bytes().filter(|&c| c != b'=') {
-            acc = (acc << 6) | val(c);
-            bits += 6;
-            if bits >= 8 {
-                bits -= 8;
-                out.push(((acc >> bits) & 0xff) as u8);
-            }
-        }
-        out
-    }
-
-    /// A recorded run of numbers (`{ f32 }`, `{ f64 }`, `{ u32 }` base64, or a plain array).
-    fn numbers(n: &Value) -> Vec<f64> {
-        if let Some(a) = n.as_array() {
-            return a.iter().map(|x| x.as_f64().unwrap()).collect();
-        }
-        if let Some(s) = n.get("f32") {
-            return b64(s.as_str().unwrap())
-                .chunks(4)
-                .map(|c| f32::from_le_bytes(c.try_into().unwrap()) as f64)
-                .collect();
-        }
-        if let Some(s) = n.get("f64") {
-            return b64(s.as_str().unwrap())
-                .chunks(8)
-                .map(|c| f64::from_le_bytes(c.try_into().unwrap()))
-                .collect();
-        }
-        b64(n["u32"].as_str().unwrap())
-            .chunks(4)
-            .map(|c| u32::from_le_bytes(c.try_into().unwrap()) as f64)
-            .collect()
-    }
-
-    fn close(a: Option<&[f64]>, b: Option<&[f64]>) {
-        assert_eq!(a.map(|x| x.len()), b.map(|x| x.len()));
-        let (Some(a), Some(b)) = (a, b) else { return };
-        let worst = a
-            .iter()
-            .zip(b)
-            .fold(0.0f64, |w, (x, y)| w.max((x - y).abs()));
-        assert!(worst < 1e-5, "worst {worst}");
-    }
-
-    fn fixture() -> Value {
-        serde_json::from_str(include_str!("../tests/golden/recorded/modelParts.json")).unwrap()
-    }
-
-    /// The part of a fixture case, with its shape (the manifest's lacks `torus` and `lathe`) and extras.
-    fn part_of(v: &Value) -> (PrimitivePart, PartShapeX, ExtraShapes) {
-        let shape = match v["shape"].as_str().unwrap() {
-            "box" => PartShapeX::Box,
-            "cylinder" => PartShapeX::Cylinder,
-            "cone" => PartShapeX::Cone,
-            "sphere" => PartShapeX::Sphere,
-            "capsule" => PartShapeX::Capsule,
-            "blob" => PartShapeX::Blob,
-            "torus" => PartShapeX::Torus,
-            _ => PartShapeX::Lathe,
-        };
-        let mut plain = v.clone();
-        if matches!(shape, PartShapeX::Torus | PartShapeX::Lathe) {
-            plain["shape"] = Value::from("box");
-        }
-        (
-            serde_json::from_value(plain).unwrap(),
-            shape,
-            serde_json::from_value(v.clone()).unwrap(),
-        )
-    }
-
-    #[test]
-    fn primitive_parts_match_the_recorded_ones() {
-        let f = fixture();
-        for p in f["parts"].as_array().unwrap() {
-            let (part, shape, ext) = part_of(&p["part"]);
-            let lod = p["lod"].as_u64().unwrap() as u8;
-            let ours = part_data(
-                &part,
-                shape,
-                &ext,
-                lod,
-                p["index"].as_f64().unwrap(),
-                p["alpha"].as_f64().unwrap(),
-            );
-            let or = |k: &str| (!p[k].is_null()).then(|| numbers(&p[k]));
-            let get = |x: &Option<Floats>| x.as_ref().map(|x| x.to_vec());
-            close(Some(&ours.positions.to_vec()), or("positions").as_deref());
-            close(get(&ours.normals).as_deref(), or("normals").as_deref());
-            close(get(&ours.uvs).as_deref(), or("uvs").as_deref());
-            close(get(&ours.colors).as_deref(), or("colors").as_deref());
-            let want: Vec<u32> = numbers(&p["indices"]).iter().map(|&x| x as u32).collect();
-            assert_eq!(ours.indices, want);
-        }
-    }
-
-    #[test]
-    fn mirror_faces() {
-        let f = fixture();
-        let mirrors = f["mirrors"].as_array().unwrap();
-        assert_eq!(mirrors.len(), 5);
-        for m in mirrors {
-            let part: PrimitivePart = serde_json::from_value(m["part"].clone()).unwrap();
-            let ours = mirror_surface(&part);
-            assert_eq!(ours.round, m["round"].as_bool().unwrap());
-            close(Some(&ours.matrix), Some(&numbers(&m["matrix"])));
-        }
-    }
 
     #[test]
     fn hex_colours_and_what_is_black() {
@@ -851,6 +461,101 @@ mod tests {
         );
         for black in ["ff8000", "#fff", "#00000000", "#ééé"] {
             assert_eq!(hex_color(black), [0.0; 3]);
+        }
+    }
+
+    #[test]
+    fn a_turned_mirrors_face_is_its_wide_sides_a_hair_out_of_its_thin_one() {
+        // 1 m wide, 0.8 high, 4 cm thick along z, turned a quarter about y: the thin side looks along x
+        let part: PrimitivePart = serde_json::from_value(serde_json::json!({
+            "shape": "box", "size": [1.0, 0.8, 0.04], "at": [2.0, 1.0, 3.0], "color": "#ffffff",
+            "rotate": [0.0, 90.0, 0.0]
+        }))
+        .unwrap();
+        let face = mirror_surface(&part);
+        assert!(!face.round);
+        let m = &face.matrix;
+        let o = crate::math::transform_point(m, 0.0, 0.0, 0.0);
+        let at = |x, y, z| {
+            let p = crate::math::transform_point(m, x, y, z);
+            [p[0] - o[0], p[1] - o[1], p[2] - o[2]]
+        };
+        // the unit square's sides: 1 m along z, 0.8 m up; its normal (+z) a unit along x, pointing out of the part
+        let (u, v, n) = (at(1.0, 0.0, 0.0), at(0.0, 1.0, 0.0), at(0.0, 0.0, 1.0));
+        let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-5);
+        assert!(
+            near(u, [0.0, 0.0, u[2]]) && (u[2].abs() - 1.0).abs() < 1e-5,
+            "{u:?}"
+        );
+        assert!(near(v, [0.0, 0.8, 0.0]), "{v:?}");
+        assert!(
+            near(n, [n[0], 0.0, 0.0]) && (n[0].abs() - 1.0).abs() < 1e-5,
+            "{n:?}"
+        );
+        let out = [(o[0] - 2.0) / n[0], o[1] - 1.0, o[2] - 3.0];
+        assert!(near(out, [0.022, 0.0, 0.0]), "{o:?}");
+        // a round mirror's disc lies across its axis (y), on its top
+        let disc: PrimitivePart = serde_json::from_value(serde_json::json!({
+            "shape": "cylinder", "size": [0.6, 0.02, 0.6], "at": [0.0, 1.0, 0.0], "color": "#ffffff"
+        }))
+        .unwrap();
+        let face = mirror_surface(&disc);
+        let o = crate::math::transform_point(&face.matrix, 0.0, 0.0, 0.0);
+        let n = crate::math::transform_point(&face.matrix, 0.0, 0.0, 1.0);
+        assert!(
+            face.round && near(o, [0.0, 1.012, 0.0]) && near(n, [0.0, 2.012, 0.0]),
+            "{o:?} {n:?}"
+        );
+    }
+
+    #[test]
+    fn a_box_without_uvs_gets_each_faces_own_size_in_metres() {
+        // 2 x 1 x 0.5 m, four corners a face with its normal, restyled without UVs of its own
+        let half = [1.0, 0.5, 0.25];
+        let (mut positions, mut normals, mut indices) = (Vec::new(), Vec::new(), Vec::new());
+        for k in 0..3 {
+            for s in [-1.0, 1.0] {
+                let n = positions.len() as u32 / 3;
+                for (da, db) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                    let mut p = [0.0; 3];
+                    p[k] = s * half[k];
+                    p[(k + 1) % 3] = da * half[(k + 1) % 3];
+                    p[(k + 2) % 3] = db * half[(k + 2) % 3];
+                    positions.extend(p);
+                    normals.extend(unit(k, s));
+                }
+                indices.extend([n, n + 1, n + 2, n, n + 2, n + 3]);
+            }
+        }
+        let data = VData {
+            positions: Floats::F64(positions),
+            normals: Some(Floats::F64(normals)),
+            uvs: None,
+            colors: None,
+            tangents: None,
+            indices,
+        };
+        let out = restyled_data(
+            &data,
+            [1.0; 3],
+            &MaterialOverride::default(),
+            1.0,
+            None,
+            false,
+        );
+        let uvs = out.uvs.unwrap().to_vec();
+        // a face across x spans z and y, across y x and z, across z x and y
+        let sizes = [[0.5, 1.0], [2.0, 0.5], [2.0, 1.0]];
+        for face in 0..6 {
+            let span = |c: usize| {
+                let t = (0..4).map(|i| uvs[(face * 4 + i) * 2 + c]);
+                t.clone().fold(f64::MIN, f64::max) - t.fold(f64::MAX, f64::min)
+            };
+            let want = sizes[face / 2];
+            assert!(
+                (span(0) - want[0]).abs() < 1e-6 && (span(1) - want[1]).abs() < 1e-6,
+                "face {face}"
+            );
         }
     }
 }

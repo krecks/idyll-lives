@@ -263,15 +263,6 @@ pub fn floors_id(place: &str, seed: f64, storeys: f64, use_: &str) -> String {
     )
 }
 
-/// The place layout an `over:` or `floors:` id is built on (None: neither).
-pub fn place_of_id(id: &str) -> Option<&str> {
-    if id.starts_with("over:") || id.starts_with("floors:") {
-        id.split(':').nth(1)
-    } else {
-        None
-    }
-}
-
 /// `Number(part) || 1`.
 fn number_or_one(part: Option<&str>) -> f64 {
     let n = part.map_or(f64::NAN, js::to_number);
@@ -1627,15 +1618,6 @@ mod tests {
         assert_eq!(flats_id(42.0, 2.0, false, false), "flats:42:2:0");
         assert_eq!(storeys_of_id("flats:42:3:1"), 3.0);
         assert_eq!(storeys_of_id(&over_id("shopSmall", 7.0, 2.0)), 2.0);
-        assert_eq!(
-            place_of_id(&over_id("cafeSmall", 7.0, 2.0)),
-            Some("cafeSmall")
-        );
-        assert_eq!(
-            place_of_id(&floors_id("bank", 7.0, 3.0, "office")),
-            Some("bank")
-        );
-        assert_eq!(place_of_id("gen:small:1"), None);
         assert_eq!(storeys_of_id("gen:small:1"), 1.0);
         assert_eq!(flat_name("Mill Court", 2), "Flat 3, Mill Court");
     }
@@ -2791,9 +2773,6 @@ mod tests {
             want["houses"].as_u64().unwrap() as usize,
             want["flats"].as_u64().unwrap() as usize,
         );
-        if let Ok(dir) = std::env::var("G05_FULL") {
-            std::fs::write(format!("{dir}.sample"), &got).unwrap();
-        }
         let length = got.encode_utf16().count();
         crate::bless::check("length", length.into(), &want["length"]);
         crate::bless::check(
@@ -2802,51 +2781,5 @@ mod tests {
             &want["hash"],
         );
         crate::bless::done();
-    }
-
-    // How long a building of flats and a house take to make (`cargo test -p client-worldgen measure -- --ignored
-    // --nocapture`): a building's median is meant to stay under 15 ms.
-    #[test]
-    #[ignore]
-    fn measure() {
-        let t = templates();
-        let mut ms: Vec<f64> = (1..=40)
-            .map(|seed| {
-                let id = format!(
-                    "flats:{}:{}:{}{}",
-                    seed * 104729,
-                    2 + seed % 2,
-                    (seed >> 1) % 2,
-                    if (seed >> 2) % 2 == 1 { ":p" } else { "" }
-                );
-                let t0 = std::time::Instant::now();
-                flats_template(&t, &id, &[]);
-                t0.elapsed().as_secs_f64() * 1000.0
-            })
-            .collect();
-        ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        let (cfg, info) = (t.r#gen.as_ref().unwrap(), t.info.as_ref().unwrap());
-        let lot = *t.lot_sizes.as_ref().unwrap().get("medium").unwrap();
-        let t0 = std::time::Instant::now();
-        for seed in 1..=200 {
-            generate_house(
-                cfg,
-                info,
-                lot,
-                t.plot.width,
-                "medium",
-                seed as f64 * 7919.0,
-                10.0,
-                6.0,
-                residents("family").as_ref(),
-                Some(GardenSize::Roomy),
-            );
-        }
-        let house = t0.elapsed().as_secs_f64() * 1000.0 / 200.0;
-
-        println!(
-            "a building of flats: median {:.2} ms, 90% {:.2} ms; a medium house {:.2} ms",
-            ms[20], ms[36], house
-        );
     }
 }

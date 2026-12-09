@@ -19,7 +19,7 @@ pub enum PadRedraw {
 }
 
 /// The pads drawn again once roads or lots moved: all the pads where the surface was solved whole (`bx` None:
-/// `take_roads`) or nothing is known of what moved (`changed` None), else those round a pad that moved (`changed`,
+/// the roads laid again) or nothing is known of what moved (`changed` None), else those round a pad that moved (`changed`,
 /// `Pads::changed`) and those over `bx` (where the ground was shaded again, so the slabs take its colours).
 pub fn pads_to_redraw(
     frame: &TileFrame,

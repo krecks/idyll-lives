@@ -141,9 +141,7 @@ fn a_crowded_home_is_told_which_sleepers_have_no_bed() {
     assert!(told(&w).is_empty(), "not before time starts");
     w.tick_once();
     assert_eq!(told(&w), [2, 3], "the two without a bed place are named");
-    for _ in 0..10 {
-        w.tick_once();
-    }
+    common::ticks(&mut w, 10);
     assert_eq!(told(&w).len(), 2, "once");
     // A game saved before time started tells them when it does.
     let w = World::from_json(CONTENT, CROWDED, 1).unwrap();

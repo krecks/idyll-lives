@@ -5,7 +5,7 @@
 //! them for the player to choose from; `fill_town` (on Move in) gives every home still for sale a household but a few of
 //! the cheapest (`keep_for_sale`), up to `FILL_CAP` neighbours (`FillTier`); `fill_plan` says ahead of time who those
 //! households are. `offered` picks the households step 3 offers, `neighbour_bonds` who among the neighbours know each
-//! other, `rehouse` another household for one home.
+//! other.
 
 use std::collections::{HashMap, HashSet};
 
@@ -671,17 +671,6 @@ fn for_sale_of(
     (homes, cheap)
 }
 
-/// The homes still for sale (`forSaleOf`'s `kept`): the few cheapest the second wave leaves.
-pub fn kept_for_sale(
-    content: &Content,
-    t: &Templates,
-    town: &NeighbourhoodDraft,
-    player_slot: Option<usize>,
-    player_flat: Option<f64>,
-) -> Vec<Home> {
-    for_sale_of(&homes_of(content, t, town), town, player_slot, player_flat).1
-}
-
 /// `town` once the player has moved into `player_slot`: the second wave moved into the homes still for sale (`fill_plan`),
 /// the homes nobody moved into but those kept for sale made shells, and the most residents it grows to set.
 pub fn fill_town(
@@ -871,34 +860,6 @@ pub fn household_for(
         }
     }
     best.map(|b| b.0)
-}
-
-/// Another household for the home on `slot` (one that fits it and can buy it), with a name none of `avoid` has; any
-/// household of `size` if none turns up. Its rolls come from `rand`.
-#[allow(clippy::too_many_arguments)]
-pub fn rehouse(
-    content: &Content,
-    palettes: &Palettes,
-    t: &Templates,
-    town: &NeighbourhoodDraft,
-    slot: usize,
-    size: usize,
-    avoid: &[String],
-    rand: &mut Rand,
-) -> HouseholdDraft {
-    let found = town.slots.get(slot).and_then(|s| {
-        let bedrooms = house_template(t, &s.template, None).map_or(1.0, |h| h.bedrooms);
-        household_for(
-            content,
-            palettes,
-            bedrooms,
-            home_price(content, t, s, false),
-            NEIGHBOUR_CAP,
-            avoid,
-            rand,
-        )
-    });
-    found.unwrap_or_else(|| random_household(content, palettes, Some(size), avoid, false, rand))
 }
 
 #[cfg(test)]
@@ -1217,7 +1178,7 @@ mod tests {
         )
         .unwrap();
         check.text("grid file", file_canon(&file), &goldens()["gridFile"]);
-        check.done("grid");
+        check.done();
     }
 
     // ---- seeded people ----
@@ -1235,16 +1196,6 @@ mod tests {
                 a.filled.households
             );
         }
-    }
-
-    #[test]
-    fn one_seeds_households_are_as_pinned() {
-        // (`the_grid_towns_people_match_the_goldens` holds this byte for byte: its counts and first name here.)
-        let w = people(&grid(48), 7.0, None);
-        assert_eq!(w.first.households.len(), 45);
-        assert_eq!(w.filled.households.len(), 56);
-        assert_eq!(w.offer.len(), 27);
-        assert_eq!(w.filled.households[0].household.name, "Lima");
     }
 
     #[test]

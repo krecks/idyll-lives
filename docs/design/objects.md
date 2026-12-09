@@ -65,8 +65,8 @@ gate below, so the review does.
   what's drawn (the shadow is the model's own shape on the floor, `render/shared/contactShadow.ts`).
 - **Real size, uniform scale.** Build to the object's real size; `settle_all` stands it on the floor,
   centred, by moving it, and the family's `Model::new(id, build, size)` (`.tolerance(..)`) asserts its size (2 %
-  by default). `parts::fit` scales each axis on its own to hit an exact box. It, and the manifest's
-  `fit`, are for third-party files only.
+  by default). The manifest's `fit`, which scales each axis on its own to hit an exact box, is for
+  third-party files only.
 - **What a model carries is drawn, not its size.** A desk's chair, the picture, vase and jewellery box on a
   chest of drawers, the blocks in front of a toy box, the flag on a climbing frame and the block and bottle
   beside a rolled mat are drawn with the model but stand outside the piece's own box: `parts::aside(&parts, name)`
@@ -137,8 +137,8 @@ instances, so these costs are per kind of object in view, plus the triangles of 
 - **Shading baked in** at export (below, "Baked shading"): creases and gaps darken with no texture. Give a face
   that meets a crease an edge band, or its corners darken it all over.
 - **Judge it lit:** `cargo art <family> --preview` draws the shapes and the baked shading; the game is the lit
-  view (the inspector, `check.mjs gallery`, WebGPU and `--renderer webgl`) and the last word.
-- **What reads at the play camera** (6 to 9.5 m indoors, `check.mjs gallery --camera game`), measured on a
+  view (the inspector, `/?gallery=1`, WebGPU and `--renderer webgl`) and the last word.
+- **What reads at the play camera** (6 to 9.5 m indoors, `/?gallery=1&camera=game`), measured on a
   showcase living room (2026-11-18): what changes the whole object reads; what changes its surface does not.
   - Reads: the silhouette, the colour and how light or dark it is against its neighbours, and big clear shapes in
     place of busy texture. Four houseplants with big leaves (potted plant, monstera, fiddle-leaf fig, orchid) read
@@ -515,7 +515,7 @@ are the examples; `hinged`, `turn`, `swing!` and `slide!` do the work.
   `validator`, and so does an unused object (bytes downloaded for nothing), but for UVs on a material with no
   texture in the file: the finish it maps to draws with them, and the gate finds UVs nothing reads. An empty node
   and a buffer view without a target pass.
-- **Looking at it** (headless Chrome for Testing on the real GPU, as the benchmark runner (`tools/bench/render.mjs`); not
+- **Looking at it** (headless Chrome for Testing on the real GPU, as the benchmark runner (`cargo webbench render`); not
   `chrome-headless-shell`, which draws in software):
   - `/gallery.html?keys=model.<family>.<id>` (WebGPU), and the same with `&renderer=webgl`.
   - A lot with the object on it (`?state=<name>` from a test dump, or a bench state with objects

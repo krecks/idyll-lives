@@ -644,9 +644,9 @@ pub struct Painter {
 const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 impl Painter {
-    /// The pipelines, made off the thread where the browser can (the carried patch), all at once. `copy`: pass 14
-    /// copies the picture instead of composing it (the measure of a kept composed picture, 2.1 pass 13).
-    pub async fn new(gpu: &Gpu, copy: bool) -> Painter {
+    /// The pipelines, all at once. `copy`: pass 14 copies the picture instead of composing it (the measure of a kept
+    /// composed picture, 2.1 pass 13).
+    pub fn new(gpu: &Gpu, copy: bool) -> Painter {
         let device = &gpu.device;
         let module = |label, source: &str| {
             device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -657,7 +657,7 @@ impl Painter {
         let back = module("backdrop", include_str!("backdrop.wgsl"));
         let quads = module("ui", include_str!("ui.wgsl"));
         let full = |label, entry, format: wgpu::TextureFormat| {
-            device.create_render_pipeline_async(&wgpu::RenderPipelineDescriptor {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: None,
                 vertex: wgpu::VertexState {
@@ -682,7 +682,7 @@ impl Painter {
         let attributes = wgpu::vertex_attr_array![
             0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4
         ];
-        let ui = device.create_render_pipeline_async(&wgpu::RenderPipelineDescriptor {
+        let ui = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("ui"),
             layout: None,
             vertex: wgpu::VertexState {
@@ -714,7 +714,6 @@ impl Painter {
             multiview_mask: None,
             cache: None,
         });
-        // (Every creation is under way before the first is awaited.)
         let (scene, down, blur, compose) = (
             full("ui scene stand-in", "scene", HDR),
             full("glass down", "down", gpu.format),
@@ -725,8 +724,6 @@ impl Painter {
                 gpu.format,
             ),
         );
-        let (scene, down, blur, compose, ui) =
-            (scene.await, down.await, blur.await, compose.await, ui.await);
         let (atlas, atlas_view) = texture(
             device,
             "glyph atlas",
@@ -817,13 +814,6 @@ impl Painter {
             },
         );
         self.set_image(gpu, id, &view);
-    }
-
-    /// Image `id` is let go.
-    pub fn drop_image(&mut self, id: u32) {
-        if id != 0 {
-            self.images.remove(&id);
-        }
     }
 
     fn instance_buffer(device: &wgpu::Device, size: u64) -> wgpu::Buffer {

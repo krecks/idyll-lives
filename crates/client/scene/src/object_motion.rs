@@ -1780,44 +1780,6 @@ mod tests {
         assert_eq!(clip_info(&motion, 9.0, "m").unwrap().time, 1.0);
     }
 
-    /// Measure (`cargo test -p client-scene --release -- --ignored update_cost --nocapture`): 94 ambient things near
-    /// the camera, the inventory's lot, posed and written each frame into `objects::ObjectBuffers`.
-    #[test]
-    #[ignore]
-    fn update_cost() {
-        let mut motion = ObjectMotion::new(crate::objects::ObjectBuffers::default());
-        let fans: Vec<MovingObject> = (0..94)
-            .map(|i| {
-                let body = motion.hooks.add(vec![0.0; 16]);
-                let part = motion.hooks.add(vec![0.0; 16]);
-                let mut o = object(i as f64, vec![("spin", 2.0)], motions(r#"{"idle":"spin"}"#));
-                o.target = MotionTarget {
-                    matrices: body,
-                    index: 0,
-                    moving: Some(MovingTarget {
-                        parts: vec![MovingPart {
-                            meshes: vec![part],
-                            matrices: part,
-                        }],
-                        poses: rest_poses(1),
-                    }),
-                };
-                o
-            })
-            .collect();
-        motion.set_ambient_range(60.0);
-        motion.set(fans);
-        let (curr, layout) = frame();
-        let frames = 10_000;
-        let start = std::time::Instant::now();
-        for f in 0..frames {
-            motion.update(&curr, &layout, 1000.0 + f as f64 * 16.0, &[], [0.0; 3]);
-            motion.hooks.take_uploads();
-        }
-        let per = start.elapsed().as_secs_f64() * 1000.0 / frames as f64;
-        println!("94 ambient things: {per:.4} ms a frame");
-    }
-
     /// The door's time each frame, recorded on the same frames.
     #[rustfmt::skip]
     const GOLDEN_DOOR: [f64; 41] = [0.0, 0.05, 0.1, 0.15000000000000002, 0.2, 0.25, 0.3, 0.35, 0.39999999999999997, 0.44999999999999996, 0.49999999999999994, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.45, 0.4, 0.35000000000000003, 0.30000000000000004, 0.25000000000000006, 0.20000000000000007, 0.15000000000000008, 0.10000000000000007, 0.05000000000000007, 6.938893903907228e-17, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];

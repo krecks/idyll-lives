@@ -825,10 +825,6 @@ impl LotView {
                         content.clone(),
                         world.clone(),
                         renderer.quality.settings.character_shadows,
-                        (
-                            self.stress,
-                            [plot[0] + plot[2] / 2.0, plot[1] + plot[3] / 2.0],
-                        ),
                         self.wake.clone(),
                     )
                 });

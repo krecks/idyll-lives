@@ -7,8 +7,7 @@
 //! for looking at the doors in the game (`?state=privacy-check&debug`).
 
 use crate::common;
-
-use common::interaction;
+use common::{interaction, need};
 
 use sim_core::social::EventKind;
 use sim_core::world::{Phase, TaskKind};
@@ -101,10 +100,6 @@ fn rooms(w: &World) -> (u16, u16) {
 fn room_of(w: &World, i: usize) -> u16 {
     let (x, z) = w.sims[i].tile();
     w.lot.room_at(x, z)
-}
-
-fn need(w: &World, id: &str) -> usize {
-    w.content.needs.iter().position(|n| n.id == id).unwrap()
 }
 
 /// What resident `i` is using now (not on their way to): the object and the interaction's id.
@@ -340,12 +335,7 @@ fn a_visitor_is_refused_the_households_own_things() {
         "Ada is a guest there, and the wardrobe is the household's own"
     );
     // Bo, at home, may.
-    w.apply(Command::Use {
-        sim: 1,
-        object: wardrobe,
-        interaction: outfit,
-    })
-    .unwrap();
+    common::use_(&mut w, 1, wardrobe, outfit);
 
     // Nor does a guest choose it: Ada at Bo's for a day, free will on, never at the wardrobe.
     let mut w = World::from_json(&common::content(), STREET, 2).unwrap();
@@ -884,12 +874,7 @@ fn ben_wakes_in_the_night_and_walks_back_into_his_own_bedroom() {
     let sleep = interaction(&w, bed, "sleep");
     // The couple both lie down in the bedroom: its door keeps the household out behind them.
     for i in 0..2 {
-        w.apply(Command::Use {
-            sim: i,
-            object: bed,
-            interaction: sleep,
-        })
-        .unwrap();
+        common::use_(&mut w, i, bed, sleep);
     }
     for _ in 0..ticks(60.0) {
         if using(&w, 0).is_some() && using(&w, 1).is_some() {
@@ -916,12 +901,7 @@ fn ben_wakes_in_the_night_and_walks_back_into_his_own_bedroom() {
     );
     assert!(using(&w, 0).is_some(), "Ada stays asleep in their bed");
     // Back to bed: their door is open to him, and he waits at it as long as a step.
-    w.apply(Command::Use {
-        sim: 1,
-        object: bed,
-        interaction: sleep,
-    })
-    .unwrap();
+    common::use_(&mut w, 1, bed, sleep);
     let mut back = false;
     for _ in 0..ticks(60.0) {
         w.tick_once();
@@ -950,12 +930,7 @@ fn a_lodger_has_no_place_in_the_couples_bedroom_when_one_of_them_is_out_of_bed()
     let bed = 2;
     let sleep = interaction(&w, bed, "sleep");
     // Ada down to their bed, and up again for the night: one half of the bed lies empty now.
-    w.apply(Command::Use {
-        sim: 0,
-        object: bed,
-        interaction: sleep,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, bed, sleep);
     for _ in 0..ticks(60.0) {
         if using(&w, 0).is_some() {
             break;
@@ -1143,9 +1118,7 @@ fn whoever_walks_through_a_bedroom_to_the_room_beyond_goes_on() {
         z: 8.5,
     })
     .unwrap();
-    for _ in 0..ticks(30.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, ticks(30.0));
     w.apply(Command::MoveTo {
         sim: 1,
         x: 3.5,

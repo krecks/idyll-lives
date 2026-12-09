@@ -421,26 +421,9 @@ pub mod primitive {
     pub fn uv_sphere(segments: usize, rings: usize, radius: f32) -> Mesh {
         super::uv_sphere_mesh(segments, rings, radius)
     }
-    /// `primitive_cone_add(vertices, radius1, radius2, depth)`.
-    pub fn cone(vertices: usize, r1: f32, r2: f32, depth: f32) -> Mesh {
-        super::cone_mesh(vertices, r1, r2, depth)
-    }
-    /// The edges of `cone` (neither end drawn to a point) in Blender's order, each from its first point to its
-    /// second: what a bevel of it is told (`bevel::EdgeOrder::Listed`).
-    pub fn cone_edges(vertices: usize) -> Vec<(u32, u32)> {
-        super::cone_edges(vertices as u32)
-    }
     /// `primitive_cube_add(size=1)`.
     pub fn cube() -> Mesh {
         super::cube_mesh()
-    }
-    /// `primitive_ico_sphere_add(subdivisions, radius)`.
-    pub fn ico_sphere(subdivisions: usize, radius: f32) -> Mesh {
-        super::ico_sphere_mesh(subdivisions, radius)
-    }
-    /// `primitive_torus_add(major_radius, minor_radius, major_segments, minor_segments)`.
-    pub fn torus(major: f32, minor: f32, major_segments: usize, minor_segments: usize) -> Mesh {
-        super::torus_mesh(major, minor, major_segments, minor_segments)
     }
 }
 

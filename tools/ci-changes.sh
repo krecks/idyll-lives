@@ -28,15 +28,13 @@
 #          and packs, tools/art/centres.json), docs/review/reference.json (`review sizes` and `uses`).
 #   client the Rust client's wasm modules (tools/wasm-cache.sh's six: client, shell, sw, audio, ml, simworker) built as
 #          the release builds them and held to the size budgets (tools/ci-wasm-size.sh, tools/wasm-size-baseline.txt):
-#          crates/client, crates/sim-worker, crates/sim-core/src, crates/sound, crates/voice, patches/ (the carried
-#          wgpu), Cargo.*, .cargo/, the toolchain. tools/wasm-cache.sh, which every wasm build goes through, runs every
-#          job (the default).
+#          crates/client, crates/sim-worker, crates/sim-core/src, crates/sound, crates/voice, Cargo.*, .cargo/, the
+#          toolchain. tools/wasm-cache.sh, which every wasm build goes through, runs every job (the default).
 # ci.yml itself (the jobs, bun-version, SLOW_TESTS), tools/ci-local.sh, tools/ci-runner.sh (the
 # runner's Rust) and this script run every job. Read by no step (checked by grep), so no job:
 # README.md, CHANGELOG.md (pages.yml's version check reads it, on a tag), PLAN.md, LICENSE, docs/ but review/reference.json, .gitignore,
 # .git-blame-ignore-revs, pages.yml, crates/tools/README.md, the models' guides and notes (crates/art's
-# .md files), tools/characters/README.md, tools/art/README.md, and the tools no job runs: tools/bench,
-# tools/render (the pipeline probe).
+# .md files), tools/characters/README.md, tools/art/README.md, and the tools no job runs: tools/bench.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -52,7 +50,7 @@ jobs_for() {
     crates/sim-core/src/* | crates/content-pack/* | crates/sound/*) J="rust tools client" ;;
     # The Rust client's crates (ll-tools runs some of them) and the ones its wasm modules are built from.
     crates/client/*) J="rust tools client" ;;
-    crates/sim-worker/* | crates/voice/* | patches/*) J="rust client" ;;
+    crates/sim-worker/* | crates/voice/*) J="rust client" ;;
     crates/*) J="rust tools" ;;
     web/public/content/* | web/public/assets/*) J="rust tools" ;;
     web/*) J="tools" ;;
@@ -60,7 +58,7 @@ jobs_for() {
     tools/characters/* | tools/pins/* | tools/art/* | docs/review/reference.json) J="tools" ;;
     tools/ci-wasm-size.sh | tools/ci-binaryen.sh | tools/wasm-size-baseline.txt) J="client" ;;
     README.md | CHANGELOG.md | PLAN.md | LICENSE | docs/* | .gitignore | .git-blame-ignore-revs | \
-      .github/workflows/pages.yml | tools/bench/* | tools/render/*)
+      .github/workflows/pages.yml | tools/bench/*)
       J="" ;;
     # Anything else: every job, until the map says otherwise.
     *) J="rust tools client" ;;

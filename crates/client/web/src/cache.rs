@@ -30,19 +30,6 @@ pub async fn open(prefix: &str, name: &str) -> Option<Cache> {
         .ok()
 }
 
-/// Deletes every cache whose name starts with `prefix`.
-pub async fn delete_all(prefix: &str) {
-    let Some(caches) = caches() else { return };
-    let Ok(keys) = JsFuture::from(caches.keys()).await else {
-        return;
-    };
-    for old in Array::from(&keys).iter().filter_map(|k| k.as_string()) {
-        if old.starts_with(prefix) {
-            let _ = JsFuture::from(caches.delete(&old)).await;
-        }
-    }
-}
-
 /// Keeps `bytes` under `url` with `headers`.
 pub async fn put(
     cache: &Cache,

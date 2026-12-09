@@ -94,29 +94,6 @@ impl<V: ResidentView> Characters<V> {
         }
     }
 
-    /// Whether props are waiting to be built (`build_props`).
-    pub fn props_pending(&self) -> bool {
-        !self.props_wanted.is_empty() || !self.bedding_wanted.is_empty()
-    }
-
-    /// A model file that failed has come: the props drawn without it are built again (`refresh_props` only).
-    pub fn model_file_arrived(&mut self, url: &str) {
-        if !self.refresh_props {
-            return;
-        }
-        let keys = self.props.invalidate(url);
-        if keys.is_empty() {
-            return;
-        }
-        self.props.hide_stale(None);
-        for k in keys {
-            let id = self.intern(&k);
-            self.prop(id);
-        }
-        self.props.dispose_stale(None);
-        self.still_key += 1.0;
-    }
-
     /// Per frame: a prop nobody holds or works with isn't drawn.
     pub(crate) fn show_props(&mut self) {
         let count = self.sims.len().min(MAX_CHARACTERS);

@@ -23,9 +23,10 @@ and [docs/playing.md](docs/playing.md) (what the game does).
 - `crates/content-pack` — the content files' merge (`sim_core::pack`), apart so client tests need no sim-core.
 - `crates/tools` (`ll-tools`) — the repo's tools behind the cargo aliases in `.cargo/config.toml` (`crates/tools/README.md`)
   that run sim or client code. `crates/dev` (`ll-dev`) — the light ones on neither: serve, site, client-loader, assets,
-  pins, release-version, licenses, fetch-voice, fetch-llm (a sim or client edit rebuilds none of them).
+  pins, release-version, licenses, fetch-voice, fetch-llm (a sim or client edit rebuilds none of them). `crates/bench`
+  (`ll-bench`) — the browser benches, `cargo webbench` over CDP (`tools/bench/README.md`).
 - `web/public/content` (gameplay JSON) and `web/public/assets` (manifest, models, packs); `tools/` holds CI, pin, bench
-  (`tools/bench/README.md`) and art-gate scripts.
+  and art-gate scripts.
 
 ## Commands (repo root)
 

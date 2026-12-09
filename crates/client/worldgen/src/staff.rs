@@ -380,6 +380,6 @@ mod tests {
             &staff_residents(c, palettes(), 7, &staff, &objects),
             &goldens()["staff"],
         );
-        check.done("staff");
+        check.done();
     }
 }

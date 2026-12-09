@@ -1,6 +1,5 @@
 //! The big worlds held to `goldens/macro.json` (each world's canonical JSON hash, and its parts'): every world is made
-//! again and hashed the same way. `G07_FULL=/tmp/r07` writes each world's canonical JSON (`/tmp/r07.<label>.json`)
-//! to diff by hand.
+//! again and hashed the same way.
 
 use serde_json::Value;
 
@@ -29,13 +28,6 @@ impl Check {
         assert!(!want.is_null(), "{label}: not in macro.json");
         let v = draft_value(d);
         let text = canon(&v);
-        if let Ok(dir) = std::env::var("G07_FULL") {
-            let file: String = label
-                .chars()
-                .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-                .collect();
-            std::fs::write(format!("{dir}.{file}.json"), &text).unwrap();
-        }
         let obj = v.as_object().unwrap();
         let part = |k: &str| match k.strip_prefix("open.") {
             Some(o) => obj.get("open").and_then(|x| x.get(o)),
@@ -365,37 +357,4 @@ fn settled_worlds_match_the_goldens() {
         }
     }
     c.done();
-}
-
-/// What a world takes to lay out (native; `cargo test -p client-worldgen --release macro_::tests::measure -- --ignored
-/// --nocapture`), beside the time recorded with the golden (macro.json's `ms`). Each world made once first (its
-/// houses kept on the templates, as the game's job worker keeps them), then timed.
-#[test]
-#[ignore = "a measure: --ignored --nocapture"]
-fn measure() {
-    let worlds: [(&str, &dyn Fn() -> NeighbourhoodDraft); 4] = [
-        ("classic small 11", &|| classic_world("small", 11.0)),
-        ("classic dense 320329", &|| classic_world("dense", 320329.0)),
-        ("world country 11", &|| {
-            new_world("country", 11.0, &PartialWorldOptions::default())
-        }),
-        ("world river 7 city", &|| {
-            new_world("river", 7.0, &options(Some(TownSize::City), None, None))
-        }),
-    ];
-    for (label, make) in worlds {
-        let t0 = std::time::Instant::now();
-        make();
-        let first = t0.elapsed().as_secs_f64() * 1000.0;
-        let t0 = std::time::Instant::now();
-        let n = 3;
-        for _ in 0..n {
-            std::hint::black_box(make());
-        }
-        let ms = t0.elapsed().as_secs_f64() * 1000.0 / n as f64;
-        let ts = goldens()["worlds"][label]["ms"]
-            .as_f64()
-            .unwrap_or(f64::NAN);
-        println!("{label}: first {first:.0} ms, again {ms:.0} ms (recorded: {ts} ms)");
-    }
 }

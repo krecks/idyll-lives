@@ -773,7 +773,7 @@ impl ShellUi {
             .await
             .map_err(|e| format!("the interface's font {font_url}: {e:?}"))?;
         let text = crate::browser_text::text(font).ok_or("the interface's font is not a font")?;
-        let painter = Painter::new(gpu, false).await;
+        let painter = Painter::new(gpu, false);
         link.to_shell(&ToShell::Aria(Array::of1(&Array::of3(
             &2.into(),
             &font_url.as_str().into(),
@@ -1526,15 +1526,6 @@ impl ShellUi {
         });
     }
 
-    /// `window.__townEditor.*` (bench builds): New game's town editor answers.
-    #[cfg(feature = "bench")]
-    pub fn editor_hook(&mut self, name: &str, args: &str) -> Result<serde_json::Value, String> {
-        match &mut self.setup {
-            Some(ng) => ng.editor_hook(name, args),
-            None => Err("New game's steps are not up".into()),
-        }
-    }
-
     /// New game's stage: the town file of its town (`key`) assembled for `request` (no homes filled), as Move in's.
     fn stage_lot(&mut self, key: String, request: NewGameRequest) {
         let (url, files, assets, kept) = (
@@ -1727,11 +1718,6 @@ impl ShellUi {
                         &self.url,
                         data,
                         self.wake.clone(),
-                    ));
-                    // (Step 1's `__land`: the game's Land tab puts up its own.)
-                    #[cfg(feature = "bench")]
-                    self.link.to_shell(&ToShell::Hooks(
-                        super::setup::LAND_HOOKS.map(String::from).to_vec(),
                     ));
                     self.ui.invalidate();
                 }
@@ -2920,15 +2906,6 @@ impl ShellUi {
             self.shown = true;
             self.link.to_shell(&ToShell::Shown);
         }
-    }
-
-    /// A `__land` hook (bench builds): New game's land stage answers it while the steps are up. Whether it did.
-    #[cfg(feature = "bench")]
-    pub fn land_hook(&mut self, id: u32, name: &str, args: &str) -> bool {
-        let link = self.link.clone();
-        self.setup
-            .as_mut()
-            .is_some_and(|ng| ng.land_hook(id, name, args, &link))
     }
 
     /// The HUD's cost rules, counted (`__gameStats().session.hud`).

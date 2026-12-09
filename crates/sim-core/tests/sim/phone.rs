@@ -57,7 +57,7 @@ fn world(content: &str, bond: &str) -> World {
     w
 }
 
-fn minutes(w: &mut World, m: f32) {
+pub(crate) fn minutes(w: &mut World, m: f32) {
     let end = w.tick + common::mins(m);
     while w.tick < end {
         w.tick_once();
@@ -204,21 +204,11 @@ fn nobody_answers_in_their_sleep() {
     let (call, text) = (action(&w, "call"), action(&w, "text"));
     // Off to bed: too busy for a call, but a text still reaches him. Ada sits down for a
     // while first, and texts once he's asleep.
-    w.apply(Command::Use {
-        sim: 1,
-        object: bed,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 1, bed, 0);
     minutes(&mut w, 1.0);
     assert_eq!(phone::refusal(&w, 0, call, Some(1)), Some(phone::why::BUSY));
     assert_eq!(phone::refusal(&w, 0, text, Some(1)), None);
-    w.apply(Command::Use {
-        sim: 0,
-        object: sofa,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 0, sofa, 0);
     w.apply(Command::Phone {
         sim: 0,
         action: text,

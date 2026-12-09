@@ -4,89 +4,48 @@
 //!
 //! The pictures land in `target/tmp/outdoor-*.png` (the linear colour, only encoded for the screen: no image
 //! processing) to judge by eye; the asserts hold what must not drift: the dome's colour per pixel is the CPU's
-//! `sky_map::dome_colour`, the clouds' band changes the sky only where its picture has clouds, the rapids are lighter
+//! `dome_colour` below, the clouds' band changes the sky only where its picture has clouds, the rapids are lighter
 //! (foam) and more broken up than the still water, and under a whole veil the water takes the dome's colour behind it.
 
 use client_render::device::{Gpu, Hooks, wgpu};
 use client_render::pipelines::{self, DEPTH, How, Key, Layouts, Pass, Set};
-use client_render::units::{CLOUD_VERTICES, FrameBlock, Mat4, SKY_VERTICES};
+use client_render::units::{CLOUD_VERTICES, FrameBlock, SKY_VERTICES};
 use client_render::water::{RIPPLE_SIZE, ripple_texels};
 use client_scene::environment::{Lighting, lighting_at};
 use client_scene::look::LOOK;
-use client_scene::sky_map::{DomeSky, dome_colour};
 use wgpu::util::DeviceExt;
+
+mod common;
+use common::*;
 
 const W: u32 = 512;
 const H: u32 = 288;
 /// The flow map's samples a side (1 m apart), the still border round them.
 const SIDE: u32 = 120;
 
-type V3 = [f32; 3];
-
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn dot(a: V3, b: V3) -> f32 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-fn unit(a: V3) -> V3 {
-    let l = dot(a, a).sqrt();
-    [a[0] / l, a[1] / l, a[2] / l]
+/// What the dome's colour is made of: the horizon's and the zenith's (linear), the way to the sun, and its glow's colour.
+struct DomeSky {
+    low: [f64; 3],
+    high: [f64; 3],
+    sun: [f64; 3],
+    glow: [f64; 3],
 }
 
-fn mul(a: &Mat4, b: &Mat4) -> Mat4 {
-    let mut m = [[0.0; 4]; 4];
-    for (c, col) in m.iter_mut().enumerate() {
-        for (r, x) in col.iter_mut().enumerate() {
-            *x = (0..4).map(|k| a[k][r] * b[c][k]).sum();
-        }
+/// The dome's colour for a unit direction, as `fog.wgsl` works it out: the horizon's colour to the zenith's over the
+/// band 0.02..0.75 of its height, and the glow round the sun, linearised twice (the look's colours as it was tuned).
+fn dome_colour(sky: &DomeSky, dx: f64, dy: f64, dz: f64, out: &mut [f64; 3]) {
+    let t = client_base::noise::smoothstep(0.02, 0.75, dy);
+    let d = (dx * sky.sun[0] + dy * sky.sun[1] + dz * sky.sun[2]).max(0.0);
+    let g = if dy > -0.05 {
+        d.powf(6.0) * 0.55 + d.powf(48.0) * 0.6
+    } else {
+        0.0
+    };
+    for c in 0..3 {
+        out[c] = (sky.low[c] + (sky.high[c] - sky.low[c]) * t + sky.glow[c] * g)
+            .powf(2.2)
+            .powf(2.2);
     }
-    m
-}
-
-fn look_at(eye: V3, target: V3) -> Mat4 {
-    let f = unit(sub(target, eye));
-    let r = unit(cross([0.0, 1.0, 0.0], f));
-    let u = cross(f, r);
-    [
-        [r[0], u[0], f[0], 0.0],
-        [r[1], u[1], f[1], 0.0],
-        [r[2], u[2], f[2], 0.0],
-        [-dot(r, eye), -dot(u, eye), -dot(f, eye), 1.0],
-    ]
-}
-
-fn perspective(fov: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
-    let f = 1.0 / (fov * 0.5).tan();
-    [
-        [f / aspect, 0.0, 0.0, 0.0],
-        [0.0, f, 0.0, 0.0],
-        [0.0, 0.0, -near / (far - near), 1.0],
-        [0.0, 0.0, near * far / (far - near), 0.0],
-    ]
-}
-
-/// Where `p` lands in the picture (pixels).
-fn pixel(view_proj: &Mat4, p: V3) -> (u32, u32) {
-    let c: Vec<f32> = (0..4)
-        .map(|r| {
-            view_proj[0][r] * p[0]
-                + view_proj[1][r] * p[1]
-                + view_proj[2][r] * p[2]
-                + view_proj[3][r]
-        })
-        .collect();
-    (
-        ((c[0] / c[3] * 0.5 + 0.5) * W as f32) as u32,
-        ((0.5 - c[1] / c[3] * 0.5) * H as f32) as u32,
-    )
 }
 
 fn f16(bits: u16) -> f32 {
@@ -189,26 +148,6 @@ fn one(gpu: &Gpu, format: wgpu::TextureFormat, array: bool, texel: &[u8]) -> wgp
             wgpu::TextureViewDimension::D2
         }),
         ..Default::default()
-    })
-}
-
-fn group(
-    gpu: &Gpu,
-    layout: &wgpu::BindGroupLayout,
-    resources: &[wgpu::BindingResource],
-) -> wgpu::BindGroup {
-    let entries: Vec<_> = resources
-        .iter()
-        .enumerate()
-        .map(|(i, r)| wgpu::BindGroupEntry {
-            binding: i as u32,
-            resource: r.clone(),
-        })
-        .collect();
-    gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: None,
-        layout,
-        entries: &entries,
     })
 }
 
@@ -458,12 +397,6 @@ fn the_sky_and_the_water_are_drawn() {
             view_formats: &[],
         })
         .create_view(&Default::default());
-    let read = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: (W * H * 8) as u64,
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
 
     // 18 hours: the sun low, its glow in the sky. The camera 3 m over the lake looking along +z (+x on its right) and
     // up, so the dome over the band, the band and the water all show.
@@ -524,35 +457,11 @@ fn the_sky_and_the_water_are_drawn() {
             pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
             pass.draw_indexed(0..6, 0, 0..1);
         }
-        encoder.copy_texture_to_buffer(
-            colour.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &read,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(W * 8),
-                    rows_per_image: None,
-                },
-            },
-            wgpu::Extent3d {
-                width: W,
-                height: H,
-                depth_or_array_layers: 1,
-            },
-        );
         gpu.queue.submit([encoder.finish()]);
-        read.slice(..)
-            .map_async(wgpu::MapMode::Read, |r| r.unwrap());
-        gpu.device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .unwrap();
-        let px: Vec<[f32; 3]> =
-            bytemuck::cast_slice::<u8, u16>(&read.slice(..).get_mapped_range().unwrap())
-                .chunks(4)
-                .map(|c| [f16(c[0]), f16(c[1]), f16(c[2])])
-                .collect();
-        read.unmap();
-        px
+        bytemuck::pod_collect_to_vec::<u8, u16>(&gpu.read_texture(&colour, 8))
+            .chunks(4)
+            .map(|c| [f16(c[0]), f16(c[1]), f16(c[2])])
+            .collect()
     };
     let at = |px: &[[f32; 3]], (x, y): (u32, u32)| px[(y * W + x) as usize];
 
@@ -580,6 +489,8 @@ fn the_sky_and_the_water_are_drawn() {
             eye[1] + d[1] * 300.0,
             eye[2] + d[2] * 300.0,
         ],
+        W,
+        H,
     );
     assert!(p.0 < W && p.1 < H, "the direction is in the picture: {p:?}");
     let mut cpu = [0.0; 3];
@@ -617,6 +528,8 @@ fn the_sky_and_the_water_are_drawn() {
             eye[1],
             eye[2] + along[2] * 1500.0,
         ],
+        W,
+        H,
     )
     .1;
     // (The band spans 2° to 34.5° from its middle, its picture fading out at its foot and top: 13° to 26° here.)
@@ -635,7 +548,7 @@ fn the_sky_and_the_water_are_drawn() {
     let water = draw(&down);
     save("outdoor-water.png", &water);
     let patch = |x: f32, z: f32| {
-        let (cx, cy) = pixel(&down.view_proj, [x, 0.0, z]);
+        let (cx, cy) = pixel(&down.view_proj, [x, 0.0, z], W, H);
         let lumas: Vec<f32> = (0..9)
             .flat_map(|dy| (0..9).map(move |dx| (cx + dx - 4, cy + dy - 4)))
             .map(|q| luma(at(&water, q)))
@@ -659,7 +572,7 @@ fn the_sky_and_the_water_are_drawn() {
     let hazed = draw(&veiled);
     save("outdoor-veil.png", &hazed);
     let far = [eye[0] + along[0] * 150.0, 0.0, eye[2] + along[2] * 150.0];
-    let q = pixel(&frame.view_proj, far);
+    let q = pixel(&frame.view_proj, far, W, H);
     let d = unit(sub(far, eye));
     dome_colour(
         &sky,

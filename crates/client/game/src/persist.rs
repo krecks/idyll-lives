@@ -504,12 +504,6 @@ pub async fn load_still(page: &str) -> Option<(Vec<u8>, String)> {
     read_still(headers[0].as_deref(), headers[1].as_deref(), bytes)
 }
 
-/// What 0.8's menu kept of its showcase town (a 7 MB cache and its seed): gone, once.
-pub async fn forget_showcase(local: &mut Local) {
-    local.remove("littlelives.showcase");
-    cache::delete_all("littlelives-showcase-").await;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

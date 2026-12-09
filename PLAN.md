@@ -38,7 +38,7 @@ A home-building game with a living simulation that runs entirely in the browser:
 ### Startup performance
 - The renderer (device, pipelines, cached meshes, landscape) is owned by a long-lived game host and reused across sessions; sessions only swap world contents.
 - The latest save is prepared in the background once the main menu has settled, so Continue is a fade. A new game fetches every file the viewed house needs on its loading screen before the world is built; the rest of the town and the catalog stream in the background (`crates/client/logic/src/stream_plan.rs`).
-- The content, house templates and manifests arrive in one `bundle.json`; the service worker keeps the build's hashed files for returning players. Pipelines are created asynchronously (the carried wgpu patch) while the player is still in a menu.
+- The content, house templates and manifests arrive in one `bundle.json`; the service worker keeps the build's hashed files for returning players. Pipelines are created while the player is still in a menu.
 
 ### Languages
 The game is **English only for now; other languages will follow, for text and for the resident voices.** Until then, new work keeps translation possible:
@@ -48,7 +48,7 @@ The game is **English only for now; other languages will follow, for text and fo
 - **Voices** are recorded or synthesised per language; spoken lines are keyed, not looked up by English text.
 
 ### Balance targets (Living mode)
-`crates/sim-core/tests/sim/balance.rs` states what Living mode should feel like: a working household saves about a room's worth or less per week (median $100 to two rooms, about $2,000), nobody holds more than $50k after 60 days, residents climb at most 8 grades (6 on average) in 60 days: nobody climbs from A to J (`cargo test --release -p sim-core --test sim balance:: -- --ignored --nocapture`, 180 game days).
+What Living mode should feel like: a working household saves about a room's worth or less per week (median $100 to two rooms, about $2,000), nobody holds more than $50k after 60 days, residents climb at most 8 grades (6 on average) in 60 days: nobody climbs from A to J (measured over 60 game days with the content below).
 - Now (careers paced, 0.7.0): grades $12–60/h bent by each track's `payFactor`; a shift fills `performancePerShift` 18 at the entry grade, ±`performancePerMood` 20 by mood and `performancePerFit` 2 per spare skill level, divided by 1 + grade × `performanceSlowdown` 0.15: the first promotion after 4–5 workdays, A to J in about 50 workdays happy. Median $1,640–1,975, richest $37–43k, 4.4–4.8 grades on average, at most 8.
 - Goal ideas nobody answers are taken on after two days (`planner.suggestionDays`), so an idle household still has something to work toward.
 
@@ -68,7 +68,7 @@ The game is **English only for now; other languages will follow, for text and fo
   - The dense pass's approaches along country roads into town keep their own corner rule (`dense.rs` `COUNTRY_CORNER`), apart from `road_meets`.
   - The childcare check counts using the building's shared things as leaving home; `lifecycle::arrive` doesn't check `is_home` itself.
   - Villages with lots out along the country road into them can't be moved in step 2 (their outskirts reach the town only through them).
-  - The bench: the town view's spots are stepped home first; `create.mjs`, `check.mjs` still load a page per job and sleep fixed times; why the sun's still-caster picture is drawn again twice a sun step over the home is not looked into; the birds' poses differ run to run.
+  - The bench: the town view's spots are stepped home first; `cargo webbench check` still loads a page per job and sleeps fixed times; why the sun's still-caster picture is drawn again twice a sun step over the home is not looked into; the birds' poses differ run to run.
 - **Left open by 0.7.0** (for the owner): the money balance after faster promotions, the 30-minute late grace, only four idea toasts at once, nothing to drink for a host to serve, Big towns' rush-hour traffic (a preview), and coarse parked-car tiles.
 
 ### Open from the Rust port
@@ -186,8 +186,8 @@ idyll-lives/
 │  │                   #   audio, audio-engine (worklet mixer), ml (speech and language model)
 │  ├─ artkit/          # the models' kernel: shapes, forms, parts, clips, botany, shading, the .glb writer
 │  ├─ art/             # the item models: cargo art and its families (nature, outside, packs, rooms, things, wet)
+│  ├─ bench/           # ll-bench: the browser benches (cargo webbench), Chromium over CDP
 │  └─ tools/           # ll-tools: the Rust tools behind the cargo aliases in .cargo/config.toml
-├─ patches/wgpu/       # the carried wgpu patch (async pipeline creation, subgroups on the web)
 ├─ web/
 │  ├─ public/content/  # gameplay data: needs, objects, careers, houses, voice lines (JSON)
 │  └─ public/assets/   # asset manifest, models, textures, icons, packs, CREDITS.md

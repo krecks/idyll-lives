@@ -516,6 +516,6 @@ mod tests {
                 &goldens()["flatPrices"][k],
             );
         }
-        check.done("prices");
+        check.done();
     }
 }

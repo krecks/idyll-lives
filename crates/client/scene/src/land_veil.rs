@@ -20,30 +20,8 @@ pub const VEIL_NEAR: f64 = 200.0;
 /// While the curtain closing the landscape's cut edge is drawn (`curtain`), the veil rises to whole over the landscape's
 /// last this many metres whatever its strength (m): from a camera out over the band at its edge, the
 /// veil at a quarter of its strength there, the curtain stood as a straight wall of the sky's colour across land and water
-/// barely hazed. Near the eye over more of it (`VEIL_EDGE_SOFT`).
+/// barely hazed. Near the eye over more of it (`fog.wgsl` `VEIL_EDGE_SOFT`).
 pub const VEIL_EDGE: f64 = 60.0;
-
-/// Within the first of these from the eye (m), the veil rises to whole over the whole band (`VEIL_FADE`) while the curtain
-/// is drawn, past the second over its last `VEIL_EDGE` m, between them over as much between as it is (`veil_shown`): from
-/// a camera low in the band looking along it, the veil rose from 0.44 to whole over its last 60 m, a few hundred pixels
-/// across, and what it took stood as a pale wall (the plane 60 m in from the edge, seen edge on) over the land and the
-/// water. Further off, the ring's far hills and the mountains round a mountain place are in no more of the haze than they
-/// were, the band a sliver of the picture there.
-pub const VEIL_EDGE_SOFT: [f64; 2] = [500.0, 1000.0];
-
-/// How thick the veil is `out` m past its clear rectangle (its `fade` m to whole), at `strength` and, while the curtain
-/// is drawn, rising to whole over its last `edge` m (0: not) or more of it near the eye (`VEIL_EDGE_SOFT`; `eye` m from
-/// it, `f64::INFINITY` for none): as the shaders work it out, but for the veil's clearing at the eye.
-pub fn veil_shown(fade: f64, strength: f64, edge: f64, out: f64, eye: f64) -> f64 {
-    let over =
-        fade + (edge.max(1e-3) - fade) * smoothstep(VEIL_EDGE_SOFT[0], VEIL_EDGE_SOFT[1], eye);
-    let most = if edge > 1e-6 {
-        smoothstep(fade - over, fade, out)
-    } else {
-        0.0
-    };
-    strength.max(most) * smoothstep(0.0, fade, out)
-}
 
 /// A box of the world (m).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -275,66 +253,6 @@ mod tests {
         while s <= 1.0 {
             assert!(at(s) > at(s - 0.05));
             s += 0.05;
-        }
-    }
-
-    #[test]
-    fn with_the_curtain_drawn_whole_at_the_edge_at_any_strength() {
-        let steepest = |strength: f64, edge: f64, eye: f64| {
-            let mut most = 0.0_f64;
-            let mut out = 0.0;
-            while out < VEIL_FADE {
-                most = most.max(
-                    (veil_shown(VEIL_FADE, strength, edge, out + 0.5, eye)
-                        - veil_shown(VEIL_FADE, strength, edge, out, eye))
-                        / 0.5,
-                );
-                out += 0.5;
-            }
-            most
-        };
-        let plain = steepest(1.0, 0.0, INF);
-        assert!(close(plain, 1.5 / VEIL_FADE, 4));
-        let [near, far] = VEIL_EDGE_SOFT;
-        let smooth = |t: f64| t * t * (3.0 - 2.0 * t);
-        for strength in [0.0, 0.25, 0.52, 0.8, 1.0] {
-            for eye in [0.0, near, (near + far) / 2.0, far, 5000.0] {
-                assert_eq!(
-                    veil_shown(VEIL_FADE, strength, VEIL_EDGE, VEIL_FADE, eye),
-                    1.0
-                );
-                assert_eq!(veil_shown(VEIL_FADE, strength, VEIL_EDGE, 0.0, eye), 0.0);
-                let mut out = 0.0;
-                while out <= VEIL_FADE {
-                    assert!(
-                        veil_shown(VEIL_FADE, strength, VEIL_EDGE, out, eye)
-                            >= veil_shown(VEIL_FADE, strength, 0.0, out, eye)
-                    );
-                    assert!(
-                        veil_shown(VEIL_FADE, strength, VEIL_EDGE, out, eye)
-                            >= veil_shown(VEIL_FADE, strength, VEIL_EDGE, out, eye + 100.0) - 1e-9
-                    );
-                    out += 10.0;
-                }
-            }
-            assert!(steepest(strength, VEIL_EDGE, near) < plain * 1.5);
-            if strength <= 0.52 {
-                assert!(steepest(strength, VEIL_EDGE, far) > plain * 3.0);
-            }
-            let mut out = 0.0;
-            while out <= VEIL_FADE {
-                let edge = if out >= VEIL_FADE - VEIL_EDGE {
-                    smooth((out - VEIL_FADE + VEIL_EDGE) / VEIL_EDGE)
-                } else {
-                    0.0
-                };
-                assert!(close(
-                    veil_shown(VEIL_FADE, strength, VEIL_EDGE, out, far),
-                    strength.max(edge) * smooth(out / VEIL_FADE),
-                    6
-                ));
-                out += 10.0;
-            }
         }
     }
 

@@ -5,8 +5,7 @@
 //!
 //! The screens are functions of `Setup`, the state they show. The worlds themselves (the drafts, the town worker's
 //! jobs, the people) are the app's (`client/app/src/main_loop/setup.rs`): it fills `Setup` with what each step shows,
-//! already in words, and does what the player asked (`Setup::asks`). The mirror's classes are what the tools'
-//! selectors (`create.mjs`, `land.mjs`) look for.
+//! already in words, and does what the player asked (`Setup::asks`).
 
 mod create;
 #[cfg(test)]

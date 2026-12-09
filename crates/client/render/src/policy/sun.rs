@@ -220,15 +220,10 @@ impl SunShadows {
         self.overview || (x >= x0 - r && x <= x1 + r && z >= z0 - r && z <= z1 + r)
     }
 
-    /// The menus' town (drawn every frame, `realtime`) or the game.
+    /// The menus' town (drawn every frame) or the game.
     pub fn set_overview(&mut self, on: bool, now: f64) {
         self.overview = on;
         self.moved(true, now);
-    }
-
-    /// Drawn in every frame (the menus' town).
-    pub fn realtime(&self) -> bool {
-        self.overview
     }
 
     /// Something in the map changed: drawn again, the picture too; `urgent` (the sun, the walls, a thing placed) at
@@ -412,12 +407,6 @@ impl SunShadows {
                 c.key,
             ));
         }
-    }
-
-    /// The device was lost: the picture with it.
-    pub fn restored(&mut self) {
-        self.whole = true;
-        self.fit.fresh = true;
     }
 }
 

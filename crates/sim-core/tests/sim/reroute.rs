@@ -1,6 +1,8 @@
 //! A house that changes under a walker: a wall across their way makes them give up (rather than
 //! walk into it), and one they can go round sends them round.
 
+use crate::common;
+
 use sim_core::command::{EdgeAxis, EdgeEdit, EdgeKind};
 use sim_core::{Command, World};
 
@@ -24,11 +26,7 @@ fn wall(x: i32, z0: i32, z1: i32) -> Vec<EdgeEdit> {
 
 fn walking() -> World {
     let mut w = World::from_json(CONTENT, LOT, 3).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w.apply(Command::MoveTo {
         sim: 0,
         x: 21.5,
@@ -36,9 +34,7 @@ fn walking() -> World {
     })
     .unwrap();
     // Far enough along to be well past the left end, short of the new wall.
-    for _ in 0..sim_core::secs(1.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, sim_core::secs(1.0));
     assert!(w.sims[0].current().is_some(), "should still be on the way");
     assert!(w.sims[0].pos[0] < 12.0);
     w
@@ -88,18 +84,14 @@ fn a_walker_nobody_watches_gives_up_on_their_next_turn() {
         z: 5.5,
     })
     .unwrap();
-    for _ in 0..sim_core::secs(1.05) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, sim_core::secs(1.05));
     assert!(w.sims[0].current().is_some(), "should still be on the way");
     w.apply(Command::Build {
         household: 0,
         edits: wall(12, 0, 10),
     })
     .unwrap();
-    for _ in 0..sim_core::secs(10.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, sim_core::secs(10.0));
     assert!(
         w.sims[0].pos[0] < 12.0,
         "walked through the wall to {:?}",

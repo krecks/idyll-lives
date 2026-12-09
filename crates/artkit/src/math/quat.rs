@@ -20,10 +20,6 @@ impl Quat {
         z: 0.0,
     };
 
-    pub fn array(self) -> [f32; 4] {
-        [self.w, self.x, self.y, self.z]
-    }
-
     /// `Quaternion(axis, angle)`: a turn of `angle` radians about `axis` (of any length; none for no axis).
     pub fn from_axis_angle(axis: impl Into<V3>, angle: f64) -> Quat {
         let (unit, len) = normalize_v3(axis.into());

@@ -10,7 +10,6 @@
 
 use crate::common;
 
-use sim_core::path::NavGrid;
 use sim_core::surface;
 use sim_core::world::{Phase, TaskKind};
 use sim_core::{Command, TICKS_PER_MINUTE, World, clock};
@@ -35,11 +34,7 @@ const ROW: [&str; 11] = [
 fn world(rot: i32) -> (String, String, Vec<u32>) {
     let content = common::content();
     let mut w = World::from_json(&content, &common::town(&content, 3, 2), 3).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     let noon = clock::tick_at(1, 12.0 * 60.0).unwrap();
     while w.tick < noon {
         w.tick_once();
@@ -115,12 +110,7 @@ fn each_thing_in_a_crowded_row_is_used_when_told() {
             let Some(i) = its_use(&w, o) else { continue };
             let n = w.content.needs.len();
             w.sims[0].needs[..n].fill(0.5);
-            w.apply(Command::Use {
-                sim: 0,
-                object: o,
-                interaction: i,
-            })
-            .unwrap();
+            common::use_(&mut w, 0, o, i);
             assert!(
                 all_on(&mut w, &[0], o, 45).is_some(),
                 "facing {rot}: the {} is never got to",
@@ -147,12 +137,7 @@ fn two_share_what_seats_two_in_a_crowded_row() {
         let n = w.content.needs.len();
         for &s in &both {
             w.sims[s].needs[..n].fill(0.4);
-            w.apply(Command::Use {
-                sim: s as u32,
-                object: o,
-                interaction: i,
-            })
-            .unwrap();
+            common::use_(&mut w, s as u32, o, i);
         }
         assert!(
             all_on(&mut w, &both, o, 45).is_some(),
@@ -170,13 +155,7 @@ fn garden() -> (String, String, u32, (i32, i32, i32, i32)) {
 
 /// Whether a use tile of object `o` (`surface::use_tiles`) can be walked to from `from`.
 fn reached(w: &World, o: usize, from: (i32, i32)) -> bool {
-    let nav = NavGrid {
-        lot: &w.lot,
-        blocked: w.blocked(),
-        stairs: w.stair_map(),
-        kept_off: &[],
-        steps: None,
-    };
+    let nav = common::nav(w);
     surface::use_tiles(&w.content, &w.objects, &nav, &w.objects[o])
         .into_iter()
         .any(|t| nav.find_path(from, t).is_some())
@@ -353,11 +332,7 @@ fn a_day_of_free_will_in_a_packed_garden() {
         let ids = common::garden_cluster(&mut w, h, area, layout, rot);
         let cluster: std::collections::HashSet<u32> =
             ids.iter().map(|&s| w.index_of(s).unwrap() as u32).collect();
-        w.apply(Command::SetAutonomy {
-            enabled: true,
-            household: None,
-        })
-        .unwrap();
+        common::autonomy(&mut w, true);
         let home: Vec<usize> = (0..w.sims.len())
             .filter(|&s| w.sims[s].household == h)
             .collect();

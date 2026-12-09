@@ -662,11 +662,6 @@ pub fn grass_at(field: &GrassField, x: f64, z: f64) -> f64 {
     g
 }
 
-/// Which patches have any grass, all of them again.
-pub fn mark_grass_patches(field: &mut GrassField) {
-    mark_patches(field, None);
-}
-
 /// Marks the patches with any grass: all of them, or only those near the town tiles in `rects`, whose mask changed.
 fn mark_patches(field: &mut GrassField, rects: Option<&[TexelRect]>) {
     let p = GRASS.patch;

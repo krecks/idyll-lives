@@ -218,29 +218,6 @@ pub struct Terrain {
     pub blocked: Option<Rle>,
 }
 
-/// The town file's open-world fields (all optional; absent: today's behaviour).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OpenWorldTownFields {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub size: Option<WorldSize>,
-    /// The roads for the sim (the same objects as `meta.roads`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub roads: Option<Vec<RoadPlan>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub areas: Option<Vec<TownArea>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub exits: Option<Vec<TownExit>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub terrain: Option<Terrain>,
-    /// Public parking: marked bays, each where a car parked in it stands (the simulation parks at exactly this pose).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub parking: Option<Vec<ParkingBay>>,
-    /// The car parks the bays are grouped into (`ParkingBay.park`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub car_parks: Option<Vec<CarPark>>,
-}
-
 /// An `{ x, z, w, d }` rectangle (town tiles): an older street, a field.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

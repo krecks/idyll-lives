@@ -1,6 +1,9 @@
 //! Fences and gates: they block walking like walls (gates let residents through) but make no
 //! rooms, so a fenced garden stays outdoors. They run along the grid, never through walls.
 
+use crate::common;
+use common::build;
+
 use sim_core::command::{EdgeAxis, EdgeEdit, EdgeKind};
 use sim_core::lot::{Edge, OUTDOORS};
 use sim_core::{Command, World};
@@ -21,11 +24,7 @@ const TOWN: &str = r#"{"width":12,"depth":12,
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w.apply(Command::SetSpeed { speed: 0 }).unwrap();
     w
 }
@@ -48,13 +47,6 @@ fn pen(kind: EdgeKind, gate: bool) -> Vec<EdgeEdit> {
         e.push(edit(EdgeAxis::V, 4, i, kind, Some(1)));
     }
     e
-}
-
-fn build(w: &mut World, edits: Vec<EdgeEdit>) -> Result<(), sim_core::Error> {
-    w.apply(Command::Build {
-        household: 0,
-        edits,
-    })
 }
 
 #[test]

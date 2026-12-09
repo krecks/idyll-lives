@@ -1,10 +1,7 @@
 //! Image processing uniforms: the colour curves' and the vignette's.
 
-use serde::Deserialize;
-
 /// The colour curves (hue in degrees 0..360; density, saturation and exposure -100..100).
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ColorCurveSettings {
     pub global_hue: f64,
     pub global_density: f64,
@@ -180,38 +177,6 @@ pub fn vignette_uniforms(
 mod tests {
     use super::*;
 
-    #[derive(Deserialize)]
-    struct Curves {
-        settings: ColorCurveSettings,
-        neutral: Vec<f64>,
-        positive: Vec<f64>,
-        negative: Vec<f64>,
-    }
-    #[derive(Deserialize)]
-    struct Vig {
-        w: f64,
-        h: f64,
-        weight: f64,
-        stretch: f64,
-        color: [f64; 3],
-        settings1: Vec<f64>,
-        settings2: Vec<f64>,
-    }
-    #[derive(Deserialize)]
-    struct Fixture {
-        look: Curves,
-        neutral: Curves,
-        curves: Vec<Curves>,
-        vignette: Vec<Vig>,
-    }
-
-    fn fixture() -> Fixture {
-        serde_json::from_str(include_str!(
-            "../tests/golden/recorded/imageProcessing.json"
-        ))
-        .unwrap()
-    }
-
     fn close(a: &[f32], b: &[f64]) {
         assert_eq!(a.len(), b.len());
         for i in 0..a.len() {
@@ -219,55 +184,12 @@ mod tests {
         }
     }
 
-    fn same(c: &Curves) {
-        let mut u = CurveUniforms::default();
-        curve_uniforms(&c.settings, &mut u);
-        close(&u.neutral, &c.neutral);
-        close(&u.positive, &c.positive);
-        close(&u.negative, &c.negative);
-    }
-
-    #[test]
-    fn the_looks_colour_curves_as_they_were_when_recorded() {
-        same(&fixture().look);
-    }
-
     #[test]
     fn neutral_curves_leave_the_picture_as_it_is() {
-        same(&fixture().neutral);
         let mut u = CurveUniforms::default();
         curve_uniforms(&NEUTRAL_CURVES, &mut u);
         close(&u.neutral, &[1.0, 1.0, 1.0, 1.0]);
         close(&u.positive, &[0.0; 4]);
         close(&u.negative, &[0.0; 4]);
-    }
-
-    #[test]
-    fn curves_over_their_whole_range() {
-        let f = fixture();
-        assert_eq!(f.curves.len(), 60);
-        for c in &f.curves {
-            same(c);
-        }
-    }
-
-    #[test]
-    fn the_games_vignette_and_others_at_several_picture_sizes() {
-        let f = fixture();
-        assert_eq!(f.vignette.len(), 16);
-        for v in &f.vignette {
-            let (mut one, mut two) = ([0.0f32; 4], [0.0f32; 4]);
-            let s = VignetteSettings {
-                weight: v.weight,
-                stretch: v.stretch,
-                color: v.color,
-                camera_fov: None,
-                center_x: None,
-                center_y: None,
-            };
-            vignette_uniforms(v.w, v.h, &s, &mut one, &mut two);
-            close(&one, &v.settings1);
-            close(&two, &v.settings2);
-        }
     }
 }

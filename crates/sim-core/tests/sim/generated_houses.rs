@@ -29,7 +29,6 @@ use crate::common;
 use sim_core::World;
 use sim_core::content::{Layer, SurfaceKind, WorkOn};
 use sim_core::lot::{Edge, OUTDOORS};
-use sim_core::path::NavGrid;
 use sim_core::surface;
 
 /// A hob or a grill (stations `stove`, `grill`) or a sink (`dishes`, where hands are washed):
@@ -198,13 +197,7 @@ fn generated_houses_are_livable() {
         }
         // Everything reachable from the street.
         let entry = w.plots[0].arrival_point();
-        let nav = NavGrid {
-            lot: &w.lot,
-            blocked: w.blocked(),
-            stairs: w.stair_map(),
-            kept_off: &[],
-            steps: None,
-        };
+        let nav = common::nav(&w);
         let start = (entry[0].floor() as i32, entry[1].floor() as i32);
         let mut seated = 0;
         for o in &w.objects {

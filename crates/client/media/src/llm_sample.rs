@@ -123,24 +123,6 @@ pub fn plain_tokens(
     p
 }
 
-/// The raw logits of a step: float32, or float16 as its 16 bits.
-#[derive(Clone, Copy, Debug)]
-pub enum Logits<'a> {
-    F32(&'a [f32]),
-    Half(&'a [u16]),
-}
-
-/// The last `vocab` logits as float32 (copied: the tensor is freed). The variant of `data` says whether it is half.
-pub fn last_row(data: Logits, vocab: usize) -> Vec<f32> {
-    match data {
-        Logits::F32(d) => d[d.len() - vocab..].to_vec(),
-        Logits::Half(d) => d[d.len() - vocab..]
-            .iter()
-            .map(|&h| half_to_float(h) as f32)
-            .collect(),
-    }
-}
-
 /// A float16 (its bits) as a number.
 pub fn half_to_float(h: u16) -> f64 {
     let s = if h & 0x8000 != 0 { -1.0 } else { 1.0 };
@@ -172,11 +154,6 @@ pub fn reply_room(
         ));
     }
     Ok(max_tokens.min(positions - prompt_tokens))
-}
-
-/// Token count of some text (prompt budgets).
-pub fn count_tokens(tokenizer: &dyn LlmTokenizer, text: &str) -> usize {
-    tokenizer.encode(text, false).len()
 }
 
 /// Where the first of `stops` is in `text` (a UTF-16 index, as `indexOf` gives), or -1.

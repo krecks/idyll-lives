@@ -279,11 +279,6 @@ impl<T: Clone> Arg<Vec<T>> for &Vec<T> {
         self.clone()
     }
 }
-impl<T: Clone> Arg<Option<Vec<T>>> for &[T] {
-    fn arg(self) -> Option<Vec<T>> {
-        Some(self.to_vec())
-    }
-}
 impl<T: Clone> Arg<Option<Vec<T>>> for &Vec<T> {
     fn arg(self) -> Option<Vec<T>> {
         Some(self.clone())

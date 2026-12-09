@@ -89,14 +89,6 @@ pub(super) fn eval(b: &[Bez], time: f32) -> f32 {
                 -change / 2.0 * (t * (t - 2.0) - 1.0) + begin
             }
         }
-        Ease::ExpoOut => {
-            if t == 0.0 {
-                return begin;
-            }
-            // (2^-10 at the end made up for, so it lands on the key)
-            let (pow_min, pow_scale) = (0.000_976_562_5_f32, 1.0_f32 / (1.0 - 0.000_976_562_5_f32));
-            change * (1.0 - (powf(2.0, -10.0 * t / duration) - pow_min) * pow_scale) + begin
-        }
         Ease::BackOut => {
             let t = t / duration - 1.0;
             let s = prev.back;
@@ -120,11 +112,6 @@ pub(super) fn eval(b: &[Bez], time: f32) -> f32 {
             change * ((7.5625 * t) * t + lift) + begin
         }
     }
-}
-
-/// `powf`, as the double rounded.
-fn powf(x: f32, y: f32) -> f32 {
-    crate::math::pow(x as f64, y as f64) as f32
 }
 
 /// Handles that would loop the curve back on itself pulled in to the next key's time (`BKE_fcurve_correct_bezpart`).

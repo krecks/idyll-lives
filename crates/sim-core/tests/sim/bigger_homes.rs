@@ -1,6 +1,8 @@
 //! Bigger homes: blueprints (a house saved and built again on another lot, turned round for the
 //! other side of the street) and moving a room with what stands in it.
 
+use crate::common;
+
 use sim_core::blueprint::Blueprint;
 use sim_core::command::{EdgeAxis, EdgeEdit, EdgeKind, FacePaint, FloorPaint};
 use sim_core::lot::{Edge, EdgeRef, OUTDOORS};
@@ -28,11 +30,7 @@ const TOWN: &str = r#"{"width":24,"depth":12,
 
 fn world() -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w
 }
 

@@ -5,5 +5,4 @@ Blessed: `birds.snap`, `buildFx.snap`, `cars.json` (`meshes`), `recorded/birds.j
 `recorded/residents.json` (the matrix outputs); the rest of the recorded files are the cases' inputs.
 
 Not blessed (their tests hold the code to them within a tolerance, the earlier client's float32 or summing order, so a
-re-record would not reproduce them): `clips.json`, `misc.json`, `residents.json`, `recorded/math.json`,
-`recorded/modelParts.json`, `recorded/imageProcessing.json`, and `cars.json` apart from `meshes`.
+re-record would not reproduce them): `cars.json` apart from `meshes`.

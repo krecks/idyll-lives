@@ -62,16 +62,14 @@ fn world_at(hour: f32) -> World {
     w
 }
 
-fn set_hour(w: &mut World, hour: f32) {
+pub(crate) fn set_hour(w: &mut World, hour: f32) {
     let now = clock::minute_of_day(w.tick);
     let ahead = (hour * 60.0 - now).rem_euclid(1440.0);
     w.tick += (ahead * TICKS_PER_MINUTE as f32).round() as u64;
 }
 
-fn tick(w: &mut World, minutes: u64) {
-    for _ in 0..minutes * TICKS_PER_MINUTE {
-        w.tick_once();
-    }
+pub(crate) fn tick(w: &mut World, minutes: u64) {
+    common::ticks(w, minutes * TICKS_PER_MINUTE);
 }
 
 /// Puts resident `sim` at `at` and lets a moment pass.
@@ -84,12 +82,7 @@ fn go(w: &mut World, sim: usize, at: [f32; 2]) {
 /// Sends resident `sim` to bed and waits till they're asleep.
 fn sleep(w: &mut World, sim: usize) {
     w.sims[sim].needs[0] = 0.0;
-    w.apply(Command::Use {
-        sim: sim as u32,
-        object: BED,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(w, sim as u32, BED, 0);
     for _ in 0..30 * TICKS_PER_MINUTE {
         w.tick_once();
         if w.sims[sim].asleep(&w.content) {
@@ -272,11 +265,7 @@ fn a_new_games_curtains_are_as_fits_the_hour() {
 #[test]
 fn without_free_will_the_curtains_stay_as_they_were() {
     let mut w = world_at(18.5);
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     go(&mut w, 0, IN_A);
     set_hour(&mut w, 18.9);
     tick(&mut w, 10);

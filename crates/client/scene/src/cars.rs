@@ -1816,7 +1816,7 @@ pub fn park_car(plot: &Rect, spot: &DriveEnd, always: bool) -> Option<ParkedCar>
 }
 
 /// The car of the house on `plot` with the driveway `drive` (both on the town; the plot's street on its side `facing`, as
-/// `TownMeta.facing`: 0 north, 1 west, 2 south, 3 east), on the town: `park_car` with the plot laid out as the street
+/// `WorldMeta.facing`: 0 north, 1 west, 2 south, 3 east), on the town: `park_car` with the plot laid out as the street
 /// lays it out (turned a quarter when its street is east or west of it), so the town's cars
 /// (the sim's `cars`) stand where the street drew them, look as it drew them and go on the same houses
 /// (about four in five). `always`: a car even on a house the street would leave without one.

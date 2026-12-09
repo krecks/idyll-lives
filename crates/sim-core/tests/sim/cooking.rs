@@ -1,6 +1,7 @@
 //! Cooking makes food: a recipe goes round its stations (fridge, counter, stove), serves a dish
 //! on a surface, housemates sit down to a serving each, and the dirty plates are washed up.
 
+use crate::clear_away::ticks;
 use crate::common;
 
 use common::interaction;
@@ -111,21 +112,9 @@ fn world_with(objects: &str, sims: usize, autonomy: bool) -> World {
     w
 }
 
-fn ticks(w: &mut World, minutes: f32) {
-    for _ in 0..common::mins(minutes) {
-        w.tick_once();
-        common::check(w);
-    }
-}
-
 fn order(w: &mut World, sim: u32, object: u32, id: &str) {
     let interaction = interaction(w, object, id);
-    w.apply(Command::Use {
-        sim,
-        object,
-        interaction,
-    })
-    .unwrap();
+    common::use_(w, sim, object, interaction);
 }
 
 fn cooking(w: &World, sim: usize) -> bool {
@@ -834,9 +823,7 @@ fn cooking_is_deterministic() {
         for (i, s) in w.sims.iter_mut().enumerate() {
             s.needs[0] = 0.2 + 0.1 * i as f32;
         }
-        for _ in 0..common::mins(300.0) {
-            w.tick_once();
-        }
+        common::ticks(&mut w, common::mins(300.0));
         w.save_json()
     };
     assert_eq!(run(), run());
@@ -1323,12 +1310,7 @@ fn two_at_the_table_talk_over_the_meal_and_eat_up_after() {
         s.needs = [1.0; 8];
         s.needs[0] = 0.3;
     }
-    let social = w
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "social")
-        .unwrap();
+    let social = common::need(&w, "social");
     w.relationships.get_mut(0, 1).friendship = 60.0;
     w.relationships.get_mut(1, 0).friendship = 60.0;
     w.relationships.get_mut(0, 1).met = true;

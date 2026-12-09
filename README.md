@@ -49,7 +49,7 @@ Everything else (jobs, skills, money, building, the garden, every control and th
 
 ## Run it
 
-Requirements: Rust through rustup (the version is pinned in `rust-toolchain.toml`: 1.100.0 with clippy, rustfmt and the `wasm32-unknown-unknown` target), `wasm-bindgen-cli` 0.2.130 (it must match the `wasm-bindgen` crate in `Cargo.lock`) and, for release builds, binaryen's native `wasm-opt` (`brew install binaryen`; CI uses `tools/ci-binaryen.sh`). Bun 1.4 runs the browser harnesses (`tools/bench`) and the glTF validator (`web/package.json`'s one package).
+Requirements: Rust through rustup (the version is pinned in `rust-toolchain.toml`: 1.100.0 with clippy, rustfmt and the `wasm32-unknown-unknown` target), `wasm-bindgen-cli` 0.2.130 (it must match the `wasm-bindgen` crate in `Cargo.lock`) and, for release builds, binaryen's native `wasm-opt` (`brew install binaryen`; CI uses `tools/ci-binaryen.sh`). Bun 1.4 runs the glTF validator (`web/package.json`'s one package); the browser benches (`cargo webbench`) need Chrome or Chrome for Testing (`CHROME=<executable>`).
 
 ```sh
 rustup toolchain install       # in the repo: the pinned toolchain, as CI does
@@ -84,7 +84,7 @@ sccache --stop-server; sccache --start-server   # again after adding a worktree
 
 A fresh worktree's first `cargo test -p sim-core --no-run` then took 30 s instead of 69 s (2026-11-20, all 13 cacheable compiles hit; what is left is linking the test binaries, which sccache can't keep). Without the base directories sccache hits only the registry's crates (9 of 13) and saves nothing (65 s). It never helps the WASM packages: their final crate links, with fat LTO.
 
-From the repo root: `cargo fmt --all` (CI checks the code is formatted) and `cargo clippy --workspace --all-targets -- -D warnings` (CI gates on it), `tools/ci-local.sh` (every CI step, before a push), the browser harnesses in [tools/bench/README.md](tools/bench/README.md) and `cargo release-version` (the version, see [Versions and releasing](#versions-and-releasing)).
+From the repo root: `cargo fmt --all` (CI checks the code is formatted) and `cargo clippy --workspace --all-targets -- -D warnings` (CI gates on it), `tools/ci-local.sh` (every CI step, before a push), the browser benches (`cargo webbench`, [tools/bench/README.md](tools/bench/README.md)) and `cargo release-version` (the version, see [Versions and releasing](#versions-and-releasing)).
 
 **The site** (`cargo site`, what Pages publishes):
 - the client's wasm in its release build (fat LTO, binaryen's `wasm-opt -O3`, no names), each module under its content hash;
@@ -140,6 +140,7 @@ Main thread (client-shell)      Client worker (client)                 Sim worke
 | `crates/client/web`, `shell`, `sw` | Every browser API (web-sys), the main thread's part, the service worker | Hold game logic |
 | `crates/client/audio`, `audio-engine`, `ml` | The sound directors, the mixer in the audio worklet, the speech and language-model runtime | Know about the page |
 | `crates/artkit`, `crates/art` | The item models: the kernel and the families that build them into `.glb` files and packs (`cargo art`) | Ship with the game (it reads only the files they write) |
+| `crates/bench` | The browser benches (`cargo webbench`): Chromium driven over CDP through a bench build's hooks | Ship |
 | `crates/tools`, `crates/dev` | The cargo aliases' tools (`crates/tools/README.md`): `ll-tools` runs the simulation's and the client's code; `ll-dev` holds the light ones (serve, site, client-loader, assets, pins, the release work) | Ship; `ll-dev`: build on the simulation or the client, so an edit there builds none of it again |
 
 **Performance rules**

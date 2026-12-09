@@ -200,12 +200,6 @@ pub fn parse_options(
     out
 }
 
-/// The same options, the land's size among them (missing ones only equal missing ones).
-pub fn same_options(a: Option<&PartialWorldOptions>, b: Option<&PartialWorldOptions>) -> bool {
-    let d = PartialWorldOptions::default();
-    a.unwrap_or(&d) == b.unwrap_or(&d)
-}
-
 fn town_name(t: TownSize) -> &'static str {
     match t {
         TownSize::Hamlet => "a hamlet",
@@ -339,22 +333,6 @@ mod tests {
                 None
             );
         }
-    }
-
-    #[test]
-    fn the_same_options_whatever_their_order() {
-        let full = po(
-            Some(TownSize::Town),
-            Some(Villages::Few),
-            Some(Hills::Flat),
-            Some(Woods::Open),
-        );
-        assert!(same_options(Some(&full), Some(&full)));
-        let town = po(Some(TownSize::Town), None, None, None);
-        let city = po(Some(TownSize::City), None, None, None);
-        assert!(!same_options(Some(&town), Some(&city)));
-        assert!(same_options(None, None));
-        assert!(!same_options(None, Some(&town)));
     }
 
     fn line(

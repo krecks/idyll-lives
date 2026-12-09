@@ -341,11 +341,6 @@ impl Studio {
                 .draw(frame.gpu, &mut frame.encoder, depth, into, shades);
         }
     }
-
-    /// The studio gives way (released): its sun's map back for the next.
-    pub fn into_sun(self) -> SunShadow {
-        self.lot.into_parts().0
-    }
 }
 
 impl Stand for Studio {

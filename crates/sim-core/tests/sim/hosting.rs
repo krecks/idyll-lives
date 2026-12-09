@@ -4,6 +4,7 @@
 //! no offer; and a guest who leaves while it's on its way leaves nobody stuck or holding it.
 
 use crate::common;
+use common::need;
 
 use sim_core::content::Pose;
 use sim_core::social::EventKind;
@@ -77,10 +78,6 @@ fn hosting(content: &str) -> World {
         home_by: false,
     });
     w
-}
-
-fn need(w: &World, id: &str) -> usize {
-    w.content.needs.iter().position(|n| n.id == id).unwrap()
 }
 
 /// What `sim` is doing, if it's a serve: (guest, stage).
@@ -410,12 +407,7 @@ fn a_guest_whose_need_about_to_run_out_is_seen_to_there_stays_their_least_stay()
     let comfort = need(&w, "comfort");
     w.sims[1].visiting.as_mut().unwrap().arrived = w.tick;
     let least = w.tick + 40 * TICKS_PER_MINUTE;
-    w.apply(Command::Use {
-        sim: 1,
-        object: FAR_TABLE,
-        interaction: 0,
-    })
-    .unwrap();
+    common::use_(&mut w, 1, FAR_TABLE, 0);
     let going = |w: &World| {
         w.sims[1]
             .queue()

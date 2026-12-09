@@ -72,7 +72,7 @@ copy for a new one (`cargo art template --preview`; nothing registers it).
 5. **Wire it in** when the object is new (below), and run `cargo test -p sim-core --test sim shipped_content::`
    (`cargo test -p sim-core` if you touched the sim).
 6. **Look in the game.** The gallery and the clips bench, then your own server driven headless (below): at rest and
-   with each clip playing, by day and at night. Judge it at the play camera (`check.mjs play`), where a player sees it; objects.md, "What reads at the play camera", says
+   with each clip playing, by day and at night. Judge it at the play camera (`cargo webbench check play`), where a player sees it; objects.md, "What reads at the play camera", says
    what shows there and what does not.
 7. **Finish up.** `cargo art <family> --check` (the same bytes again), `cargo review sizes --check` and
    `cargo review uses --check`; the model's line in `NOTES.md` and in `web/public/assets/CREDITS.md`. A build gives
@@ -204,7 +204,7 @@ rewrites the models, the pack and centres.json in the tree.
    - `soft_box!` (`soft!`): cushions, pillows, mattresses, duvets (below, "Soft things");
    - `forms::bisect` (a cut along a plane), `jitter!` (a hand-made wobble);
    - `artkit::kit`: whole parts more than one family uses (`kit::tube!`, `fillet!`, `pull!`, `knob!`, `shaker!`,
-     `moulding!`, `cabriole!`, `scroll!`, `bench_end!`, `songbird!`, `letters!`, `cut!`, `recessed_box!`, `mug!`,
+     `moulding!`, `cabriole!`, `scroll!`, `bench_end!`, `songbird!`, `letters!`, `cut!`, `mug!`,
      `throw!`, `board`, `tiled_walls!`, `steam_iron`, `duvet!` with `duvet_flap!` and `turn_down!`, `pleats!`,
      `figure8`, `turn_round`, `prism`, `fluted`, and `kit::WALL`, the wall's face in a one-deep footprint:
      [kit/mod.rs](../artkit/src/kit/mod.rs) has an example of each); `artkit::botany` for plants and trees; a
@@ -319,11 +319,10 @@ The clips (`artkit::motion`; offsets and axes are the kernel's, angles in degree
 | `motion::turns(parts, clip, (x, y, z), seconds)` | the parts take turns moving out and back, ending at rest | a dance floor's tiles |
 | `motion::path(part, clip, keys, linear)` | moves and turns from rest through keys (seconds, offset, turn in degrees; the first at 0 s is rest) | the pool rack lifted off and hung up |
 | `stages!(part, clip, picked, growing, planted, seconds, sink)` | a crop's scale at each growth stage, ripe at rest | vegetables, fruit, a veggie bed |
-| `wobble!(part, clip, degrees, seconds, axis, swings, delay)` | knocked out, swinging back smaller each time, home at rest | a towel on a door, a pan on its hook |
 | `motion::keys(part, clip, channel, index, keys)` | keys one channel at those times, the first at 0 s at rest | a clip none of the others make |
 | `motion::attach(part, parent)` | (no clip) puts a part inside another, to move with it and by its own clips | a lever on a door, a label on a record |
 
-`ease` is an `Ease`: `Smooth` (the default), `Linear`, `Out`, `In`, `InOut`, `ExpoOut`, `BackOut` and
+`ease` is an `Ease`: `Smooth` (the default), `Linear`, `Out`, `In`, `InOut`, `BackOut` and
 `BounceOut`. A use's clip plays back to close, so its curve runs the other way then. Overshoot only where there's
 room past open (a door, not a lid against a wall). The first four go from rest to open: the game holds them open
 and plays them back. `spin`, `rock` and `turns` end where they start, so they also loop; `scroll` ends one slat
@@ -374,18 +373,17 @@ How the parts work:
 
 ## Checking in the game (headless)
 
-`tools/bench/check.mjs play` takes the usual pictures of a model in use in one go, headless on the real GPU and at
+`cargo webbench check play` takes the usual pictures of a model in use in one go, headless on the real GPU and at
 1 % volume, with its own `cargo serve` on a port you give it (a bench build: `cargo client-loader --dev --bench`;
 options and the rules for ports and scratch folders: [tools/bench/README.md](../../tools/bench/README.md)). Pictures
 go to `bench-results/check-<time>/` or `--out`:
 
 ```sh
-bun tools/bench/check.mjs play --port 5227 --object <id> --at 23,14,0 --use <interaction> --shots 6
+cargo webbench check play --port 5227 --object <id> --at 23,14,0 --use <interaction> --shots 6
 ```
 
 Add `--quality low` for the Low preset. By hand, start your own server from your checkout (`cargo serve --port
-<free port>`, never one that's already running) and drive Playwright headless with full Chrome for Testing, at 1 %
-volume (`page.addInitScript(quiet)` from `tools/bench/quiet.mjs`):
+<free port>`, never one that's already running) and open these pages (`cargo webbench render --shots <dir> --pages …` shoots them headless):
 
 - **Gallery.** `/?gallery=1&keys=model.<id>&cols=4`, from the front right; `&alpha`, `&beta`, `&radius`,
   `&target=1.4` (or `x,y,z`) move the camera; `&scale=adult` (`child`, `all`; a `--dev` build) stands residents
@@ -482,7 +480,7 @@ volume (`page.addInitScript(quiet)` from `tools/bench/quiet.mjs`):
 - **Whole zeros.** `F.at` negates x and depth, and `-0` is `0` where `-0.0` is `-0.0`: a part's place keeps the
   sign, and the file keeps it too. Write whole numbers whole (`(0, 0.735, 0)`).
 - **Turned by a quaternion.** A `rod!` is, and so is what is joined onto one: an Euler turn does nothing to it until
-  its mode is set. `swing!`, `spin!`, `rock!`, `wobble!` and `path` set it themselves.
+  its mode is set. `swing!`, `spin!`, `rock!` and `path` set it themselves.
 - **Plain leaves.** A plant's leaves on a plain finish (`plain_leaves`) no longer sway, count as edges in the
   gate, and are found by `cargo review sizes` by their names (`leaf`, `stem`), not their finish: name them so.
 - **Doubled faces go when written.** The writer drops a face on the corners of an earlier one, after the shading:

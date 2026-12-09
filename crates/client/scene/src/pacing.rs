@@ -139,13 +139,6 @@ impl FramePacer {
         true
     }
 
-    /// `cancelAnimationFrame`: no frame is asked for any more.
-    pub fn cancel_animation_frame(&mut self) {
-        self.callback = false;
-        self.raf = false;
-        self.last_tick = 0.0;
-    }
-
     /// A display refresh at `time` (ms): true when this refresh draws the frame asked for
     /// (`frame_time` is then `time`); false when it waits for a later one, or none is asked for.
     /// Does nothing when no refresh is asked for.

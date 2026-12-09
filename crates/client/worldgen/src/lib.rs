@@ -23,7 +23,6 @@ pub mod junctions;
 #[cfg(any(test, feature = "test-support"))]
 pub mod junctions_derive;
 pub mod land;
-pub mod land_bridges;
 pub mod land_brush;
 pub mod land_edit;
 pub mod land_follow;

@@ -73,11 +73,6 @@ pub const DB_VERSION: u32 = 2;
 pub const STORE: &str = "saves";
 pub const META: &str = "meta";
 
-/// A record's details (its `data` dropped).
-pub fn meta_of(record: &SaveRecord) -> SaveMeta {
-    record.meta.clone()
-}
-
 /// Whether Continue may offer the save (it isn't known to be unloadable).
 pub fn playable(save: &SaveMeta, refused: &HashSet<String>, app_version: &str) -> bool {
     !refused.contains(&save.id)
@@ -157,19 +152,6 @@ pub fn refuse_save(
         None => SetAside::Delete(save.id.clone()),
     };
     (action, problem_notice(problem, &save.name))
-}
-
-/// A save that opened (one set aside earlier tried again from Load game): the details to write back
-/// without their marks; None when the stored details are missing or had no mark (nothing to write).
-pub fn opened_meta(stored: Option<&SaveMeta>) -> Option<SaveMeta> {
-    let stored = stored?;
-    if stored.too_new_for.is_none() && stored.failed_in.is_none() {
-        return None;
-    }
-    let mut meta = stored.clone();
-    meta.too_new_for = None;
-    meta.failed_in = None;
-    Some(meta)
 }
 
 /// The mark an unloadable save gets.
@@ -505,19 +487,6 @@ mod tests {
         let mut three = file_json();
         three["data"] = 3.into();
         assert!(p(&three.to_string()).is_none());
-    }
-
-    #[test]
-    fn opened_clears_the_mark() {
-        let read = meta("autosave:g:0", 10.0, Some("g"));
-        let mut stored = read.clone();
-        stored.day = 5.0;
-        stored.saved_at = 50.0;
-        assert_eq!(opened_meta(Some(&stored)), None);
-        assert_eq!(opened_meta(None), None);
-        let mut marked = stored.clone();
-        marked.failed_in = Some("0.8.3".into());
-        assert_eq!(opened_meta(Some(&marked)), Some(stored));
     }
 
     #[test]

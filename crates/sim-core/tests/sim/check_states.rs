@@ -23,7 +23,7 @@
 //!   `town-street-night` the same at 22:00, the town's lamps and windows lit.
 //! - `review-stage`: an empty home lot with one walled room of 12 × 12 tiles (a door, two
 //!   windows, a crib and a counter, the rest free floor and wall) and a garden behind it, for
-//!   buying one thing after another to look at in use (`check.mjs play --objects`). One resident
+//!   buying one thing after another to look at in use (`webbench check play --objects`). One resident
 //!   per life stage, free will off, needs at 0.5, on a Saturday morning (the children home).
 //!   Its free spots are at `STAGE_ROOM` below and in `tools/bench/README.md`. A small kitchen
 //!   along the right wall (the counter, a fridge and a coffee machine) for cooking and coffee.
@@ -31,16 +31,16 @@
 //!   the game leaves them (with free will off nobody switches one; a lamp bought comes on).
 //! - `review-garden`: the same stage with every crop kind (content `grows`) in a row at the back
 //!   of the garden, ripe (a crop comes ripe with a lot), for their "when ripe" uses
-//!   (`check.mjs play --use-existing <def>`).
+//!   (`webbench check play --use-existing <def>`).
 //! - `review-baby`: the same stage with a dining table (`tableDining4`) and the high chair pulled up to it (at
 //!   `BABY_TABLE`), for the baby's care: Ada (0) feeding Eve (5) from the crib carries her
 //!   to the high chair and feeds her there, and changes her at the crib's changing table
-//!   (`check.mjs play --use-existing crib --use feed`, `--use change`). Eve's hunger and bladder low.
+//!   (`webbench check play --use-existing crib --use feed`, `--use change`). Eve's hunger and bladder low.
 //! - `crowded-garden`: `common::garden_home()` (two parents and two children in the front yard,
 //!   Saturday noon, free will off, needs at 0.5) with its back garden from (5, 14) to (15, 22)
 //!   packed with garden things at random (`garden_cluster`, `Packed(31)`: what buying allowed).
 //!   The first sun lounger, at (10, 16) facing −z, has both its sides shut in by the beds round
-//!   it and only its foot free: `check.mjs play --use-existing sunLounger`.
+//!   it and only its foot free: `webbench check play --use-existing sunLounger`.
 //! - `review-resized`: `garden_home()` with things that have moving parts bought resized, each
 //!   against a wall of the room (`RESIZED`: a fridge two tiles wide and 30 cm taller, a toilet,
 //!   a filing cabinet, a washing machine, a wall bed three by three): their clips with the
@@ -48,8 +48,7 @@
 //!   `review-resized-base`: the same things at their own size.
 
 use crate::common;
-
-use common::run_to;
+use common::{need, run_to};
 
 use serde_json::{Value, json};
 use sim_core::{Command, World, clock};
@@ -71,23 +70,13 @@ fn free_up(w: &mut World) {
         while w.sims[0].current().is_some() || w.sims[0].queue().next().is_some() {
             w.apply(Command::Cancel { sim: 0, index: 0 }).unwrap();
         }
-        for _ in 0..common::mins(2.0) {
-            w.tick_once();
-        }
+        common::ticks(w, common::mins(2.0));
     }
     panic!(
         "resident 0 doesn't come free: {:?}, holding {:?}",
         w.sims[0].current().map(|a| &a.task),
         w.sims[0].held
     );
-}
-
-fn need(w: &World, id: &str) -> usize {
-    w.content
-        .needs
-        .iter()
-        .position(|n| n.id == id)
-        .unwrap_or_else(|| panic!("a need '{id}'"))
 }
 
 /// Sets resident `i`'s needs: `id` → value, every other need to `rest`.
@@ -338,7 +327,7 @@ fn town_things_world(street: i64, hour: f32) -> World {
 
 /// `review-stage`'s room: walls from `(x0, z0)` to `(x1, z1)`, a door in the front wall (low z,
 /// toward the street) and two windows in the left one. Free spots for a thing of footprint
-/// `[w, d]` (as `tools/bench/check.mjs` places them by default and the README lists): the floor in
+/// `[w, d]` (as `cargo webbench check` places them by default and the README lists): the floor in
 /// the middle `(10 - w/2, 12 - d/2, 0)`, the back wall inside `(10 - w/2, 18 - d, 2)`, the left
 /// wall `(4, 8..=12, 1)` and its windows `(4, 14..=15, 1)`, the right wall `(16 - d, 10..=16, 3)`,
 /// the front wall `(7..=12, 6, 0)`, the back wall outside `(4..=15, 18, 0)`, and the garden
@@ -401,9 +390,7 @@ fn stage(more: &[Value], hour: f32) -> World {
     // five days would age everyone two and a half years (two days a year).
     world.tick = clock::tick_at(6, hour * 60.0 - 5.0).unwrap();
     assert_eq!(clock::weekday(clock::day(world.tick)), 5);
-    for _ in 0..common::mins(5.0) {
-        world.tick_once();
-    }
+    common::ticks(&mut world, common::mins(5.0));
     free_up(&mut world);
     for i in 0..world.sims.len() {
         // Half full: a use that fills one lasts long enough to watch (at 0.8 a toilet's is
@@ -479,7 +466,7 @@ fn review_stage() {
     // The kitchen works without anything bought: a coffee from the machine, a meal from the fridge.
     takes(&mut world, 0, "coffeeMachine", "espresso");
     takes(&mut world, 0, "fridge", "meal");
-    // `check.mjs play --skills`: a skill set for a check (`Command::SetSkill`), within its range.
+    // `webbench check play --skills`: a skill set for a check (`Command::SetSkill`), within its range.
     let cooking = world.content.skill_index("cooking").unwrap();
     let max = world.content.skill_rules.max_level;
     world
@@ -537,18 +524,8 @@ fn review_baby() {
         json!({"def": "highChair", "x": tx, "z": tz + 1, "rot": 2}),
     ];
     let mut world = stage(&more, 10.0);
-    let hunger = world
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "hunger")
-        .unwrap();
-    let bladder = world
-        .content
-        .needs
-        .iter()
-        .position(|n| n.id == "bladder")
-        .unwrap();
+    let hunger = need(&world, "hunger");
+    let bladder = need(&world, "bladder");
     world.sims[5].needs[hunger] = 0.25;
     world.sims[5].needs[bladder] = 0.25;
     common::dump_state(&world, "review-baby");

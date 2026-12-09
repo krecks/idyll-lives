@@ -435,74 +435,72 @@ pub fn place_hand(m: &mut [f32], i: usize, p: &HandProp, h: &Hands) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::actions::{PROPS, PropGrip};
     use super::*;
-    use crate::characters::actions::PROPS;
-    use crate::characters::data::golden::misc;
 
-    /// `place_hand` for every grip (and the placing helpers) against the golden, on a synthetic pair of hands
-    /// (`misc.json` `props`).
+    /// Every prop in hand but the ball (it goes with its round), held at the waist and up at the mouth, the wrists
+    /// turned a little: its frame is a turn (unit axes square to each other, not mirrored); a cup stays by the palm,
+    /// tipped to the lips only up at the mouth.
     #[test]
-    fn props_match_the_golden() {
-        let g = &misc()["props"];
-        let palms = [0.31f32, 1.02, 0.22, -0.28, 0.98, 0.25];
-        let quats = [0.1f32, 0.7, 0.2, 0.67, -0.3, 0.5, 0.1, 0.8];
-        let head = [0.0f32, 1.55, 0.05];
-        let head_q = [0.0f32, 0.2, 0.0, 0.98];
-        let aim = [0.1f32, 0.95, 0.4];
-        let rim = [1.0f32, 2.9, 2.0];
-        let feet = [0.0f32, 0.0];
-        for (n, (name, p)) in PROPS.iter().enumerate() {
-            let want = &g["hands"][name.to_string()];
-            for (variant, w) in want.as_array().unwrap().iter().enumerate() {
-                let (yaw, scale, size) = (
-                    0.4 + 0.5 * variant as f64,
-                    1.0 + 0.05 * variant as f64,
-                    if variant == 0 { 1.0 } else { 0.8 },
-                );
-                let ball = BallRound {
-                    clip: "hoopShot172",
-                    t: 1.8,
-                    rim: &rim,
-                    feet: &feet,
-                };
+    fn a_held_props_frame_is_a_turn_and_a_cup_stays_by_the_palm() {
+        let n = (0.01f64 + 0.04 + 0.01 + 0.9409).sqrt();
+        let q = [0.1, 0.2, -0.1, 0.97].map(|x| (x / n) as f32);
+        let quats = [q[0], q[1], q[2], q[3], q[0], -q[1], -q[2], q[3]];
+        let (head, aim, head_q) = (
+            [0.0f32, 1.6, 0.05],
+            [0.1f32, 1.3, 0.5],
+            [0.0f32, 0.0, 0.0, 1.0],
+        );
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        for (key, p) in PROPS.iter().filter(|(_, p)| p.grip != PropGrip::Ball) {
+            for up in [false, true] {
+                let y = if up { 1.45 } else { 1.0 };
+                let palms = [0.2f32, y, 0.25, -0.2, y, 0.25];
                 let h = Hands {
                     palms: &palms,
                     quats: &quats,
                     head: &head,
-                    yaw,
+                    yaw: 0.3,
                     floor_y: 0.0,
-                    scale,
-                    size,
-                    ball: Some(ball),
-                    aim: if variant == 1 { None } else { Some(&aim) },
+                    scale: 1.0,
+                    size: 1.0,
+                    ball: None,
+                    aim: Some(&aim),
                     head_q: Some(&head_q),
                 };
-                let mut mm = vec![0f32; 32];
-                place_hand(&mut mm, 1, p, &h);
-                if w.is_null() {
-                    assert!(
-                        mm.iter().all(|v| *v == 0.0),
-                        "{name} {variant} draws nothing"
-                    );
-                    continue;
+                let mut m = [0f32; 16];
+                place_hand(&mut m, 0, p, &h);
+                let axis = |r: usize| [0, 1, 2].map(|c| f64::from(m[r * 4 + c]));
+                let (x, y_, z) = (axis(0), axis(1), axis(2));
+                let cross = [
+                    x[1] * y_[2] - x[2] * y_[1],
+                    x[2] * y_[0] - x[0] * y_[2],
+                    x[0] * y_[1] - x[1] * y_[0],
+                ];
+                for (got, want) in [
+                    (dot(x, x), 1.0),
+                    (dot(y_, y_), 1.0),
+                    (dot(z, z), 1.0),
+                    (dot(x, y_), 0.0),
+                    (dot(y_, z), 0.0),
+                    (dot(z, x), 0.0),
+                    (dot(cross, z), 1.0),
+                ] {
+                    assert!((got - want).abs() < 1e-4, "{key} up {up}: {m:?}");
                 }
-                for (k, v) in w.as_array().unwrap().iter().enumerate() {
-                    let v = v.as_f64().unwrap();
+                if p.sip {
+                    let b = if p.hand == Some('l') { 3 } else { 0 };
+                    let off: f64 = (0..3)
+                        .map(|c| f64::from(m[12 + c] - palms[b + c]).powi(2))
+                        .sum();
                     assert!(
-                        (f64::from(mm[16 + k]) - v).abs() <= 1e-5 * (1.0 + v.abs()),
-                        "{name} {variant} [{k}] ({n}): {} against {v}",
-                        mm[16 + k]
+                        off.sqrt() < 0.15,
+                        "{key} up {up}: {} m from the palm",
+                        off.sqrt()
                     );
+                    assert_eq!(y_[1] < 0.9, up, "{key}: tipped {}", y_[1]);
                 }
             }
-        }
-        let mut mm = vec![0f32; 32];
-        place_prop(&mut mm, 1, 1.0, 2.0, 3.0, 0.7, 0.9);
-        for (k, v) in g["placeProp"].as_array().unwrap().iter().enumerate() {
-            assert!(
-                (f64::from(mm[16 + k]) - v.as_f64().unwrap()).abs() < 1e-6,
-                "placeProp {k}"
-            );
         }
     }
 }

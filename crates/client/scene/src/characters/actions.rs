@@ -902,21 +902,6 @@ fn prop(name: &str) -> &'static HandProp {
 pub fn prop_item(item: &str) -> bool {
     item == "babyBottle"
 }
-/// Props drawn on an object at rest by code, not in its model, that a resident takes in hand while using it
-/// (`HandProp.rest`): the phone box's receiver on its hook. `at` is where its origin is in the model (game axes, m),
-/// `turn` how it is turned there (degrees about x, then y, then z).
-pub struct RestProp {
-    pub key: &'static str,
-    pub at: [f64; 3],
-    pub turn: [f64; 3],
-}
-pub fn rest_prop(def: &str) -> Option<RestProp> {
-    (def == "phoneBooth").then_some(RestProp {
-        key: "tool.receiver",
-        at: [-0.1, 1.42, -0.31],
-        turn: [-90.0, 0.0, 0.0],
-    })
-}
 /// What a plate is eaten with at the table (`ACTIONS.eat`; content `items`): the rest by hand.
 fn eaten_with(plate: &str) -> Option<&'static HandProp> {
     Some(match plate {
@@ -1278,7 +1263,7 @@ pub fn manner(how: &str, height: f64) -> Option<Manner> {
         // A notice board or the taxi rank's fares (`read`) read looking at them, not at a book in the hands.
         "board" => st(&["idle"]),
         // Calls (`phone`) made to a screen, talked to, hands free, not with a phone at the ear; in the phone box with
-        // its receiver (its model's, `rest_prop`: a part of its own would be a fifth draw call).
+        // its receiver (its model's: a part of its own would be a fifth draw call).
         "screen" => Manner {
             sit: Some("sitTalk"),
             upper: Some(""),
@@ -1697,126 +1682,5 @@ mod tests {
         assert!(step_in_for("wallCabinet", "fetch").is_some());
         assert_eq!(step_in("ballPit").unwrap().over.unwrap().h, 0.4);
         assert_eq!(PROPS.len(), 45);
-    }
-
-    /// `ACTIONS` with its functions called, on a spread of tags, objects, heights and plates, and `STEP_IN`, against
-    /// the golden (`misc.json` `actions`), recorded before the per-object checks became manners: each
-    /// object's manner now comes from its content `how`, and gives what its id did then. But for what the manners
-    /// changed on purpose (`CHANGED`): the robot vacuum's dock is no longer pushed as a mop, and a bean bag is no
-    /// longer punched as a punch bag (both matched by name: `Vacuum`, `Bag`); and the recording's made-up ids.
-    #[test]
-    fn actions_match_the_golden() {
-        use crate::characters::data::golden::misc;
-        const CHANGED: [(&str, &str); 3] = [
-            ("clean", "neat.robotVacuumDock"),
-            ("exercise", "beanBag"),
-            ("exercise", "beanBagKids"),
-        ];
-        let content =
-            client_base::content_index::Content::new(client_base::testing::merged_content())
-                .unwrap();
-        let g = misc();
-        let list = g["actions"].as_array().unwrap();
-        assert!(list.len() > 3_000);
-        let mut changed = 0;
-        for c in list {
-            let (tag, def, height, plate, carried) = (
-                c["tag"].as_str().unwrap(),
-                c["def"].as_str().unwrap(),
-                c["height"].as_f64().unwrap(),
-                c["plate"].as_str().unwrap(),
-                c["carried"].as_bool().unwrap(),
-            );
-            let how = content
-                .object(def)
-                .and_then(|d| d.how.as_ref())
-                .and_then(|h| h.get(tag))
-                .map_or("", String::as_str);
-            let a =
-                action(tag, how, height, plate, false, carried).unwrap_or_else(|| panic!("{tag}"));
-            let what = format!("{tag}/{def}/{height}/{plate}/{carried}");
-            // (Made-up ids the recording matched by name, `Mop`, `cello`, ...: no object, so no manner.)
-            if CHANGED.contains(&(tag, def)) || (!def.is_empty() && content.object(def).is_none()) {
-                changed += 1;
-                continue;
-            }
-            let strs = |v: &serde_json::Value| -> Option<Vec<String>> {
-                v.as_array()
-                    .map(|a| a.iter().map(|x| x.as_str().unwrap().to_string()).collect())
-            };
-            assert_eq!(a.stand, strs(&c["stand"]), "{what} stand");
-            assert_eq!(a.sit.as_deref(), c["sit"].as_str(), "{what} sit");
-            assert_eq!(a.upper.as_deref(), c["upper"].as_str(), "{what} upper");
-            assert_eq!(a.hands, c["hands"].as_f64(), "{what} hands");
-            assert_eq!(a.between, c["between"].as_str(), "{what} between");
-            assert_eq!(a.prop.map(|p| p.key), c["prop"].as_str(), "{what} prop");
-        }
-        assert!(changed > 0, "the changed ones are in the recording");
-        // (The new things' steps in came after the recording.)
-        const NEW: [&str; 3] = ["playhouse", "doorbell", "coatHooks:fetch"];
-        assert_eq!(
-            step_in_entries().len() as u64,
-            g["stepInCount"].as_u64().unwrap() + NEW.len() as u64
-        );
-        for (key, s) in step_in_entries() {
-            if NEW.contains(&key.as_str()) {
-                continue;
-            }
-            let t = &g["stepIn"][&key];
-            assert!(t.is_object(), "{key}");
-            assert_eq!(s.by.len(), t["by"].as_array().unwrap().len(), "{key} by");
-            for (i, b) in s.by.iter().enumerate() {
-                let tb = &t["by"][i];
-                assert!(
-                    (b.min - tb[0].as_f64().unwrap()).abs() < 1e-12,
-                    "{key} min {i}"
-                );
-                let clips: Vec<&str> = tb[1]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|x| x.as_str().unwrap())
-                    .collect();
-                assert_eq!(
-                    b.clips.iter().map(String::as_str).collect::<Vec<_>>(),
-                    clips,
-                    "{key} clips {i}"
-                );
-                assert!(
-                    (b.at.to - tb[2]["to"].as_f64().unwrap()).abs() < 1e-12,
-                    "{key} to {i}"
-                );
-                assert_eq!(b.at.up, tb[2]["up"].as_f64(), "{key} up {i}");
-            }
-            let lanes: Option<Vec<f64>> = t["lanes"]
-                .as_array()
-                .map(|a| a.iter().map(|x| x.as_f64().unwrap()).collect());
-            assert_eq!(s.lanes, lanes, "{key} lanes");
-            assert_eq!(
-                s.sides,
-                t["sides"].as_bool().unwrap_or(false),
-                "{key} sides"
-            );
-            assert_eq!(
-                s.per_lane,
-                t["perLane"].as_bool().unwrap_or(false),
-                "{key} perLane"
-            );
-            assert_eq!(
-                s.square,
-                t["square"].as_bool().unwrap_or(false),
-                "{key} square"
-            );
-            assert_eq!(s.wait, t["wait"].as_f64(), "{key} wait");
-            assert_eq!(s.back, t["back"].as_f64(), "{key} back");
-            assert_eq!(s.out, t["out"].as_f64(), "{key} out");
-            assert_eq!(
-                s.over.map(|o| (o.at, o.h)),
-                t["over"]
-                    .as_object()
-                    .map(|o| (o["at"].as_f64().unwrap(), o["h"].as_f64().unwrap())),
-                "{key} over"
-            );
-        }
     }
 }

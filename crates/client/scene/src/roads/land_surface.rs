@@ -7,14 +7,13 @@
 //! The caller keeps the surface it made; nothing here caches one per land.
 
 use super::road_meshes::RoadLevels;
+use client_base::pmath;
 use client_base::protocol_town::RoadPlan;
-use client_base::protocol_world::{JunctionInfo, WorldStructure};
-use client_base::{js, pmath};
+use client_base::protocol_world::WorldStructure;
 use client_worldgen::built_surface::{
     BuiltSurface, SurfaceJunction, SurfaceWorld, built_surface_of,
 };
 use client_worldgen::land::{Land, decode_land};
-use serde_json::json;
 use std::cell::OnceCell;
 
 /// Whether a world's land is one its town follows (it has a surface).
@@ -23,25 +22,6 @@ pub fn follows(world: Option<&WorldStructure>) -> bool {
         .and_then(|w| w.meta.as_ref())
         .and_then(|m| m.land.as_ref())
         .is_some_and(|l| l.seeded == "follow")
-}
-
-/// The junctions' identity for a cache (a world message may bring the same ones as a new array).
-pub fn junction_key(junctions: Option<&[JunctionInfo]>) -> String {
-    match junctions {
-        Some(js) if !js.is_empty() => js::stringify(&json!(
-            js.iter()
-                .map(|j| json!([
-                    j.x,
-                    j.z,
-                    j.arms
-                        .iter()
-                        .map(|a| json!([a.road, a.walk_to]))
-                        .collect::<Vec<_>>()
-                ]))
-                .collect::<Vec<_>>()
-        )),
-        _ => String::new(),
-    }
 }
 
 /// The surface of `world`'s built land, made on `land` if given (a land the brushes change in place), else on the world's

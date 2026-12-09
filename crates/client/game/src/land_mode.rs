@@ -294,8 +294,6 @@ pub struct LandMode {
     state: LandState,
     /// Why a stroke stopped short here (the funds), until the next one.
     note: Option<String>,
-    /// Why the last command sent was refused (None: it wasn't), for `window.__land`.
-    pub last_refusal: Option<String>,
     /// Commands sent (the cost rule's count: one a stroke, an undo, a redo).
     pub sent: u32,
 }
@@ -314,7 +312,6 @@ impl Default for LandMode {
             waiting: Vec::new(),
             state: NO_LAND,
             note: None,
-            last_refusal: None,
             sent: 0,
         }
     }
@@ -684,7 +681,6 @@ impl LandMode {
 
     /// Sends a stroke the editor has ended (`id`: what `end` gave); refused, it is taken back once answered.
     pub fn commit(&mut self, id: u64, host: &mut dyn LandHost) {
-        self.last_refusal = None;
         // Water across a road: the road bridged there, or the stroke refused (`land_bridges`).
         let e = self.editor.as_mut().expect("surveyed");
         let made = match &self.bridging {
@@ -701,7 +697,6 @@ impl LandMode {
                         host.land_changed(&rect, true);
                     }
                     e.drop_redo();
-                    self.last_refusal = Some(why.clone());
                     host.refused(&why);
                     self.refresh(host);
                     return;
@@ -775,7 +770,6 @@ impl LandMode {
                     host.land_changed(&rect, true);
                 }
                 let why = refusal(&why);
-                self.last_refusal = Some(why.clone());
                 host.refused(&why);
             }
         }

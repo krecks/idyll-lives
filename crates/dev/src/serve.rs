@@ -4,7 +4,7 @@
 //!
 //! Files:
 //! - without `--dir`: the client from `web/.rs/` (`cargo client-loader --dev`):
-//!   `/` its page (`/rs/` is sent there), `/rs/<page>.html` the model bench pages, `/assets/<name>.{js,wasm}` its
+//!   `/` its page (`/rs/` is sent there), `/assets/<name>.{js,wasm}` its
 //!   hashed files; `/assets/optimized.json` and `/assets/opt/…` from `cargo assets`' output (`web/.assets/out/`), the index
 //!   with its GPU-ready maps only (the client has no decoder for the source images; models stay the sources, so a
 //!   rebuilt model shows at once); everything else from `web/public/` (sources, no `bundle.json`);
@@ -403,9 +403,8 @@ fn resolve(config: &Config, path: &str) -> Found {
         _ => {}
     }
     let built = segments.len() == 2
-        && ((segments[0] == "rs" && segments[1].ends_with(".html"))
-            || (segments[0] == "assets"
-                && (segments[1].ends_with(".js") || segments[1].ends_with(".wasm"))));
+        && segments[0] == "assets"
+        && (segments[1].ends_with(".js") || segments[1].ends_with(".wasm"));
     if built && rs.join(&rel).is_file() {
         return Found::File(rs.join(&rel));
     }

@@ -312,11 +312,6 @@ impl Obj {
         self
     }
 
-    /// `obj.data.name`: the name the file's mesh carries.
-    pub fn data_name(self) -> String {
-        self.read(|o| o.data_name.clone())
-    }
-
     /// `obj.data.name = name`: one of a kind among the meshes, those of parts joined away too.
     pub fn set_data_name(self, name: &str) -> Obj {
         with(|s| {
@@ -363,19 +358,6 @@ impl Obj {
         self
     }
 
-    /// `obj.rotation_mode`.
-    pub fn rotation_mode(self) -> RotationMode {
-        self.read(|o| match (o.quat, o.order) {
-            (Some(_), _) => RotationMode::Quaternion,
-            (None, EulerOrder::XYZ) => RotationMode::XYZ,
-            (None, EulerOrder::XZY) => RotationMode::XZY,
-            (None, EulerOrder::YXZ) => RotationMode::YXZ,
-            (None, EulerOrder::YZX) => RotationMode::YZX,
-            (None, EulerOrder::ZXY) => RotationMode::ZXY,
-            (None, EulerOrder::ZYX) => RotationMode::ZYX,
-        })
-    }
-
     /// `obj.rotation_mode = mode`, as Blender changes it: a part turned by a quaternion takes that turn's Euler
     /// angles in the new order (whatever angles it was given meanwhile are gone), one turned by Euler angles takes
     /// their quaternion, and between two Euler orders the angles stay as they are (the part turns).
@@ -390,14 +372,6 @@ impl Obj {
             (None, Some(_)) => {}
         });
         self
-    }
-
-    /// `obj.rotation_quaternion` of a part turned by one.
-    pub fn rotation_quaternion(self) -> Quat {
-        self.read(|o| match o.quat {
-            Some(q) => q,
-            None => panic!("{}: not turned by a quaternion", o.name),
-        })
     }
 
     /// `obj.rotation_quaternion = q`, for a part whose mode is `RotationMode::Quaternion` (set it first, as the

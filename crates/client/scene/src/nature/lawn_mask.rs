@@ -12,7 +12,6 @@ use crate::roads::town_paving::{PavingWorld, town_paving};
 use client_base::protocol_build::{Axis, DiagonalAxis, DoorOrWindow, FenceKind, ObjectPlacement};
 use client_base::protocol_world::WorldStructure;
 use std::collections::HashMap;
-use std::hash::Hash;
 use std::rc::Rc;
 
 /// Where the lawn is hidden (`refresh_lawn`): per town tile, and the split tiles' diagonals.
@@ -399,27 +398,6 @@ pub fn lawn_layer<D>(
         hidden: vec![0; indices.len()],
         clear,
     }
-}
-
-/// A model's copies grouped by `group` (each group's indices into `items`, in their order; the groups in the order
-/// they first come): the woods' and the street's draw groups.
-pub fn group_instances<T, K: Eq + Hash + Clone>(
-    items: &[T],
-    group: impl Fn(&T) -> K,
-) -> Vec<(K, Vec<usize>)> {
-    let mut out: Vec<(K, Vec<usize>)> = Vec::new();
-    let mut at: HashMap<K, usize> = HashMap::new();
-    for (i, it) in items.iter().enumerate() {
-        let k = group(it);
-        match at.get(&k) {
-            Some(&g) => out[g].1.push(i),
-            None => {
-                at.insert(k.clone(), out.len());
-                out.push((k, vec![i]));
-            }
-        }
-    }
-    out
 }
 
 /// What changed on the lawn since a world (`lawn_changes`): that world, and the town tiles round what changed.

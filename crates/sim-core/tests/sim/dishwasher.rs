@@ -4,30 +4,13 @@
 //! waits done, the washing up goes to the sink. Someone empties it, and the clean things are away.
 //! A dishwasher with things in its rack, or running, is saved and loaded as it was.
 
+use crate::clear_away::{table, town};
 use crate::common;
 
 use sim_core::command::ItemAction;
 use sim_core::items::{ItemAt, ItemInstance};
 use sim_core::world::{Phase, TaskKind};
 use sim_core::{Command, World};
-
-/// A house (walls round 0..10 × 0..8, a door at the bottom) with a kitchen along the back wall
-/// and a table for four, on a 16 × 14 plot (as `clear_away.rs`).
-fn town(kitchen: &str) -> String {
-    format!(
-        r#"{{"width":16,"depth":16,
-        "walls":[[0,0,10,0],[0,8,10,8],[0,0,0,8],[10,0,10,8]],
-        "doors":[{{"x":5,"z":8,"axis":"x"}}],
-        "plots":[{{"name":"Home","x":0,"z":0,"w":16,"d":14,"entry":[8.5,12.5]}}],
-        "households":[{{"name":"Player","plot":0,"player":true}}],
-        "objects":[{kitchen},
-            {{"def":"tableDining4","x":3,"z":5,"rot":0}},
-            {{"def":"chairWood","x":3,"z":4,"rot":0}},{{"def":"chairWood","x":4,"z":4,"rot":0}},
-            {{"def":"chairWood","x":3,"z":6,"rot":2}},{{"def":"chairWood","x":4,"z":6,"rot":2}}],
-        "sims":[{{"name":"Amara","household":0,"x":7.5,"z":6.5,"traits":["cheerful"]}},
-                {{"name":"Ben","household":0,"x":8.5,"z":6.5,"traits":["bookworm"]}}]}}"#
-    )
-}
 
 /// The kitchen: a counter, a dishwasher, a counter (no sink).
 const KITCHEN: &str = r#"{"def":"fridge","x":1,"z":1,"rot":0},{"def":"counter","x":2,"z":1,"rot":0},
@@ -51,14 +34,6 @@ fn fill(w: &mut World) {
     for s in &mut w.sims {
         s.needs = [1.0; 8];
     }
-}
-
-fn table(w: &World) -> u32 {
-    w.objects
-        .iter()
-        .find(|o| w.content.objects[o.def].id == "tableDining4")
-        .unwrap()
-        .id
 }
 
 /// `n` dirty plates on the table.

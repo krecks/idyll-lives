@@ -28,8 +28,6 @@ use crate::jobs::{TownJob, TownJobs, TownResult};
 
 /// Seconds the camera takes to fly from the menus' view of a lot into the game.
 pub const FLY_IN: f64 = 1.3;
-/// The veil's fade (ms) when the menus' town gives way to another game.
-pub const VEIL_MS: f64 = 260.0;
 /// The latest save is prepared this long after the main menu shows (the menu's entrance settles first).
 pub const PREPARE_AFTER_MS: f64 = 500.0;
 

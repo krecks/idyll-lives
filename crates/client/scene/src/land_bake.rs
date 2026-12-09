@@ -76,16 +76,6 @@ pub fn same_land(a: &Land, b: &Land) -> bool {
     a.cover == b.cover
 }
 
-/// The whole of `land`'s samples.
-pub fn full_rect(land: &Land) -> LandRect {
-    LandRect {
-        i0: 0.0,
-        j0: 0.0,
-        i1: land.cols,
-        j1: land.rows,
-    }
-}
-
 /// The box (m: x0, z0, x1, z1) a rectangle of samples spans, out to the samples beside it (whose heights it leans on).
 pub fn rect_box(rect: &LandRect, pad: f64) -> [f64; 4] {
     [

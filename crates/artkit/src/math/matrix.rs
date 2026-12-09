@@ -55,14 +55,6 @@ impl M3 {
         ])
     }
 
-    /// Row by row, as `mathutils` prints a matrix.
-    pub fn rows(self) -> [f32; 9] {
-        let m = self.0;
-        [
-            m[0][0], m[1][0], m[2][0], m[0][1], m[1][1], m[2][1], m[0][2], m[1][2], m[2][2],
-        ]
-    }
-
     pub fn transposed(self) -> M3 {
         let m = self.0;
         M3([
@@ -148,18 +140,6 @@ impl M4 {
     /// `m.translation`.
     pub fn location(self) -> V3 {
         V3::new(self.0[3][0], self.0[3][1], self.0[3][2])
-    }
-
-    /// Row by row, as `mathutils` prints a matrix.
-    pub fn rows(self) -> [f32; 16] {
-        let m = self.0;
-        let mut out = [0.0; 16];
-        for r in 0..4 {
-            for c in 0..4 {
-                out[r * 4 + c] = m[c][r];
-            }
-        }
-        out
     }
 
     pub fn is_identity(self) -> bool {

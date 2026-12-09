@@ -134,37 +134,3 @@ fn a_world_with_a_relief_grid_the_workers_terrain_is_the_pages() {
             > 40.0
     );
 }
-
-/// What the job's work costs (native; `cargo test --release -- --ignored nature_timing --nocapture`).
-#[test]
-#[ignore]
-fn nature_timing() {
-    let world = relief_world(
-        140.0,
-        json!({ "slope": 0.75, "mountains": 140 }),
-        "mountain",
-    );
-    let t = std::time::Instant::now();
-    let mut land = LandscapeLayout::new(&world, Growth::default());
-    let laid = t.elapsed();
-    let t = std::time::Instant::now();
-    land.woods();
-    let woods = t.elapsed();
-    let t = std::time::Instant::now();
-    land.lawns(&world);
-    let lawns = t.elapsed();
-    let t = std::time::Instant::now();
-    let field = grass_field(&world, &land.painter(), land.ring);
-    let grass = t.elapsed();
-    let t = std::time::Instant::now();
-    for (x0, z0) in [(-200.0, -200.0), (200.0, 380.0), (532.0, 452.0), (0.0, 0.0)] {
-        let mut p = grid(x0, z0);
-        let mut c = vec![0f32; p.len() / 3 * 4];
-        land.painter().shade_terrain(&mut p, &mut c);
-    }
-    let shade = t.elapsed() / 4;
-    println!(
-        "layout {laid:?} woods {woods:?} lawns {lawns:?} grass {grass:?} ({}x{}) shade a tile {shade:?}",
-        field.w, field.d
-    );
-}

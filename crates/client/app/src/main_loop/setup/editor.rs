@@ -8,10 +8,6 @@
 //! What the edits make is kept in `Kept` (today's `app.layout` / `app.world` `history`, `plan`, `edited`, `marks`): back
 //! a step and on again with nothing changed, the editor takes up the edits where they were.
 
-#[cfg(feature = "bench")]
-#[path = "editor_bench.rs"]
-mod bench;
-
 use super::{NewGame, Step, land_view::LandView, stage::Stage};
 use client_base::content_index::Content;
 use client_base::render_types::{LandCursor, TownGhosts};
@@ -212,13 +208,6 @@ pub struct Part {
     edit: Option<Box<Edit>>,
     pub kept: Kept,
     shared: Option<Rc<Shared>>,
-    /// The frames' gaps (ms) since `__townEditor.startFrames` (bench builds), and the last frame's time.
-    #[cfg(feature = "bench")]
-    frames: Option<Vec<f64>>,
-    last_frame: f64,
-    /// `__townEditor` put up on the page (bench builds).
-    #[cfg(feature = "bench")]
-    pub hooked: bool,
     /// Lines for the shell's toasts.
     pub toasts: Vec<String>,
     /// The lot a problem pressed is at: the stage's shot (None: the whole town).
@@ -379,11 +368,6 @@ impl NewGame {
     /// The editor's share of the frame: its timers, the settles answered, the town shown, the Problems list, the ghosts
     /// drawn, the panel filled. Whether another frame is wanted.
     pub(super) fn editor_tick(&mut self, now: f64) -> bool {
-        #[cfg(feature = "bench")]
-        if let Some(f) = &mut self.te.frames {
-            f.push(now - self.te.last_frame);
-        }
-        self.te.last_frame = now;
         self.editor_up();
         let Some(mut e) = self.te.edit.take() else {
             return false;

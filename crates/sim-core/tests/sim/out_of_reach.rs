@@ -2,6 +2,8 @@
 //! dirtiest spot, not the one behind a wall again and again), and a visit with no way there
 //! doesn't make them a guest at home.
 
+use crate::common;
+
 use sim_core::{Command, World};
 
 const CONTENT: &str = r#"{
@@ -26,9 +28,7 @@ fn a_mess_out_of_reach_doesnt_keep_them_from_the_one_they_can_get_to() {
     let (shut_in, open) = (w.lot.tile_index(3, 3), w.lot.tile_index(9, 7));
     w.dirt[shut_in] = 0.9;
     w.dirt[open] = 0.5;
-    for _ in 0..sim_core::mins(30.0) {
-        w.tick_once();
-    }
+    common::ticks(&mut w, sim_core::mins(30.0));
     assert!(
         w.dirt[open] < 0.1,
         "the reachable mess is still there: {:.2}",
@@ -40,15 +40,9 @@ fn a_mess_out_of_reach_doesnt_keep_them_from_the_one_they_can_get_to() {
 #[test]
 fn a_visit_with_no_way_there_doesnt_make_them_a_guest() {
     let mut w = World::from_json(CONTENT, TOWN, 3).unwrap();
-    w.apply(Command::SetAutonomy {
-        enabled: false,
-        household: None,
-    })
-    .unwrap();
+    common::autonomy(&mut w, false);
     w.apply(Command::Visit { sim: 0, plot: 1 }).unwrap();
-    for _ in 0..sim_core::TICKS_PER_MINUTE {
-        w.tick_once();
-    }
+    common::ticks(&mut w, sim_core::TICKS_PER_MINUTE);
     assert!(w.sims[0].current().is_none(), "no way over");
     assert!(
         w.sims[0].visiting.is_none(),

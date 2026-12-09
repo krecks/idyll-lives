@@ -35,7 +35,6 @@ use crate::sun_shadow::{self, SunShadow};
 use crate::units::{FrameBlock, Mat4};
 use bytemuck::{Pod, Zeroable};
 use client_base::assets_types::MaterialEntry;
-use client_base::protocol_build::MeshArrays;
 use client_base::render_types::{Shading, WallMode};
 use client_scene::environment::{Lighting, lighting_at};
 use client_scene::look::LOOK;
@@ -507,40 +506,6 @@ impl Scene {
             cuts: Vec::new(),
         }]);
         self.templates.len() - 1
-    }
-
-    /// A template of one of the simulation's lot meshes in slot `surface` tinted `colour` (sRGB); None if empty.
-    pub fn sim_mesh(&mut self, mesh: &MeshArrays, surface: u16, colour: [u8; 4]) -> Option<usize> {
-        if mesh.indices.is_empty() {
-            return None;
-        }
-        let snorm = |x: f32| (x.clamp(-1.0, 1.0) * 32767.0).round() as i16;
-        let vertices = (0..mesh.positions.len() / 3)
-            .map(|i| Vertex {
-                position: [0, 1, 2].map(|k| mesh.positions[i * 3 + k]),
-                normal: [0, 1, 2]
-                    .map(|k| snorm(mesh.normals.get(i * 3 + k).copied().unwrap_or(0.0))),
-                slot: surface,
-                colour,
-                uv: [0, 1].map(|k| mesh.uvs.get(i * 2 + k).copied().unwrap_or(0.0)),
-            })
-            .collect();
-        Some(self.single(Kind::Opaque, vertices, mesh.indices.clone()))
-    }
-
-    /// `sim_mesh` drawn as a house mesh with `cuts` (one a vertex of `mesh`): cut by the wall mode in view.
-    pub fn house_mesh(
-        &mut self,
-        mesh: &MeshArrays,
-        surface: u16,
-        colour: [u8; 4],
-        cuts: Vec<[u8; 4]>,
-    ) -> Option<usize> {
-        let t = self.sim_mesh(mesh, surface, colour)?;
-        let part = &mut self.templates[t][0];
-        assert_eq!(cuts.len(), part.vertices.len(), "a cut a vertex");
-        (part.kind, part.cuts) = (Kind::House, cuts);
-        Some(t)
     }
 
     /// A flat rectangle `[hx, hz]` metres either side of (x, z) at height `y`, its UVs in metres.
