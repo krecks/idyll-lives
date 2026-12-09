@@ -1,5 +1,5 @@
 //! Letter-to-sound guesses for words the dictionary doesn't know (mostly residents' names: most
-//! of `base.json`'s are not in it, `tests/lines.rs` lists them), written straight in Misaki's
+//! of `base.json`'s are not in it, `tests/lines.rs` checks each gets a guess the mouth can shape), written straight in Misaki's
 //! phoneme alphabet. Hand-written lines are checked to never reach this.
 
 /// Misaki's vowel symbols (A I O W Y are the diphthongs eɪ aɪ oʊ aʊ ɔɪ).

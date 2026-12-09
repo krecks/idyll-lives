@@ -114,11 +114,11 @@ fn every_line_phonemizes_from_the_dictionary() {
     );
 }
 
-/// Every resident's first and last name (`base.json` `names`): `{me}` and `{name}` hold them, so a
-/// name the dictionary misses is spoken and mouthed as a guess. `-- --ignored` lists them.
+/// Every resident's first and last name (`base.json` `names`), which `{me}` and `{name}` hold: most
+/// are not in Misaki's dictionary and get a letter-rule guess. The voice model reads the plain text,
+/// so a guess only shapes the mouth: it must have a vowel and only symbols the mouth shapes know.
 #[test]
-#[ignore = "622 of 793 names (2026-11-27) are not in Misaki's dictionary; the owner decides"]
-fn every_name_is_in_the_dictionary() {
+fn every_name_gets_a_pronunciation_the_mouth_can_shape() {
     let Some(g2p) = g2p() else { return };
     let base = read_json(&content_dir().join("base.json"));
     let names = &base["names"];
@@ -132,16 +132,16 @@ fn every_name_is_in_the_dictionary() {
         all.extend(list.as_array().unwrap().iter().map(|n| n.as_str().unwrap()));
     }
     assert!(all.len() > 100, "found only {} names", all.len());
-    let unknown: Vec<&str> = all
+    let wrong: Vec<String> = all
         .into_iter()
-        .filter(|n| !g2p.unknown_words(n).is_empty())
+        .filter_map(|n| {
+            let ps = g2p.phonemize(n);
+            let odd = voice::visemes::unknown_symbols(&ps);
+            (!ps.chars().any(|c| "AIOWYaeiouæɑɐɒɔəɚɛɜɪʊʌ".contains(c)) || !odd.is_empty())
+                .then(|| format!("{n}: {ps:?} (unknown symbols {odd:?})"))
+        })
         .collect();
-    assert!(
-        unknown.is_empty(),
-        "{} names not in the dictionary (guessed): {}",
-        unknown.len(),
-        unknown.join(", ")
-    );
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[test]
