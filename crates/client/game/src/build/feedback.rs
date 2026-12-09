@@ -91,7 +91,7 @@ fn edge_key(a: EdgeAxis, x: f64, z: f64) -> String {
     format!("{}:{}:{}", axis_name(a), n(x), n(z))
 }
 
-/// The edges of a world by `axis:x:z:kind`, in the order the TS `Map` had them.
+/// The edges of a world by `axis:x:z:kind`, in the order they were first met.
 fn edges(w: &World) -> Vec<(String, (EdgeAxis, f64, f64))> {
     let mut map: Vec<(String, (EdgeAxis, f64, f64))> = Vec::new();
     let mut at: HashMap<String, usize> = HashMap::new();

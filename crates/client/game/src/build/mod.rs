@@ -1,4 +1,4 @@
-//! Buy and Build mode's input (`game/buildmode.ts`, G-11): placing and moving things on the home lot (Buy), and
+//! Buy and Build mode's input: placing and moving things on the home lot (Buy), and
 //! drawing walls and rooms and putting doors and windows into them (Build). The simulation is the authority (it
 //! re-checks every edit and reports problems as errors); this module only works out previews and sends commands.
 //!
@@ -8,8 +8,8 @@
 //! covers the wall face on the pointer's side (Shift: the room's), the Floor tool the tile under it (a drag: the
 //! rectangle; Shift: the room). Doors and windows are picked and resized by their arrows; Move carries a room.
 //!
-//! What the TS wrote into the renderer (`setEdgePreview`, `setPlacementGhost`...) is `BuildPreview`, a value the
-//! lot view reads when its `rev` moves; what it wrote into the `game` store is written into `Game::build`.
+//! The previews (edges, the placement ghost...) are a `BuildPreview`, a value the lot view reads when its `rev`
+//! moves; the panel's state is written into `Game::build`.
 
 mod buy;
 mod feedback;
@@ -44,7 +44,7 @@ use std::rc::Rc;
 /// A ground point (x, z in lot tiles).
 pub type Point = [f64; 2];
 
-/// An edge's key (`h:x:z` / `v:x:z` / `dp:x:z` / `dn:x:z` in the TS).
+/// An edge's key: its axis (`h` / `v` / `dp` / `dn`), x and z.
 type Key = (u8, i32, i32);
 
 fn key(axis: EdgeAxis, x: f64, z: f64) -> Key {
@@ -107,7 +107,7 @@ struct Look {
     head: Option<f64>,
 }
 
-/// What stands on each edge, in the order the TS `Map` had them (walls, openings, fences, diagonals).
+/// What stands on each edge, in the order first met (walls, openings, fences, diagonals).
 #[derive(Default)]
 struct Edges {
     at: HashMap<Key, usize>,
@@ -145,7 +145,7 @@ impl Home {
     }
 }
 
-/// What the TS gave the renderer, as a value the lot view reads (`rev` goes up with every change).
+/// What Build mode shows on the lot, as a value the lot view reads (`rev` goes up with every change).
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct BuildPreview {
     pub ghost: Option<PlacementGhost>,
@@ -177,7 +177,7 @@ fn put<T: PartialEq>(rev: &mut u64, slot: &mut T, value: T) {
     }
 }
 
-/// A Content seen as `surfaces.ts` sees it.
+/// A Content seen for its surfaces.
 struct Shapes<'a>(&'a Content);
 
 impl surf::Shapes for Shapes<'_> {
@@ -420,7 +420,7 @@ impl BuildBuy {
         self.room_index(tx, tz).is_some_and(|r| r != 0)
     }
 
-    /// The room of tile (x, z) as the TS's `rooms[z * width + x]` reads it (None: past the list).
+    /// The room of tile (x, z), at `rooms[z * width + x]` (None: past the list).
     fn room_index(&self, tx: f64, tz: f64) -> Option<u16> {
         let i = tz * self.width + tx;
         (i >= 0.0 && i.fract() == 0.0)

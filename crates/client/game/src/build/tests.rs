@@ -1,6 +1,5 @@
-//! Build mode held to the TS: `buildmode.ts` has no unit tests, so its port is held to a golden trace of the TS
-//! `BuildBuyInput` on the village save's home (`golden_build.json`, written by `golden_build.ts` from the TS, never
-//! from here): the same steps (hovers, presses, drags, clicks, tools, looks, keys), after each the commands sent,
+//! Build mode held to a recorded golden trace on the village save's home (`golden_build.json`, never written from
+//! here): the same steps (hovers, presses, drags, clicks, tools, looks, keys), after each the commands sent,
 //! the store's Build fields and what the renderer was given. `editFeedback`'s goldens are pairs of worlds before and
 //! after a command the simulation carried out.
 
@@ -8,8 +7,8 @@ use super::*;
 use crate::session::tests::Rig;
 use serde_json::{Value, json};
 
-/// The world as the TS `WorldStructure` has it (what the golden script reads).
-fn ts_world(w: &World) -> Value {
+/// The world as the golden script reads it.
+fn world_json(w: &World) -> Value {
     json!({
         "version": w.version, "lotVersion": w.lot_version, "mode": w.mode, "width": w.width, "depth": w.depth,
         "storeys": w.storeys, "storeyDepth": w.storey_depth, "basement": w.basement,
@@ -28,7 +27,7 @@ fn tmp(name: &str) -> std::path::PathBuf {
     dir.join(name)
 }
 
-/// The village opened and paused (G-10's rig), its world and the store as the session keeps them.
+/// The village opened and paused (the session tests' rig), its world and the store as the session keeps them.
 fn village() -> Rig {
     Rig::village(Rig::quiet())
 }
@@ -112,13 +111,13 @@ fn carried_out(rig: &mut Rig) -> Vec<(Rc<World>, Rc<World>)> {
 
 /// What the golden script is given: the world, the store's fields it reads, and worlds before and after commands.
 #[test]
-#[ignore = "writes target/tmp/g11-input.json for golden_build.ts"]
+#[ignore = "writes target/tmp/g11-input.json for the golden script"]
 fn dump_the_golden_scripts_input() {
     let mut rig = village();
     let s = &rig.session;
     let w = s.world.clone().unwrap();
     let mut input = json!({
-        "world": ts_world(&w),
+        "world": world_json(&w),
         "game": {
             "home": s.game.people.home, "funds": s.game.people.funds, "creative": s.game.place.creative,
             "catalog": s.game.place.catalog.as_deref(),
@@ -207,7 +206,7 @@ fn placing_json(p: &crate::state::Placing) -> Value {
         "size": p.size, "tall": p.tall })
 }
 
-/// A step's `set`: the store's fields as the TS script writes them.
+/// A step's `set`: the store's fields as the golden script writes them.
 fn set(game: &mut Game, set: &Value) {
     use crate::state::{BuildTab, Placing, PorchMode};
     for (k, v) in set.as_object().unwrap() {
@@ -271,7 +270,7 @@ fn set(game: &mut Game, set: &Value) {
     }
 }
 
-/// The store's Build fields as the TS script reads them.
+/// The store's Build fields as the golden script reads them.
 fn build_json(game: &Game) -> Value {
     use crate::state::GarageHover;
     let b = &game.build;
@@ -297,7 +296,7 @@ fn build_json(game: &Game) -> Value {
     })
 }
 
-/// What the renderer was last given, as the TS script's stub keeps it.
+/// What the renderer was last given, as the golden script's stub keeps it.
 fn shown_json(p: &BuildPreview) -> Value {
     let kind = |k: EdgePreviewKind| match k {
         EdgePreviewKind::Wall => "wall",
@@ -358,29 +357,29 @@ fn differ(what: &str, got: Value, want: Value, wrong: &mut Vec<String>, i: usize
             .filter(|k| g.get(k.as_str()) != w.get(k.as_str()))
             .map(|k| {
                 format!(
-                    "{k}: {} (the TS {})",
+                    "{k}: {} (want {})",
                     g.get(k.as_str()).unwrap_or(&Value::Null),
                     w.get(k.as_str()).unwrap_or(&Value::Null)
                 )
             })
             .collect::<Vec<_>>()
             .join("; "),
-        _ => format!("{got} (the TS {want})"),
+        _ => format!("{got} (want {want})"),
     };
     wrong.push(format!("step {i} {step}: {what}: {detail}"));
 }
 
 // The golden trace: 190-odd hovers, presses, drags, releases, clicks, tools and looks on the village's home, through
-// every tool. After each, the same commands sent, the same store fields, the same previews as the TS gave.
+// every tool. After each, the same commands sent, the same store fields, the same previews as recorded.
 #[test]
-fn build_mode_plays_the_ts_trace() {
+fn build_mode_plays_the_golden_trace() {
     let golden = golden();
     let mut rig = village();
     let world = rig.session.world.clone().unwrap();
     let mut b = BuildBuy::new(rig.session.content.clone());
     b.set_structure(&world);
     let game = &mut rig.session.game;
-    // (The TS script's store holds the ground storey in view; the village opens on the first of the household's.)
+    // (The golden script's store holds the ground storey in view; the village opens on the first of the household's.)
     game.place.storey = 0.0;
     let mut wrong = Vec::new();
     let pair = |v: &Value| {
@@ -487,7 +486,7 @@ fn build_mode_plays_the_ts_trace() {
 
 // `editFeedback` on the worlds around each of `FEEDBACK`, carried out by the simulation: the same effects and sound.
 #[test]
-fn edit_feedback_is_the_ts() {
+fn edit_feedback_is_as_recorded() {
     let golden = golden();
     let mut rig = village();
     let pairs = carried_out(&mut rig);
@@ -507,9 +506,9 @@ fn edit_feedback_is_the_ts() {
     }
 }
 
-// `bodyBox`, `bodyEdges`, `bodyCrosses` (sim-core's rules as buildmode.ts mirrors them), on the TS's own values.
+// `body_box`, `body_edges`, `body_crosses` (sim-core's rules mirrored), on recorded values.
 #[test]
-fn bodies_stand_across_tiles_as_the_ts() {
+fn bodies_stand_across_tiles_as_recorded() {
     use super::buy::{body_box, body_crosses, body_edges};
     let golden = golden();
     let cases = golden["bodies"].as_array().unwrap();
@@ -588,7 +587,7 @@ fn a_gate_goes_down_on_release_by_a_click_and_by_a_drag() {
 }
 
 // The eyedropper over a wall takes its covering, from the ground beside it; a pointer whose ground point is
-// further off than PICK_WALL takes the floor instead (the ported rule: aim at the wall's foot, not its face).
+// further off than PICK_WALL takes the floor instead (aim at the wall's foot, not its face).
 #[test]
 fn the_eyedropper_takes_a_walls_covering() {
     let mut rig = village();
