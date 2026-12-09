@@ -5,7 +5,6 @@
 //! state as text land in `Debug::answer`, a chat's reply in `Live::talk_reply`, a saved blueprint in a toast.
 
 use crate::game_state::{BuildTab, BuildTool, BuyFilter, GameMode, PorchMode};
-use client_base::household_types::HouseholdDraft;
 use client_base::protocol_build::{EdgeEdit, FacePaint, PartColors};
 use client_base::protocol_command::ItemAction;
 use client_base::protocol_ui::{GoalIn, Lifespan, RoutineIn, SocialEvent};
@@ -133,8 +132,6 @@ pub trait GameControls {
     fn build(&mut self, edits: Vec<EdgeEdit>);
     /// Build mode: cover wall faces (paint, wallpaper, brick...).
     fn paint(&mut self, faces: Vec<FacePaint>);
-    /// Create mode: a family moves into the home; Live mode shows them arrive.
-    fn move_in(&mut self, household: &HouseholdDraft);
     /// Saves a debug report (screenshot, game state, log).
     fn debug_report(&mut self, note: &str);
     /// Asks for the simulation's whole state now (its save data).

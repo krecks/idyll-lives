@@ -2,7 +2,6 @@
 
 use super::{Effect, Session};
 use crate::state::{BuildTab, BuildTool, BuyFilter, GameControls, GameMode, Placing, PorchMode};
-use client_base::household_types::HouseholdDraft;
 use client_base::protocol_build::{EdgeEdit, FacePaint, ObjectPlacement, PartColors};
 use client_base::protocol_command::{Command, ItemAction};
 use client_base::protocol_town::lot_of;
@@ -1081,11 +1080,6 @@ impl GameControls for Session {
             household: self.game.people.home,
             faces,
         });
-    }
-
-    fn move_in(&mut self, _household: &HouseholdDraft) {
-        // shortcut: the family's spawns and bonds are not worked out yet; until then nobody moves in from Create.
-        self.toast("Moving a family in comes with the household's port.");
     }
 
     fn debug_report(&mut self, note: &str) {
