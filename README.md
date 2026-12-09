@@ -45,7 +45,7 @@ Build a home and watch the people who live in it.
 | W | Walls up → cutaway → down |
 | Esc | Step back, then the pause menu (save, load, settings) |
 
-Everything else (jobs, skills, money, building, the garden, every control and the graphics settings) is in [docs/playing.md](docs/playing.md). [PLAN.md](PLAN.md) has the status, open points, known issues and architecture, and [CHANGELOG.md](CHANGELOG.md) what each release brought.
+Everything else (jobs, skills, money, building, the garden, every control and the graphics settings) is in [docs/playing.md](docs/playing.md). [PLAN.md](PLAN.md) has the status, open points, known issues and architecture, [CHANGELOG.md](CHANGELOG.md) what each release brought, and [CLAUDE.md](CLAUDE.md) the short guide for contributors and coding agents (crates, commands, repo rules).
 
 ## Run it
 
@@ -119,7 +119,7 @@ Main thread (client-shell)      Client worker (client)                 Sim worke
 ┌──────────────────────────┐   ┌──────────────────────────────────┐   ┌──────────────────────────┐
 │ DOM events, loading bar, │──►│ game: session, Build, menus      │──►│ sim-core                 │
 │ the canvas, audio        │   │ ui: the interface, painted       │cmd│ fixed 60 Hz tick         │
-│ worklet (audio-engine)   │   │ render: wgpu on WebGPU           │◄──│ snapshot (seqlock, SAB)  │
+│ worklet (audio-engine)   │   │ render: wgpu on WebGPU           │◄──│ snapshot (3 buffers, SAB)│
 └──────────────────────────┘   └──────────────────────────────────┘   └──────────────────────────┘
                                  job workers (worldgen, sounds)        ML worker (client-ml)
 ```
@@ -200,7 +200,7 @@ Saves have their own format version, `SAVE_VERSION` in `crates/sim-core/src/save
 
 **Releasing** (`.github/workflows/pages.yml`):
 1. `cargo release-version <x.y.z>` (it updates `Cargo.lock` too, so no `cargo build` is needed), and a `## <x.y.z> — <date>` section in CHANGELOG.md, with the date set by hand. Commit both on `main`, and `git push origin main`: the dry run builds what GitHub has.
-2. A dry run on `main`: `gh workflow run pages.yml --ref main -f deploy=false`. `gh run watch` needs the run's id: `gh run list --workflow pages.yml -L1 --json databaseId -q '.[0].databaseId'`, then `gh run watch <id> --exit-status`. It runs what only a release build checks (the version, the voice tests, `cargo site`, the wasm size budgets, a size check under 900 MB) without publishing; the tests (clippy with `-D warnings`, the simulation, client and tools tests, tickbench, the clip check) are CI's, which ran on the push to `main`. It works on any branch, and `-f deploy=true` publishes once a CI run on that commit has passed. Run it on `main` just before tagging: the caches it saves there (the Rust build, voice and language models, assets) can be read by the tag's run. The build runs on GitHub's runners, not the self-hosted one, so a pull request's code there can't reach what is published.
+2. A dry run on `main`: `gh workflow run pages.yml --ref main -f deploy=false`. `gh run watch` needs the run's id: `gh run list --workflow pages.yml -L1 --json databaseId -q '.[0].databaseId'`, then `gh run watch <id> --exit-status`. It runs what only a release build checks (the version, the voice tests, `cargo site`, the wasm size budgets, a size check under 900 MB) without publishing; the tests (clippy with `-D warnings`, the simulation, client and tools tests, tickbench, the clip check) are CI's, which ran on the push to `main`. It works on any branch, and `-f deploy=true` publishes once a CI run on that commit has passed. Run it on `main` just before tagging: the caches it saves there (the Rust build, voice and language models, assets) can be read by the tag's run.
 3. Tag and push: `git tag -a v<x.y.z> -m "..."` and `git push origin v<x.y.z>`. The tag's run checks that the tag matches the version and that CHANGELOG.md has its heading, builds, waits for the tag's own CI run (every test, the generated worlds and the slow tests too) to pass, and publishes to GitHub Pages; if that CI run fails, nothing is published. Pushes to `main` alone don't publish. Watch it as in step 2 (`gh run list --workflow pages.yml --event push -L1 …`), and don't start other runs while it waits: GitHub keeps only one waiting run per concurrency group and cancels the older one.
 4. Check the live site:
    - The menu shows the new version, and Credits "Version <x.y.z> (build <the tagged commit>)". 
