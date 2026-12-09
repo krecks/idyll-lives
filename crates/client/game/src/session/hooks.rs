@@ -1,5 +1,4 @@
-//! What the bench and debug hooks read of a session, as the JSON the TS hooks answer (`session.ts:2456`
-//! `window.__osw`, `__world`, `__gameStats`; `render-plan/hooks.md`). Putting them on the page is the app's (D-02).
+//! What the bench and debug hooks read of a session, as JSON (`window.__osw`, `__world`, `__gameStats`). Putting them on the page is the app's.
 
 use super::Session;
 use client_base::protocol_town::{LotsAndFlats, flat_of};
@@ -225,8 +224,7 @@ impl Session {
         })
     }
 
-    /// `__osw.sims()`: `snap`, the newest snapshot with its layout (positions to one decimal, as the TS's
-    /// `toFixed(1)`).
+    /// `__osw.sims()`: `snap`, the newest snapshot with its layout (positions to one decimal).
     pub fn osw_sims(&self, seen: &dyn super::Seen) -> Value {
         let snap = seen.snapshot();
         self.game
@@ -249,8 +247,7 @@ impl Session {
             .collect()
     }
 
-    /// The game's state as the golden traces compare it (`tools/bench/session-trace.mjs` reads the same fields off
-    /// the TS client's `game` store).
+    /// The game's state as the golden traces compare it.
     pub fn trace(&self) -> Value {
         let g = &self.game;
         let menu = g.live.menu.as_ref().map(|m| {

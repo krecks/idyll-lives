@@ -1,13 +1,12 @@
-//! The game host (`host.ts`, RUST-PLAN.md 6.2 row "host.ts", G-14): what outlives a single game and how a game is
-//! started from the menus. The TS's `GameHost` owns the renderer, prepares a session behind the menus (the latest
-//! save), starts it (flying the camera into the lot from the menus' town, or fading through a veil), lets it go, and
-//! holds the renderer while a full-screen menu covers the view.
+//! The game host: what outlives a single game and how a game is started from the menus: a session prepared behind
+//! the menus (the latest save), started (flying the camera into the lot from the menus' town, or fading through a
+//! veil), let go, and the renderer held while a full-screen menu covers the view.
 //!
-//! In the Rust client the renderer is the page's already (`Client`), a game is its lot view, and the screens (`app`'s
+//! The renderer is the page's already (`Client`), a game is its lot view, and the screens (`app`'s
 //! `shell_ui.rs`) drive it. What is the host's is here, free of the page: which game is the one prepared or live and
 //! whether a request is that game again (`Host`), how a game comes on screen (`Arrival`), when the renderer has
 //! anything to draw (`Host::active`), the cover, and a New game's town file (`new_lot`: the town filled and assembled
-//! in the town worker, as `session.ts` does for a `new` request) with the request steps 1 to 4 make as they open
+//! in the town worker) with the request steps 1 to 4 make as they open
 //! (`default_world`, `default_request`).
 
 use client_base::content_index::Content;
@@ -31,10 +30,10 @@ use crate::jobs::{TownJob, TownJobs, TownResult};
 pub const FLY_IN: f64 = 1.3;
 /// The veil's fade (ms) when the menus' town gives way to another game.
 pub const VEIL_MS: f64 = 260.0;
-/// The latest save is prepared this long after the main menu shows (`App.svelte`: the menu's entrance settles first).
+/// The latest save is prepared this long after the main menu shows (the menu's entrance settles first).
 pub const PREPARE_AFTER_MS: f64 = 500.0;
 
-/// What a game is started from (`session.ts` `StartRequest`).
+/// What a game is started from.
 #[derive(Clone, Debug, PartialEq)]
 pub enum StartRequest {
     /// A stored save, as it was when asked for (`saved_at`: a newer write of the same slot is another game).
@@ -43,7 +42,7 @@ pub enum StartRequest {
     New(Box<NewGameRequest>),
 }
 
-/// What a game's simulation starts from (`protocol.ts` `GameSource`): a save's text, or a New game's town file and
+/// What a game's simulation starts from: a save's text, or a New game's town file and
 /// its dice's seed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Begin {
@@ -69,7 +68,7 @@ pub struct ShownTown {
     pub width: f64,
 }
 
-/// The game prepared or started (`host.ts` `Entry`).
+/// The game prepared or started.
 #[derive(Clone, Debug)]
 struct Entry {
     request: StartRequest,
@@ -208,7 +207,7 @@ pub struct NewLot {
     pub household: String,
 }
 
-/// A value's name as the TS writes it (`living`, `normal`).
+/// A value's name as its JSON has it (`living`, `normal`).
 fn word<T: serde::Serialize>(v: T) -> String {
     serde_json::to_value(v)
         .ok()

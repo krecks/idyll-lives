@@ -1,4 +1,4 @@
-//! `ideaToasts.ts` (no TS test): a toast for each new idea of the household, once the resident is known; answered, what it asks
+//! A toast for each new idea of the household, once the resident is known; answered, what it asks
 //! of the game; gone with the idea; the oldest dropped past four.
 
 use std::sync::Arc;

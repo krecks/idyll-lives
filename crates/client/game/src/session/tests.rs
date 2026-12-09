@@ -1,7 +1,6 @@
 //! The session played natively: the village save in the simulation itself (`sim_worker::game`), its messages through
-//! the bridge's core, the session's effects performed on both. `session.ts` has no unit tests, so the port is held to
-//! a golden trace of the TS session on the same save (`tests/golden/session-village.json`, written by
-//! `tools/bench/session-trace.mjs` from the TS client, never from here), and to the rules below it.
+//! the bridge's core, the session's effects performed on both. Held to a recorded golden
+//! trace on the same save (`tests/golden/session-village.json`, never written from here), and to the rules below it.
 
 use super::keys::Key;
 use super::*;
@@ -38,7 +37,7 @@ fn content() -> String {
     sim_core::merge_content(&base, &parts).unwrap()
 }
 
-/// What a click met, as the trace says the TS renderer said.
+/// What a click met, as the trace recorded it.
 #[derive(Default, Clone)]
 struct Hit {
     at: [f64; 2],
@@ -102,7 +101,7 @@ pub(crate) struct Rig {
 }
 
 impl Rig {
-    /// The village save opened as the TS client's `?state=village` page opens it, shown, run until the trace's
+    /// The village save opened as the `?state=village` page opens it, shown, run until the trace's
     /// script paused it, and paused.
     pub fn village(settings: Settings) -> Rig {
         let until = golden()["pausedAt"].as_f64().unwrap() as f32;
@@ -176,7 +175,7 @@ impl Rig {
     }
 
     /// The simulation runs, at the speed it is at, until the snapshot's minute of the day is `minute` (a tick the
-    /// TS client's simulation stood at); the HUD's updates and the frames go on meanwhile.
+    /// recorded simulation stood at); the HUD's updates and the frames go on meanwhile.
     fn run_to(&mut self, minute: f32) {
         let mut steps = 0;
         while self.minute() != minute {
@@ -392,7 +391,7 @@ impl Rig {
         self.pump();
     }
 
-    /// One of the trace's controls, by its TS name and arguments.
+    /// One of the trace's controls, by its recorded name and arguments.
     fn control(&mut self, name: &str, args: &[Value]) {
         let num = |i: usize| args[i].as_f64().unwrap();
         let s = &mut self.session;
@@ -455,10 +454,10 @@ fn golden() -> Value {
     serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap()
 }
 
-// The golden trace: the TS session's own answers to 112 keys, controls and clicks on the village save. After each,
-// the Rust session has posted the same to the simulation and holds the same state.
+// The golden trace: the recorded answers to 112 keys, controls and clicks on the village save. After each, the
+// session has posted the same to the simulation and holds the same state.
 #[test]
-fn the_session_plays_the_ts_sessions_trace() {
+fn the_session_plays_the_golden_trace() {
     let trace = golden();
     let mut rig = Rig::village(Rig::quiet());
     assert_eq!(
@@ -470,7 +469,7 @@ fn the_session_plays_the_ts_sessions_trace() {
     let mut wrong = Vec::new();
     for (i, step) in trace["steps"].as_array().unwrap().iter().enumerate() {
         let what = &step["do"];
-        // (A step that found the game running met it where the TS's simulation had got to by then.)
+        // (A step that found the game running met it where the recorded simulation had got to by then.)
         if rig.sim.world.speed != 0 {
             rig.run_to(step["at"].as_f64().unwrap() as f32);
             rig.posted.clear();
@@ -497,13 +496,13 @@ fn the_session_plays_the_ts_sessions_trace() {
         } else {
             panic!("step {i}: {what}");
         }
-        // (The TS page was read 400 ms after each step, frames drawn in between.)
+        // (The recorded page was read 400 ms after each step, frames drawn in between.)
         rig.frame(rig.now + 400.0);
         let sent = plain(Value::Array(std::mem::take(&mut rig.posted)));
         let state = plain(rig.session.trace());
         if sent != plain(step["sent"].clone()) {
             wrong.push(format!(
-                "step {i} {what}: sent {sent}, the TS {}",
+                "step {i} {what}: sent {sent}, want {}",
                 step["sent"]
             ));
         }
@@ -515,7 +514,7 @@ fn the_session_plays_the_ts_sessions_trace() {
                 .keys()
                 .chain(state.as_object().unwrap().keys())
                 .filter(|k| state.get(k.as_str()) != want.get(k.as_str()))
-                .map(|k| format!("{k}: {} (the TS {})", state[k.as_str()], want[k.as_str()]))
+                .map(|k| format!("{k}: {} (want {})", state[k.as_str()], want[k.as_str()]))
                 .collect();
             wrong.push(format!("step {i} {what}: {}", differ.join("; ")));
             // (One wrong state is told once: the rest follows from it.)
@@ -629,7 +628,7 @@ fn the_storey_follows_only_where_it_is_seen() {
     assert_eq!(rig.session.game.place.storey, 0.0);
 }
 
-// The cost rules of RUST-PLAN.md 5 that are the session's, each by its count.
+// The session's cost rules, each by its count.
 #[test]
 fn the_cost_rules_are_counted() {
     let mut rig = Rig::village(Rig::quiet());

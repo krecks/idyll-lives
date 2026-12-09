@@ -1,6 +1,6 @@
-//! The editor's state over a fake screen (`editor.svelte.ts`): a tool taken in hand draws a street, the session asks the
+//! The editor's state over a fake screen: a tool taken in hand draws a street, the session asks the
 //! host to settle after the pause, the host's answers put the town on screen, and the ghosts, the zones and the hint are
-//! drawn as the TS draws them. (No TS test: the state is the Svelte glue; this is a smoke test of the same flow.)
+//! drawn. A smoke test of the flow.
 
 use std::cell::RefCell;
 use std::rc::Rc;

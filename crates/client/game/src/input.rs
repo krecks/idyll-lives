@@ -1,10 +1,10 @@
-//! The pointer on the 3D canvas (`game/input.ts` `PointerInput`): clicks apart from camera drags, the hover once a
+//! The pointer on the 3D canvas: clicks apart from camera drags, the hover once a
 //! frame, and a left-button gesture a handler takes for itself (`press` true: a wall being drawn, a land stroke):
 //! its moves go to `hover`, its release to `release`, a right button while it is held to `cancel`, and a pointer the
 //! browser took away (a pen or touch gesture, the window's focus lost) to `abort`.
 //!
 //! The shell captures every press on the canvas (`shell/src/events.rs`), so a taken gesture goes on outside the
-//! window as the TS's `setPointerCapture` had it. A right press comes here as a press of button 2 (the browser's
+//! window. A right press comes here as a press of button 2 (the browser's
 //! menu is the shell's to stop).
 
 use client_base::pmath;
@@ -117,7 +117,7 @@ impl PointerInput {
         self.hover = Some([x, y]);
     }
 
-    /// The hover since the last frame, once (the TS's `requestAnimationFrame`: the frame's turn).
+    /// The hover since the last frame, once (the frame's turn).
     pub fn take_hover(&mut self, h: &mut dyn Handlers) {
         if let Some([x, y]) = self.hover.take() {
             h.hover(x, y);

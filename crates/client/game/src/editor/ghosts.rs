@@ -1,4 +1,4 @@
-//! The ghosts of step 2's edits (`ui/townedit/ghosts.ts`): what the plan draft has that the town on screen hasn't yet,
+//! The ghosts of step 2's edits: what the plan draft has that the town on screen hasn't yet,
 //! and what it no longer has, until the town is built again with them.
 //!
 //! The two drafts are compared by what each thing is, not by its index: a lot by its rectangle, house and kind, a road

@@ -1,4 +1,4 @@
-//! What the Lot tool puts down (`ui/townedit/lotChoice.svelte.ts`), as its card sets it (`LotPick`): a home (a house of a
+//! What the Lot tool puts down, as its card sets it (`LotPick`): a home (a house of a
 //! size with a garden, or a building of flats), a farm, a public place, an outdoor spot or a civic place.
 
 use client_worldgen::edit::buildup::{CivicOffer, civic_offered};

@@ -1,4 +1,4 @@
-//! Bridges the land's water brushes make in the game (Build mode's Land tab; `game/landBridges.ts`): where a stroke's
+//! Bridges the land's water brushes make in the game (Build mode's Land tab): where a stroke's
 //! water now crosses a road, the road is bridged there, along it as it runs (not made straight nor split, as the
 //! street tool's bridges are: the simulation's roads stay as they are), if it may be (`bridges::bridgeable`: 45 m of
 //! deck at most, straight, no junction or lot on it); else the stroke is refused with why. A road's new decks join

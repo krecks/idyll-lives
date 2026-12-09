@@ -1,5 +1,4 @@
-//! The Problems list (steps 2 and 3): what is wrong with the layout or the town as the player has edited it
-//! (`ui/townedit/problems.ts`), read by the same checks the sample tool runs over every generated world
+//! The Problems list (steps 2 and 3): what is wrong with the layout or the town as the player has edited it, read by the same checks the sample tool runs over every generated world
 //! (`town_check::town_problems`), sorted into what blocks the way on to step 3 and what only warns, in the player's
 //! words.
 
@@ -50,7 +49,7 @@ pub struct TownIssues {
     pub warnings: Vec<Issue>,
 }
 
-/// The checks' lines that keep the player from step 3 (see `problems.ts`'s `BLOCKING`).
+/// The checks' lines that keep the player from step 3.
 const BLOCKING: &[&str] = &[
     "doesn't join a road out of town$",
     "^the roads are # networks",

@@ -1,4 +1,4 @@
-//! `townEditor.test.ts`: the edit session (13 cases), then the Problems list and picking on a generated town.
+//! The edit session (13 cases), then the Problems list and picking on a generated town.
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;

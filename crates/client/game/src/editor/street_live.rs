@@ -1,4 +1,4 @@
-//! The Street tool's live checks (`ui/townedit/streetLive.ts`): what a street drawn through the player's points would
+//! The Street tool's live checks: what a street drawn through the player's points would
 //! be, worked out on every pointer move cheaply enough to keep up with it, with where it would be refused and why, so
 //! the ghost shows it as the player draws.
 //!
@@ -173,7 +173,7 @@ fn merged(list: &[Stretch], l: f64) -> Vec<Stretch> {
     out
 }
 
-/// Where along `pts` it bends tighter than 9 m (arc lengths), stepping as `roads.ts` `bends` does.
+/// Where along `pts` it bends tighter than 9 m (arc lengths), stepping as `bends` does.
 fn tight_at(pts: &[Pt]) -> Vec<Stretch> {
     let ls = lengths(pts);
     let l = ls[ls.len() - 1];

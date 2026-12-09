@@ -1,4 +1,4 @@
-//! The town editor's words for what it shows (`ui/townedit/words.ts`): what a lot is, what a removal takes with it.
+//! The town editor's words for what it shows: what a lot is, what a removal takes with it.
 
 use client_worldgen::edit::streets::Goes;
 use client_worldgen::place_lots::{PlaceWhat, place_of_template};
@@ -7,7 +7,7 @@ use client_worldgen::town::homes_on;
 use client_worldgen::town_types::{LotSize, NeighbourhoodDraft, PlotSlot, SlotKind};
 use std::collections::BTreeSet;
 
-/// What a named place's lot of another kind than a civic place is (`places.ts` `ZONE`).
+/// What a named place's lot of another kind than a civic place is.
 fn zone_kind(z: ZoneKind) -> &'static str {
     match z {
         ZoneKind::Shop => "Shop",
@@ -19,8 +19,7 @@ fn zone_kind(z: ZoneKind) -> &'static str {
     }
 }
 
-/// The first character upper-cased (`charAt(0).toUpperCase()`, over UTF-16 units: as the TS's, for the ASCII the
-/// editor's clauses are written in).
+/// The first character upper-cased.
 pub fn upper_first(s: &str) -> String {
     let mut c = s.chars();
     match c.next() {
@@ -124,7 +123,7 @@ pub fn flats_line(s: &PlotSlot) -> Option<String> {
     })
 }
 
-/// What a removal takes besides the thing itself (`streets.ts` `whatGoes`): other roads, bridges left leading nowhere,
+/// What a removal takes besides the thing itself: other roads, bridges left leading nowhere,
 /// homes (a house, each flat of a building of flats or over a place), other lots, parking spaces (their car parks
 /// whole).
 pub fn what_goes_line(draft: &NeighbourhoodDraft, goes: &Goes, road: usize) -> Vec<String> {

@@ -1,15 +1,14 @@
-//! A game session (`game/session.ts`, RUST-PLAN.md 5 and 8.3 G-10): what the player's input, the simulation's
+//! A game session: what the player's input, the simulation's
 //! updates and the passing frames do to the game's state, and what they ask of the simulation, the renderer, the
 //! saves and the sound.
 //!
-//! The TS session is one closure that writes stores and calls the renderer and the bridge as it goes. Here it is
-//! events → state → effects: every entry (`key`, `click`, a control, `deliver`, `frame`) changes `Session::game`
+//! It is events → state → effects: every entry (`key`, `click`, a control, `deliver`, `frame`) changes `Session::game`
 //! and queues `Effect`s; the app drains them after each (`Session::take`) and performs them on the bridge, the
 //! camera, the lot and the saves. What the session must read of the picture in the same frame (a pick, a head on
 //! screen, the camera's target) it asks through `Seen`. So the whole session runs natively in tests, against golden
-//! traces taken from the TS client (`tests/golden`, `tools/bench/session-trace.mjs`).
+//! traces (`tests/golden`).
 //!
-//! Build mode, the director, walk mode and the Land tab are other packages' (G-11, G-12): the session calls them
+//! Build mode, the director, walk mode and the Land tab are other modules': the session calls them
 //! through `parts`' traits, which do nothing until those packages hand in their own.
 
 pub mod autosave;
@@ -59,7 +58,7 @@ pub enum Effect {
     },
     /// The HUD from a full update (`bridge.resyncUi`).
     ResyncUi,
-    /// An interface sound (`ui/sfx.ts` `play`).
+    /// An interface sound.
     Sound(&'static str),
     /// The storey in view (`renderer.setStorey`).
     Storey(f64),
@@ -154,7 +153,7 @@ pub struct Pick {
 }
 
 /// What the session reads of the picture and of the simulation's newest snapshot, in the frame it acts in (the
-/// renderer's synchronous read-backs, `render-plan/inventory/interface.md` 2.4).
+/// renderer's synchronous read-backs).
 pub trait Seen {
     /// The newest snapshot and its layout (None before the first).
     fn snapshot(&self) -> Option<(&[f32], &SnapshotLayout)>;
@@ -176,7 +175,7 @@ pub trait Seen {
     }
 }
 
-/// The cost rules of RUST-PLAN.md 5 that are the session's, each with its count (`__gameStats().session`).
+/// The session's cost rules, each with its count (`__gameStats().session`).
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Counts {
     /// The storey followed a resident (a build of the lot's cutaway), and the times it was left alone because the
@@ -230,7 +229,7 @@ pub struct Session {
     /// The settings as last applied (`applySettings`).
     pub settings: Settings,
     pub counts: Counts,
-    /// Build mode (G-11), the director, walk mode and the Land tab (G-12).
+    /// Build mode, the director, walk mode and the Land tab.
     pub build: Box<dyn BuildMode>,
     pub director: Box<dyn Director>,
     pub walk: Box<dyn Walk>,
@@ -580,7 +579,7 @@ impl Session {
     }
 }
 
-/// The HUD's way to the game (U-03): the state its panels write, and the town view's glide.
+/// The HUD's way to the game: the state its panels write, and the town view's glide.
 impl client_ui::screens::live::Play for Session {
     fn game_mut(&mut self) -> &mut Game {
         &mut self.game
@@ -604,7 +603,7 @@ impl client_ui::screens::live::Play for Session {
     }
 }
 
-/// Build mode's screens' way to the game (U-04): the state their panels write, and an interface sound.
+/// Build mode's screens' way to the game: the state their panels write, and an interface sound.
 impl client_ui::screens::build::Host for Session {
     fn game_mut(&mut self) -> &mut Game {
         &mut self.game

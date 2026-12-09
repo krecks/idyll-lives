@@ -1,4 +1,4 @@
-//! Build mode's Land tab (`game/landMode.ts`, with the brush in hand of `ui/land/landStroke.ts`): the world's land
+//! Build mode's Land tab, with the brush in hand: the world's land
 //! shaped in play. A `LandEditor` over the land in view (surveyed the first time the tab is used, with the
 //! simulation's water mask), the pointer turned into strokes, and each stroke, undo and redo sent to the simulation
 //! as a `shapeLand` command: the tiles it touched (the whole land the first time, with its header, in a world that
@@ -7,9 +7,8 @@
 //! taken back as if it had never been, and its reason told. Commands go one at a time: what comes while one is on
 //! its way (an undo, a redo, a reset) waits for its answer.
 //!
-//! The TS awaits the renderer and the bridge; here they are asked through `LandHost` and answer by a call:
-//! `surveyed` (the land and the water mask in), `answered` (the simulation took the command or refused it). The
-//! stroke's frames (the TS's `requestAnimationFrame`) are `frame`.
+//! The renderer and the bridge are asked through `LandHost` and answer by a call: `surveyed` (the land and the water
+//! mask in), `answered` (the simulation took the command or refused it). The stroke's frames are `frame`.
 
 use crate::land_bridges::{BridgeChange, bridges_meta, bridges_or_why, with_bridges};
 use client_base::js;
@@ -844,7 +843,7 @@ mod tests {
 
     type Refuse = Box<dyn Fn(&ShapeLandCommand) -> Option<String>>;
 
-    /// The stand-in renderer and simulation (`landMode.test.ts` `setup`).
+    /// The stand-in renderer and simulation.
     #[derive(Default)]
     struct Host {
         creative: bool,
@@ -951,7 +950,7 @@ mod tests {
         (mode, host)
     }
 
-    /// The simulation's answer delivered (the TS's `await`).
+    /// The simulation's answer delivered.
     fn settle(mode: &mut LandMode, host: &mut Host) {
         while let Some(a) = host.answer.take() {
             mode.answered(a, host);

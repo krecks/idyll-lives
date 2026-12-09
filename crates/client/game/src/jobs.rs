@@ -1,10 +1,9 @@
-//! Town jobs (`townJobs.ts`, `town.worker.ts`; RUST-PLAN.md 5, A-04, G-09): lands, towns, worlds, step 2's settles
+//! Town jobs: lands, towns, worlds, step 2's settles
 //! and town files made in a job worker (`client_web::jobs::Jobs`, `job_main`'s `town` arm), so the screen does not
 //! freeze. `run_town_job` is what the worker runs; `TownJobs` asks it from the client.
 //!
-//! What differs from the TS: no page fallback (A-04). A cancel is a flag read between a job's parts (`run_town_job`'s
-//! `go_on`), so the worker keeps the houses it made: newest wins by dropping the future of the ask it replaces (the
-//! TS's `editTown` queue is that rule). The house templates reach a worker once, posted before its first ask
+//! No fallback on the page. A cancel is a flag read between a job's parts (`run_town_job`'s
+//! `go_on`), so the worker keeps the houses it made: newest wins by dropping the future of the ask it replaces. The house templates reach a worker once, posted before its first ask
 //! (`TownJobs::ask`), and stay with it with every house it made while it runs (`Templates.flats`).
 
 use client_base::content_index::Content;
@@ -37,7 +36,7 @@ use std::sync::Arc;
 
 /// Where a town is laid (`town` and `layout` jobs): on `land` (step 1's, with its plan) from `seed` with `options` over
 /// the land's own, named `name` (else as the land is); `site`: the middle of its main town; `water_kept`: the land's
-/// water as its plan has it (`macro.ts` `layOn`).
+/// water as its plan has it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LayAsk {
     pub land: NeighbourhoodDraft,
@@ -56,7 +55,7 @@ pub struct MovingIn {
     pub household: HouseholdDraft,
 }
 
-/// A job (`townJobs.ts` `TownJob`; what each makes: there).
+/// A job.
 #[allow(clippy::large_enum_variant)] // (made once a job, and sent)
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum TownJob {
@@ -72,7 +71,7 @@ pub enum TownJob {
         proposal: Proposal,
         seed: f64,
     },
-    /// `check`: whether the settled town is checked (the TS's `check !== false`). The TS's `ops` was not read.
+    /// `check`: whether the settled town is checked.
     Edit {
         plan: NeighbourhoodDraft,
         steps: Option<Vec<NeighbourhoodDraft>>,
@@ -99,7 +98,7 @@ pub enum TownJob {
     },
 }
 
-/// Step 2's edits settled (`townJobs.ts` `EditedTown`).
+/// Step 2's edits settled.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct EditedTown {
     pub draft: NeighbourhoodDraft,
@@ -111,7 +110,7 @@ pub struct EditedTown {
     pub problems: Option<Problems>,
 }
 
-/// What a job made (`townJobs.ts` `TownResult`).
+/// What a job made.
 #[allow(clippy::large_enum_variant)] // (made once a job, and sent)
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum TownResult {
@@ -138,7 +137,7 @@ pub enum TownResult {
 }
 
 /// The house templates from `houses.json` and `housegen.json` (unreadable: only the fixed layouts) with the content's
-/// object infos and tiles (`town.ts` `loadTemplates`).
+/// object infos and tiles.
 pub fn templates_of(content: &Content, houses: &str, housegen: &str) -> Result<Templates, String> {
     let mut t: Templates = serde_json::from_str(houses).map_err(|e| e.to_string())?;
     t.r#gen = serde_json::from_str(housegen).ok();
@@ -297,7 +296,7 @@ fn lay(
     lay_on(content, t, &ask.land, &ask.options, &lay, Some(name), step).map_err(Stop::Failed)
 }
 
-/// Whether `settleLand` gives a draft other than the one it was given (the TS's `draft !== laid`): `withLand` made it
+/// Whether `settleLand` gives a draft other than the one it was given: `withLand` made it
 /// a land (one the town follows, or one seeded from its heights).
 fn settled_anew(laid: &NeighbourhoodDraft) -> bool {
     laid.open.as_ref().is_some_and(|o| {
@@ -307,7 +306,7 @@ fn settled_anew(laid: &NeighbourhoodDraft) -> bool {
     })
 }
 
-/// Whether `settleEdit` gives a draft other than `plan` (the TS's `draft !== job.plan`): its land is one the town
+/// Whether `settleEdit` gives a draft other than `plan`: its land is one the town
 /// follows.
 fn regraded(plan: &NeighbourhoodDraft) -> bool {
     plan.open
@@ -357,7 +356,7 @@ fn laid_out(
     let houses = generated_houses(t, draft.slots.iter().map(|s| s.template.as_str()));
     step(WorldStep::Houses);
     // (The land as laid: what was given up gone from the town, but its land not graded. A land the town follows is
-    // always graded into a new one: the TS's `draft.open.land !== land`.)
+    // always graded into a new one.)
     let land = laid.open.as_ref().and_then(|o| o.land.as_ref());
     let plan = land
         .filter(|l| draft.open.is_some() && l.seeded == "follow")
@@ -417,7 +416,7 @@ fn furnish(
 ) -> usize {
     let mut houses = 0;
     // (A building's flats furnished together, for every household in them, as `layoutTown` asks for them; in the
-    // order their slots first come, as the TS's `Map`.)
+    // order their slots first come.)
     let mut flats: BTreeMap<usize, Vec<Option<Furnishing>>> = BTreeMap::new();
     let mut order = vec![];
     for m in households {
@@ -557,7 +556,7 @@ impl TownJobs {
 
     /// Furnishes ahead, in the town worker, the houses of `town` for the households about to move in
     /// (`furnishAhead`); the worker is kept until the next `Assemble` is done or `let_furnished_go`. How many houses,
-    /// and in how long (ms). shortcut: no 15-minute end to that hold (the TS's `FURNISHED_KEPT_MS`), nor is it let go
+    /// and in how long (ms). shortcut: no 15-minute end to that hold, nor is it let go
     /// when this future is dropped; New game's end calls `let_furnished_go`.
     pub async fn furnish_ahead(
         &self,

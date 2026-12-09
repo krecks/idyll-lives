@@ -1,5 +1,5 @@
-//! Story events as they come (`session.ts` `onStory`): the open journal, the feed, a chime, and a moment at normal
-//! speed for the household's big moments. `aboutUs` and `storyTone` are `ui/story.ts`'s.
+//! Story events as they come: the open journal, the feed, a chime, and a moment at normal
+//! speed for the household's big moments.
 
 use super::Session;
 use crate::state::{FeedEntry, GameMode};

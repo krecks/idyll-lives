@@ -1,4 +1,4 @@
-//! The Select tool (`ui/townedit/selectTool.ts`): a click on a lot (a home, a building of flats, a civic or another named
+//! The Select tool: a click on a lot (a home, a building of flats, a civic or another named
 //! place), a street, a village or the main town picks it, and its card says what can be done to it. What the pointer is
 //! over is lit as it goes.
 

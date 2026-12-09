@@ -427,7 +427,7 @@ impl BuildBuy {
     pub(super) fn garage_state(&mut self, game: &mut Game) {
         let own = self.home_garage(game).is_some();
         // shortcut: the driveway's garage is worked out in Build mode only (its panel's; it clones the town's
-        // presentation data), where the TS does it on every world; Build mode works it out as it opens.
+        // presentation data), not on every world; Build mode works it out as it opens.
         let drive = !own
             && game.live.mode == crate::state::GameMode::Build
             && self.home_drive(game).is_some_and(|d| d.garage.is_some());

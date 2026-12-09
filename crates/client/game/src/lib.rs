@@ -1,4 +1,4 @@
-//! The game layer: session, Build mode, the menus' scene, walk, town jobs, the sim link (RUST-PLAN.md 5).
+//! The game layer: session, Build mode, the menus' scene, walk, town jobs, the sim link.
 
 pub mod bridge;
 pub mod build;

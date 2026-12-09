@@ -13,7 +13,7 @@ use client_base::render_types::ResizeHandle;
 /// The widest window (edges) and door (a double door).
 const MAX_WINDOW_RUN: f64 = 6.0;
 const MAX_DOOR_RUN: f64 = 2.0;
-/// A door's own top (centimetres; house.ts `DOOR_HEIGHT`).
+/// A door's own top (centimetres).
 const DOOR_HEAD: f64 = 210.0;
 
 /// Doors or windows side by side in one straight wall, the same style and size: one wide window or a double door.
@@ -78,7 +78,7 @@ impl BuildBuy {
         Self::building(game) && matches!(game.build.build_tool, BuildTool::Door | BuildTool::Window)
     }
 
-    /// Whether doors or windows on two neighbouring edges make one (house.ts `joins`).
+    /// Whether doors or windows on two neighbouring edges make one.
     fn joined(&self, axis: EdgeAxis, x: f64, z: f64, step: f64) -> bool {
         let kind = self.edge_state(Edge { axis, x, z });
         if kind != EdgeKind::Door && kind != EdgeKind::Window {

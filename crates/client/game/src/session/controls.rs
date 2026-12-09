@@ -1,4 +1,4 @@
-//! `GameControls` (`session.ts:620`): what the interface asks of the game.
+//! `GameControls`: what the interface asks of the game.
 
 use super::{Effect, Session};
 use crate::state::{BuildTab, BuildTool, BuyFilter, GameControls, GameMode, Placing, PorchMode};
@@ -17,7 +17,7 @@ use client_logic::speed::{SUPER_SPEED, SpeedHold};
 /// Shift+R turns things that turn freely by this many degrees.
 const FINE_TURN: f64 = 15.0;
 
-/// A placed thing's own size before turning (centimetres across and deep; `surfaces.ts` `ownSize`).
+/// A placed thing's own size before turning (centimetres across and deep).
 fn own_size(content: &client_base::content_index::Content, o: &ObjectPlacement) -> [f64; 2] {
     if let Some(size) = o.size {
         return size;
@@ -1084,8 +1084,7 @@ impl GameControls for Session {
     }
 
     fn move_in(&mut self, _household: &HouseholdDraft) {
-        // shortcut: the family's spawns and bonds are `household.ts`'s `householdSpawns` and `householdBonds`
-        // (G-06, not ported yet); until then nobody moves in from Create.
+        // shortcut: the family's spawns and bonds are not worked out yet; until then nobody moves in from Create.
         self.toast("Moving a family in comes with the household's port.");
     }
 

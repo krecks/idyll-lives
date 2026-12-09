@@ -1,9 +1,8 @@
-//! The town editor's tools (`ui/townedit/tools.ts`): what each one registers so the editor can offer it, and what the
+//! The town editor's tools: what each one registers so the editor can offer it, and what the
 //! editor gives a tool. Step 2 (Streets & zones) offers `LAYOUT_TOOLS`, step 3 (Build) `BUILD_TOOLS`. A tool gives the
 //! town stage the pointer while it is in hand (`StageTool`). One tool is in hand at a time.
 //!
-//! Where the TS tool is a closure over the editor, a Rust tool is a value the editor calls, passing itself: the
-//! pointer's calls carry `&mut dyn TownEditor`.
+//! A tool is a value the editor calls, passing itself: the pointer's calls carry `&mut dyn TownEditor`.
 
 use std::sync::Arc;
 
@@ -303,7 +302,7 @@ pub struct Choices {
 
 // ---- the editor a tool works on ---------------------------------------------------------------------
 
-/// What the editor gives a tool and a card (`TownEditor` in `tools.ts`). Everything works on the plan draft (`draft`),
+/// What the editor gives a tool and a card. Everything works on the plan draft (`draft`),
 /// the town as the edits left it: the town on screen may lag it until edits pause and it is built again, so what is
 /// under the pointer is found on the plan (`pick`, `ground`), never by the town on screen's indices.
 pub trait TownEditor {

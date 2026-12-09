@@ -1,4 +1,4 @@
-//! Walk mode (`game/walk.ts` `WalkMode`, and `session.ts`' `useAt` and `lost`): the player walks as one of their
+//! Walk mode: the player walks as one of their
 //! household, seen from their own eyes. W/S go forward and back, A/D turn, Q/E step sideways, a drag looks round,
 //! F uses what's under the crosshair or talks to whoever is there, Shift runs. The resident chooses nothing on their
 //! own meanwhile (`Command::Hold`); each move is a `Steer` to a point just ahead of them. Off the map (in a car, at

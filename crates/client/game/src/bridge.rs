@@ -1,12 +1,11 @@
-//! The client's side of the simulation (RUST-PLAN.md 1.1, 5): a port of web/src/core/bridge.ts (A-03). It runs in
+//! The client's side of the simulation. It runs in
 //! the client worker, where frames are drawn: it talks to the sim worker over the port the shell gave the client,
 //! turns the shared snapshot into frames to interpolate, builds the world up from its updates (`merge_world`), and
 //! answers requests by id. Allocation-free per frame.
 //!
-//! Different from the TS in form, not in rules: what the TS handed to listeners as it arrived, `sync` hands out once
-//! a frame as a `Delivery` (the world, food, lamps and curtains in the TS's order, the UI updates, errors); the
-//! answers to requests are futures (`Answer`). Consumers keep the parts of the world by `Rc` and tell what changed
-//! with `Rc::ptr_eq`, as the TS's did by reference.
+//! What arrives, `sync` hands out once a frame as a `Delivery` (the world, food, lamps and curtains, the UI updates,
+//! errors); the answers to requests are futures (`Answer`). Consumers keep the parts of the world by `Rc` and tell
+//! what changed with `Rc::ptr_eq`.
 
 use client_base::protocol_build::{
     DiagonalWall, FenceEdge, FormerResident, ItemPlacement, MeshArrays, ObjectPlacement, Opening,
@@ -66,7 +65,7 @@ pub fn max_alpha(step_ms: f64) -> f64 {
     1.0 + MAX_EXTRAPOLATION_MS / step_ms
 }
 
-/// The world structure as the worker's messages built it up (protocol.ts `WorldStructure`). Every part is shared:
+/// The world structure as the worker's messages built it up. Every part is shared:
 /// a part an update leaves out is the same `Rc` as before, the things that didn't change the same `Rc`s in the list.
 /// A world handed out is never changed: the next update copies a part it changes (`Rc::make_mut`), and only that.
 #[derive(Clone, Debug, Default)]
@@ -109,7 +108,7 @@ pub struct World {
     pub flats: Option<Rc<Vec<FlatInfo>>>,
 }
 
-/// `world` with an update merged in (bridge.ts `mergeWorld`): the parts it has replace the last ones, those
+/// `world` with an update merged in: the parts it has replace the last ones, those
 /// `unset` names are gone; the things spliced (`[start, deleted, things]`), then changed by index; the rooms and
 /// meshes that came beside it. Only what changed is new.
 pub fn merge_world(
@@ -256,7 +255,7 @@ pub struct FrameState<'a> {
     pub now: f64,
 }
 
-/// The three newest snapshots and the frame clock (bridge.ts `sync` and `frame`).
+/// The three newest snapshots and the frame clock.
 pub struct Frames {
     step_ms: f64,
     gain: f64,
@@ -468,7 +467,7 @@ pub enum Status {
     Gone(String),
 }
 
-/// What changed since the last frame, in the TS's order of delivery (lamps and curtains before the world, which is
+/// What changed since the last frame, in order of delivery (lamps and curtains before the world, which is
 /// built with them). Each part comes once; the bridge keeps the latest for whoever asks later.
 #[derive(Default)]
 pub struct Delivery {
@@ -854,12 +853,12 @@ impl Core {
 }
 
 /// The content files merged as the simulation merges them (`base.json` first, then its includes in order, by name):
-/// the text `start` takes. (protocol.ts's `mergeContent` mirror is not ported: sim-core's merge is the one.)
+/// the text `start` takes.
 pub fn merge_content(files: &[(&str, &str)]) -> Result<String, String> {
     sim_core::pack::merge_named(files).map_err(|e| e.message)
 }
 
-/// How a game starts: a fresh lot (with the household placed, and a seed) or a save (protocol.ts `GameSource`).
+/// How a game starts: a fresh lot (with the household placed, and a seed) or a save.
 pub enum Source<'a> {
     Lot { lot: &'a str, seed: f64 },
     Save(&'a str),
@@ -872,7 +871,7 @@ struct Inner {
     hidden: Cell<bool>,
 }
 
-/// Main-thread side of the simulation, in the client's thread (bridge.ts `SimBridge`). Wakes the client (`wake`)
+/// Main-thread side of the simulation, in the client's thread. Wakes the client (`wake`)
 /// when a message came: the client then takes its frame and calls `sync`.
 pub struct SimBridge {
     inner: Rc<RefCell<Inner>>,
@@ -1049,7 +1048,7 @@ impl SimBridge {
         self.inner.borrow().core.ready.as_ref().map(f)
     }
 
-    /// The running sim's rates (the TS set its module-level `tickRates` from them).
+    /// The running sim's rates.
     pub fn rates(&self) -> Option<TickRates> {
         self.ready(|r| TickRates {
             ticks_per_second: r.layout.ticks_per_second,
@@ -1297,7 +1296,7 @@ impl SimBridge {
             .is_some_and(|s| s.contains(&id))
     }
 
-    /// Another game took the worker over (New game's stage made again for an edited town, U-07D): this one is let go
+    /// Another game took the worker over (New game's stage made again for an edited town): this one is let go
     /// here without ending the worker's game, which is the other's now.
     pub fn let_go(&self) {
         self.inner

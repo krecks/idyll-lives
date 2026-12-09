@@ -1,7 +1,6 @@
-//! `townJobs.slow.test.ts` (with `--features slow-tests`) and `sameContent.test.ts`, case for case, and the client's
-//! side over a fake worker. "In the worker" is the real worker's path: the job encoded, `work` run on it with the
-//! templates posted (`keep_templates`), the result decoded (the TS's two structured clones). Each world is also held to
-//! the TS: `goldens/g09.ts` writes `goldens/jobs.json` from `runTownJob`.
+//! The town jobs (the slow ones with `--features slow-tests`), drafts' sameness, and the client's side over a fake
+//! worker. "In the worker" is the real worker's path: the job encoded, `work` run on it with the templates posted
+//! (`keep_templates`), the result decoded. Each world is also held to the recorded `goldens/jobs.json`.
 
 use super::*;
 use client_base::js;
@@ -56,7 +55,7 @@ fn goldens() -> &'static Value {
     G.get_or_init(|| serde_json::from_str(include_str!("../../goldens/jobs.json")).unwrap())
 }
 
-/// Keys sorted, `None` left out (g09.ts's `canon`), FNV-1a 64 of it.
+/// Keys sorted, `None` left out, FNV-1a 64 of it.
 fn hash(v: &Value) -> String {
     fn canon(v: &Value, out: &mut String) {
         match v {
@@ -169,7 +168,7 @@ mod slow {
         for (id, house) in &made.houses {
             assert_eq!(house, &house_template(&t, id, None), "{label}: {id}");
         }
-        // And as the TS makes them.
+        // And as recorded.
         let g = &goldens()[&label];
         assert_eq!(draft_hash(&made.draft), g["draft"], "{label}: draft");
         assert_eq!(serde_json::to_value(&got).unwrap(), g["houses"]);
@@ -320,7 +319,7 @@ mod slow {
         assert_eq!(draft_hash(&town), g["town"]);
         assert_eq!(hash(&serde_json::to_value(&player).unwrap()), g["player"]);
         assert_eq!(slot, g["slot"].as_u64().unwrap() as usize);
-        // (Town files held to the TS as `town.rs`'s tests hold them: their canonical JSON.)
+        // (Town files held to the goldens as `town.rs`'s tests hold them: their canonical JSON.)
         let file = |s: &str| hash(&serde_json::from_str(s).unwrap());
         if let Ok(to) = std::env::var("G09_FULL") {
             std::fs::write(format!("{to}.lot.json"), &a).unwrap();
@@ -350,10 +349,9 @@ mod slow {
     }
 }
 
-// ---- `sameContent.test.ts`: the TS compared drafts by content where they were not the same object (the menus' town
-// is not built again for a new draft object of it). A Rust draft is a value: two drafts hold the same content when
-// they are `==`, and the wire form (`encode`) keeps every part of one, so a draft back from the worker is `==` to
-// the one sent. The cases, on drafts and on the JSON values `==` is held to. ----
+// ---- Drafts' sameness (the menus' town is not built again for a draft of the same content). A draft is a value:
+// two drafts hold the same content when they are `==`, and the wire form (`encode`) keeps every part of one, so a
+// draft back from the worker is `==` to the one sent. The cases, on drafts and on the JSON values `==` is held to. ----
 
 fn draft() -> NeighbourhoodDraft {
     let world = generate_world(
@@ -408,8 +406,7 @@ fn any_difference_however_deep_is_not() {
 
 #[test]
 fn a_draft_crosses_to_the_worker_and_back_to_the_bit() {
-    // (The TS's "a Map or a class is the same only as itself" has no counterpart: a Rust draft has no identity. What
-    // stands in for it: nothing is lost on the wire, so the worker's draft is never compared with a lossy copy.)
+    // (A draft has no identity: nothing is lost on the wire, so the worker's draft is never compared with a lossy copy.)
     let d = draft();
     let back: NeighbourhoodDraft = decode(&encode(&d)).unwrap();
     assert!(back == d);

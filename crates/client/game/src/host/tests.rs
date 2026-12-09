@@ -1,4 +1,4 @@
-//! The host's rules (`host.ts` has no tests: these are its rules as written) and a New game made as steps 1 to 4
+//! The host's rules and a New game made as steps 1 to 4
 //! open, through the town jobs as the worker runs them.
 
 use super::*;

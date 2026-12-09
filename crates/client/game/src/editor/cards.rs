@@ -1,5 +1,4 @@
-//! The editor's panel in words, and what its presses do (U-07D; the scripts of today's `TownEditor.svelte`,
-//! `SelectCard.svelte`, `StreetCard.svelte`, `LotCard.svelte`, `VillageCard.svelte`, `ZoneCard.svelte`): `panel` says what
+//! The editor's panel in words (its tools' cards), and what its presses do: `panel` says what
 //! `client_ui::screens::editor` draws, `act` does what it asked on the editor. What a card keeps of its own (the reset
 //! asked, "Clear what's in the way" for a road made wider, a road's build-up mode and note, the civic place pressed) is
 //! `Cards`.

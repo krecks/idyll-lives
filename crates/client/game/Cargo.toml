@@ -27,14 +27,14 @@ web-sys = { version = "0.3", features = ["MessageEvent", "MessagePort", "console
 client-base = { path = "../base", features = ["test-support"] }
 # (`macro_::value`: drafts hashed as the goldens hash them.)
 client-worldgen = { path = "../worldgen", features = ["test-support"] }
-# The session's tests play the village save in the simulation itself (G-10; both in the lock file already).
+# The session's tests play the village save in the simulation itself (both in the lock file already).
 flate2 = "1"
 sim-worker = { path = "../../sim-worker" }
 
-# The planned dependencies (RUST-PLAN.md 1.4) are declared before the code that uses them.
+# Some dependencies are declared before the code that uses them.
 [lints.cargo]
 unused_dependencies = "allow"
 
 [features]
-# The ported `.slow.test.ts` cases (a whole city made): `cargo test -p client-game --features slow-tests`.
+# The slow cases (a whole city made): `cargo test -p client-game --features slow-tests`.
 slow-tests = []

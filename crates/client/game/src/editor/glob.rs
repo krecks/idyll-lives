@@ -1,4 +1,4 @@
-//! A tiny pattern matcher for the checks' lines, standing for the TS's regular expressions in `problems.ts`.
+//! A tiny pattern matcher for the checks' lines, standing for regular expressions.
 //!
 //! A pattern is literal text with `*` (any run, even empty), `#` (one or more digits), `%` (one or more digits or
 //! dots) and `~` (one or more word characters: `\w+`); a leading `^` and a trailing `$` anchor it, else it may match

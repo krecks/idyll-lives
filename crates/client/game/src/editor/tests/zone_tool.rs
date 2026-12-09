@@ -1,5 +1,5 @@
-//! `zoneTool.test.ts` (9 cases): the zone brush and the layout's edits, on the layout town (the high street out both ways,
-//! Mill Lane off it, a river 30 m across, no lots, zones empty); the same cases and values.
+//! The zone brush and the layout's edits, on the layout town (the high street out both ways, Mill Lane off it, a river
+//! 30 m across, no lots, zones empty).
 
 use client_base::protocol_town::{RoadEnd, RoadKind, TownArea, TownAreaKind};
 use client_base::render_types::{LandCursorTone, UseKind};

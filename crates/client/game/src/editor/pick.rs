@@ -1,4 +1,4 @@
-//! What step 2's tools point at, found on the town's plan draft (`ui/townedit/pick.ts`): a lot, a road, a village or
+//! What step 2's tools point at, found on the town's plan draft: a lot, a road, a village or
 //! the main town, from a point on the ground; and what is picked kept across edits, by what it is.
 
 use client_base::js;

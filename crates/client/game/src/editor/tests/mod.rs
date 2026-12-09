@@ -1,5 +1,5 @@
-//! The editor's tests: the TS tests of `ui/townedit` ported (`townEditor`, `streetTool`, `zoneTool`) over the same
-//! hand-made town, and a fake editor for the tools to work on.
+//! The editor's tests (session, Street tool, zone brush...) over hand-made towns, and a fake editor for the tools to
+//! work on.
 
 mod chosen;
 mod generated;
@@ -100,7 +100,7 @@ fn lot(index: usize, x: f64, z: f64, facing: Facing, name: String) -> PlotSlot {
     }
 }
 
-/// The town (as `editStreets.test.ts` has it): the high street out both ways, Mill Lane off it (a dead end), the river
+/// The town: the high street out both ways, Mill Lane off it (a dead end), the river
 /// `river` m across, Far Lane past it (a dead end at its west end), Round Road joining the two round the river's end.
 pub fn town(river: f64, land: Option<Land>) -> NeighbourhoodDraft {
     use RoadEnd::*;
@@ -231,7 +231,7 @@ pub fn tt() -> Arc<Templates> {
     .clone()
 }
 
-/// The shipped content with the TS test's street names (`{ names: { streets: [...] } }`).
+/// The shipped content with the tests' street names (`{ names: { streets: [...] } }`).
 pub fn cc() -> Arc<Content> {
     static C: OnceLock<Arc<Content>> = OnceLock::new();
     C.get_or_init(|| {

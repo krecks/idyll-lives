@@ -1,6 +1,5 @@
-//! The session's seams to Build mode (G-11), the director, walk mode and the Land tab (G-12): what `session.ts`
-//! calls of `BuildBuyInput`, `Director`, `WalkMode` and `LandMode`, each as a trait whose methods do nothing by
-//! default. A package hands in its own (`Session::build`, `director`, `walk`, `land`) and may widen its trait: the
+//! The session's seams to Build mode, the director, walk mode and the Land tab: what the session calls of each, as a
+//! trait whose methods do nothing by default. A module hands in its own (`Session::build`, `director`, `walk`, `land`) and may widen its trait: the
 //! calls here are only those the session itself makes.
 
 use super::{Effect, Seen};
