@@ -1,4 +1,4 @@
-//! `Characters::update`: every resident posed for this frame (residents.ts `update`).
+//! `Characters::update`: every resident posed for this frame.
 
 use super::choose::fade_into;
 use super::*;
@@ -21,7 +21,7 @@ pub(crate) const STAND: f64 = 0.0;
 pub(crate) const SIT: f64 = 1.0;
 pub(crate) const LIE: f64 = 2.0;
 
-/// `snap[at]` as a number (out of range: NaN, as the TS's `undefined` reads).
+/// `snap[at]` as a number (out of range: NaN).
 #[inline]
 pub(crate) fn at(snap: &[f32], i: f64) -> f64 {
     snap.get(i as usize).map_or(f64::NAN, |&v| f64::from(v))
@@ -1019,7 +1019,7 @@ impl<V: ResidentView> Characters<V> {
                     wear = Wear::Towel;
                 }
             }
-            // (Changed: the TS compares the outfits themselves; equal ones draw the same.)
+            // (Changed by value: equal outfits draw the same.)
             let changed = rig
                 .outfits
                 .as_ref()

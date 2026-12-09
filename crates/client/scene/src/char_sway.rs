@@ -1,4 +1,4 @@
-//! Hair and hem sway: a port of web/src/render/shared/characters/sway.ts (W0-084).
+//! Hair and hem sway.
 //!
 //! Hair and hems move after the body (secondary motion), with no bones of their own: per resident two lag vectors,
 //! one for the hair and one for the hems, each a point on a damped spring towed by the head or by the hips. The

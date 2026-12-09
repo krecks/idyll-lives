@@ -1,6 +1,5 @@
-//! The residents' tests: web/tests/residents.test.ts (its record as `tests/golden/residents.json`, made from the TS by
-//! `make_residents.ts`, and the recorded matrix maths), residentsCost, residentsGround, bikeRide, carRide, riderReveal,
-//! parkedBike's resident case, and the `Characters` halves of blend and closeUp (S-03's notes).
+//! The residents' tests: the scripted lot against its record (`tests/golden/residents.json`) and the recorded matrix
+//! maths, their cost, on the land, riding, crossfades and the close-up body.
 
 use super::*;
 use crate::characters::view::RowChange;
@@ -125,7 +124,7 @@ impl ResidentProp for TestProp {
 /// Each node's pivot (`model#node:<name>`) as a test's view builds it.
 pub(super) type Pivots = fn(&str) -> Option<Vec<f32>>;
 
-/// The recording view (residents.test.ts's, and `support/residentView.ts`'s stand-in with what a test gives).
+/// The recording view: a stand-in renderer that keeps what it is given.
 #[derive(Default)]
 pub(super) struct RecView {
     pub parts: Vec<PartRec>,
@@ -365,7 +364,7 @@ pub(super) const FIELDS: [SimField; 17] = [
     SimField::Mood,
     SimField::Held,
 ];
-/// sim-core's rates (`TICKS_PER_SECOND`, `TICKS_PER_MINUTE`, `DRIVE_SCALE`: the TS tests' `TICK_RATES`).
+/// sim-core's rates (`TICKS_PER_SECOND`, `TICKS_PER_MINUTE`, `DRIVE_SCALE`).
 pub(super) fn tick_rates() -> (f64, f64, f64) {
     let src = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sim-core/src/lib.rs"),
@@ -440,9 +439,6 @@ fn f32s(text: &str) -> Vec<f32> {
         .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
         .collect()
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// residents.test.ts
 
 /// A recorded run of numbers (`{ f32 }`, `{ f64 }` base64, or a plain array).
 fn numbers(v: &serde_json::Value) -> Vec<f64> {
@@ -552,7 +548,7 @@ fn the_matrix_maths_the_residents_code_uses() {
     }
 }
 
-/// The residents test's lot: a station each, in a row (debug/poses.ts).
+/// The residents test's lot: a station each, in a row.
 pub(super) struct Lot {
     stations: Vec<Station>,
     actors: Vec<Actor>,
@@ -961,9 +957,9 @@ fn track() -> client_media::visemes::VisemeTrack {
     }
 }
 
-/// Pose data, rows, props and quilts per frame, as the TS client has them (`residents.json`: the numbers behind the
-/// TS test's per-second hashes): the scripted lot (sleeping, a cuddle at the crib, sitting at a table, a ride, talking
-/// and hugging, carrying, a guitar, a shower stepped into, walkers, the stress ghosts, a rebuild) over 24 s.
+/// Pose data, rows, props and quilts per frame, as recorded (`residents.json`): the scripted lot (sleeping, a cuddle at
+/// the crib, sitting at a table, a ride, talking and hugging, carrying, a guitar, a shower stepped into, walkers, the
+/// stress ghosts, a rebuild) over 24 s.
 #[test]
 fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
     let g: serde_json::Value = serde_json::from_slice(
@@ -996,7 +992,7 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
     write_snapshot(&lot, &layout, &mut curr, step_s);
     let speaker = lot.actors.iter().position(|a| a.role == 1.0).unwrap();
     c.view_mut().log.clear();
-    let mut drawn_ts: Vec<String> = Vec::new();
+    let mut drawn_gold: Vec<String> = Vec::new();
     let mut worst = (0.0f64, String::new());
     let mut full_worst = 0f64;
     let mut bad: Vec<String> = Vec::new();
@@ -1024,7 +1020,6 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
             c.stress(5, 0.0, 6.0);
         }
         if f == 450 {
-            // (The TS's props are built as its build awaits.)
             block_on(c.build_props());
             build(&mut c, &lot.sims, &lot.objects, Keep::Residents);
         }
@@ -1038,7 +1033,7 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
             &mut shadows,
             &all,
         );
-        // The rows' numbers (`make_residents.ts`).
+        // The rows' numbers.
         let data = c.data();
         for i in 0..rows {
             let row = &data[i * width * 4..(i + 1) * width * 4];
@@ -1086,7 +1081,7 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
             }
         }
         if let Some(d) = fr["drawn"].as_array() {
-            drawn_ts = d.iter().map(|x| x.as_str().unwrap().to_string()).collect();
+            drawn_gold = d.iter().map(|x| x.as_str().unwrap().to_string()).collect();
         }
         let mut drawn: Vec<String> = c
             .view()
@@ -1106,22 +1101,22 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
             })
             .collect();
         drawn.sort();
-        if drawn != drawn_ts && bad.len() < 40 {
-            let missing: Vec<_> = drawn_ts.iter().filter(|d| !drawn.contains(d)).collect();
-            let extra: Vec<_> = drawn.iter().filter(|d| !drawn_ts.contains(d)).collect();
+        if drawn != drawn_gold && bad.len() < 40 {
+            let missing: Vec<_> = drawn_gold.iter().filter(|d| !drawn.contains(d)).collect();
+            let extra: Vec<_> = drawn.iter().filter(|d| !drawn_gold.contains(d)).collect();
             bad.push(format!(
                 "frame {f} drawn: missing {missing:?} extra {extra:?}"
             ));
         }
         let log: Vec<String> = std::mem::take(&mut c.view_mut().log);
-        let log_ts: Vec<String> = fr["log"]
+        let log_gold: Vec<String> = fr["log"]
             .as_array()
             .unwrap()
             .iter()
             .map(|x| x.as_str().unwrap().to_string())
             .collect();
-        if log != log_ts && bad.len() < 40 {
-            bad.push(format!("frame {f} log: {log:?} vs {log_ts:?}"));
+        if log != log_gold && bad.len() < 40 {
+            bad.push(format!("frame {f} log: {log:?} vs {log_gold:?}"));
         }
         let ring = c.ring();
         for (n, k) in [0, 2, 12, 14].into_iter().enumerate() {
@@ -1147,9 +1142,9 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
                 )
             })
             .collect();
-        let covered_ts = fr["covered"].as_array().unwrap();
-        let same = covered.len() == covered_ts.len()
-            && covered.iter().zip(covered_ts).all(|(a, b)| {
+        let covered_gold = fr["covered"].as_array().unwrap();
+        let same = covered.len() == covered_gold.len()
+            && covered.iter().zip(covered_gold).all(|(a, b)| {
                 a.0 == b[0].as_str().unwrap()
                     && a.1 as u64 == b[1].as_u64().unwrap()
                     && [a.2, a.3, a.4].iter().zip(2..5).all(|(v, k)| {
@@ -1158,7 +1153,7 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
                     })
             });
         if !same && bad.len() < 40 {
-            bad.push(format!("frame {f} quilts {covered:?} vs {covered_ts:?}"));
+            bad.push(format!("frame {f} quilts {covered:?} vs {covered_gold:?}"));
         }
         // Props in hand: which, and where.
         let mut held: Vec<(String, f64)> = Vec::new();
@@ -1175,32 +1170,32 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
             }
         });
         held.sort_by(|a, b| a.0.cmp(&b.0));
-        let held_ts = fr["held"].as_array().unwrap();
-        let same = held.len() == held_ts.len()
-            && held.iter().zip(held_ts).all(|(a, b)| {
+        let held_gold = fr["held"].as_array().unwrap();
+        let same = held.len() == held_gold.len()
+            && held.iter().zip(held_gold).all(|(a, b)| {
                 a.0 == b[0].as_str().unwrap()
                     && (a.1 - b[1].as_f64().unwrap()).abs()
                         <= 1e-3 * b[1].as_f64().unwrap().abs().max(1.0)
             });
         if !same && bad.len() < 40 {
-            bad.push(format!("frame {f} held {held:?} vs {held_ts:?}"));
+            bad.push(format!("frame {f} held {held:?} vs {held_gold:?}"));
         }
         let mut pulled: Vec<(i64, f64)> = c.pulled.iter().map(|(k, v)| (*k, *v)).collect();
         pulled.sort_by_key(|p| p.0);
-        let mut pulled_ts: Vec<(i64, f64)> = fr["pulled"]
+        let mut pulled_gold: Vec<(i64, f64)> = fr["pulled"]
             .as_array()
             .unwrap()
             .iter()
             .map(|p| (p[0].as_i64().unwrap(), p[1].as_f64().unwrap()))
             .collect();
-        pulled_ts.sort_by_key(|p| p.0);
-        let same = pulled.len() == pulled_ts.len()
+        pulled_gold.sort_by_key(|p| p.0);
+        let same = pulled.len() == pulled_gold.len()
             && pulled
                 .iter()
-                .zip(&pulled_ts)
+                .zip(&pulled_gold)
                 .all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() < 1e-6);
         if !same && bad.len() < 40 {
-            bad.push(format!("frame {f} pulled {pulled:?} vs {pulled_ts:?}"));
+            bad.push(format!("frame {f} pulled {pulled:?} vs {pulled_gold:?}"));
         }
     }
     eprintln!(
@@ -1213,7 +1208,7 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
     assert!(c.view().parts.iter().all(|p| !p.enabled));
 }
 
-/// FNV-1a over float32 bits (the TS test's `hash`).
+/// FNV-1a over float32 bits.
 fn hash(a: &[f32]) -> u32 {
     let mut h: u32 = 2166136261;
     for v in a {

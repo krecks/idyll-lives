@@ -1,7 +1,7 @@
-//! A character set (`rig.json` version 5 plus binaries): a port of web/src/render/shared/characters/data.ts (S-03).
+//! A character set (`rig.json` version 5 plus binaries).
 //!
 //! One shared skeleton, per-body meshes and rest pose, the face morphs and the animation clips (made in code at
-//! load, `clips/`, unless the set ships baked ones in `anims`). The fetching is the loader's (R-04, S-04): the
+//! load, `clips/`, unless the set ships baked ones in `anims`). The fetching is the loader's: the
 //! functions here take the bytes of the files (`CharacterSet::parse`, `add_stage`, `add_close_up`).
 //!
 //! Space: the game's left-handed world, y up, characters face +z, their left is -x. Quaternions are (x, y, z, w);
@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// A map that keeps its keys in the order of the file (a `Map` of the TS): lookups are linear, the maps are small.
+/// A map that keeps its keys in the order of the file: lookups are linear, the maps are small.
 #[derive(Clone, Debug)]
 pub struct OrdMap<T>(pub Vec<(String, T)>);
 
@@ -85,7 +85,7 @@ pub struct MeshPart {
     /// Bone indices / weights (4 per vertex) as floats.
     pub joints: Vec<f32>,
     pub weights: Vec<f32>,
-    /// Per-vertex shader fields (4 per vertex); see the TS's `MeshPart.fields`.
+    /// Per-vertex shader fields (4 per vertex).
     pub fields: Vec<f32>,
     /// Per-vertex tone (4 per vertex): lip / cheek blush, hand shade, hair clump bands, baked occlusion.
     pub tone: Vec<f32>,
@@ -421,7 +421,7 @@ fn strided(n: usize, stride: usize, used: usize) -> usize {
 }
 
 /// Whether every block (byte offset, length) lies within `buf`: a file that is not the one asked for (a server's page
-/// answering for a missing file) is refused, as the TS's typed arrays throw, instead of read past its end.
+/// answering for a missing file) is refused instead of read past its end.
 fn within(buf: &[u8], blocks: &[(usize, usize)]) -> bool {
     blocks
         .iter()
@@ -1068,7 +1068,7 @@ pub mod golden {
     use super::testing::{public_bytes, set};
     use super::*;
 
-    /// The shipped set with the male child's stage loaded (`goldens` are made with it: tests/golden/make_misc.ts).
+    /// The shipped set with the male child's stage loaded (`misc.json` was recorded with it).
     pub fn set_with_child() -> CharacterSet {
         let mut s = set();
         let mesh = s.bodies.get("male").unwrap().stages["child"].mesh.clone();
@@ -1090,7 +1090,7 @@ mod tests {
     use super::*;
     use std::rc::Rc;
 
-    /// The loader half of `closeUp.test.ts` (the half that needs no `Characters`, S-04's): the close-up body's
+    /// The close-up body's loading (the half that needs no `Characters`; the rest is `residents::tests::close_up`): its
     /// morphs come after the set's own, in a larger copy (the set's own untouched and shared with `closeUpMorphs`
     /// until then); the vertices a morph moves point past the set's own texels; a life stage's close-up body shares
     /// the base's morph slots and has its own shape; a family or stage the set doesn't have gives none.
@@ -1165,8 +1165,8 @@ mod tests {
         assert!(!set.add_close_up_stage("female", "child", &[]));
     }
 
-    /// A server's page answering for a missing binary (a 200 with `index.html`) is refused with an error, as the TS's
-    /// typed arrays throw, not read past its end: the set, a life stage and the close-up bodies.
+    /// A server's page answering for a missing binary (a 200 with `index.html`) is refused with an error,
+    /// not read past its end: the set, a life stage and the close-up bodies.
     #[test]
     fn a_page_in_place_of_a_binary_is_refused() {
         let page = b"<!doctype html><html><head><title>Idyll Lives</title></head></html>".to_vec();

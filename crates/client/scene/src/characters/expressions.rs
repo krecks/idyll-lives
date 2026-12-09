@@ -1,6 +1,5 @@
 //! The residents' faces for their emotions and for how a social was taken, the resting face, the standing stance, and
-//! the stage directions the character creator and the portraits give a resident row: a port of
-//! characters/expressions.ts (S-03).
+//! the stage directions the character creator and the portraits give a resident row.
 
 use super::face::Face;
 use super::pose::Additive;

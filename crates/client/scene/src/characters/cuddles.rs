@@ -1,6 +1,6 @@
 //! A baby in someone's arms (`CUDDLE`, `CARRY`, `CHANGE` in `actions`; `residents` `cuddles` works out who holds whom
 //! and how far along they are): the grown-up's pose over the crib and holding the baby, and where the baby is placed:
-//! in the hands, cradled on the forearms, or on the changing pad: a port of characters/cuddles.ts (S-03).
+//! in the hands, cradled on the forearms, or on the changing pad.
 
 use super::actions::{CHANGE, CRADLE, CUDDLE};
 use super::pose::{Additive, Placement, add_rotation, qmul, rotate};
@@ -234,10 +234,10 @@ mod tests {
         rig
     }
 
-    /// A cuddle's pose, the cradle's points, a baby carried (`cradled`) and laid on the pad (`on_pad`) against the TS's
-    /// (tests/golden/make_misc.ts `cuddles`).
+    /// A cuddle's pose, the cradle's points, a baby carried (`cradled`) and laid on the pad (`on_pad`) against the
+    /// golden (`misc.json` `cuddles`).
     #[test]
-    fn cuddles_equal_the_ts() {
+    fn cuddles_match_the_golden() {
         let set = set_with_child();
         let g = &misc()["cuddles"];
         let nb = set.bones.len();

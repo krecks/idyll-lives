@@ -1,9 +1,8 @@
-//! Socials' own body language, standing on the relaxed stance (`stand`, the feet planted): a port of
-//! characters/clips/social.ts (S-03). The socials the runtime tells apart each have a gesture of their own instead
-//! of the chat's `talk`, short and looping for as long as a turn of the conversation lasts. Then the reactions:
-//! laughing, a shrug, being turned down (`rebuffed`) and turning someone down (`refuse`). And the phone held in
-//! front (`phoneText`). An arm not gesturing hangs (`hang_arms`), blended into the gesture by its weight, so
-//! nothing jumps as one fades in and out.
+//! Socials' own body language, standing on the relaxed stance (`stand`, the feet planted). The socials the runtime
+//! tells apart each have a gesture of their own instead of the chat's `talk`, short and looping for as long as a turn
+//! of the conversation lasts. Then the reactions: laughing, a shrug, being turned down (`rebuffed`) and turning someone
+//! down (`refuse`). And the phone held in front (`phoneText`). An arm not gesturing hangs (`hang_arms`), blended into
+//! the gesture by its weight, so nothing jumps as one fades in and out.
 
 use super::dsl::{ClipDef, ClipOptions, PoseSpec, Rot, Vec3, cycle, mix};
 use super::idle::{StandOptions, TAU, bump, hang_arms, stand};

@@ -1,4 +1,4 @@
-//! Carried things, tools, props in the hand and the things ridden (residents.ts `prop`, `writeHeld`, `writeHand`,
+//! Carried things, tools, props in the hand and the things ridden (`prop`, `writeHeld`, `writeHand`,
 //! `writeMount`, `writeProp`, `writeCarried`, `writeSetDown`, `writeTool`), and the props' builds (`build_props`).
 
 use super::frame::{LIE, SIT};
@@ -77,7 +77,7 @@ impl<V: ResidentView> Characters<V> {
             .map(|p| p.prop.borrow_mut())
     }
 
-    /// Builds the props asked for since (the owner awaits this between frames; the TS's view promise), then fetches
+    /// Builds the props asked for since (the owner awaits this between frames), then fetches
     /// the beds' bedding colours asked for.
     pub async fn build_props(&mut self) {
         while let Some(id) = self.props_wanted.pop() {
@@ -571,7 +571,7 @@ impl<V: ResidentView> Characters<V> {
                     0.0,
                     &mut turn,
                 );
-                // (Through float32, as the TS's scratch matrices.)
+                // (Through float32, as the scratch matrices.)
                 let mut t32 = turn.map(|v| v as f32);
                 let tf = |i: usize| f64::from(t32[i]);
                 let (a, bb, c) = (

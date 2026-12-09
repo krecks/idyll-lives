@@ -1,4 +1,4 @@
-//! The procedural layers on top of the clips (residents.ts `procedural`, `activityPose` and the legs' fits).
+//! The procedural layers on top of the clips (`procedural`, `activity_pose` and the legs' fits).
 
 use super::frame::{LIE, SIT, STAND};
 use super::*;
@@ -1045,7 +1045,7 @@ impl<V: ResidentView> Characters<V> {
     }
 
     /// Turns a leg so its ankle reaches (`y`, `z`) (body space, scale 1): the thigh's and calf's rotations about x
-    /// (float32, as the TS's `legAdd`).
+    /// (through float32).
     fn leg_to(&mut self, fit: &LegSide, y: f64, z: f64) -> [f64; 2] {
         let mut out = [0f64; 2];
         leg_turn(fit, y, z, &mut out);

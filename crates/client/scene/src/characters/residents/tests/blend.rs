@@ -1,5 +1,4 @@
-//! web/tests/blend.test.ts: crossfade continuity, every bone read out of the pose texture frame by frame (S-03's notes:
-//! it needs `Characters`, so it is ported here).
+//! Crossfade continuity: every bone read out of the pose texture frame by frame.
 
 use super::*;
 use crate::characters::pose::bone_matrix;
@@ -228,7 +227,7 @@ fn every_bone_turns_smoothly_through_the_fades_the_activities_script() {
         (28.5, 0.0),
     ));
     let moody = riser + 4;
-    // One Sim per actor, alike in everything but their name (a stage on the Sim itself, as the TS test gives it).
+    // One Sim per actor, alike in everything but their name (a stage on the Sim itself).
     let sims: Vec<SimInfo> = (0..actors.len())
         .map(|i| {
             let mut s = sim(i, "male", serde_json::json!({}));

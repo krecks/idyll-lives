@@ -1,6 +1,5 @@
-//! Dancing and fighting: a bouncing dance, the jab and the cross (heavy bag, fights) and the hit recoil: a port of
-//! characters/clips/action.ts (S-03). Fighting clips start and end in a guard: fists up by the chin, the left foot
-//! forward, knees soft, so the runtime can chain them.
+//! Dancing and fighting: a bouncing dance, the jab and the cross (heavy bag, fights) and the hit recoil. Fighting clips
+//! start and end in a guard: fists up by the chin, the left foot forward, knees soft, so the runtime can chain them.
 
 use super::dsl::{ClipDef, ClipOptions, PoseSpec, Vec3, clip, cycle, key};
 use super::idle::{ArmAt, StandOptions, TAU, stand};

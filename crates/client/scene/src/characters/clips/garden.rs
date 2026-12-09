@@ -1,5 +1,5 @@
 //! Gardening: watering, harvesting, picking herbs from a planter, planting, kneeling to weed, crouching to smell
-//! flowers: a port of characters/clips/garden.ts (S-03). Feet stay planted (leg IK); hands are placed by arm IK at
+//! flowers. Feet stay planted (leg IK); hands are placed by arm IK at
 //! the plants and the soil in front.
 
 use super::dsl::{ClipDef, ClipOptions, PoseSpec, Vec3, clip, cycle, key};

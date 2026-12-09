@@ -1,5 +1,5 @@
 //! Bed quilts (residents sleep under the covers), engine-neutral: the quilt's shape, draped over a body's lying pose,
-//! and its tint per bed: a port of characters/blanket.ts (S-03). One quilt mesh per body type, drawn with one instance
+//! and its tint per bed. One quilt mesh per body type, drawn with one instance
 //! per resident asleep in a bed (none at all while nobody is), in that bed's colours (`residents` `writeBlanket`); the
 //! engines make the mesh and its material.
 //!

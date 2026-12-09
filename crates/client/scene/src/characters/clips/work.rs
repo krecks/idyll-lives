@@ -1,6 +1,6 @@
 //! Standing work: reaching to use something, picking up from the floor, hands busy at a counter (`spell`),
 //! pushing a mop or vacuum, leaning on a rail (telescope), chopping, stirring, turning food on the grill, carrying
-//! and putting a dish down on a table: a port of characters/clips/work.ts (S-03). Counters are 0.9 m high with
+//! and putting a dish down on a table. Counters are 0.9 m high with
 //! their front edge ~0.5 m ahead of where a resident stands: the weight goes forward over planted feet and the back
 //! leans in so the hands reach the top.
 

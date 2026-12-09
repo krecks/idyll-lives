@@ -1,9 +1,9 @@
 //! Allocation-free pose maths for the character rig: clip sampling, blending, retargeting onto a body, procedural
-//! additive rotations and skinning matrices: a port of characters/pose.ts (S-03).
+//! additive rotations and skinning matrices.
 //!
 //! Quaternions are (x, y, z, w) in flat `f32` slices; skinning matrices are written column-major, one 4x4 per bone, or
-//! into the pose texture as three rows a bone (`char_layout::BONE_TEXELS`). The TS computes in doubles and stores into
-//! `Float32Array`s: so does this (every read is widened, every store rounded), so the values are the same.
+//! into the pose texture as three rows a bone (`char_layout::BONE_TEXELS`). Computed in doubles,
+//! stored in `f32` (every read is widened, every store rounded).
 
 use super::data::{BodyData, CharacterSet, Clip};
 use crate::char_layout::BONE_FLOATS;
@@ -264,7 +264,7 @@ pub struct Placement<'a> {
     pub head: Option<f64>,
     /// Build (slim 0.85 .. broad 1.2): girth across the torso's and limbs' bones (see `girth`).
     pub build: Option<f64>,
-    /// The eyeballs of the resident's own face (`identity.ts`): the right eye bone's joint moved by x, y, z (m, in the
+    /// The eyeballs of the resident's own face (`identity`): the right eye bone's joint moved by x, y, z (m, in the
     /// head's frame; the left's x mirrored) and both eyes larger by the fourth (of 1). None: as the body has them.
     pub eyes: Option<&'a [f32]>,
 }
@@ -656,10 +656,10 @@ mod tests {
         }
     }
 
-    /// `sampleClip`, `skin` (both layouts), `addRotation`, `addLocal` and `blendInto` against the TS's values on
-    /// three bodies and three clips (tests/golden/make_misc.ts).
+    /// `sampleClip`, `skin` (both layouts), `addRotation`, `addLocal` and `blendInto` against the golden on
+    /// three bodies and three clips (`misc.json`).
     #[test]
-    fn pose_equals_the_ts() {
+    fn pose_matches_the_golden() {
         let set = set_with_child();
         let gold = misc();
         let nb = set.bones.len();

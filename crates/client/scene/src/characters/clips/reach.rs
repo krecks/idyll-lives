@@ -1,12 +1,11 @@
 //! Reaching up to things at fixed heights, standing (`STEP_IN` steps the user up to each and picks the size for
 //! their height, as the street's clips): clean things put away in a wall cupboard, the longcase clock wound at its
 //! dial, the songbird feeder's house filled from a scoop, lines written on the whiteboard, reaching down into the
-//! chest freezer under its lid, and the doorbell pressed: a port of
-//! characters/clips/reach.ts (S-03). Each size is fitted to a body of its share `s` of the reference skeleton's size
-//! standing `to` m from the object's middle: the object's points (m: `x` to the user's right, `y` up, `z` from its
-//! middle towards the user) divided by `s` give the clip's. They go up on tiptoe, lift the shoulder and lean in as
-//! far as the hands need (`up_for`), and reach as far as they can if it is out of reach. The dishes, the key, the
-//! scoop and the marker are mimed.
+//! chest freezer under its lid, and the doorbell pressed. Each size is fitted to a body of its share `s` of the
+//! reference skeleton's size standing `to` m from the object's middle: the object's points (m: `x` to the user's right,
+//! `y` up, `z` from its middle towards the user) divided by `s` give the clip's. They go up on tiptoe, lift the
+//! shoulder and lean in as far as the hands need (`up_for`), and reach as far as they can if it is out of reach. The
+//! dishes, the key, the scoop and the marker are mimed.
 
 use super::dsl::{ClipDef, ClipOptions, PoseSpec, Vec3, cycle, mix, reference};
 use super::games::{TKey, tiptoe, tk, track};
@@ -343,7 +342,7 @@ fn to_wall(s: f64) -> f64 {
 fn to_hutch(s: f64) -> f64 {
     0.33 + 0.08 * s
 }
-/// The cupboards (`STEP_IN`), by name, in the TS's order.
+/// The cupboards (`STEP_IN`), by name.
 pub fn cupboards() -> [(&'static str, Cupboard); 4] {
     [
         // Over a 0.6 m deep worktop (its front about 0.17 m out): the toes up to it.

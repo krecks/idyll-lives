@@ -1,5 +1,4 @@
-//! Starting and stopping a walk on feet that stay where they are put (`residents` `start`, `update`): a port of
-//! characters/stride.ts (S-03).
+//! Starting and stopping a walk on feet that stay where they are put (`residents` `start`, `update`).
 //!
 //! A crossfade between standing and a gait moves every bone at once while the body starts or stops moving over the
 //! floor at once, so both feet went along the floor. Starting (`stride_start`): the gait begins where it is nearest
@@ -747,9 +746,9 @@ mod tests {
     }
 
     /// The start and stop of a walk (`gaitPhase`, `strideStop`, `legWeight`, `legPin`, `legBake`, `legPose`) against
-    /// the TS's (tests/golden/make_misc.ts `stride`).
+    /// the golden (`misc.json` `stride`).
     #[test]
-    fn strides_equal_the_ts() {
+    fn strides_match_the_golden() {
         let set = set_with_child();
         let g = &misc()["stride"];
         let body = set.bodies.get("male").unwrap();

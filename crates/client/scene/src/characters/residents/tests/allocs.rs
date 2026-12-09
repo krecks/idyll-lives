@@ -1,4 +1,4 @@
-//! No allocation per frame (S-04's row): the residents' scripted lot, once warm, posed frame after frame with the
+//! No allocation per frame: the residents' scripted lot, once warm, posed frame after frame with the
 //! heap counted on this thread.
 
 use super::*;

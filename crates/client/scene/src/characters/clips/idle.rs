@@ -1,5 +1,5 @@
 //! Standing clips on the relaxed stance: idle, talk, folded arms, nodding and shaking the head, the phone, reading
-//! a book (`lantern`) and a wave: a port of characters/clips/idle.ts (S-03). The feet stay planted (leg IK) while
+//! a book (`lantern`) and a wave. The feet stay planted (leg IK) while
 //! the weight shifts over them; hands are placed with arm IK in model space of the reference skeleton.
 
 use super::dsl::{ClipDef, ClipOptions, Ease, PoseSpec, Vec3, clip, cycle, key};
@@ -44,7 +44,7 @@ pub fn hang_arms(fwd: f64, out: f64, bend: f64) -> PoseSpec {
     hang_arms_lr(fwd, out, bend, HangOver::default(), HangOver::default())
 }
 
-/// `hang_arms(4, 7, 14)`, the TS's defaults.
+/// `hang_arms(4, 7, 14)`, the defaults.
 pub fn hang_arms_default() -> PoseSpec {
     hang_arms(4.0, 7.0, 14.0)
 }

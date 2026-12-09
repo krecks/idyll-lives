@@ -1,6 +1,6 @@
 //! A resident's animation state (`SimRig`, one per resident row) and its clip players, with the small helpers the
-//! residents' code shares: a port of characters/rig.ts (S-03). The constructor (`SimRig::new`) is the initial record
-//! `residents.ts` `build` makes.
+//! residents' code shares. The constructor (`SimRig::new`) is the initial record
+//! `Characters::build` makes.
 
 use super::actions::StepIn;
 use super::data::{BodyData, Clip};
@@ -397,7 +397,8 @@ pub struct SimRig {
 }
 
 impl SimRig {
-    /// The record `residents.ts` `build` makes for a new row (`expressions`: the morph set's expression channels, 0 without one).
+    /// The record `Characters::build` makes for a new row (`expressions`: the morph set's expression channels, 0
+    /// without one).
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         id: i32,
@@ -791,9 +792,9 @@ mod tests {
     use super::*;
     use crate::characters::data::golden::{misc, set_with_child};
 
-    /// The matrix maths and the small helpers against the TS's (tests/golden/make_misc.ts `rig`).
+    /// The matrix maths and the small helpers against the golden (`misc.json` `rig`).
     #[test]
-    fn rig_helpers_equal_the_ts() {
+    fn rig_helpers_match_the_golden() {
         let g = &misc()["rig"];
         let mats: [[f32; 16]; 6] = [
             [

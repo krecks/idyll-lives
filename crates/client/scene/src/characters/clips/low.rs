@@ -1,5 +1,5 @@
 //! Hands on low tops: seated at a coffee table on the kids' chair (`sitHandsLow` for a top less than `LOW_TOP` over
-//! the seat), and kneeling at the train table (`STEP_IN`): a port of characters/clips/low.ts (S-03). Both in sizes,
+//! the seat), and kneeling at the train table (`STEP_IN`). Both in sizes,
 //! as the street's: the top's height and distance are fixed, so each size is fitted to a body of its share `s` of the
 //! reference skeleton's size, the object's metres divided by `s` giving the clip's; leant in as far as the hands
 //! need (`lean_for`).

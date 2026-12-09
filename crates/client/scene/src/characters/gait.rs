@@ -1,4 +1,4 @@
-//! Which gait a walker plays and how fast (`residents.ts` `choose`): a port of characters/gait.ts (S-03). The walk,
+//! Which gait a walker plays and how fast (`residents` `choose`). The walk,
 //! jog and run cycles matched to the ground speed, each up to its most strides a second (`GAIT_MAX_RATE`, the run's
 //! `run_max_rate`), the slowest gait that needn't go faster than that, a slower one than now only well within it
 //! (`JOG_BACK`).
@@ -54,7 +54,7 @@ mod tests {
     use crate::characters::clips::locomotion::locomotion_clips;
     use client_base::lens::PLAYBACK_RATE;
 
-    // Written for A-residents-03 (web/tests/gait.test.ts): at game speed 3 the run kept grown-ups' and teens' feet on
+    // At game speed 3 the run kept grown-ups' and teens' feet on
     // the ground but children's slid 11-14 %; the run's beat now quickens on shorter legs.
     const FASTEST: f64 = 1.38;
 

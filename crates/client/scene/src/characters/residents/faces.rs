@@ -1,4 +1,4 @@
-//! Faces: blinks, gaze, expressions and the mouth speaking (residents.ts `animateFace`, `speak`, `babble`).
+//! Faces: blinks, gaze, expressions and the mouth speaking (`animate_face`, `speak`, `babble`).
 
 use super::frame::LIE;
 use super::*;

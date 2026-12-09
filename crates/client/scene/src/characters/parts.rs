@@ -1,6 +1,6 @@
 //! A resident's part meshes (`residents`): which parts every resident has and which their clothes show, the shells'
 //! categories, the surface each part is drawn with, and which parts are drawn by size on screen (the low-detail body
-//! far away, the small face parts and the hair's wisps close up): a port of characters/parts.ts (S-03).
+//! far away, the small face parts and the hair's wisps close up).
 
 use super::data::{BodyData, CLOSE_UP};
 use super::outfit::SHELL_BITS;
