@@ -660,6 +660,41 @@ fn report(name: &str, c: &Checked) {
     }
 }
 
+/// The files whose copy in `index` is missing or made from another source or encoder, or a texture
+/// without the GPU-ready copy the Rust client draws (it draws that map white).
+fn stale(d: &Dirs, index: &J) -> Result<Vec<String>, String> {
+    let mut faults = Vec::new();
+    for t in tasks(d)? {
+        if index["files"].get(&t.rel).is_none() && t.kind != Kind::Gzip {
+            faults.push(format!("{}: no copy", t.rel));
+        } else if index["hashes"][&t.rel].as_str() != Some(&t.key[..12]) {
+            faults.push(format!("{}: an old copy", t.rel));
+        } else if matches!(t.kind, Kind::Texture(_)) && index["gpu"].get(&t.rel).is_none() {
+            faults.push(format!("{}: no GPU-ready copy", t.rel));
+        }
+    }
+    Ok(faults)
+}
+
+/// For `cargo serve`: what is wrong with `web/.assets/out`, or None when every copy is there and current.
+pub fn out_of_date() -> Option<String> {
+    let d = dirs();
+    let Ok(text) = std::fs::read(d.out.join("optimized.json")) else {
+        return Some("no web/.assets/out/optimized.json".into());
+    };
+    let index: J = serde_json::from_slice(&text).unwrap_or_default();
+    match stale(&d, &index) {
+        Ok(faults) if faults.is_empty() => None,
+        Ok(faults) => Some(format!(
+            "web/.assets/out is out of date: {} files ({}{})",
+            faults.len(),
+            faults[0],
+            if faults.len() > 1 { ", …" } else { "" }
+        )),
+        Err(e) => Some(e),
+    }
+}
+
 fn check(against: Option<&str>) -> Result<bool, String> {
     let d = dirs();
     let ours = check_tree(&d, &d.out)?;
@@ -671,14 +706,9 @@ fn check(against: Option<&str>) -> Result<bool, String> {
         &std::fs::read(d.out.join("optimized.json")).map_err(|e| e.to_string())?,
     )
     .unwrap_or_default();
-    for t in tasks(&d)? {
-        if index["files"].get(&t.rel).is_none() && t.kind != Kind::Gzip {
-            println!("[assets] FAULT {}: no copy (run `cargo assets`)", t.rel);
-            ok = false;
-        } else if index["hashes"][&t.rel].as_str() != Some(&t.key[..12]) {
-            println!("[assets] FAULT {}: an old copy (run `cargo assets`)", t.rel);
-            ok = false;
-        }
+    for fault in stale(&d, &index)? {
+        println!("[assets] FAULT {fault} (run `cargo assets`)");
+        ok = false;
     }
     if let Some(dir) = against {
         let theirs = check_tree(&d, Path::new(dir))?;
@@ -798,6 +828,35 @@ pub fn main_with(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_texture_without_its_gpu_copy_is_stale() {
+        let root = std::env::temp_dir().join(format!("ll-assets-stale-{}", std::process::id()));
+        let d = Dirs {
+            src: root.join("src"),
+            cache: root.join("cache"),
+            out: root.join("out"),
+        };
+        std::fs::create_dir_all(d.src.join("textures/grass")).unwrap();
+        std::fs::write(d.src.join("textures/grass/albedo.jpg"), b"not decoded here").unwrap();
+        let t = tasks(&d).unwrap().remove(0);
+        let mut index = json!({
+            "files": { &t.rel: t.out },
+            "hashes": { &t.rel: &t.key[..12] },
+        });
+        assert_eq!(
+            stale(&d, &index).unwrap(),
+            ["textures/grass/albedo.jpg: no GPU-ready copy"]
+        );
+        index["gpu"] = json!({ &t.rel: ["opt/x.bc7.ktx2", 1, 1] });
+        assert!(stale(&d, &index).unwrap().is_empty());
+        index["hashes"][&t.rel] = json!("000000000000");
+        assert_eq!(
+            stale(&d, &index).unwrap(),
+            ["textures/grass/albedo.jpg: an old copy"]
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn what_each_file_becomes() {
