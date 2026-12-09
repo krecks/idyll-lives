@@ -1,0 +1,51 @@
+# Idyll Lives
+
+A home-building life sim in the browser: you build and furnish a home, and its residents live in it on their own in a
+living town. All Rust compiled to WebAssembly (simulation, wgpu renderer on WebGPU, own interface); desktop only.
+
+Start with [README.md](README.md) (run it, architecture, crate boundaries), [PLAN.md](PLAN.md) (status, open points)
+and [docs/playing.md](docs/playing.md) (what the game does).
+
+## Crates
+
+- `crates/sim-core` — all game rules: needs, AI, pathfinding, town, traffic, social life, saves, geometry. No browser.
+- `crates/sim-worker` — sim-core in its web worker at 60 steps/s, the shared snapshot and the wire.
+- `crates/sound` — every sound, synthesised. `crates/voice` — phonemes and voice shaping for residents' speech.
+- `crates/client/base` · `logic` · `scene` · `worldgen` · `media` — the client's engine-free ground: maths, content and
+  save shapes, scene logic, world generation, sound and voice rules.
+- `crates/client/render` — everything drawn, on wgpu (WebGPU in the browser; natively for tests and bakes).
+- `crates/client/ui` — the interface toolkit and screens, painted by the renderer.
+- `crates/client/game` · `app` — the game layer (session, Build, menus) and the client worker's entry (bench, dev, hooks).
+- `crates/client/web` · `shell` · `sw` — browser APIs (web-sys), the main-thread shell, the service worker.
+- `crates/client/audio` · `audio-engine` · `ml` — sound directors, the audio-worklet mixer, speech and language model.
+- `crates/artkit` · `crates/art` (+ `art-nature`, `-outside`, `-packs`, `-rooms`, `-things`, `-wet`) — the item models,
+  built in code into `.glb` files and packs (`cargo art`; guide in `crates/art/README.md`).
+- `crates/tools` (`ll-tools`) — the repo's tools behind the cargo aliases in `.cargo/config.toml` (`crates/tools/README.md`).
+- `web/public/content` (gameplay JSON) and `web/public/assets` (manifest, models, packs); `tools/` holds CI, pin, bench
+  (`tools/bench/README.md`) and art-gate scripts.
+
+## Commands (repo root)
+
+```sh
+cargo client-loader --dev          # the client's wasm into web/.rs, fast (no fat LTO, no wasm-opt); drop --dev for release, --bench for bench hooks
+cargo serve                        # dev server at http://localhost:5173/ with the isolation headers
+cargo site [--bench]               # the site as Pages serves it, in web/.site
+cargo nextest run -p <crate>       # tests of the crates you touched (cargo test --doc for doctests)
+cargo clippy --workspace --all-targets -- -D warnings   # CI gates on it; cargo fmt --all too
+cargo pins                         # check the pinned files (tools/pins/pins.json) are unchanged
+tools/ci-local.sh --quick          # pins fmt clippy sim clients clips; no argument: every CI step (~20 min)
+tools/worktree-new.sh <branch> [<base>]   # a worktree in ../idyll-lives-worktrees, target/ seeded
+```
+
+Iterate with `--dev` builds and `-p <crate>` tests; run release builds, the full test sets and workspace clippy once at
+the end.
+
+## Rules
+
+- Work in a worktree under `../idyll-lives-worktrees/<branch>` (`tools/worktree-new.sh`), never in the main checkout.
+- Never `git stash`: the stash is shared by every worktree.
+- No Claude or AI attribution in commits or pull requests (no `Co-Authored-By`, no "Generated with").
+- Update the docs a change touches (README, PLAN, crate READMEs, `docs/`) in the same commits; CHANGELOG.md at merges.
+- Comments say why, in the code's own terms. No references to deleted TypeScript files, plan-row ids or work-package
+  names.
+- Saves: breaking sample saves is fine; bump `SAVE_VERSION` (`crates/sim-core/src/save/mod.rs`) when the format changes.
