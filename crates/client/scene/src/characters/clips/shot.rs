@@ -353,3 +353,50 @@ pub fn shot_clips() -> Vec<ClipDef> {
         .map(|s| cycle(&s.clip, ClipOptions::new(SHOT_S, true), shot_pose(s.fit)))
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each round at a hoop: the ball one radius under the right palm as it starts, by the rim when it gets there,
+    /// never through the floor; a clip that isn't a round has no rim and no ball.
+    #[test]
+    fn the_ball_starts_in_the_hand_and_reaches_the_rim() {
+        let palms = [0.3f32, 1.0, 0.2, -0.1, 1.05, 0.25];
+        let (rim, feet) = ([0.5f32, 2.94, 4.0], [0.0f32, 0.0]);
+        let mut out = [0f32; 9];
+        assert!(rim_of("walk").is_none());
+        assert!(!ball_at(
+            "walk", 0.0, &palms, &rim, &feet, 0.0, 0.0, 1.0, 1.0, &mut out
+        ));
+        for clip in SHOT
+            .iter()
+            .chain(STREET_SHOT.iter())
+            .map(|s| s.clip.as_str())
+        {
+            assert!(rim_of(clip).is_some(), "{clip}");
+            let at = |t: f64, out: &mut [f32; 9]| {
+                assert!(ball_at(
+                    clip, t, &palms, &rim, &feet, 0.0, 0.0, 1.0, 1.0, out
+                ));
+                [out[0], out[1], out[2]].map(f64::from)
+            };
+            let start = at(0.0, &mut out);
+            let under = [0.3, 1.0 - BALL_R, 0.2];
+            assert!(
+                (0..3).all(|i| (start[i] - under[i]).abs() < 1e-5),
+                "{clip}: {start:?}"
+            );
+            let top = at(RIM_AT - 1e-6, &mut out);
+            let to_rim = (0..3)
+                .map(|i| (top[i] - f64::from(rim[i])).powi(2))
+                .sum::<f64>()
+                .sqrt();
+            assert!(to_rim < BALL_R, "{clip}: {to_rim} m from the rim");
+            for k in 0..=64 {
+                let p = at(SHOT_S * f64::from(k) / 64.0, &mut out);
+                assert!(p[1] >= BALL_R - 1e-5, "{clip} at {k}/64: {p:?}");
+            }
+        }
+    }
+}

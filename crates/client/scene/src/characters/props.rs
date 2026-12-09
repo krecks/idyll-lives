@@ -432,3 +432,75 @@ pub fn place_hand(m: &mut [f32], i: usize, p: &HandProp, h: &Hands) {
     }
     place_frame(m, i, &fr, k);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::actions::{PROPS, PropGrip};
+    use super::*;
+
+    /// Every prop in hand but the ball (it goes with its round), held at the waist and up at the mouth, the wrists
+    /// turned a little: its frame is a turn (unit axes square to each other, not mirrored); a cup stays by the palm,
+    /// tipped to the lips only up at the mouth.
+    #[test]
+    fn a_held_props_frame_is_a_turn_and_a_cup_stays_by_the_palm() {
+        let n = (0.01f64 + 0.04 + 0.01 + 0.9409).sqrt();
+        let q = [0.1, 0.2, -0.1, 0.97].map(|x| (x / n) as f32);
+        let quats = [q[0], q[1], q[2], q[3], q[0], -q[1], -q[2], q[3]];
+        let (head, aim, head_q) = (
+            [0.0f32, 1.6, 0.05],
+            [0.1f32, 1.3, 0.5],
+            [0.0f32, 0.0, 0.0, 1.0],
+        );
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        for (key, p) in PROPS.iter().filter(|(_, p)| p.grip != PropGrip::Ball) {
+            for up in [false, true] {
+                let y = if up { 1.45 } else { 1.0 };
+                let palms = [0.2f32, y, 0.25, -0.2, y, 0.25];
+                let h = Hands {
+                    palms: &palms,
+                    quats: &quats,
+                    head: &head,
+                    yaw: 0.3,
+                    floor_y: 0.0,
+                    scale: 1.0,
+                    size: 1.0,
+                    ball: None,
+                    aim: Some(&aim),
+                    head_q: Some(&head_q),
+                };
+                let mut m = [0f32; 16];
+                place_hand(&mut m, 0, p, &h);
+                let axis = |r: usize| [0, 1, 2].map(|c| f64::from(m[r * 4 + c]));
+                let (x, y_, z) = (axis(0), axis(1), axis(2));
+                let cross = [
+                    x[1] * y_[2] - x[2] * y_[1],
+                    x[2] * y_[0] - x[0] * y_[2],
+                    x[0] * y_[1] - x[1] * y_[0],
+                ];
+                for (got, want) in [
+                    (dot(x, x), 1.0),
+                    (dot(y_, y_), 1.0),
+                    (dot(z, z), 1.0),
+                    (dot(x, y_), 0.0),
+                    (dot(y_, z), 0.0),
+                    (dot(z, x), 0.0),
+                    (dot(cross, z), 1.0),
+                ] {
+                    assert!((got - want).abs() < 1e-4, "{key} up {up}: {m:?}");
+                }
+                if p.sip {
+                    let b = if p.hand == Some('l') { 3 } else { 0 };
+                    let off: f64 = (0..3)
+                        .map(|c| f64::from(m[12 + c] - palms[b + c]).powi(2))
+                        .sum();
+                    assert!(
+                        off.sqrt() < 0.15,
+                        "{key} up {up}: {} m from the palm",
+                        off.sqrt()
+                    );
+                    assert_eq!(y_[1] < 0.9, up, "{key}: tipped {}", y_[1]);
+                }
+            }
+        }
+    }
+}

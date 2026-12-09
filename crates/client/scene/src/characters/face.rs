@@ -747,4 +747,21 @@ mod tests {
     fn the_visemes_are_the_voice_engines() {
         assert_eq!(VISEMES, client_media::visemes::VISEMES);
     }
+
+    #[test]
+    fn a_raw_weight_raises_its_own_channel_and_no_other() {
+        let set = super::super::data::testing::set();
+        let morphs = set.morphs.as_ref().unwrap();
+        let mut mixer = FaceMixer::new(morphs);
+        let c = morphs.channel["jawOpen"];
+        mixer.raw(&[("jawOpen", 0.25), ("jawOpen", 0.25), ("noSuchChannel", 1.0)]);
+        for (k, &w) in mixer.w.iter().enumerate() {
+            assert_eq!(w, if k == c { 0.5 } else { 0.0 }, "channel {k}");
+        }
+        // an identity channel (after the expression's) isn't the mixer's to raise
+        if let Some(name) = morphs.channels.get(morphs.expressions) {
+            mixer.raw(&[(name.as_str(), 1.0)]);
+            assert_eq!(mixer.w.iter().filter(|&&w| w != 0.0).count(), 1);
+        }
+    }
 }

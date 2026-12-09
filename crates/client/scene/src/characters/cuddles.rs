@@ -211,3 +211,116 @@ pub fn cuddle_pose(add: &mut Additive, b: &HashMap<String, usize>, rig: &SimRig,
         add_rotation(add, b["Head"], 0.0, 1.0, 0.0, -0.2 * h);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::data::testing::{public_bytes, set};
+    use super::super::seats::Seat;
+    use super::*;
+    use std::f64::consts::FRAC_PI_4;
+
+    /// A baby on their back in the cot (half the crib, 2 m by 1), head to the crib's front, moved onto the changing
+    /// pad: they lie level, as high over the pad as they lay over the mattress, head and feet within the crib, on its
+    /// other half; at each of the crib's four turns.
+    #[test]
+    fn a_baby_moved_onto_the_changing_pad_lies_level_on_it_within_the_crib() {
+        let mut s = set();
+        let mesh = s.bodies.get("male").unwrap().stages["baby"].mesh.clone();
+        let buf = public_bytes(&format!("assets/characters/{mesh}"));
+        s.add_stage("male", "baby", &buf).expect("baby stage");
+        let body = s.bodies.get("male.baby").unwrap().clone();
+        let rig = SimRig::new(1, "baby".into(), body, 1.0, 1.0, 0.0, 1.0, 1.0, 0);
+        let (tall, my, mz) = (rig.body.height, rig.body.height * 0.5, -lie_back(&rig));
+        let bed = beds()["crib"].h;
+        for rot in 0..4 {
+            let fr = f64::from(rot) * std::f64::consts::FRAC_PI_2;
+            let (w, d) = if rot % 2 == 0 { (2.0, 1.0) } else { (1.0, 2.0) };
+            let (cx, cz) = (3.0 + w / 2.0, 5.0 + d / 2.0);
+            let right = [fr.cos(), -fr.sin()];
+            let crib = PlacedObject {
+                def: "crib".into(),
+                how: None,
+                rot,
+                yaw: fr,
+                seat: Seat::default(),
+                stand: None,
+                held: None,
+                lift: 0.0,
+                restful: true,
+                built_in: false,
+                quilt: None,
+                footstool: None,
+                ride: None,
+                cx,
+                cz,
+                min_x: 3.0,
+                min_z: 5.0,
+                max_x: 3.0 + w,
+                max_z: 5.0 + d,
+            };
+            // on their back (a quarter turn about x), then the crib's turn
+            let mut q = [0f32; 12];
+            let (h, f) = (-FRAC_PI_4, fr / 2.0);
+            qmul(
+                0.0,
+                f.sin(),
+                0.0,
+                f.cos(),
+                h.sin(),
+                0.0,
+                0.0,
+                h.cos(),
+                &mut q,
+                0,
+            );
+            let q0 = [0, 1, 2, 3].map(|i| f64::from(q[i]));
+            rotate(q0[0], q0[1], q0[2], q0[3], 0.0, my, mz, &mut q, 8);
+            let middle = [cx - 0.5 * right[0], bed + 0.1, cz - 0.5 * right[1]];
+            let mut pl = Placement {
+                x: middle[0] - f64::from(q[8]),
+                y: middle[1] - f64::from(q[9]),
+                z: middle[2] - f64::from(q[10]),
+                qx: q0[0],
+                qy: q0[1],
+                qz: q0[2],
+                qw: q0[3],
+                scale: 1.0,
+                head: None,
+                build: None,
+                eyes: None,
+            };
+            on_pad(&mut pl, &mut q, &rig, &crib);
+            let at = |v: [f64; 3], q: &mut [f32; 12]| {
+                rotate(pl.qx, pl.qy, pl.qz, pl.qw, v[0], v[1], v[2], q, 8);
+                [
+                    pl.x + f64::from(q[8]),
+                    pl.y + f64::from(q[9]),
+                    pl.z + f64::from(q[10]),
+                ]
+            };
+            let (feet, head, mid) = (
+                at([0.0; 3], &mut q),
+                at([0.0, tall, 0.0], &mut q),
+                at([0.0, my, mz], &mut q),
+            );
+            assert!(
+                (head[1] - feet[1]).abs() < 1e-4,
+                "rot {rot}: not level, {head:?} {feet:?}"
+            );
+            assert!(
+                (mid[1] - (CHANGE.pad + 0.1)).abs() < 1e-4,
+                "rot {rot}: {mid:?}"
+            );
+            for p in [feet, head] {
+                assert!(
+                    (3.0..=3.0 + w).contains(&p[0]) && (5.0..=5.0 + d).contains(&p[2]),
+                    "rot {rot}: {p:?} off the crib"
+                );
+            }
+            assert!(
+                (mid[0] - cx) * right[0] + (mid[2] - cz) * right[1] > 0.0,
+                "rot {rot}: {mid:?}"
+            );
+        }
+    }
+}
