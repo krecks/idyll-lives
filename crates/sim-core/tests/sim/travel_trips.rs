@@ -455,13 +455,7 @@ fn a_visit_by_car_set_off_on_at_its_door_is_a_visit_on_the_way() {
     // Off a few minutes before the moving: at the wheel as it comes round, at the driver's door
     // already.
     common::run_to(&mut w, day, 10.9);
-    let nav = sim_core::path::NavGrid {
-        lot: &w.lot,
-        blocked: w.blocked(),
-        stairs: w.stair_map(),
-        kept_off: &[],
-        steps: None,
-    };
+    let nav = common::nav(&w);
     let (_, stand) = w.cars[c].door(&nav, 0).expect("a door with room to open");
     w.sims[i].pos = stand;
     w.apply(Command::Visit {

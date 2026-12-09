@@ -37,7 +37,7 @@ fn world() -> World {
     w
 }
 
-fn using(w: &World, sim: usize) -> Option<usize> {
+pub(crate) fn using(w: &World, sim: usize) -> Option<usize> {
     match w.sims[sim].current()?.task.kind {
         TaskKind::Use { interaction, .. } => Some(interaction),
         _ => None,

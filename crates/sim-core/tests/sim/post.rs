@@ -5,11 +5,12 @@
 //! with the shipped content, a household with free will fetches its post by itself.
 
 use crate::common;
+use crate::partners::order;
 use common::need;
 
 use sim_core::social::EventKind;
 use sim_core::world::{GrowthStage, Phase, TaskKind};
-use sim_core::{Command, TICKS_PER_MINUTE, World, clock};
+use sim_core::{TICKS_PER_MINUTE, World, clock};
 
 const CONTENT: &str = r#"{
     "needs":[{"id":"fun","label":"Fun","decayPerHour":0.01},
@@ -60,15 +61,6 @@ fn world() -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
     w.autonomy = false;
     w
-}
-
-fn order(w: &mut World, sim: u32, object: u32, interaction: usize) -> Result<(), String> {
-    w.apply(Command::Use {
-        sim,
-        object,
-        interaction,
-    })
-    .map_err(|e| e.to_string())
 }
 
 /// Ticks `w` for up to `minutes` until `done`; whether it got there.

@@ -3,6 +3,7 @@
 //! goodbye to a host who's free (`visits.farewell`).
 
 use crate::common;
+use crate::phone::minutes;
 
 use sim_core::social::EventKind;
 use sim_core::world::TaskKind;
@@ -39,13 +40,6 @@ fn world(bond: &str) -> World {
         w.tick_once();
     }
     w
-}
-
-fn minutes(w: &mut World, m: f32) {
-    let end = w.tick + common::mins(m);
-    while w.tick < end {
-        w.tick_once();
-    }
 }
 
 fn knock_anim(w: &World) -> f32 {

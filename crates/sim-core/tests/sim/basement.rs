@@ -131,13 +131,7 @@ fn a_basement_room_is_a_room_even_under_the_garden() {
     // Like upstairs: nothing stands outside rooms, and outside rooms isn't floor to stand on.
     assert!(buy(&mut w, "chair", 12, 4 + DOWN, 0).is_err());
     assert!(buy(&mut w, "chair", 5, 3 + DOWN, 0).is_ok());
-    let nav = sim_core::path::NavGrid {
-        lot: &w.lot,
-        blocked: w.blocked(),
-        stairs: w.stair_map(),
-        kept_off: &[],
-        steps: None,
-    };
+    let nav = common::nav(&w);
     assert!(!nav.tile_free(12, 4 + DOWN) && nav.tile_free(6, 6 + DOWN));
 }
 
@@ -205,13 +199,7 @@ fn stairs_down_start_inside_the_house() {
         buy(&mut w, "chair", 9, 4, 0).is_err(),
         "the stairwell is open"
     );
-    let nav = sim_core::path::NavGrid {
-        lot: &w.lot,
-        blocked: w.blocked(),
-        stairs: w.stair_map(),
-        kept_off: &[],
-        steps: None,
-    };
+    let nav = common::nav(&w);
     assert!(
         !nav.tile_free(9, 4) && nav.tile_free(9, 2),
         "a hole over the steps, the landing free"

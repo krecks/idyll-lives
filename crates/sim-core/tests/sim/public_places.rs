@@ -12,7 +12,6 @@ use std::collections::{BTreeSet, VecDeque};
 
 use serde_json::{Value, json};
 use sim_core::content::Approach;
-use sim_core::path::NavGrid;
 use sim_core::world::{Phase, TaskKind};
 use sim_core::{Command, World};
 
@@ -235,13 +234,7 @@ fn every_public_place_loads_on_either_side_of_the_street() {
                 );
             }
             // Everything someone can use is within reach of the street (through the shop door).
-            let nav = NavGrid {
-                lot: &world.lot,
-                blocked: world.blocked(),
-                stairs: world.stair_map(),
-                kept_off: &[],
-                steps: None,
-            };
+            let nav = common::nav(&world);
             let start = (entry[0].floor() as i32, entry[1].floor() as i32);
             assert!(
                 nav.tile_free(start.0, start.1),

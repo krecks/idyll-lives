@@ -171,17 +171,7 @@ fn with_the_front_taken_it_is_used_from_beside_the_top() {
     })
     .unwrap();
     let kettle = object(&w, "kettle", 0);
-    let links = sim_core::surface::Links::new(
-        &w.content,
-        &w.objects,
-        &sim_core::path::NavGrid {
-            lot: &w.lot,
-            blocked: w.blocked(),
-            stairs: w.stair_map(),
-            kept_off: &[],
-            steps: None,
-        },
-    );
+    let links = sim_core::surface::Links::new(&w.content, &w.objects, &common::nav(&w));
     assert_eq!(
         links.approach_of(kettle),
         Some((1, 1)),

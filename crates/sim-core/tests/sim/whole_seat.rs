@@ -3,9 +3,9 @@
 //! napper until they get up. Sitting on it is still for two at once.
 
 use crate::common;
+use crate::open_objects::using;
 
 use common::until;
-use sim_core::world::TaskKind;
 use sim_core::{Command, World};
 
 const CONTENT: &str = r#"{
@@ -28,13 +28,6 @@ fn world(autonomy: bool) -> World {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
     common::autonomy(&mut w, autonomy);
     w
-}
-
-fn using(w: &World, sim: usize) -> Option<usize> {
-    match w.sims[sim].current()?.task.kind {
-        TaskKind::Use { interaction, .. } => Some(interaction),
-        _ => None,
-    }
 }
 
 /// On the seat (holding a place on it).

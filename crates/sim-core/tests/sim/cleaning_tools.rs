@@ -42,14 +42,14 @@ fn world() -> World {
     world_with(TOWN)
 }
 
-fn fill(w: &mut World) {
+pub(crate) fn fill(w: &mut World) {
     let n = w.content.needs.len();
     for s in &mut w.sims {
         s.needs[..n].fill(1.0);
     }
 }
 
-fn order(w: &mut World, object: u32, id: &str) -> Result<(), String> {
+pub(crate) fn order(w: &mut World, object: u32, id: &str) -> Result<(), String> {
     let interaction = interaction(w, object, id);
     let object = w.objects[object as usize].stable;
     w.apply(Command::Use {
@@ -61,7 +61,7 @@ fn order(w: &mut World, object: u32, id: &str) -> Result<(), String> {
 }
 
 /// Ticks up to `minutes` until `f` holds: whether it did.
-fn until(w: &mut World, minutes: u32, mut f: impl FnMut(&World) -> bool) -> bool {
+pub(crate) fn until(w: &mut World, minutes: u32, mut f: impl FnMut(&World) -> bool) -> bool {
     for _ in 0..minutes * sim_core::TICKS_PER_MINUTE as u32 {
         w.tick_once();
         common::check(w);

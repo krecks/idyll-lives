@@ -1972,6 +1972,18 @@ pub fn apply(w: &mut World, cmd: Value) -> Result<(), sim_core::Error> {
     w.apply(sim_core::Command::from_json(&cmd.to_string()).unwrap())
 }
 
+/// What is walkable on `w`'s lot now: its blocked tiles and stairs, nothing kept off, no cached
+/// steps.
+pub fn nav(w: &World) -> sim_core::path::NavGrid<'_> {
+    sim_core::path::NavGrid {
+        lot: &w.lot,
+        blocked: w.blocked(),
+        stairs: w.stair_map(),
+        kept_off: &[],
+        steps: None,
+    }
+}
+
 /// The household builds `edits` (walls, doors, fences).
 pub fn build(
     w: &mut World,

@@ -10,7 +10,6 @@
 
 use crate::common;
 
-use sim_core::path::NavGrid;
 use sim_core::surface;
 use sim_core::world::{Phase, TaskKind};
 use sim_core::{Command, TICKS_PER_MINUTE, World, clock};
@@ -156,13 +155,7 @@ fn garden() -> (String, String, u32, (i32, i32, i32, i32)) {
 
 /// Whether a use tile of object `o` (`surface::use_tiles`) can be walked to from `from`.
 fn reached(w: &World, o: usize, from: (i32, i32)) -> bool {
-    let nav = NavGrid {
-        lot: &w.lot,
-        blocked: w.blocked(),
-        stairs: w.stair_map(),
-        kept_off: &[],
-        steps: None,
-    };
+    let nav = common::nav(w);
     surface::use_tiles(&w.content, &w.objects, &nav, &w.objects[o])
         .into_iter()
         .any(|t| nav.find_path(from, t).is_some())

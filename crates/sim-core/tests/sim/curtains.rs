@@ -62,13 +62,13 @@ fn world_at(hour: f32) -> World {
     w
 }
 
-fn set_hour(w: &mut World, hour: f32) {
+pub(crate) fn set_hour(w: &mut World, hour: f32) {
     let now = clock::minute_of_day(w.tick);
     let ahead = (hour * 60.0 - now).rem_euclid(1440.0);
     w.tick += (ahead * TICKS_PER_MINUTE as f32).round() as u64;
 }
 
-fn tick(w: &mut World, minutes: u64) {
+pub(crate) fn tick(w: &mut World, minutes: u64) {
     common::ticks(w, minutes * TICKS_PER_MINUTE);
 }
 

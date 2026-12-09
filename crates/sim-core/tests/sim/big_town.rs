@@ -7,7 +7,6 @@ use common::TICKS_PER_HOUR;
 
 use common::Layout;
 use sim_core::World;
-use sim_core::path::NavGrid;
 use sim_core::world::{MAX_SIMS, Phase};
 const LAYOUT: Layout = Layout {
     columns: 9,
@@ -56,13 +55,7 @@ fn run(w: &mut World, hours: u64) -> f64 {
 
 /// Everyone on `plot` who isn't using something stands where they can (on the right storey).
 fn sensible_on(w: &World, plot: u32) {
-    let nav = NavGrid {
-        lot: &w.lot,
-        blocked: w.blocked(),
-        stairs: w.stair_map(),
-        kept_off: &[],
-        steps: None,
-    };
+    let nav = common::nav(w);
     for s in &w.sims {
         let (x, z) = s.tile();
         if !s.here() || s.away_until.is_some() || w.plot_at(x, z) != Some(plot) {

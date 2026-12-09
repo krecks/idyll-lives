@@ -1402,13 +1402,7 @@ fn a_lit_junction_keeps_those_on_foot_off_its_box_but_never_cuts_ground_off() {
         "the pocket's road is the stop line's, not the crosswalk's"
     );
     assert!(w.blocked()[middle], "the box walked through");
-    let nav = sim_core::path::NavGrid {
-        lot: &w.lot,
-        blocked: w.blocked(),
-        stairs: w.stair_map(),
-        kept_off: &[],
-        steps: None,
-    };
+    let nav = common::nav(&w);
     assert!(
         nav.find_path((x0, z0), (150, 150)).is_some(),
         "the pocket cut off"

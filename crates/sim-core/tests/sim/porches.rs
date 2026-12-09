@@ -9,7 +9,6 @@ use crate::common;
 
 use serde_json::Value;
 use sim_core::command::{EdgeAxis, EdgeEdit, EdgeKind};
-use sim_core::path::NavGrid;
 use sim_core::porches::{PieceKind, Porch};
 use sim_core::{Command, World};
 
@@ -425,14 +424,7 @@ fn buy_chair(w: &mut World, x: i32, z: i32) -> Result<(), String> {
 
 /// A way on foot from `from` to `to`, as residents find one.
 fn walk(w: &World, from: (i32, i32), to: (i32, i32)) -> Option<Vec<(i32, i32)>> {
-    NavGrid {
-        lot: &w.lot,
-        blocked: w.blocked(),
-        stairs: w.stair_map(),
-        kept_off: &[],
-        steps: None,
-    }
-    .find_path(from, to)
+    common::nav(w).find_path(from, to)
 }
 
 #[test]

@@ -6,8 +6,9 @@
 //! lamps come on only where someone is; a save opens with them as they were.
 
 use crate::common;
+use crate::curtains::{set_hour, tick};
 
-use sim_core::{Command, TICKS_PER_MINUTE, World, clock, lights};
+use sim_core::{Command, TICKS_PER_MINUTE, World, lights};
 
 const CONTENT: &str = r#"{
     "needs":[{"id":"energy","label":"Energy","decayPerHour":0.0}],
@@ -59,16 +60,6 @@ fn world_at(hour: f32) -> World {
     w.sims[0].needs[0] = 1.0;
     tick(&mut w, 1);
     w
-}
-
-fn set_hour(w: &mut World, hour: f32) {
-    let now = clock::minute_of_day(w.tick);
-    let ahead = (hour * 60.0 - now).rem_euclid(1440.0);
-    w.tick += (ahead * TICKS_PER_MINUTE as f32).round() as u64;
-}
-
-fn tick(w: &mut World, minutes: u64) {
-    common::ticks(w, minutes * TICKS_PER_MINUTE);
 }
 
 /// Puts Ada at `at` and lets a moment pass.

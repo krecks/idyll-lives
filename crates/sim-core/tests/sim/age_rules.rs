@@ -6,7 +6,6 @@
 use crate::common;
 
 use sim_core::content::Content;
-use sim_core::path::NavGrid;
 use sim_core::surface::{Links, dining_seat};
 use sim_core::world::TaskKind;
 use sim_core::{Command, World};
@@ -403,13 +402,7 @@ fn a_child_has_a_snack_at_the_kids_table_and_a_grown_up_never_does() {
         {"def":"kidsTable","x":10,"z":10},{"def":"kidsChair","x":10,"z":9}]}"#;
     let w = World::from_json(DINING, lot, 1).unwrap();
     let (chair, kids_chair) = (object(&w, "chair", 0), object(&w, "kidsChair", 0));
-    let nav = NavGrid {
-        lot: &w.lot,
-        blocked: w.blocked(),
-        stairs: w.stair_map(),
-        kept_off: &[],
-        steps: None,
-    };
+    let nav = common::nav(&w);
     let links = Links::new(&w.content, &w.objects, &nav);
     let all: Vec<u32> = w.objects.iter().map(|o| o.id).collect();
     // From beside the dining table, the child still goes to the kids' table.

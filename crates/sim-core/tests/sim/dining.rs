@@ -3,11 +3,11 @@
 //! (`needsTable`) needs the table. A table for four is a table and four chairs.
 
 use crate::common;
+use common::nav;
 
 use common::interaction;
 
 use sim_core::content::Pose;
-use sim_core::path::NavGrid;
 use sim_core::surface::{DiningRank, Links, dining_seat, faced_table, spot_for_seat};
 use sim_core::world::{Phase, TaskKind};
 use sim_core::{Command, World};
@@ -64,16 +64,6 @@ fn buy(w: &mut World, def: &str, x: i32, z: i32, rot: i32) -> Result<u32, sim_co
         tall: None,
     })?;
     Ok(w.objects.len() as u32 - 1)
-}
-
-fn nav(w: &World) -> NavGrid<'_> {
-    NavGrid {
-        lot: &w.lot,
-        blocked: w.blocked(),
-        stairs: w.stair_map(),
-        kept_off: &[],
-        steps: None,
-    }
 }
 
 fn table_of(w: &World, seat: u32) -> Option<u32> {

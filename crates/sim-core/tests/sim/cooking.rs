@@ -1,6 +1,7 @@
 //! Cooking makes food: a recipe goes round its stations (fridge, counter, stove), serves a dish
 //! on a surface, housemates sit down to a serving each, and the dirty plates are washed up.
 
+use crate::clear_away::ticks;
 use crate::common;
 
 use common::interaction;
@@ -109,13 +110,6 @@ fn world_with(objects: &str, sims: usize, autonomy: bool) -> World {
         s.needs = [1.0; 8];
     }
     w
-}
-
-fn ticks(w: &mut World, minutes: f32) {
-    for _ in 0..common::mins(minutes) {
-        w.tick_once();
-        common::check(w);
-    }
 }
 
 fn order(w: &mut World, sim: u32, object: u32, id: &str) {

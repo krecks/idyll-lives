@@ -57,7 +57,7 @@ fn world(content: &str, bond: &str) -> World {
     w
 }
 
-fn minutes(w: &mut World, m: f32) {
+pub(crate) fn minutes(w: &mut World, m: f32) {
     let end = w.tick + common::mins(m);
     while w.tick < end {
         w.tick_once();

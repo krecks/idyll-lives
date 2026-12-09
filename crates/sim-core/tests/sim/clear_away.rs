@@ -98,7 +98,7 @@ fn put_on(w: &mut World, table: u32, def: &str, servings: u8, made_at: u64) -> u
     })
 }
 
-fn ticks(w: &mut World, minutes: f32) {
+pub(crate) fn ticks(w: &mut World, minutes: f32) {
     for _ in 0..common::mins(minutes) {
         w.tick_once();
         common::check(w);

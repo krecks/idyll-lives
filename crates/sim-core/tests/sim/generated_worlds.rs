@@ -208,13 +208,7 @@ fn livable_at_start(
     }
     let mut cellars = 0;
     {
-        let nav = NavGrid {
-            lot: &w.lot,
-            blocked: w.blocked(),
-            stairs: w.stair_map(),
-            kept_off: &[],
-            steps: None,
-        };
+        let nav = common::nav(w);
         let mut walks = Walks::new(&nav);
         let tile = |p: [f32; 2]| (p[0].floor() as i32, p[1].floor() as i32);
         // (The ways into town on foot: not a motorway's carriageway's end, which nobody walks.)
@@ -1283,13 +1277,7 @@ fn generated_worlds_cars_keep_to_the_roads() {
             // the driver's own or another (`Car::door`). A town's fences keep clear of every
             // driveway's sides (`worldgen::garden_fences`), so only a house on one side and a tree or a
             // thing next door on the other leave a car none (it stays parked: they walk).
-            let nav = NavGrid {
-                lot: &w.lot,
-                blocked: w.blocked(),
-                stairs: w.stair_map(),
-                kept_off: &[],
-                steps: None,
-            };
+            let nav = common::nav(&w);
             let shut = car.door(&nav, 0).is_none();
             if shut && fenced_in(&w, car) {
                 failures.push(format!(

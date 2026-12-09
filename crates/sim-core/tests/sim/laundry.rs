@@ -4,9 +4,8 @@
 //! line), which dries it the same way; the dry washing is taken out and folded at the basket, a
 //! piece in the hands. A machine that's running is saved and loaded as it was.
 
+use crate::cleaning_tools::{fill, order, until};
 use crate::common;
-
-use common::interaction;
 
 use common::shown_held;
 use sim_core::content::Content;
@@ -35,36 +34,6 @@ fn world() -> (World, String) {
     common::run_to(&mut w, 1, 9.0);
     fill(&mut w);
     (w, content)
-}
-
-fn fill(w: &mut World) {
-    let n = w.content.needs.len();
-    for s in &mut w.sims {
-        s.needs[..n].fill(1.0);
-    }
-}
-
-fn order(w: &mut World, object: u32, id: &str) -> Result<(), String> {
-    let interaction = interaction(w, object, id);
-    let object = w.objects[object as usize].stable;
-    w.apply(Command::Use {
-        sim: 0,
-        object,
-        interaction,
-    })
-    .map_err(|e| e.to_string())
-}
-
-/// Ticks up to `minutes` until `f` holds (checking the world each tick): whether it did.
-fn until(w: &mut World, minutes: u32, mut f: impl FnMut(&World) -> bool) -> bool {
-    for _ in 0..minutes * sim_core::TICKS_PER_MINUTE as u32 {
-        w.tick_once();
-        common::check(w);
-        if f(w) {
-            return true;
-        }
-    }
-    false
 }
 
 /// What Ada is doing at which object: (object, interaction id, using it yet).

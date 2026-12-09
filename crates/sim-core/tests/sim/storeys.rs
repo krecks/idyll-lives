@@ -323,16 +323,7 @@ fn a_neighbour_climbs_the_stairs_at_lower_detail() {
     let chair = buy(&mut w, "chair", 25, 3 + UP);
     w.set_view(Some([2, 1, 18, 13]));
     common::use_(&mut w, 1, chair, 0);
-    let free = |w: &World, (x, z): (i32, i32)| {
-        sim_core::path::NavGrid {
-            lot: &w.lot,
-            blocked: w.blocked(),
-            stairs: w.stair_map(),
-            kept_off: &[],
-            steps: None,
-        }
-        .tile_free(x, z)
-    };
+    let free = |w: &World, (x, z): (i32, i32)| common::nav(w).tile_free(x, z);
     let sitting = |w: &World| w.sims[1].pose == sim_core::content::Pose::Sit;
     let mut lower = 0;
     for t in 0..sim_core::mins(300.0) {

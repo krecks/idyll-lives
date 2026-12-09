@@ -79,13 +79,7 @@ fn things_two_tiles_wide_on_a_turned_lot_can_be_reached() {
         if turned {
             common::dump_state(&w, "turned-bedroom");
         }
-        let nav = NavGrid {
-            lot: &w.lot,
-            blocked: w.blocked(),
-            stairs: w.stair_map(),
-            kept_off: &[],
-            steps: None,
-        };
+        let nav = common::nav(&w);
         let start = (
             w.sims[0].pos[0].floor() as i32,
             w.sims[0].pos[1].floor() as i32,
