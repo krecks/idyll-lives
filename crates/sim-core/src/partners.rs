@@ -1,4 +1,4 @@
-//! Games for two (`Interaction::partner`, G-65): the seesaw, ping-pong, park chess, pool and
+//! Games for two (`Interaction::partner`): the seesaw, ping-pong, park chess, pool and
 //! foosball are played with someone.
 //!
 //! Whoever sets off for one (by free will, or told to) starts it with both its places free; the

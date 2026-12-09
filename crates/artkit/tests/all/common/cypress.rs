@@ -1,5 +1,7 @@
 //! The Italian cypress as families/trees.py builds it (with the helper of trees.py it needs), line for line: the
 //! kernel's proof from end to end on a model that needs no leaf cards.
+
+// Also borrowed by crates/art's tests (`#[path]`), which use only part of it.
 #![allow(dead_code)]
 
 use artkit::botany::noise_at;

@@ -93,8 +93,6 @@ impl PartRec {
 }
 #[derive(Clone, Debug, Default)]
 pub(super) struct QuiltRec {
-    #[allow(dead_code)]
-    pub name: String,
     pub enabled: bool,
     pub count: usize,
 }
@@ -214,14 +212,13 @@ impl ResidentView for RecView {
     }
     fn create_quilt(
         &mut self,
-        name: &str,
+        _name: &str,
         _g: &crate::characters::blanket::QuiltGeometry,
         _m: &[f32],
         _e: &[f32],
         _t: &[f32],
     ) -> usize {
         self.quilts.push(QuiltRec {
-            name: name.to_string(),
             enabled: false,
             count: 0,
         });

@@ -939,6 +939,7 @@ fn until<T, F: FnMut(&mut Hub) -> Option<T> + Unpin>(hub: &HubRef, f: F) -> Unti
 }
 
 /// Pumps the hub every 25 ms (deadlines and forgotten holds have no message to wake them) until dropped.
+// (The closure is only held: the interval calls it until `Drop` clears it.)
 struct Ticker(i32, #[allow(dead_code)] Closure<dyn FnMut()>);
 
 impl Drop for Ticker {

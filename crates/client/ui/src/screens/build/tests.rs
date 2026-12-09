@@ -4,7 +4,6 @@ use super::*;
 use crate::a11y::Node;
 use crate::kit::{Canvas, Pointer, Ui};
 use crate::text::tests::text;
-use client_base::household_types::HouseholdDraft;
 use client_base::protocol_build::{EdgeEdit, FacePaint};
 use client_base::protocol_command::ItemAction;
 use client_base::protocol_ui::{GoalIn, Lifespan, RoutineIn, SocialEvent};
@@ -251,9 +250,6 @@ impl GameControls for Rec {
     }
     fn paint(&mut self, faces: Vec<FacePaint>) {
         self.calls.push(format!("paint {:?}", (faces,)));
-    }
-    fn move_in(&mut self, household: &HouseholdDraft) {
-        self.calls.push(format!("move_in {:?}", (household,)));
     }
     fn debug_report(&mut self, note: &str) {
         self.calls.push(format!("debug_report {:?}", (note,)));

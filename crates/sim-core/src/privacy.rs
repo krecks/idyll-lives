@@ -1,4 +1,4 @@
-//! Privacy (G-72): rooms kept shut while someone is in them, the household's own things, and
+//! Privacy: rooms kept shut while someone is in them, the household's own things, and
 //! trying for a baby in bed behind a shut door.
 //!
 //! **Rooms kept shut.** A room of a private kind (content `roomKinds[].private`: the bathroom)

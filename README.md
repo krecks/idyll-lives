@@ -74,7 +74,7 @@ cargo serve                   # http://localhost:5173/, with the isolation heade
 
 **The WASM packages are kept between checkouts.** `cargo client-loader` and `cargo site` go through `tools/wasm-cache.sh <pkg>`: a package is kept under `~/.cache/idyll-lives/wasm-pkg/<pkg>/<key>/`, its key a hash of what it is built from (its crates' git trees, the uncommitted changes and untracked files in them, the workspace's `Cargo.toml`, `Cargo.lock`, `.cargo/` and `rust-toolchain.toml`, the versions of rustc, wasm-bindgen and wasm-opt, the profile and features, and the script itself). A worktree whose crates match one built before copies it instead of building it; one that doesn't builds it in its own `target/` under the key's lock and keeps it. The newest 12 of each are kept. `LL_WASM_CACHE=0` builds without it, and CI (`$CI` set) does unless `LL_WASM_CACHE=1`.
 
-**sccache for the tests and clippy (local, opt-in).** Cargo's test, clippy and tool builds can share compiled crates between worktrees through sccache (`brew install sccache`), not in `.cargo/config.toml` (the CI runner has none). Its base directories must name every worktree, so a crate's paths are the same in each; the server reads them when it starts:
+**sccache for the tests and clippy (local, opt-in).** Cargo's test, clippy and tool builds can share compiled crates between worktrees through sccache (`brew install sccache`), not in `.cargo/config.toml` (CI's runners have none). Its base directories must name every worktree, so a crate's paths are the same in each; the server reads them when it starts:
 
 ```sh
 export RUSTC_WRAPPER=sccache CARGO_INCREMENTAL=0
