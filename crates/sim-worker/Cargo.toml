@@ -13,7 +13,8 @@ client-base = { path = "../client/base" }
 client-web = { path = "../client/web" }
 js-sys = "0.3"
 serde.workspace = true
-serde_json.workspace = true
+# (`float_roundtrip`: matches client.wasm so sim-core, client-base, and serde_json compile once.)
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 sim-core = { path = "../sim-core" }
 wasm-bindgen = "=0.2.130"
 # (The crash save written from here.)

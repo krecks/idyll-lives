@@ -132,7 +132,16 @@ step() {
     # The Rust client's six wasm modules as the release builds them (tools/wasm-cache.sh: release profile, fat LTO,
     # native wasm-opt when on PATH: tools/ci-binaryen.sh) held to their size budgets (tools/ci-wasm-size.sh).
     wasm)
-      for p in client shell sw audio ml simworker; do tools/wasm-cache.sh "$p"; done
+      local pids=() p fail=0
+      tools/wasm-cache.sh client &
+      pids+=($!)
+      sleep 0.25
+      for p in simworker shell ml audio sw; do
+        tools/wasm-cache.sh "$p" &
+        pids+=($!)
+      done
+      for p in "${pids[@]}"; do wait "$p" || fail=1; done
+      ((fail == 0))
       tools/ci-wasm-size.sh
       ;;
     *)

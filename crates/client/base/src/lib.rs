@@ -3,6 +3,7 @@
 pub mod assets_build;
 pub mod assets_registry;
 pub mod assets_types;
+pub mod audio_lifecycle;
 pub mod chunks;
 pub mod content_index;
 pub mod content_types_a;

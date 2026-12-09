@@ -20,7 +20,7 @@ fn stage() -> (Rig, WorldSound, Lifecycle) {
     let mut lc = Lifecycle::new(true);
     lc.drain();
     lc.state(crate::lifecycle::Ctx::Running);
-    lc.apply(&mut m, &DEFAULT_SETTINGS);
+    crate::lifecycle::apply(&mut lc, &mut m, &DEFAULT_SETTINGS);
     (m, WorldSound::new(content(), 7), lc)
 }
 

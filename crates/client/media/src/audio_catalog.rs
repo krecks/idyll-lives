@@ -673,7 +673,7 @@ pub const OUTSIDE: Outside = Outside {
 };
 
 /// The interface's sounds are quiet by design: the level of their bus.
-pub const EFFECTS_LEVEL: f64 = 0.5;
+pub use client_base::audio_lifecycle::EFFECTS_LEVEL;
 
 /// What a sound belongs to: a thing in the world, a resident's feet, the outdoors, or the interface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

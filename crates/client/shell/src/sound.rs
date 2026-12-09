@@ -1,10 +1,10 @@
 //! The audio context: the main thread owns it, driven by the rules of
-//! `client_audio::lifecycle` (the same ones the client mirrors). The first gesture makes it, inside the handler, and
+//! `client_base::audio_lifecycle` (the same ones the client mirrors). The first gesture makes it, inside the handler, and
 //! resumes it, also after Safari's `interrupted`; a hidden tab suspends it, a shown one resumes it. Once the mixer's
 //! node is connected the client gets the ring and the stage to write into (`ToClient::Sound`); the context's state
 //! and its output latency are kept in the ring's header for the client's other thread to read.
 
-use client_audio::lifecycle::{Action, Ctx, Lifecycle};
+use client_base::audio_lifecycle::{Action, Ctx, Lifecycle};
 use client_web::audio::{
     self, CTX, CTX_CLOSED, CTX_INTERRUPTED, CTX_NONE, CTX_RUNNING, CTX_SUSPENDED, Ring,
 };

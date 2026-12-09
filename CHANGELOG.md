@@ -2,9 +2,12 @@
 
 All notable changes to Idyll Lives. Versions follow [semantic versioning](https://semver.org); each release is a git tag `vX.Y.Z`.
 
-## Unreleased
+## 0.10.4 — 2026-12-10
 
 - **Cleaner contact shading:** small things in front of a shaded crease (a soap bottle or tap by the wall, a pot on the stove) keep their own colour instead of taking on the crease's grey; the shade where a worktop meets the wall stays.
+- **The menu comes up sooner:** the game now runs on the published wgpu instead of a patched copy of it, and makes its drawing pipelines at once; the page reaches the main menu about 0.3 s sooner, and the wait from the menu into the game is unchanged.
+- **A published site asks for nothing it lacks:** a site build no longer sends its play log to an address only the developer's server answers.
+- **Under the hood:** about 78,000 fewer lines of Rust (952,986 → 875,314) and no JavaScript tools left: the carried copy of wgpu, finished one-off tools, tests held to the old Blender, Python and TypeScript output, and code nothing called are gone, and types the simulation and the client both defined now live once in `sim-types`. The browser benchmarks are one Rust tool, `cargo webbench`, which also checks the residents' voices, a published site, saves across tabs and land shaping; the builds are faster. Nothing changes in play.
 
 ## 0.10.3 — 2026-12-09
 
