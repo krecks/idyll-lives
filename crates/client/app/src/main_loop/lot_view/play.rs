@@ -1516,7 +1516,7 @@ impl LotView {
                     let opt = |i: usize| args.get(i).and_then(Value::as_str);
                     client_audio::hooks::sound_of_use(c, text(0), opt(1), opt(2), opt(3))
                 })),
-                // Build mode's looks (what its panels set) and what it shows (for `rs-buildmode.mjs`).
+                // Build mode's looks (what its panels set) and what it shows.
                 "__osw.setBuildLook" => {
                     let look = &mut s.game.build.build_look;
                     if let Some(o) = args.first().and_then(Value::as_object) {

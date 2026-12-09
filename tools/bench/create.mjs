@@ -80,7 +80,7 @@
  *     --out <dir>                            default bench-results/create-<time>/
  *
  * The page is `/` (a bench build: `cargo client-loader --dev --bench`), its models from `cargo assets`' output
- * (web/.assets/out) as `rs-newgame.mjs` serves them. Its stage (steps 3 to 5) is moved by the player's own drags, wheel
+ * (web/.assets/out) as `cargo serve` serves them. Its stage (steps 3 to 5) is moved by the player's own drags, wheel
  * and Home key (`closeTo`). Needs Playwright like render.mjs (`PLAYWRIGHT=<path to playwright/index.mjs>`).
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -121,7 +121,7 @@ const out = flag('out', join(ROOT, 'bench-results', `create-${stamp}`));
 mkdirSync(out, { recursive: true });
 
 const { url: base, stop } = await devServer({ url: flag('url', null), port });
-/** The models from `cargo assets`' output (web/.assets/out), as `rs-newgame.mjs` serves them. */
+/** The models from `cargo assets`' output (web/.assets/out), as `cargo serve` serves them. */
 const files = Bun.serve({
   port: 0,
   fetch(request) {

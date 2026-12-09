@@ -1,7 +1,7 @@
 //! Build and Buy mode in the M0 lot (R-11), until the session (G-10, G-11) drives it: the pointer picks (the hover
 //! tile follows the floor under it, the thing under it is said in a bench build's title), and `?build=<scene>` shows
-//! one of Build mode's pictures for `tools/bench/rs-build.mjs`: the same setter calls the TS client is given (the
-//! page's title carries them), so both clients draw the same previews at the same pose.
+//! one of Build mode's pictures, set by the same setter calls as the panels (the
+//! page's title carries them), so it draws the same preview at the same pose each time.
 //!
 //! Scenes: `grid` (the tile grid, the hover tile), `walls` (a garden wall's run built for real), `door` (a door
 //! into a wall of the house: the run raised, the wall hole), `invalid` (walls and a window that cannot go, a removal),
