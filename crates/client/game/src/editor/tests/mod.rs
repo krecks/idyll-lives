@@ -14,7 +14,7 @@ use std::sync::{Arc, OnceLock};
 
 use client_base::content_index::Content;
 use client_base::protocol_town::{
-    ParkingBay, RoadEnd, RoadKind, RoadPlan, TownArea, TownAreaKind, WorldZone, ZoneKind,
+    AreaKind, ParkingBay, RoadEnd, RoadKind, RoadPlan, TownArea, WorldZone, ZoneKind,
 };
 use client_base::render_types::LandCursor;
 use client_worldgen::edit::{Edited, Made};
@@ -180,7 +180,7 @@ pub fn town(river: f64, land: Option<Land>) -> NeighbourhoodDraft {
         open: Some(OpenWorldDraft {
             areas: vec![TownArea {
                 name: "Ashby".into(),
-                kind: TownAreaKind::Hamlet,
+                kind: AreaKind::Hamlet,
                 x: 50.0,
                 z: 50.0,
                 w: 300.0,

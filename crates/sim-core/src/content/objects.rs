@@ -2,25 +2,7 @@
 
 use super::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Pose {
-    #[default]
-    Stand,
-    Sit,
-    Lie,
-}
-
-impl Pose {
-    /// Stable numeric code used in the render snapshot.
-    pub fn code(self) -> f32 {
-        match self {
-            Pose::Stand => 0.0,
-            Pose::Sit => 1.0,
-            Pose::Lie => 2.0,
-        }
-    }
-}
+pub use sim_types::Pose;
 
 #[derive(Debug)]
 pub struct NeedDef {
@@ -250,64 +232,7 @@ pub struct Sweep {
     pub outdoors: bool,
 }
 
-/// Something a use works on (content `workOn`), which must be there for it to start.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum WorkOn {
-    /// Dirty dishes or food gone off, the household's, to clear away (`ItemInstance::to_clear`).
-    Dishes,
-    /// A load of the household's dirty washing (`Household::laundry`, content `laundry`): the
-    /// use washes it, and it waits to be dried (`Washed`).
-    Laundry,
-    /// A load the household washed, wet (`Household::laundry[1]`): the use dries it (a dryer, a
-    /// washing line).
-    Washed,
-    /// A load dried (`Household::laundry[2]`): the use folds it (or irons it, and `makes` it
-    /// `Ironed`).
-    Dried,
-    /// A load ironed (`Household::laundry[3]`): clothes pressed, put on a few at a time as
-    /// residents dress at home (`LaundryRules::pressed`). Nothing works on it: a use only
-    /// `makes` it.
-    Ironed,
-}
-
-impl WorkOn {
-    pub const ALL: [WorkOn; 5] = [
-        WorkOn::Dishes,
-        WorkOn::Laundry,
-        WorkOn::Washed,
-        WorkOn::Dried,
-        WorkOn::Ironed,
-    ];
-
-    /// Its bit in a mask of what there is to work on (`world::work_waiting`).
-    pub fn bit(self) -> u8 {
-        1 << self as u8
-    }
-
-    /// What there is none of, as the player is told.
-    pub fn none(self) -> &'static str {
-        match self {
-            WorkOn::Dishes => "there are no dishes to wash",
-            WorkOn::Laundry => "there's no washing to do",
-            WorkOn::Washed => "there's no washed laundry to dry",
-            WorkOn::Dried => "there's no dry laundry to fold",
-            WorkOn::Ironed => "there are no pressed clothes",
-        }
-    }
-
-    /// Which of a household's loads of washing it is (`Household::laundry`): dirty, washed,
-    /// dried, ironed. None for the dishes.
-    pub fn load(self) -> Option<usize> {
-        match self {
-            WorkOn::Dishes => None,
-            WorkOn::Laundry => Some(0),
-            WorkOn::Washed => Some(1),
-            WorkOn::Dried => Some(2),
-            WorkOn::Ironed => Some(3),
-        }
-    }
-}
+pub use sim_types::WorkOn;
 
 /// Whether `hour` (0..24) is in the window `[from, to]` (past midnight when `from` > `to`).
 pub fn in_hours(window: [f32; 2], hour: f32) -> bool {
@@ -580,15 +505,7 @@ pub struct ObjectDef {
     pub vehicle: Option<Vehicle>,
 }
 
-/// What kind of thing is ridden (content `vehicle.kind`): how the rider is drawn on it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum VehicleKind {
-    /// Sitting and pedalling.
-    Bike,
-    /// Standing on its deck.
-    Scooter,
-}
+pub use sim_types::VehicleKind;
 
 /// A thing to ride (`ObjectDef::vehicle`).
 #[derive(Debug, Clone, Copy)]
@@ -692,13 +609,7 @@ pub struct SlotPlace {
     pub pose: Option<Pose>,
 }
 
-/// Which seats a `seatNear` use takes (content `seatFacing`): one that looks at the thing from
-/// in front of it (`front`: a screen) or from any side (`around`: a fire).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SeatFacing {
-    Front,
-    Around,
-}
+pub use sim_types::SeatFacing;
 
 /// How far (m) past its footprint's edge a slot's place may be (standing at a ping-pong table's end, at the
 /// oche two metres out from the dartboard).
@@ -723,79 +634,11 @@ pub struct Surface {
     pub at: [f32; 2],
 }
 
-/// What kind of top a surface is: which seats tuck under it (content `surface.kind`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SurfaceKind {
-    Table,
-    Bar,
-    Counter,
-    Desk,
-    Low,
-    Shelf,
-}
+pub use sim_types::SurfaceKind;
 
-impl SurfaceKind {
-    pub fn parse(s: &str) -> Option<Self> {
-        Some(match s {
-            "table" => Self::Table,
-            "bar" => Self::Bar,
-            "counter" => Self::Counter,
-            "desk" => Self::Desk,
-            "low" => Self::Low,
-            "shelf" => Self::Shelf,
-            _ => return None,
-        })
-    }
+pub use sim_types::Approach;
 
-    /// Its bit in `ObjectDef::seat_at`.
-    pub fn bit(self) -> u8 {
-        1 << self as u8
-    }
-}
-
-/// Where an object is used from (content `approach`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Approach {
-    /// The tile centred in front of it (`ObjectInstance::front_tile`).
-    #[default]
-    Front,
-    /// Any free tile beside it, the front first (chairs pushed under a table).
-    Around,
-    /// Its seats and beds got onto from the side (`surface::seat_approach`): beside the slot (a
-    /// bed beside its sleeper's middle; an upper bunk from the front), else the front. Used standing, from the front.
-    Side,
-    /// Its seat behind the work (a desk's chair, a drum kit's throne): from behind the slot, else
-    /// beside it, else the front.
-    Behind,
-    /// Got into through a door in its front (a sauna cabin): as `Front`, and its `places` too
-    /// are come to from the tile in front, never round the back through its walls.
-    Door,
-}
-
-/// Where an object goes (content `layer`). Things on a wall, the ceiling or the floor's surface
-/// (rugs) take no floor space: residents walk under and over them, furniture stands in front of,
-/// under or on them, and only things on the same layer can't overlap.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Layer {
-    /// Furniture: stands on its tiles and blocks them.
-    #[default]
-    Floor,
-    /// Hangs on a wall (its back edge must be a wall or a window): pictures, shelves, sconces.
-    Wall,
-    /// Hangs from the ceiling of a room (indoors only): pendant lamps, fans.
-    Ceiling,
-    /// Lies flat on the floor: rugs.
-    Rug,
-    /// Stands on another object's `surface` (a table, counter, shelf): vases, books, lamps.
-    Surface,
-}
-
-impl Layer {
-    /// Off the furniture layer: it takes no floor space.
-    pub fn mounted(self) -> bool {
-        self != Layer::Floor
-    }
-}
+pub use sim_types::Layer;
 
 /// Most accidents content can define (`Sim::accident_at` keeps one cooldown each).
 pub const MAX_ACCIDENTS: usize = 8;

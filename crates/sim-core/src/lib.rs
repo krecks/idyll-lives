@@ -74,12 +74,7 @@ pub use world::World;
 //   through.
 // `secs`, `drive_secs` and `mins` turn them into ticks; never count ticks with a bare number.
 
-/// Fixed simulation rate in ticks per real second (at normal speed; 20 before 0.7.0).
-pub const TICKS_PER_SECOND: u32 = 60;
-/// Ticks in a game minute (20 before 0.7.0): a game minute is a second and a quarter at normal
-/// speed, a game day 30 real minutes. The clock counts these whole ticks (see `clock.rs`); `MINUTES_PER_TICK`
-/// is only for durations.
-pub const TICKS_PER_MINUTE: u64 = 75;
+pub use sim_types::{TICKS_PER_MINUTE, TICKS_PER_SECOND};
 pub const MINUTES_PER_TICK: f32 = 1.0 / TICKS_PER_MINUTE as f32;
 /// Game minutes that pass in a real second at normal speed.
 pub const GAME_MINUTES_PER_SECOND: f32 = TICKS_PER_SECOND as f32 / TICKS_PER_MINUTE as f32;
@@ -90,12 +85,7 @@ pub const fn secs(seconds: f32) -> u64 {
     if t <= 0.0 { 0 } else { (t + 0.5) as u64 }
 }
 
-/// How many times as fast as real time the traffic's clock runs (drive time): a vehicle's speed of
-/// so many m a second is so many m a second of drive time, `DRIVE_SCALE` times that a real second,
-/// and everything that times how vehicles move and take turns (a route's timing, look-aheads,
-/// claims, jams, the lights) goes by it, so they keep in step. At real speeds against the 48× game
-/// clock a drive across a big world took two game hours; at 4 it takes about half an hour.
-pub const DRIVE_SCALE: f32 = 4.0;
+pub use sim_types::DRIVE_SCALE;
 /// Ticks in a second of drive time (`DRIVE_SCALE`): a car's route is timed in these, each tick of
 /// it a tick of the clock.
 pub const DRIVE_TICKS_PER_SECOND: f32 = TICKS_PER_SECOND as f32 / DRIVE_SCALE;

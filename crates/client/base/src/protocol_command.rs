@@ -9,13 +9,7 @@ use crate::protocol_world::PorchPieceKind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// What a `useItem` command does with a serving of food: eat it, or clear it away to the sink.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ItemAction {
-    Eat,
-    Clear,
-}
+pub use sim_types::ItemAction;
 
 /// A bond of a `moveIn` command (`a` and `b` index into its `sims`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

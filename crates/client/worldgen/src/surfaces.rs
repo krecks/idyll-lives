@@ -198,13 +198,7 @@ pub fn on_top(content: &dyn Shapes, o: &Placed) -> bool {
     content.object(&o.def).and_then(|d| d.layer) == Some(Layer::Surface)
 }
 
-/// Why a thing can't stand somewhere on a surface.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Misfit {
-    NoTop,
-    OverEdge,
-    Crowded,
-}
+pub use sim_types::Misfit;
 
 /// The thing being moved, which `fit_on_top` leaves out: the placed thing itself or its id.
 #[derive(Clone, Copy, Debug)]

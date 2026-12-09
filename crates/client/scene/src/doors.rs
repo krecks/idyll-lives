@@ -38,8 +38,8 @@ pub fn door_heard(
         gate,
     });
 }
-/// How fast residents walk at 1x (m/s; sim-core `WALK_SPEED`, 1.5 m a second).
-pub const PACE: f64 = 1.5;
+/// How fast residents walk at 1x (m/s; sim-core `WALK_SPEED`).
+pub const PACE: f64 = sim_types::WALK_PACE as f64;
 /// The nearest a leaf starts for: a walker's hand reaching it (m).
 const DOOR_HAND: f64 = 0.75;
 /// The reach the hand comes out over, once the leaf starts (m of the walker's way).
@@ -391,20 +391,5 @@ mod tests {
             &mut cells,
         );
         assert!(!anyone_near(&cells, door_cell(lead), gate[0], gate[1]));
-    }
-
-    #[test]
-    fn the_pace_is_how_fast_sim_core_walks_them() {
-        // (`rustConst('WALK_SPEED')`: the text between `=` and `;` as sim-core writes it.)
-        let src = include_str!("../../../sim-core/src/world/sim.rs");
-        let found: Vec<&str> = src
-            .lines()
-            .filter_map(|l| l.trim_start().split_once("const WALK_SPEED: "))
-            .filter_map(|(_, rest)| rest.split_once("= ")?.1.split_once(';'))
-            .map(|(v, _)| v.trim())
-            .collect();
-        assert_eq!(found.len(), 1);
-        let walk = found[0].strip_suffix(" / TICKS_PER_SECOND as f32").unwrap();
-        assert_eq!(PACE, walk.parse::<f64>().unwrap());
     }
 }

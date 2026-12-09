@@ -338,7 +338,7 @@ mod tests {
     use crate::gpu::measure::tests::{ball, renderer};
     use crate::lot::{Camera, Kind, Light, Lot, Scene, Surface};
     use crate::pipelines::{How, Key};
-    use client_base::render_types::{EdgeAxis, EdgePreviewKind, Shading, WallMode};
+    use client_base::render_types::{EdgeAxis, EdgeKind, Shading, WallMode};
     use client_scene::environment::lighting_at;
     use client_scene::look::LOOK;
 
@@ -401,7 +401,7 @@ mod tests {
                 axis: EdgeAxis::H,
                 x: 0.0,
                 z: 2.0,
-                kind: EdgePreviewKind::Open,
+                kind: EdgeKind::Open,
                 form: None,
                 style: None,
                 cover: None,

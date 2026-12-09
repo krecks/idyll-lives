@@ -21,6 +21,7 @@ and [docs/playing.md](docs/playing.md) (what the game does).
 - `crates/artkit` · `crates/art` (+ `art-nature`, `-outside`, `-packs`, `-rooms`, `-things`, `-wet`) — the item models,
   built in code into `.glb` files and packs (`cargo art`; guide in `crates/art/README.md`).
 - `crates/content-pack` — the content files' merge (`sim_core::pack`), apart so client tests need no sim-core.
+- `crates/sim-types` — the enums the content files and the wire carry, written once for sim-core and the client.
 - `crates/tools` (`ll-tools`) — the repo's tools behind the cargo aliases in `.cargo/config.toml` (`crates/tools/README.md`)
   that run sim or client code. `crates/dev` (`ll-dev`) — the light ones on neither: serve, site, client-loader, assets,
   pins, release-version, licenses, fetch-voice, fetch-llm (a sim or client edit rebuilds none of them). `crates/bench`

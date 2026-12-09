@@ -294,17 +294,7 @@ const WEEKDAYS: [&str; 7] = [
     "Sunday",
 ];
 
-/// How a game treats money for building: chosen once per game.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum GameMode {
-    /// The residents earn the money: build and buy are paid from household funds.
-    #[default]
-    Living,
-    /// Building is free: build and buy cost nothing (selling brings nothing back), and the
-    /// player's home pays no rent or bills.
-    Creative,
-}
+pub use sim_types::GameMode;
 
 #[derive(Debug, Clone)]
 pub struct Household {
@@ -359,12 +349,7 @@ pub struct Gone {
     pub day: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum GoneWhy {
-    Died,
-    MovedAway,
-}
+pub use sim_types::GoneWhy;
 
 /// Someone whose slot a newcomer took: kept so the story can still name them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

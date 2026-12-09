@@ -681,15 +681,12 @@ pub(crate) fn muted_500(b: &mut Build, words: &str, size: f32) {
 
 /// What `way_text` reads of a resident.
 pub(crate) fn sim_way(s: &SimView) -> client_logic::place::SimWay {
-    use client_base::protocol_ui::{RideKind, RideTo};
-    use client_logic::place::{SimRide, SimRideKind, SimRideTo, SimTrip, SimWay};
+    use client_base::protocol_ui::RideTo;
+    use client_logic::place::{SimRide, SimRideTo, SimTrip, SimWay};
     SimWay {
         trip: s.trip.as_ref().map(|t| SimTrip { to: t.to, at: t.at }),
         ride: s.ride.as_ref().map(|r| SimRide {
-            kind: match r.kind {
-                RideKind::Bike => SimRideKind::Bike,
-                RideKind::Scooter => SimRideKind::Scooter,
-            },
+            kind: r.kind,
             to: match r.to {
                 RideTo::Work => SimRideTo::Work,
                 RideTo::School => SimRideTo::School,

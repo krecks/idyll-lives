@@ -13,7 +13,7 @@ use client_base::content_index::Content;
 use client_base::js;
 use client_base::pmath;
 use client_base::protocol_town::{
-    BuildingUse, CarPark, ParkingBay, RoadKind, RoadPlan, TownArea, TownAreaKind, TownSize,
+    AreaKind, BuildingUse, CarPark, ParkingBay, RoadKind, RoadPlan, TownArea, TownSize,
 };
 use client_base::protocol_world::WorldStructure;
 
@@ -386,7 +386,7 @@ pub fn areas_for(
             let name = hamlet_of(content, &spec, &mut rand, areas.len() - 1, &names).name;
             areas.push(TownArea {
                 name,
-                kind: TownAreaKind::Hamlet,
+                kind: AreaKind::Hamlet,
                 x: bx.x,
                 z: bx.z,
                 w: bx.w,

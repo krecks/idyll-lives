@@ -24,22 +24,9 @@ pub struct NeedDef {
     pub icon: String,
 }
 
-/// `InteractionDef.pose`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Pose {
-    Stand,
-    Sit,
-    Lie,
-}
+pub use sim_types::Pose;
 
-/// `InteractionDef.seatFacing`: from in front of the object (`front`, a screen) or from any side (`around`, a fire).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum SeatFacing {
-    Front,
-    Around,
-}
+pub use sim_types::SeatFacing;
 
 /// Sold by someone at the object: label, animation and the sound played as it ends.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -78,15 +65,7 @@ pub enum Leaves {
     Picked,
 }
 
-/// `InteractionDef.workOn`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum WorkOn {
-    Dishes,
-    Laundry,
-    Washed,
-    Dried,
-}
+pub use sim_types::WorkOn;
 
 /// `InteractionDef.makes`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -371,17 +350,7 @@ pub enum LightAim {
     Ceiling,
 }
 
-/// What kind of top a surface is (sim-core `content::SurfaceKind`): which seats tuck under it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum SurfaceKind {
-    Table,
-    Bar,
-    Counter,
-    Desk,
-    Low,
-    Shelf,
-}
+pub use sim_types::SurfaceKind;
 
 /// `ObjectDef.places` entry: each slot's place and the way its user faces.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -400,13 +369,7 @@ pub struct Staff {
     pub uniform: Option<String>,
 }
 
-/// `VehicleDef.kind`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum VehicleKind {
-    Bike,
-    Scooter,
-}
+pub use sim_types::VehicleKind;
 
 /// `ObjectDef.vehicle`: something to ride (sim-core `ride.rs`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -457,24 +420,9 @@ pub struct Runs {
     pub sound: Option<String>,
 }
 
-/// `ObjectDef.layer`: where it goes (sim-core `content::Layer`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Layer {
-    Floor,
-    Wall,
-    Ceiling,
-    Rug,
-    Surface,
-}
+pub use sim_types::Layer;
 
-/// `ObjectDef.stair`: a straight flight (the default) or a spiral.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum StairShape {
-    Flight,
-    Spiral,
-}
+pub use sim_types::StairShape;
 
 /// `ObjectDef.surface`: a top small things stand on.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -488,17 +436,7 @@ pub struct Surface {
     pub dressed: Option<bool>,
 }
 
-/// `ObjectDef.approach`: where it is used from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Approach {
-    Front,
-    Around,
-    Side,
-    Behind,
-    /// The content (sauna cabin) and the sim (`Approach::Door`) use it.
-    Door,
-}
+pub use sim_types::Approach;
 
 /// `Seat.facing`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

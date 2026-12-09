@@ -932,7 +932,7 @@ fn town_areas(areas: &[DenseArea]) -> Vec<TownArea> {
         .iter()
         .map(|a| TownArea {
             name: a.name.clone(),
-            kind: client_base::protocol_town::TownAreaKind::Hamlet,
+            kind: client_base::protocol_town::AreaKind::Hamlet,
             x: a.rect.x,
             z: a.rect.z,
             w: a.rect.w,
@@ -1048,7 +1048,7 @@ pub fn town_places(
         .iter()
         .map(|a| TownArea {
             name: a.0.clone(),
-            kind: client_base::protocol_town::TownAreaKind::Hamlet,
+            kind: client_base::protocol_town::AreaKind::Hamlet,
             x: 0.0,
             z: 0.0,
             w: 0.0,

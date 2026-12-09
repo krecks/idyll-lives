@@ -11,12 +11,7 @@ use std::sync::Arc;
 
 pub type Wall = [f64; 4];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Axis {
-    X,
-    Z,
-}
+pub use sim_types::Axis;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

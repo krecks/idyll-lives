@@ -919,11 +919,7 @@ impl Build<'_> {
                 {
                     continue;
                 }
-                let step = if dg.axis == DiagonalAxis::Dp {
-                    1.0
-                } else {
-                    -1.0
-                };
+                let step = if dg.axis == DiagDir::Dp { 1.0 } else { -1.0 };
                 let door =
                     |g: Option<&DiagonalWall>| g.is_some_and(|g| g.kind == OpeningKind::Door);
                 if door(self.diagonal(dg.x - 1.0, dg.z - step))

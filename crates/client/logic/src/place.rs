@@ -1,6 +1,7 @@
 //! Naming where the camera looks.
 
 use client_base::chunks::distance_to_rect;
+use client_base::content_types_a::VehicleKind;
 use client_base::protocol_town::{FlatInfo, LotsAndFlats, PlotInfo, PlotKind, flat_of};
 
 /// The town's ground lots and its flats, as the game's views hold them (`game`, a `TagWorld`, the world's
@@ -192,7 +193,7 @@ pub fn trip_text(
             kind,
             to: SimRideTo::Out,
         }) => {
-            if kind == SimRideKind::Bike {
+            if kind == VehicleKind::Bike {
                 "Cycling"
             } else {
                 "Riding the e-scooter"
@@ -207,13 +208,6 @@ pub fn trip_text(
     format!("{going} to {place}{}", when("there"))
 }
 
-/// What a resident rides.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SimRideKind {
-    Bike,
-    Scooter,
-}
-
 /// Where a resident rides to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SimRideTo {
@@ -226,13 +220,13 @@ pub enum SimRideTo {
 /// What a resident rides on their way (`SimView.ride`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SimRide {
-    pub kind: SimRideKind,
+    pub kind: VehicleKind,
     pub to: SimRideTo,
 }
 
 /// On a bike or an e-scooter, in words: "Cycling to work", "Riding the e-scooter home", "Cycling out" (a visit or an outing, its place unknown here).
-pub fn ride_text(kind: SimRideKind, to: SimRideTo) -> String {
-    let verb = if kind == SimRideKind::Bike {
+pub fn ride_text(kind: VehicleKind, to: SimRideTo) -> String {
+    let verb = if kind == VehicleKind::Bike {
         "Cycling"
     } else {
         "Riding the e-scooter"
@@ -422,15 +416,15 @@ mod tests {
         };
         let ride = |kind, to| Some(SimRide { kind, to });
         assert_eq!(
-            ride_text(SimRideKind::Bike, SimRideTo::Work),
+            ride_text(VehicleKind::Bike, SimRideTo::Work),
             "Cycling to work"
         );
         assert_eq!(
-            ride_text(SimRideKind::Bike, SimRideTo::School),
+            ride_text(VehicleKind::Bike, SimRideTo::School),
             "Cycling to school"
         );
         assert_eq!(
-            ride_text(SimRideKind::Scooter, SimRideTo::Work),
+            ride_text(VehicleKind::Scooter, SimRideTo::Work),
             "Riding the e-scooter to work"
         );
         assert_eq!(
@@ -440,7 +434,7 @@ mod tests {
                 &lots,
                 &h,
                 &time,
-                ride(SimRideKind::Bike, SimRideTo::Home)
+                ride(VehicleKind::Bike, SimRideTo::Home)
             ),
             "Cycling home · back about 17:40"
         );
@@ -451,11 +445,11 @@ mod tests {
                 &lots,
                 &h,
                 &time,
-                ride(SimRideKind::Scooter, SimRideTo::Home)
+                ride(VehicleKind::Scooter, SimRideTo::Home)
             ),
             "Riding the e-scooter home"
         );
-        assert_eq!(ride_text(SimRideKind::Bike, SimRideTo::Out), "Cycling out");
+        assert_eq!(ride_text(VehicleKind::Bike, SimRideTo::Out), "Cycling out");
         assert_eq!(
             trip_text(
                 &trip(0.0, None),
@@ -463,7 +457,7 @@ mod tests {
                 &lots,
                 &h,
                 &time,
-                ride(SimRideKind::Bike, SimRideTo::Out)
+                ride(VehicleKind::Bike, SimRideTo::Out)
             ),
             "Cycling to the Smiths"
         );
@@ -531,7 +525,7 @@ mod tests {
         };
         let way = |s: SimWay| way_text(&s, Some(1.0), &lots, &h, &time);
         let bike = Some(SimRide {
-            kind: SimRideKind::Bike,
+            kind: VehicleKind::Bike,
             to: SimRideTo::Work,
         });
         assert_eq!(

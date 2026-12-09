@@ -1,5 +1,7 @@
 //! Garage placement and fit.
 
+use sim_types::EdgeAxis;
+
 /// A garage's depth (m) between its wall lines.
 pub const GARAGE_DEPTH: f64 = 5.4;
 /// A garage's least width between its wall lines (m): 3 m inside, a single garage's (its door 2.4 m).
@@ -80,15 +82,6 @@ pub enum WallAxis {
     H,
     V,
     D,
-}
-
-/// An edge kind of `edge_in_garage`: `H`, `V`, or a door/window diagonal (`Dp`, `Dn`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EdgeAxis {
-    H,
-    V,
-    Dp,
-    Dn,
 }
 
 /// What a garage on the home lot has to keep clear of (the lot as the view has it).

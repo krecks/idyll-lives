@@ -280,25 +280,7 @@ pub struct PlacementGhost {
     pub wall: Option<bool>,
 }
 
-/// The axis of an edge or a wall face preview: `h`, `v`, `dp` or `dn`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EdgeAxis {
-    H,
-    V,
-    Dp,
-    Dn,
-}
-
-/// What an `EdgePreview` shows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EdgePreviewKind {
-    Wall,
-    Door,
-    Window,
-    Open,
-    Fence,
-    Gate,
-}
+pub use sim_types::{EdgeAxis, EdgeKind};
 
 /// Wall-tool preview segment. An `h` edge at (x, z) runs from (x, z) to (x + 1, z) in world
 /// metres; a `v` edge from (x, z) to (x, z + 1); diagonals cross tile (x, z): `dp` from (x, z)
@@ -308,7 +290,7 @@ pub struct EdgePreview {
     pub axis: EdgeAxis,
     pub x: f64,
     pub z: f64,
-    pub kind: EdgePreviewKind,
+    pub kind: EdgeKind,
     /// Walls: 1 previews a half wall.
     pub form: Option<f64>,
     /// Doors and windows: style index; fences and gates: fence style index.
