@@ -1,7 +1,5 @@
-//! The service worker in Rust (A-08, OD-17): the rules of the TS client's `isolation-sw.js`, which it replaced.
-//!
-//! Cross-origin isolation where the host cannot send the headers (GitHub Pages): the site's own responses get COOP,
-//! COEP and CORP, so the page gets `SharedArrayBuffer`. It also keeps what never changes under its URL:
+//! The service worker: cross-origin isolation where the host cannot send the headers (GitHub Pages): the site's own
+//! responses get COOP, COEP and CORP, so the page gets `SharedArrayBuffer`. It also keeps what never changes under its URL:
 //!
 //! - `DATA` (kept across builds): the build's hashed files (`assets/<name>-<8>.<ext>`) and data asked for by its
 //!   content hash (`?h=<12 hex>`). Once per start, when the page reads this build's `bundle.json`, the kept files it
@@ -38,7 +36,7 @@ pub enum Keep {
     Build,
 }
 
-/// A content hash's query value: 12 lower-case hex (`src/assets/build.ts`).
+/// A content hash's query value: 12 lower-case hex, as the build writes it.
 fn is_hash(value: &str) -> bool {
     value.len() == 12
         && value
@@ -70,8 +68,8 @@ pub fn is_built_name(name: &str) -> bool {
 /// `search` its query as `URL.search` spells it (empty: none), `v` its `v` parameter, `assets` the pathname of the
 /// site's `assets/`, `build` this build's id ('dev' on the dev server: nothing kept by build).
 ///
-/// shortcut: a content hash is kept only when the query is spelled `?h=<12 hex>` exactly, as `src/assets/build.ts`
-/// writes it; the JS read the parameters (`?h=…&`, `?%68=…` too). Another spelling is fetched, never kept wrongly.
+/// shortcut: a content hash is kept only when the query is spelled `?h=<12 hex>` exactly, as the build
+/// writes it; another spelling (`?h=…&`, `?%68=…`) is fetched, never kept wrongly, until the query is parsed.
 pub fn keep(
     plain: bool,
     path: &str,
@@ -334,7 +332,7 @@ fn isolated(response: Response) -> Result<Response, JsValue> {
 
 #[cfg(test)]
 mod tests {
-    //! The cases of the TS client's `isolationWorker.test.ts`, against the Rust rules.
+    //! The service worker's rules, case by case.
     use super::*;
 
     const ROOT: &str = "/game/";
