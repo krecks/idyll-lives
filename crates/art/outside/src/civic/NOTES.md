@@ -105,8 +105,7 @@ cargo art civic --check    # the committed bytes, nothing written
 
 ## The port (2026-11-18)
 
-Built in Rust since 2026-11-18, proved against the last Blender build (`cargo check-glb --against ref/blender-civic
---family civic`). The plant table's far version is the kernel's decimation.
+Built in Rust since 2026-11-18, proved against the last Blender build (`ref/blender-civic`). The plant table's far version is the kernel's decimation.
 
 ## Edges at the play camera (2026-11-25)
 

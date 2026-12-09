@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The Rust client's wasm modules held to their size budgets (RUST-PLAN.md 1.6), measured as the site ships them: the
-# release build optimised by wasm-opt (`cargo client-loader`, `bun run rs` or `tools/ci-local.sh wasm` made them in
+# The Rust client's wasm modules held to their size budgets, measured as the site ships them: the
+# release build optimised by wasm-opt (`cargo client-loader` or `tools/ci-local.sh wasm` made them in
 # web/.rs/pkg/<package>/), gzip -9 and raw bytes.
 #
 #   tools/ci-wasm-size.sh            check: over a budget, or more than 2 % over the baseline's gzip size, fails

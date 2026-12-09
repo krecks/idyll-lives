@@ -1,7 +1,6 @@
 //! `decimate::collapse` and `far::decimate`: what a collapse may not do (move a locked vertex, open a closed mesh,
 //! turn a face, smear a material), that it reaches its count and gives the same mesh twice; and the committed
-//! models whose far versions are their model decimated, held to the rule `cargo check-glb --against` holds such
-//! a far version to with `decimated` in its accept list: the size, the floor, the count and how far the new
+//! models whose far versions are their model decimated, held to the rule for a decimated far version: the size, the floor, the count and how far the new
 //! surface is from the old far file's.
 use artkit::family::{Family, Model, build_model};
 use artkit::far::{self, Surface};

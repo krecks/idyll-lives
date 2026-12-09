@@ -1,5 +1,5 @@
-//! `cargo release-version`: one version for the whole game. `web/package.json` (shown in the menu and
-//! Credits), the Rust workspace (`Cargo.toml`) and its crates' entries in `Cargo.lock` must always
+//! `cargo release-version`: one version for the whole game. `web/package.json`, the Rust workspace
+//! (`Cargo.toml`, whose version the client shows) and its crates' entries in `Cargo.lock` must always
 //! match.
 //!
 //!   cargo release-version          print the version, fail if they differ (CI runs this)

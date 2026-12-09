@@ -53,7 +53,7 @@ Draws are unchanged by the detail pass. Before it (2026-10-16 to 10-22) the benc
 
 `check-glb`: 9 models, 0 failed, no warnings. Khronos validator: 0 errors, 0 warnings on all eighteen files.
 
-Built in Rust since 2026-11-18, proved against the last Blender build (`cargo check-glb --against ref/blender`). The
+Built in Rust since 2026-11-18, proved against the last Blender build (`ref/blender`). The
 clump's flowers are found on what stands when each is made: the clump and the flowers before it.
 
 ## The gate's edges (2026-11-25)

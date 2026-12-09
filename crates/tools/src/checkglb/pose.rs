@@ -89,7 +89,7 @@ pub(super) fn opened(g: &Glb, motions: &J, rest: &Pose) -> R<Vec<(String, String
                 continue;
             };
             let s = sampler(a, c)?;
-            let track = super::near::Track {
+            let track = Track {
                 times: values(g, key(s, "input")?)?
                     .into_iter()
                     .map(|t| t[0])
@@ -725,4 +725,57 @@ pub(super) fn content_warnings(
         }
     }
     Ok(warnings)
+}
+
+/// One node's keys for its place, its turn or its size in a clip.
+pub struct Track {
+    pub times: Vec<f64>,
+    pub keys: Vec<Vec<f64>>,
+    /// The value holds until the next key (STEP).
+    pub step: bool,
+}
+
+impl Track {
+    /// The value at `t` seconds, as the glTF loader reads it: held before the first key and after the last, and
+    /// between two keys a straight line, or for a turn the arc between them. None for a track without keys.
+    pub fn at(&self, t: f64, rotation: bool) -> Option<Vec<f64>> {
+        let n = self.times.len().min(self.keys.len());
+        if n == 0 {
+            return None;
+        }
+        if t <= self.times[0] {
+            return Some(self.keys[0].clone());
+        }
+        if t >= self.times[n - 1] {
+            return Some(self.keys[n - 1].clone());
+        }
+        let i = self.times[..n].partition_point(|x| *x <= t) - 1;
+        let (a, b) = (&self.keys[i], &self.keys[i + 1]);
+        let span = self.times[i + 1] - self.times[i];
+        if self.step || span <= 0.0 || a.len() != b.len() {
+            return Some(a.clone());
+        }
+        let u = (t - self.times[i]) / span;
+        if !rotation {
+            return Some(a.iter().zip(b).map(|(x, y)| x + (y - x) * u).collect());
+        }
+        let mut d: f64 = a.iter().zip(b).map(|(x, y)| x * y).sum();
+        let sign = if d < 0.0 { -1.0 } else { 1.0 };
+        d = d.abs().min(1.0);
+        let theta = d.acos();
+        let (wa, wb) = if theta < 1e-6 {
+            (1.0 - u, u)
+        } else {
+            (
+                ((1.0 - u) * theta).sin() / theta.sin(),
+                (u * theta).sin() / theta.sin(),
+            )
+        };
+        Some(
+            a.iter()
+                .zip(b)
+                .map(|(x, y)| x * wa + sign * y * wb)
+                .collect(),
+        )
+    }
 }

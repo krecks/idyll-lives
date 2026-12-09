@@ -1,4 +1,4 @@
-//! Arithmetic on 3-vectors of f64, for the checks that measure models (edges, near, far views, facets).
+//! Arithmetic on 3-vectors of f64, for the checks that measure models (edges, far views).
 
 type V3 = [f64; 3];
 

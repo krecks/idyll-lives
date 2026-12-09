@@ -16,7 +16,7 @@ use crate::scene::Obj;
 use crate::shapes::{self, options, shade};
 use std::collections::BTreeMap;
 
-/// Metres: how far a soft thing's rounded edges may stand in from their curve (`cargo review facets`).
+/// Metres: how far a soft thing's rounded edges may stand in from their curve.
 pub const SOFT_FACET: f64 = 0.0015;
 /// And its crowned faces from theirs: a face's middle isn't an outline, so it may be coarser.
 pub const CROWN_FACET: f64 = 0.002;

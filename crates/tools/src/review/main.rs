@@ -2,7 +2,7 @@
 
 use super::*;
 
-pub const USAGE: &str = "usage: cargo review sizes [--md <dir>] [--check] [--update-baseline] [--seed-baseline] | uses [--md <dir>] [--check] [--update-baseline] [--seed-baseline] | colours [--all] [--check] | facets [--all] [--check] | edges [--all] [--check] [keys] | texels [--all] [--check] [keys]";
+pub const USAGE: &str = "usage: cargo review sizes [--md <dir>] [--check] [--update-baseline] [--seed-baseline] | uses [--md <dir>] [--check] [--update-baseline] [--seed-baseline] | colours [--all] [--check] | edges [--all] [--check] [keys] | texels [--all] [--check] [keys]";
 
 /// `cargo review <sizes|uses> [--md <dir>] [--check]`: the exit code (2: usage, or no reference for
 /// `sizes`; 1: an object of no kind, a `species` that isn't one, or `--check` found a row the baseline doesn't
@@ -10,9 +10,6 @@ pub const USAGE: &str = "usage: cargo review sizes [--md <dir>] [--check] [--upd
 pub fn main(args: &[String]) -> i32 {
     if args.first().map(String::as_str) == Some("colours") {
         return crate::colours::main(&args[1..]);
-    }
-    if args.first().map(String::as_str) == Some("facets") {
-        return crate::facets::main(&args[1..]);
     }
     if args.first().map(String::as_str) == Some("edges") {
         return crate::edges::main(&args[1..]);

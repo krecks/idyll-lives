@@ -1,4 +1,4 @@
-//! The sky file (`cargo envconv`: `crates/tools/src/envconv/atlas.rs`): the sky's reflections pre-filtered
+//! The sky file (committed, made once from the `.pcenv`): the sky's reflections pre-filtered
 //! offline as an environment atlas, in game space, and the sky's ambient harmonics.
 
 /// The atlas' side (texels).
@@ -52,7 +52,7 @@ pub(crate) fn committed_raw() -> Vec<u8> {
         env!("CARGO_MANIFEST_DIR"),
         "/../../../web/public/assets/env/belfast_open_field.sky"
     );
-    tests::inflate(&std::fs::read(path).expect("the sky file (cargo envconv --atlas)"))
+    tests::inflate(&std::fs::read(path).expect("the committed sky file"))
 }
 
 /// The committed sky file (for tests).
