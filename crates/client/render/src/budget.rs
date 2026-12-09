@@ -1,4 +1,4 @@
-//! The frame budgeter (RUST-PLAN.md 2.1 pass 0b, R-01): every rate-driven redraw (mirrors, the still sun map,
+//! The frame budgeter: every rate-driven redraw (mirrors, the still sun map,
 //! movers, lamp layers, the thumbnail, portraits and pictures, pose LOD bands) is a job with a rate and a phase, so
 //! jobs of the same rate do not land in the same frame; at most one heavy job runs in a frame (the most overdue);
 //! an urgent change takes the next frame without a heavy job. A job runs only when wanted (something it draws

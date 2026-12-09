@@ -1,4 +1,4 @@
-//! A table of rows on the CPU with its copy in a storage buffer (RUST-PLAN.md 2.2 "Instances", pass 1): the CPU
+//! A table of rows on the CPU with its copy in a storage buffer: the CPU
 //! keeps the rows, a write marks its rows dirty, and `flush` uploads the dirty ranges merged (ranges with a gap
 //! under 4 KB become one; at most `MAX_WRITES` uploads a table a frame: each is a glue call and a staging copy).
 //! A table that outgrows its buffer gets a new one of twice the size (`generation` says so: bind groups and bundles

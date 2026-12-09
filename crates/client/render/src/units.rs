@@ -1,11 +1,9 @@
-//! The look's light in the renderer's units, and the two uniform blocks it goes into (RUST-PLAN.md 6.6 rows 2 and
-//! 5, H-01; today's `pc/lightUnits.ts` and `applyLighting`).
+//! The look's light in the renderer's units, and the two uniform blocks it goes into.
 //!
 //! The look (`client_scene::look`) keeps the units it was tuned in: a directional light of strength 1 falling
 //! square on lights a white surface to 1 / π; the sky's hemispheric fill of strength 1 lights it to 1; the
-//! environment's strength scales the sky's own irradiance and reflections. The lit core (`wgsl/lit.wgsl`) is
-//! today's shading term for term, so the factors are today's; the P1 stage calibrates them against the reference
-//! pictures (`render-plan/reference.md`), with `?lightmix=` (`light_mix`) to light one part at a time.
+//! environment's strength scales the sky's own irradiance and reflections. `?lightmix=` (`light_mix`) lights
+//! one part at a time.
 //!
 //! `FrameBlock` is `wgsl/frame.wgsl`'s `Frame`, `PostBlock` is `wgsl/post.wgsl`'s `Post`: the same fields in the
 //! same order (the tests hold each pair together). The renderer keeps one of each, sets what changed (a lighting
@@ -102,13 +100,13 @@ pub struct FrameBlock {
     pub cloud: [f32; 4],
     pub pixel: [f32; 4],
     pub look: [f32; 4],
-    /// The house's part (H-03, `rooms.rs`).
+    /// The house's part (`rooms.rs`).
     pub rooms: crate::rooms::RoomsBlock,
-    /// The plants (H-06): x the wind's strength.
+    /// The plants: x the wind's strength.
     pub plants: [f32; 4],
-    /// The sky, the land's veil and the water (H-07).
+    /// The sky, the land's veil and the water.
     pub outdoor: OutdoorBlock,
-    /// A preview studio's lights past the sun (R-20; `set_extra`).
+    /// A preview studio's lights past the sun (`set_extra`).
     pub extra: [[f32; 4]; 6],
 }
 
@@ -127,13 +125,11 @@ pub struct OutdoorBlock {
     pub water_clock: [f32; 4],
 }
 
-/// The sky's dome's radius (m; today's lotContents.ts `SKY_RADIUS`): the town view moves it out (`OutdoorBlock::low`'s
-/// w).
+/// The sky's dome's radius (m): the town view moves it out (`OutdoorBlock::low`'s w).
 pub const SKY_RADIUS: f32 = 700.0;
 
 /// The dome's radius for a camera whose far plane the town view moved out to `far` m, `blend` into the town view
-/// (today's `skyReach`, `SKY_FAR_SHARE` 0.97): eased out to just inside the plane, so the land past `SKY_RADIUS`
-/// is not behind the sky.
+/// eased out to just inside the plane (0.97 of it), so the land past `SKY_RADIUS` is not behind the sky.
 pub fn sky_reach(far: f32, blend: f32) -> f32 {
     SKY_RADIUS + (far * 0.97 - SKY_RADIUS).max(0.0) * blend
 }
@@ -144,7 +140,7 @@ pub const SKY_VERTICES: u32 = 32 * 16 * 6;
 pub const CLOUD_VERTICES: u32 = 48 * 6;
 
 impl Default for OutdoorBlock {
-    /// A grey sky round a dome of `SKY_RADIUS` (today's `setSky(null)`), no clouds, no veil, still water.
+    /// A grey sky round a dome of `SKY_RADIUS`, no clouds, no veil, still water.
     fn default() -> Self {
         OutdoorBlock {
             low: [0.6, 0.6, 0.6, SKY_RADIUS],
@@ -159,11 +155,10 @@ impl Default for OutdoorBlock {
 }
 
 impl OutdoorBlock {
-    /// The hour's sky (a lighting step; today's `Sky.update`): the dome's colours, from the horizon's (the clear
+    /// The hour's sky (a lighting step): the dome's colours, from the horizon's (the clear
     /// colour) to the zenith's, the glow round the sun strongest at golden hour, faint at noon, a dim halo round the
     /// moon at night; the clouds' lit side sky-bright by day, sunset-tinted at golden hour, dim at night, decoded twice
-    /// as today's (handed to PlayCanvas as an sRGB colour it decodes again). The dome's radius and the clouds' turn are
-    /// kept.
+    /// (as the look was tuned). The dome's radius and the clouds' turn are kept.
     pub fn set_light(&mut self, l: &Lighting) {
         let strength = (l.sun_intensity / 2.5).min(1.0) * (0.35 + 0.65 * (1.0 - l.sun_up));
         let rgb = |c: &RGB| [c.r as f32, c.g as f32, c.b as f32];
@@ -181,19 +176,18 @@ impl OutdoorBlock {
         self.clouds = [lit(c.r, s.r), lit(c.g, s.g), lit(c.b, s.b), self.clouds[3]];
     }
 
-    /// The dome's radius (m; `SKY_RADIUS` in the game): it hides what lies past it (today's `Sky.reach`).
+    /// The dome's radius (m; `SKY_RADIUS` in the game): it hides what lies past it.
     pub fn set_reach(&mut self, radius: f32) {
         self.low[3] = radius;
     }
 
-    /// The clouds' band: drawn (`shown`, its picture bound) and turned `turn` radians about y (today's `Sky.drift`:
-    /// `4e-6` a millisecond).
+    /// The clouds' band: drawn (`shown`, its picture bound) and turned `turn` radians about y (`4e-6` a ms).
     pub fn set_clouds(&mut self, shown: bool, turn: f32) {
         self.clouds[3] = if shown { 1.0 } else { 0.0 };
         self.high[3] = turn;
     }
 
-    /// The menus' land's veil (today's `setLandVeil`, game space): clear within `half` (x, z) m either side of
+    /// The menus' land's veil (game space): clear within `half` (x, z) m either side of
     /// `middle`, whole `fade` m past that, at `strength` (0: none), whole from `near` m from the eye, whole whatever
     /// its strength over the last `edge` m before it is whole (0: not).
     pub fn set_veil(
@@ -215,7 +209,7 @@ impl OutdoorBlock {
     }
 
     /// The water's flow map over `cols` × `rows` samples `cell` m apart from the origin, with a still `border` of
-    /// texels round them (today's `WaterFlowMap.resize`), and the water's clock (s) and the second still layer's drift
+    /// texels round them, and the water's clock (s) and the second still layer's drift
     /// (1; 0 with Reduce motion).
     pub fn set_water(
         &mut self,
@@ -259,7 +253,7 @@ impl Default for FrameBlock {
 /// The most lights a preview studio has past its key (`FrameBlock::extra`).
 pub const EXTRA_LIGHTS: usize = 3;
 
-/// A directional light of a preview studio's past its key (R-20: `studio.ts` and `itemScene.ts` `lights`).
+/// A directional light of a preview studio's past its key.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StudioLight {
     /// The way the light travels (game space; need not be unit).
@@ -267,7 +261,7 @@ pub struct StudioLight {
     /// In the look's units (as the sun's).
     pub strength: f64,
     pub colour: [f64; 3],
-    /// It gives highlights (PlayCanvas's `affectSpecularity`).
+    /// It gives highlights.
     pub highlights: bool,
 }
 
@@ -280,7 +274,7 @@ pub struct StudioLights {
 }
 
 impl FrameBlock {
-    /// The hour's light (a lighting step; today's `applyLighting`): the sun, the sky's fill, the environment's
+    /// The hour's light (a lighting step): the sun, the sky's fill, the environment's
     /// strength, the haze and the daylight. The look's sun and sky colours are used as linear; the haze is the
     /// horizon's colour decoded twice, as the look was tuned with it (a deeper blue than the horizon).
     pub fn set_light(&mut self, l: &Lighting, look: &Look, mix: Option<[f64; 3]>) {
@@ -329,7 +323,7 @@ impl FrameBlock {
         self.extra[1][3] = studio.map_or(0, |s| s.lights.len().min(EXTRA_LIGHTS)) as f32;
     }
 
-    /// The sky file's ambient harmonics (`.pcenv`'s `sh`: PlayCanvas's nine × RGB, in its space, the game's
+    /// The sky file's ambient harmonics (`.pcenv`'s `sh`: nine × RGB, in its own space, the game's
     /// mirrored in z): taken into game space, where the three terms odd in z change sign.
     pub fn set_sky(&mut self, sh: &[f32; 27]) {
         for (i, (out, rgb)) in self.sh.iter_mut().zip(sh.as_chunks::<3>().0).enumerate() {
@@ -363,7 +357,7 @@ impl FrameBlock {
     }
 
     /// What the surfaces draw; `encoded`: for the screen (the views that show the colour itself: `PostBlock::set_plain`
-    /// shows the scene as it is then), as today's client draws those straight onto the canvas, blending in gamma space.
+    /// shows the scene as it is then), drawn straight onto the canvas, blending in gamma space.
     pub fn set_output(&mut self, output: Output, encoded: bool) {
         self.look[2] = (output as u32 + if encoded { 4 } else { 0 }) as f32;
     }
@@ -402,7 +396,7 @@ pub struct PostBlock {
 }
 
 impl PostBlock {
-    /// The look's contrast, vignette and colour curves for a picture `width` × `height` pixels (today's `gameLook`),
+    /// The look's contrast, vignette and colour curves for a picture `width` × `height` pixels,
     /// at exposure 1 and by day until `set_light`.
     pub fn new(look: &Look, width: u32, height: u32) -> PostBlock {
         let mut curves = CurveUniforms::default();
@@ -477,7 +471,7 @@ mod tests {
     use client_scene::look::LOOK;
     use std::mem::{offset_of, size_of};
 
-    /// `lotContents.ts` `skyReach`'s values (its formula in Bun): the play camera's dome, half way into the town
+    /// The golden values: the play camera's dome, half way into the town
     /// view, the town view at its farthest, a far plane inside the dome.
     #[test]
     fn the_sky_moves_out_with_the_town_views_far_plane() {

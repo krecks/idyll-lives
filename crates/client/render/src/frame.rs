@@ -1,6 +1,5 @@
-//! The frame (RUST-PLAN.md 2.1 passes 0 and 0b, 6.4 rows 2.1, 4, 5, 7 and 16, R-01): the pacer (a cap in whole
-//! refreshes), the hold gate, the budgeter, the resolution, the stats, GPU timing and the `?diag=` switches,
-//! around the passes the other packages record.
+//! The frame: the pacer (a cap in whole refreshes), the hold gate, the budgeter, the resolution, the stats, GPU
+//! timing and the `?diag=` switches, around the passes the other packages record.
 //!
 //! **Hold gate.** A scene dirty counter and an interface dirty counter. Neither changed, nobody waits for a frame,
 //! no budgeted job is wanted and no water flows in view: the refresh submits nothing, does not call
@@ -24,8 +23,8 @@ pub const MAX_FRAME_MS: f64 = 100.0;
 /// The first frame's step (ms).
 const FIRST_FRAME_MS: f64 = 1000.0 / 60.0;
 
-/// The `?diag=` switches kept (RUST-PLAN.md 3.2; `debug/benchFlags.ts`'s, without `nowarm`, which is accepted and
-/// ignored so old command lines run). Each package reads its own.
+/// The `?diag=` switches kept (without `nowarm`, which is accepted and ignored so old command lines run). Each
+/// package reads its own.
 pub const DIAGS: [&str; 31] = [
     "noshadows",
     "noaa",
@@ -276,7 +275,7 @@ impl Frame<'_> {
     }
 
     /// What is recorded so far submitted now, and a new encoder for the rest: the uploads written after it apply to
-    /// the rest only (R-20: one studio drawn from several cameras in a frame, its frame block written for each).
+    /// the rest only (one studio drawn from several cameras in a frame, its frame block written for each).
     pub fn flush(&mut self) {
         let next = self.gpu.device.create_command_encoder(&Default::default());
         let done = std::mem::replace(&mut self.encoder, next);
@@ -311,7 +310,7 @@ pub struct Renderer {
     last: Option<f64>,
     shown_ms: f64,
     /// The bench's `?wind=<s>`: the wind's clock held there (the grass's gusts and the plants' sway stand in the same
-    /// places on every page, the TS's too: the picture tools' pairs). None: the shown clock's.
+    /// places on every page: the picture tools' pairs). None: the shown clock's.
     pub held_wind: Option<f64>,
 }
 
@@ -409,7 +408,7 @@ impl Renderer {
         self.shown_ms
     }
 
-    /// The shown clock from 0 again (fixed-step playback's start, the TS's `restartClocks`): what moves by it only
+    /// The shown clock from 0 again (fixed-step playback's start): what moves by it only
     /// for the eye (the wind, the clouds' shadows, the water) starts as on a page just opened.
     pub fn restart_shown(&mut self) {
         self.shown_ms = 0.0;
@@ -511,7 +510,7 @@ impl Renderer {
         self.wants_frame()
     }
 
-    /// `stats()`: today's fields, the same meanings.
+    /// `stats()`.
     pub fn stats(&self) -> RenderStats {
         let (render_width, render_height, render_scale) = self.render_size();
         let Vram {
@@ -588,7 +587,7 @@ mod tests {
         Some(Renderer::new(gpu, quality, 1080.0, 0.0, diag))
     }
 
-    /// The M0 frame: the canvas cleared in one pass.
+    /// The bare frame: the canvas cleared in one pass.
     fn clear(frame: &mut Frame) {
         let view = frame.view;
         let _pass = frame.pass(

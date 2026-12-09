@@ -1,4 +1,4 @@
-//! The wgpu renderer: buffers, culling, passes, WGSL (RUST-PLAN.md 1.4, sections 2 and 3). WebGPU only in the
+//! The wgpu renderer: buffers, culling, passes, WGSL. WebGPU only in the
 //! browser; natively too, for tests and offline bakes.
 
 pub mod assets;

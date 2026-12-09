@@ -1,4 +1,4 @@
-//! The meshes (RUST-PLAN.md 2.2 "Mega buffers", "Mesh table", "Draws" 1 and 2): every static mesh's vertices in
+//! The meshes: every static mesh's vertices in
 //! one vertex buffer of the 32-byte format and its indices in one `u32` index buffer, a table row a mesh (bounds
 //! sphere, index range, base vertex, the next mesh of its LOD chain), and for a mesh drawn by cluster pulling a
 //! row a cluster (a run of `cluster_tris` triangles of its index range: bounds sphere and normal cone).
@@ -6,9 +6,8 @@
 //! A template's meshes are merged into one mesh with a material slot a vertex (`merge`): one batch a template a
 //! pipeline.
 //!
-//! Winding: game space is left-handed, and a triangle's front is the side its vertices run counter-clockwise on
-//! (as every mesh of the TS client has them): its front normal is `(c - a) × (b - a)`. Pipelines take
-//! `FrontFace::Ccw`.
+//! Winding: game space is left-handed, and a triangle's front is the side its vertices run counter-clockwise on:
+//! its front normal is `(c - a) × (b - a)`. Pipelines take `FrontFace::Ccw`.
 
 use super::alloc::Alloc;
 use super::mega::{Mega, Reserved};
@@ -20,7 +19,7 @@ use bytemuck::{Pod, Zeroable};
 pub const NONE: u32 = u32::MAX;
 
 /// The triangles from which an opaque static mesh is given clusters (`Meshes::add`'s `clustered`), as measured on
-/// the village's mesh set (`render-plan/notes/R-02.md`). A mesh this large is one of its kind (the set's 97 have
+/// the village's mesh set. A mesh this large is one of its kind (the set's 97 have
 /// 124 copies between them): an indexed batch of it is a draw for one copy that draws all of it, while its
 /// clusters are culled one by one. A smaller mesh is drawn many times by one instanced batch (40 copies on
 /// average), and pulled it would cost three vertex shader runs a triangle with little culled.
@@ -107,7 +106,7 @@ pub struct Reservation {
 
 pub struct Meshes {
     pub vertices: Mega,
-    /// The wall-cut stream (u8 × 4 a vertex, H-03's `cutaway.wgsl`): beside `vertices`, the same size and offsets,
+    /// The wall-cut stream (u8 × 4 a vertex, `cutaway.wgsl`): beside `vertices`, the same size and offsets,
     /// bound as the second vertex buffer; only house meshes write theirs (`set_cuts`).
     pub cuts: Mega,
     pub indices: Mega,
@@ -333,7 +332,7 @@ impl Meshes {
         })
     }
 
-    /// A mesh whose vertices are not in the vertex buffer (the residents' skinned arena, R-06): only its indices are
+    /// A mesh whose vertices are not in the vertex buffer (the residents' skinned arena): only its indices are
     /// added, drawn with `base_vertex` (what a `vertex=none` pipeline's `vertex_index` starts from) and culled by
     /// `sphere`. None when the index buffer is full and `grow` is off.
     pub fn add_pulled(

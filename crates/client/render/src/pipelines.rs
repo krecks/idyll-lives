@@ -1,12 +1,11 @@
-//! The pipeline table and its creation (RUST-PLAN.md 2.2 "Pipelines", 3, R-03).
+//! The pipeline table and its creation.
 //!
 //! `build.rs` assembles the WGSL under `src/wgsl/` and generates the table from the `//@` rows the files carry: one
 //! row a (surface, pass), with its vertex format, blend, cull and depth state; the sample count and the scene's
 //! format come from the session's preset (`Key`). A set is made in one go with `createRenderPipelineAsync` through
-//! the carried wgpu patch (OD-3): the first view's rows first, the rest after (behind the loading cover), so nothing
-//! is made in a drawn frame. A pipeline asked for before it is ready is made at once and counted (`made_in_play`,
-//! today's `ShaderWatch`). A preset change starts a new set while the old one draws. Pipelines are keyed by state and
-//! layout shape only.
+//! the carried wgpu patch: the first view's rows first, the rest after (behind the loading cover), so nothing is
+//! made in a drawn frame. A pipeline asked for before it is ready is made at once and counted (`made_in_play`). A
+//! preset change starts a new set while the old one draws. Pipelines are keyed by state and layout shape only.
 
 use crate::device::{Gpu, wgpu};
 use client_base::quality::QualitySettings;
@@ -26,7 +25,7 @@ pub struct Module {
     pub source: &'static str,
 }
 
-/// Which pass a row draws in (RUST-PLAN.md 2.1).
+/// Which pass a row draws in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pass {
     /// The scene (pass 11).
@@ -45,7 +44,7 @@ pub enum Pass {
     Bake,
 }
 
-/// The vertex formats (RUST-PLAN.md 2.2 "Mega buffers"). `*Position`: only the position declared, for depth passes.
+/// The vertex formats. `*Position`: only the position declared, for depth passes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Vertex {
     /// 32 B: position f32 × 3, normal snorm16 × 3 + material slot u16 (`sint16x4`), colour unorm8 × 4, uv f32 × 2.
@@ -116,7 +115,7 @@ pub enum Layout {
     /// 0: a uniform, a read-only storage buffer, two read-write ones.
     Compute,
     /// `Scene`'s three and 3: the water's flow map and ripples, the clouds' picture, a clamping and a repeating
-    /// sampler (`wgsl/lib/outdoor.wgsl`; H-07).
+    /// sampler (`wgsl/lib/outdoor.wgsl`).
     Outdoor,
     /// `Scene`'s three and 3: the lawn's maps (`wgsl/lib/lawn.wgsl`, `lawn.rs` `Maps`: 7 bindings), then the
     /// ground's own (`wgsl/ground.wgsl`: the pad mask, the farmland's and the town's maps, their sampler, the ground
@@ -171,7 +170,7 @@ const STANDIN_SALT: &str = "const STANDIN_SALT: f32 = ";
 /// Pipelines made because they were asked for before they were ready: in a drawn frame. Stays 0.
 static MADE_IN_PLAY: AtomicU32 = AtomicU32::new(0);
 
-/// Pipelines made in a drawn frame since start (today's `ShaderWatch` "game" phase).
+/// Pipelines made in a drawn frame since start.
 pub fn made_in_play() -> u32 {
     MADE_IN_PLAY.load(Ordering::Relaxed)
 }
@@ -194,7 +193,7 @@ pub struct Key {
 
 impl Key {
     pub fn new(gpu: &Gpu, q: &QualitySettings) -> Key {
-        // Every preset (owner, 2026-11-29, render-plan/gpu-budget.md): 0.04-0.07 ms and 45 MB less, mean diff < 0.5/255.
+        // Every preset (owner, 2026-11-29): 0.04-0.07 ms and 45 MB less, mean diff < 0.5/255.
         let lean = gpu
             .features
             .contains(wgpu::Features::RG11B10UFLOAT_RENDERABLE);
@@ -297,9 +296,9 @@ impl Layouts {
                     (vf, B::Sampler(wgpu::SamplerBindingType::Comparison)),
                     (S::FRAGMENT, texture(wgpu::TextureSampleType::Uint, d2)),
                     (S::FRAGMENT, texture(float, d2)),
-                    // The sky's pre-filtered reflections (T-04's atlas).
+                    // The sky's pre-filtered reflections (the sky file's atlas).
                     (S::FRAGMENT, texture(float, d2)),
-                    // The clouds' shadows' map (R-16).
+                    // The clouds' shadows' map.
                     (vf, texture(float, d2)),
                     // The trees' cards' pictures and their sampler (`plants/bake.rs`, `wgsl/impostor.wgsl`). With them the
                     // ground's layout has 16 sampled textures in its fragment stage: WebGPU's limit.
@@ -313,13 +312,13 @@ impl Layouts {
             &[
                 (S::FRAGMENT, texture(float, d2)),
                 (S::FRAGMENT, B::Sampler(wgpu::SamplerBindingType::Filtering)),
-                // (Also the vertex stage's: a mirror's glass is placed by its block, R-12.)
+                // (Also the vertex stage's: a mirror's glass is placed by its block.)
                 (vf, uniform),
-                // A second picture: the compose's bloom (R-10).
+                // A second picture: the compose's bloom.
                 (S::FRAGMENT, texture(float, d2)),
             ],
         );
-        // (The frame block in both stages: the overlays read the haze in theirs, R-11.)
+        // (The frame block in both stages: the overlays read the haze in theirs.)
         let lines = group("lines", &[(vf, uniform)]);
         let compute = group(
             "compute",
@@ -477,8 +476,7 @@ impl Vertex {
 /// The depth texture's format everywhere.
 pub const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
-/// Sun and lamp maps take different bias (reversed-Z: negative pushes away from the light). Starting values: R-08
-/// and R-09 tune them.
+/// Sun and lamp maps take different bias (reversed-Z: negative pushes away from the light). Starting values.
 const SUN_BIAS: wgpu::DepthBiasState = wgpu::DepthBiasState {
     constant: -2,
     slope_scale: -2.5,
@@ -513,7 +511,7 @@ fn describe<R>(
         Pass::Mirror => Some(wgpu::TextureFormat::Rgba16Float),
         Pass::Bake => Some(wgpu::TextureFormat::Rgba8Unorm),
         Pass::Post => Some(match row.target {
-            // The scene's own format, as today's bloom chain takes it (R-10).
+            // The scene's own format, as the bloom chain takes it.
             Target::Hdr => key.scene,
             Target::Ldr => wgpu::TextureFormat::Rgba8Unorm,
             Target::Canvas => key.canvas,

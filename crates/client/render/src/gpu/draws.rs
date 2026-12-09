@@ -1,4 +1,4 @@
-//! The draws (RUST-PLAN.md 2.2 "Culling", "Draws", "First instance"): which instance is drawn by which batch, the
+//! The draws: which instance is drawn by which batch, the
 //! indirect arguments of every view, and the render bundles.
 //!
 //! A **batch** is one (pipeline, mesh) pair of a region, drawn by one `drawIndexedIndirect`; or, for the meshes

@@ -1,4 +1,4 @@
-//! The instances (RUST-PLAN.md 2.2 "Instances"): one storage buffer of 64-byte rows (a 3×4 transform, colour,
+//! The instances: one storage buffer of 64-byte rows (a 3×4 transform, colour,
 //! extra, mesh, flags). The CPU keeps the copy and uploads dirty ranges. A thing not shown has its hidden bit set;
 //! its matrix stays.
 
@@ -24,7 +24,7 @@ pub mod flags {
     pub const BOTH_FACES: u32 = 1 << 6;
     /// Its colour tints only where the vertex colour is white (a parked car's paint; `wgsl/surface.wgsl`).
     pub const TINT_WHITE: u32 = 1 << 7;
-    /// Kept out of the lamps (the landscape, the street: `wgsl/lamps.wgsl`; today's `excludeFromLights`).
+    /// Kept out of the lamps (the landscape, the street: `wgsl/lamps.wgsl`).
     pub const NO_LAMPS: u32 = 1 << 10;
     /// Drawn for the cameras by a run of its mesh that holds it (a street column: `street::Cut`), which casts
     /// nothing: the cameras and the lamps leave it out, the sun's map keeps it, so the map and its fit stand.
@@ -33,7 +33,7 @@ pub mod flags {
     pub const IN_TOWN: u32 = 1 << 14;
     /// What the cameras and the lamps leave out.
     pub const CASTS_ONLY: u32 = IN_RUN | IN_TOWN;
-    /// Drawn by the main camera only in the menus' town (the street's ground laid flat as the TS's overview lays it).
+    /// Drawn by the main camera only in the menus' town (the street's ground laid flat).
     pub const MENUS: u32 = 1 << 11;
     /// Drawn by the main camera only out of the menus' town (that ground laid on the land, as the game draws it).
     pub const GAME: u32 = 1 << 15;

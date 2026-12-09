@@ -1,5 +1,5 @@
-//! The renderer's numbers (RUST-PLAN.md 2.2 "Counters", 6.4 row 16, R-01): what `stats()` reports
-//! (`RenderStats`, the same field meanings as today's), the counts of the last drawn frame, and the GPU memory the
+//! The renderer's numbers: what `stats()` reports
+//! (`RenderStats`), the counts of the last drawn frame, and the GPU memory the
 //! renderer holds by kind. Packages count their own draws, uploads and allocations into these.
 
 /// What a drawn frame did. Reset at each drawn frame; a held refresh draws nothing and keeps the last frame's.
@@ -43,7 +43,7 @@ impl Vram {
     }
 }
 
-/// `frameMs` and `cpuMs` are smoothed like today's: an exponential average, this much of each new frame.
+/// `frameMs` and `cpuMs` are smoothed: an exponential average, this much of each new frame.
 const SMOOTH: f64 = 0.1;
 
 /// The running numbers.
@@ -97,7 +97,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn smooths_like_today() {
+    fn smooths_by_an_exponential_average() {
         let mut s = Stats::default();
         s.now.draws = 7;
         s.drawn(16.0, 2.0);

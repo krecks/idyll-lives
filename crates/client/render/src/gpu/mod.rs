@@ -1,9 +1,9 @@
-//! The GPU-driven core (RUST-PLAN.md 2.2, R-02): mega buffers with reserved regions (`mega`, `alloc`), the mesh
+//! The GPU-driven core: mega buffers with reserved regions (`mega`, `alloc`), the mesh
 //! table with merged template meshes and clusters (`meshes`), the instance buffer with merged dirty ranges
 //! (`instances`, `table`), the cull as one ordered compute pass over all views (`cull`, `wgsl/cull.wgsl`), the
 //! indirect arguments, the batches drawn as indexed draws or by cluster vertex pulling, and the render bundles a
 //! region (`draws`). `measure` is the bench's scene on a real mesh set, which the choice between the two draw
-//! paths was made from (`render-plan/notes/R-02.md`).
+//! paths was made from.
 //!
 //! A frame: `Core::compute` uploads what changed and runs the frame's one compute pass (the skin's dispatch first,
 //! then the cull's five, each over every view); then each view's pass calls `Core::draw` a phase at a time, which
@@ -103,7 +103,7 @@ impl Core {
         }
     }
 
-    /// A buffer the caller's bind groups hold beside the core's own was replaced (the residents' arena, R-06): the
+    /// A buffer the caller's bind groups hold beside the core's own was replaced (the residents' arena): the
     /// generation moves on, so the bind groups are made and the bundles recorded again.
     pub fn stale(&mut self) {
         self.outside += 1;
@@ -168,7 +168,7 @@ impl Core {
     }
 
     /// Passes 2 and 3 of the frame: the uploads, then one compute pass with `skin`'s dispatch (the residents'
-    /// skinning, R-06) and the cull's dispatches over `views`.
+    /// skinning) and the cull's dispatches over `views`.
     pub fn compute(
         &mut self,
         frame: &mut Frame,

@@ -1,4 +1,4 @@
-//! A mega buffer (RUST-PLAN.md 2.2 "Mega buffers"): one GPU buffer for every mesh's vertices of one format, or for
+//! A mega buffer: one GPU buffer for every mesh's vertices of one format, or for
 //! every mesh's indices, sub-allocated by an offset allocator. A region (a lot, a street group, a land ring)
 //! reserves its capacity at world build and allocates inside it, so streaming a group in and out never moves
 //! another's data. The buffer grows by doubling into a new one, only when asked (behind the loading cover or a

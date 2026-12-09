@@ -1,7 +1,6 @@
 //! A `.glb` file's container: its JSON (the subset of glTF the game reads) and its buffer views as bytes, the
-//! views compressed with `EXT_meshopt_compression` decoded by the pure-Rust meshopt decoder (RUST-PLAN.md 5,
-//! "Mesh and texture decoders"). Every view is decoded before the file is read (`pc/container.ts` had to wait
-//! for the last one: Firefox drew boxes without that).
+//! views compressed with `EXT_meshopt_compression` decoded by the pure-Rust meshopt decoder. Every view is
+//! decoded before the file is read (Firefox drew boxes when the last one was not waited for).
 
 use client_scene::gltf_accessors::{AccessorFile, BufferView, GltfAccessor, GltfJson};
 use serde::Deserialize;

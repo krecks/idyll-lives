@@ -1,6 +1,6 @@
-//! H-01's M0 check: a stand-in lot (ground, a house with two walls cut away, a plank floor, placed boxes and balls)
+//! The lit check: a stand-in lot (ground, a house with two walls cut away, a plank floor, placed boxes and balls)
 //! drawn on this machine's GPU through the real pipeline table with the lit core, the frame block and the compose,
-//! lit as the look has 8 hours. The real lot's draw is R-05's; this is what the shaders can be judged by before it.
+//! lit as the look has 8 hours: what the shaders can be judged by without the real lot.
 //!
 //! The pictures land in `target/tmp/lit-*.png` (Soft, Classic, base colour, normals, linear) to judge by eye; the
 //! asserts hold what must not drift: the base colour and the normal come out exactly, the lit colour of a sunlit
@@ -245,7 +245,7 @@ fn instance(at: V3, size: V3, colour: [u8; 4], slot: u32) -> [u8; 64] {
     out
 }
 
-/// A material row: albedo and normal layers, roughness, metal (white, no ARM map, no layers: H-04's row).
+/// A material row: albedo and normal layers, roughness, metal (white, no ARM map, no layers).
 fn material(albedo: u32, normal: u32, rough: f32, metal: f32) -> [u8; 112] {
     let mut out = [0u8; 112];
     // (The albedos are the big array's layers, the normals the small one's: `lot::SMALL`.)
@@ -621,7 +621,7 @@ fn the_stand_in_lot_is_lit() {
         },
     );
     let ao = ao.create_view(&Default::default());
-    // The sky's reflections (T-04's atlas): one RGBP texel everywhere, `SKY_TEXEL`.
+    // The sky's reflections (the sky file's atlas): one RGBP texel everywhere, `SKY_TEXEL`.
     let sky = target(&gpu, wgpu::TextureFormat::Rgba8Unorm, 1, 1, 1);
     gpu.queue.write_texture(
         sky.as_image_copy(),
