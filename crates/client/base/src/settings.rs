@@ -1,4 +1,4 @@
-//! Settings: defaults, migrations, clamps: a port of web/src/settings/settings.svelte.ts:10-250,337-347 (W0-022).
+//! Settings: defaults, migrations, clamps.
 
 use crate::js;
 use crate::quality::{GraphicsPreset, RenderQuality, quality};
@@ -95,15 +95,15 @@ pub enum VoiceWriter {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
-    /// The graphics preset (`render/quality.ts`): Medium unless chosen.
+    /// The graphics preset: Medium unless chosen.
     #[serde(with = "names::graphics")]
     pub graphics: GraphicsPreset,
-    /// How lit surfaces are drawn (`render/pc/shaders/softLook.ts`): `classic`, physically based shading (the
+    /// How lit surfaces are drawn: `classic`, physically based shading (the
     /// default since 0.8.0: skin, grass and wood keep their own colours); or `soft`, the painterly shading that
     /// was the default before. Applies live.
     #[serde(with = "names::shading")]
     pub shading: Shading,
-    /// Lines of pixels drawn: 720p, 1080p, 1440p or 2160p, at most the screen's own (`render/shared/resolution.ts`).
+    /// Lines of pixels drawn: 720p, 1080p, 1440p or 2160p, at most the screen's own.
     pub resolution: Resolution,
     /// Frames per second at most (saves power and heat; 60 unless chosen); 0: no cap.
     pub fps_cap: f64,
@@ -151,7 +151,7 @@ pub struct Settings {
     pub llm_device: Device,
     /// Spoken lines also show as text in the speech bubble.
     pub subtitles: bool,
-    /// Birds, crickets, the wind, things in use at home, footsteps, cars passing and the town from above (audio/world.ts).
+    /// Birds, crickets, the wind, things in use at home, footsteps, cars passing and the town from above.
     pub world_sound: bool,
     /// 0..1.
     pub world_volume: f64,
@@ -166,7 +166,7 @@ pub struct Settings {
 }
 
 /// The settings that take effect the next time a game is started or loaded (the stored names).
-/// (The TS client's `renderer` setting, its WebGL2 switch, is dropped: WebGPU only. A stored value is ignored.)
+/// (A stored `renderer` setting, an old WebGL2 switch, is ignored: WebGPU only.)
 pub const RESTART_KEYS: [&str; 1] = ["graphics"];
 
 /// Legacy key from the project's old name; kept so saves survive (and settings with them).
@@ -424,7 +424,7 @@ pub fn load(text: Option<&str>) -> Settings {
     sanitize(&stored)
 }
 
-/// Renderer quality: the graphics preset's (`render/quality.ts`); `?quality=low|medium|high` overrides it for testing, `?snapshot=0` turns snapshot rendering off, `?shadowrate=<Hz>` sets the shadow rate, `?woodscell=<m>` the woods' squares, `?lampshadows=<n>` how many lamps cast shadows, `?msaa=1|2|4` the multisampling (1: FXAA; 2 on WebGL2 only).
+/// Renderer quality: the graphics preset's; `?quality=low|medium|high` overrides it for testing, `?snapshot=0` turns snapshot rendering off, `?shadowrate=<Hz>` sets the shadow rate, `?woodscell=<m>` the woods' squares, `?lampshadows=<n>` how many lamps cast shadows, `?msaa=1|2|4` the multisampling (1: FXAA; 2 on WebGL2 only).
 /// `query` is the address's query pairs; the first pair of a name wins (`URLSearchParams.get`).
 /// (`webglMsaaSamples` is not in `QualitySettings`, so `msaa=2` sets only `msaa_samples`, to 4.)
 pub fn quality_from_settings(s: &Settings, query: &[(String, String)]) -> RenderQuality {
@@ -473,8 +473,6 @@ pub fn quality_from_settings(s: &Settings, query: &[(String, String)]) -> Render
 mod tests {
     use super::*;
 
-    // No TS test file: the expected values follow the TS rules (the recipe in render-plan/wave0.md,
-    // `bun -e '...import settings.svelte.ts...' '<stored text>'`, prints the same object).
     fn load_text(text: &str) -> Settings {
         load(Some(text))
     }
@@ -727,9 +725,9 @@ mod tests {
         assert_eq!(woods("-5"), medium.woods_cell);
     }
 
-    /// What the TS `load` makes of each stored text: the settings recipe of render-plan/wave0.md run on each input.
+    /// What `load` makes of each stored text, as recorded.
     #[test]
-    fn golden_from_ts() {
+    fn load_as_recorded() {
         let cases = [
             (
                 r##"{}"##,

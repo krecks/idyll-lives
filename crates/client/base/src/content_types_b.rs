@@ -1,4 +1,4 @@
-//! Content shapes: skills, styles, careers, traits, socials, names, rules: a port of web/src/content/content.ts:401-753 (W0-014).
+//! Content shapes: skills, styles, careers, traits, socials, names, rules.
 
 use crate::content_types_a::*;
 use serde::{Deserialize, Serialize};
@@ -213,7 +213,7 @@ pub struct FenceStyleDef {
     pub price: Opt<f64>,
 }
 
-/// The finishes a floor covering may have: each a texture of its own (`render/shared/house.ts` `FLOOR_MATERIALS`).
+/// The finishes a floor covering may have: each a texture of its own.
 pub const FLOOR_FINISHES: [&str; 17] = [
     "wood",
     "whitewash",
@@ -338,7 +338,7 @@ pub struct CareerGrade {
     pub car_age: Opt<CarAge>,
 }
 
-/// A body households' cars come in (`careers.json` `carBodies`), in the renderer's order (`render/shared/cars.ts` `CARS`).
+/// A body households' cars come in (`careers.json` `carBodies`), in the renderer's order.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CarBodyDef {
@@ -399,7 +399,7 @@ pub struct Rent {
     pub per_resident: Opt<f64>,
 }
 
-/// `Economy.homePrice`: a home's price (`game/price.ts`).
+/// `Economy.homePrice`: a home's price.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HomePrice {
@@ -413,7 +413,7 @@ pub struct HomePrice {
     pub size_premium: Opt<f64>,
 }
 
-/// `Economy.savings`: what a household has saved (`game/wealth.ts`).
+/// `Economy.savings`: what a household has saved.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Savings {
@@ -622,7 +622,7 @@ pub struct Names {
     pub towns: Opt<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub streets: Opt<Vec<String>>,
-    /// Names for each kind of world (`game/world.ts`), by its id.
+    /// Names for each kind of world, by its id.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub worlds: Opt<Rec<WorldNames>>,
 }
@@ -774,10 +774,10 @@ pub struct ContentFile {
     pub goals: Opt<Vec<GoalDef>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub planner: Opt<PartialPlannerRules>,
-    /// Spoken lines per language, laid out like `content/voice/<lang>.json` (see `voice/lines.ts`).
+    /// Spoken lines per language, laid out like `content/voice/<lang>.json`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub voice: Opt<Rec<Json>>,
-    /// How the language model is asked for lines, per language, laid out like `content/talk/<lang>.json` (see `talk/prompt.ts`).
+    /// How the language model is asked for lines, per language, laid out like `content/talk/<lang>.json`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub talk: Opt<Rec<Json>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -799,7 +799,6 @@ pub struct ContentFile {
 mod tests {
     use super::*;
 
-    // floorings.test.ts "the content has a covering of every finish" is in content_index.rs; its other cases need game/floorings and game/town.
     #[test]
     fn the_content_file_deserialises() {
         let f: ContentFile = serde_json::from_str(crate::testing::merged_content()).unwrap();

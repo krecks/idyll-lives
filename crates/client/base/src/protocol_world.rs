@@ -1,4 +1,4 @@
-//! Wire types: world structure, junctions, garages, porches, cars: a port of web/src/core/protocol.ts:872-1094 (W0-005).
+//! Wire types: world structure, junctions, garages, porches, cars.
 
 use crate::protocol_build::{
     Axis, DiagonalWall, FenceEdge, FormerResident, MeshArrays, ObjectPlacement, Opening, SimInfo,
@@ -30,7 +30,7 @@ pub enum GameKind {
 /// openings, diagonals, fences and floors come only when the lot changed, and only those that did;
 /// its rooms (when they changed) and meshes come beside it (typed arrays, transferred).
 ///
-/// TS: `Partial<Omit<WorldStructure, 'rooms' | 'meshes' | 'staffSims'>> & { version; lotVersion; ... }`: every
+/// Every
 /// field but `version` and `lotVersion` is optional (`meta`: missing, `null` or a value).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -85,7 +85,7 @@ pub struct WorldUpdate {
     /// Floor coverings: `[x, z, covering]` per tile that has one (absent: automatic floors).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub floors: Option<Vec<[f64; 3]>>,
-    /// Presentation data carried by the simulation unchanged (see `game/town.ts`).
+    /// Presentation data carried by the simulation unchanged.
     #[serde(
         default,
         deserialize_with = "nullable",
@@ -192,14 +192,14 @@ pub struct WorldStructure {
     /// Floor coverings: `[x, z, covering]` per tile that has one (absent: automatic floors).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub floors: Option<Vec<[f64; 3]>>,
-    /// Presentation data carried by the simulation unchanged (see `game/town.ts`).
+    /// Presentation data carried by the simulation unchanged.
     pub meta: Option<WorldMeta>,
     pub meshes: WorldMeshes,
     /// The town's vendors and shopkeepers (sim-core `staff.rs`), in their snapshot rows' order (after the
     /// residents'): what each looks like (`seed`) and the posts they serve at (stable object ids). Absent: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub staff: Option<Vec<StaffInfo>>,
-    /// The servers as residents for the renderer (rows `sims.length + k`), given their looks by the session (`game/staff.ts`).
+    /// The servers as residents for the renderer (rows `sims.length + k`), given their looks by the session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub staff_sims: Option<Vec<SimInfo>>,
     /// Households' cars (sim-core `cars.rs`), in their snapshot rows' order (`SnapshotLayout.car`): where each
@@ -293,7 +293,7 @@ pub struct JunctionArmInfo {
     pub light: Option<f64>,
 }
 
-/// A junction, as the renderer's pads and markings take it (`render/shared/junctions.ts`).
+/// A junction, as the renderer's pads and markings take it.
 pub type Junction = JunctionInfo;
 
 /// A lane cars pull over on (`WorldStructure.pullOverStreets`): the town's road (`meta.roads`
@@ -356,7 +356,7 @@ pub struct PorchPieceInfo {
     pub rot: f64,
 }
 
-/// A household's car (`WorldStructure.cars`): where it parks (its middle, which way it faces: 0 towards +z) and its look (`shared/cars.ts`: its size is its body's).
+/// A household's car (`WorldStructure.cars`): where it parks (its middle, which way it faces: 0 towards +z) and its look (its size is its body's).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CarInfo {
@@ -366,7 +366,7 @@ pub struct CarInfo {
     pub yaw: f64,
     pub body: f64,
     pub paint: f64,
-    /// How old it is (`shared/cars.ts` `CarAge`: 0 old, 1 used, 2 new; absent: used).
+    /// How old it is (0 old, 1 used, 2 new; absent: used).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub age: Option<f64>,
 }
@@ -383,7 +383,7 @@ pub struct StaffInfo {
 mod tests {
     use super::*;
 
-    // The TS has no test file for these types: a round trip of a small hand-made world.
+    // A round trip of a small hand-made world.
     #[test]
     fn small_world_round_trips() {
         let json = serde_json::json!({

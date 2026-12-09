@@ -1,5 +1,5 @@
 //! `new URL(input, base)` for the game's own addresses, without a browser: the page, the files beside it and what a
-//! manifest names. Used where the TypeScript resolved one address against another or read its parts.
+//! manifest names. Used where the client resolves one address against another or reads its parts.
 //! shortcut: `http:`, `https:` and whole `data:`/`blob:` addresses only, taken as written (nothing is percent-encoded,
 //! a default port stays, a `blob:`'s origin is `null`); use the `url` crate if a pack may ever name a file with a space.
 

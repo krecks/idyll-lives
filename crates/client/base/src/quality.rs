@@ -1,4 +1,4 @@
-//! Graphics presets: a port of web/src/render/quality.ts (W0-020).
+//! Graphics presets.
 
 /// The three graphics presets (Settings > Performance > Graphics).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -8,7 +8,7 @@ pub enum GraphicsPreset {
     High,
 }
 
-/// How the grass is drawn (`QualitySettings.grass`; declared in `render/shared/grass.ts`).
+/// How the grass is drawn (`QualitySettings.grass`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GrassQuality {
     /// Drawn within this distance of the eye (m); the ground carries the lawn past it.
@@ -45,7 +45,7 @@ pub struct OpenWorldQuality {
     pub far: f64,
 }
 
-/// Every knob of a preset. (`webglMsaaSamples` is WebGL2 only and not ported.)
+/// Every knob of a preset.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct QualitySettings {
     /// Size of the sun's shadow map (texels a side).
@@ -264,7 +264,6 @@ pub fn is_graphics_preset(value: &str) -> bool {
 mod tests {
     use super::*;
 
-    // No TS test file: the table is asserted.
     #[test]
     fn presets_table() {
         let (l, m, h) = (

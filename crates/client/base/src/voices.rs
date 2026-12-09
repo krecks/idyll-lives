@@ -1,4 +1,4 @@
-//! Voice presets and a voice per resident: a port of web/src/voice/voices.ts (W0-011).
+//! Voice presets and a voice per resident.
 
 use crate::js;
 use serde::{Deserialize, Serialize};
@@ -384,9 +384,9 @@ mod tests {
         assert_eq!(with_tone(&v, None), v);
     }
 
-    /// Values from `bun -e` over web/src/voice/voices.ts.
+    /// Recorded values.
     #[test]
-    fn golden_from_ts() {
+    fn values_as_recorded() {
         let cases = [
             (
                 1.0,

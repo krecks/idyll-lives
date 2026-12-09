@@ -1,10 +1,10 @@
-//! Renderer data types: a port of web/src/render/types.ts:21-483,928 (W0-019).
+//! Renderer data types.
 
 use crate::js::Record;
 use crate::protocol_build::PartColors;
 use crate::resolution::Resolution;
 
-/// How much higher each storey stands (the house's wall height, `walls.ts` `WALL_HEIGHT`).
+/// How much higher each storey stands (the house's wall height).
 pub const STOREY_HEIGHT: f64 = 2.8;
 
 /// The uses, in their codes' order (homes is 1).
@@ -41,8 +41,8 @@ pub struct ViewRect {
 }
 
 /// How busy the garden birds are at an hour (0..1, by day; they roost at night): most at dawn and in
-/// the early evening, least round midday. What they do (render/shared/birds.ts) and how much they
-/// sing (audio/world.ts) both follow it, so what's seen and heard peak together.
+/// the early evening, least round midday. What they do and how much they
+/// sing both follow it, so what's seen and heard peak together.
 pub fn bird_activity(hour: f64) -> f64 {
     let dawn = libm::exp(-libm::pow((hour - 6.5) / 1.6, 2.0));
     let evening = libm::exp(-libm::pow((hour - 18.0) / 1.4, 2.0));
@@ -54,7 +54,7 @@ pub fn bird_activity(hour: f64) -> f64 {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SeenBird {
     pub id: f64,
-    /// Its song (`audio/kinds.ts` `SPECIES` name).
+    /// Its song (a species name).
     pub song: String,
     pub x: f64,
     pub y: f64,
@@ -81,7 +81,7 @@ pub struct SimStride {
     pub phase: f64,
     /// How fast it goes: cycles a second (while the game runs; paused, it stands still mid-stride).
     pub rate: f64,
-    /// 0 walking, 1 jogging, 2 running (render/shared/characters/actions.ts `GEARS`).
+    /// 0 walking, 1 jogging, 2 running.
     pub gear: f64,
     /// No shoes on (asleep, off to the bath, in swimwear).
     pub bare: bool,
@@ -99,7 +99,7 @@ pub struct CameraPose {
 #[derive(Clone, Debug, PartialEq)]
 pub struct RenderStats {
     pub backend: String,
-    /// The graphics preset it draws with (`render/quality.ts`).
+    /// The graphics preset it draws with.
     pub preset: String,
     pub fps: f64,
     pub frame_ms: f64,
@@ -112,7 +112,7 @@ pub struct RenderStats {
     pub render_width: f64,
     pub render_height: f64,
     pub render_scale: f64,
-    /// The display's refresh rate as measured (Hz), and every how many refreshes a frame is drawn (the frame rate cap; `shared/pacing.ts`).
+    /// The display's refresh rate as measured (Hz), and every how many refreshes a frame is drawn (the frame rate cap).
     pub refresh_hz: f64,
     pub refresh_divisor: f64,
     /// GPU time per frame (ms) while it is measured (`measureGpu`); None: not measured, or the browser can't.
@@ -148,7 +148,7 @@ pub struct OwnerCensus {
     pub cpu_bytes: f64,
 }
 
-/// Where the renderer's bytes are (`Renderer.memoryCensus`, the gameplay benchmark's): what PlayCanvas
+/// Where the renderer's bytes are (`Renderer.memoryCensus`, the gameplay benchmark's): what the renderer
 /// keeps on the CPU of what is on the GPU, the model files' decoded pieces, and the scene's geometry by
 /// owner. Bytes throughout.
 #[derive(Clone, Debug, PartialEq)]
@@ -164,7 +164,7 @@ pub struct MemoryCensus {
     pub owners: Record<OwnerCensus>,
 }
 
-/// GPU memory the renderer holds, bytes (PlayCanvas's own counters, `app.stats.vram`).
+/// GPU memory the renderer holds, bytes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RenderVram {
     /// Textures: the assets' and the render targets' (shadow maps, the mirror, post).
@@ -236,7 +236,7 @@ pub struct PickResult {
     pub item_id: Option<Option<f64>>,
 }
 
-/// How lit surfaces are drawn (`pc/shaders/softLook.ts`): `soft`, the game's painterly shading, or
+/// How lit surfaces are drawn: `soft`, the game's painterly shading, or
 /// `classic`, the PBR shading it replaced. The default is the setting's (classic since 0.8.0).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Shading {
@@ -248,14 +248,14 @@ pub enum Shading {
 /// Settings that can change while a game is running.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LiveRenderOptions {
-    /// Lines of pixels drawn: 720, 1080, 1440 or 2160, at most the screen's own (`shared/resolution.ts`).
+    /// Lines of pixels drawn: 720, 1080, 1440 or 2160, at most the screen's own.
     pub resolution: Resolution,
     pub camera_sensitivity: f64,
     /// Frames per second at most; 0: as many as the display shows.
     pub fps_cap: f64,
     /// Reduce motion (the setting or the system's): decorative movement in the scene stands still.
     pub reduced_motion: Option<bool>,
-    /// How lit surfaces are drawn (`pc/shaders/softLook.ts`): `soft`, the game's painterly shading, or
+    /// How lit surfaces are drawn: `soft`, the game's painterly shading, or
     /// `classic`, the PBR shading it replaced. None: leave the scene's shading as it is.
     pub shading: Option<Shading>,
 }
@@ -291,7 +291,7 @@ pub enum BuildEffectKind {
     Remove,
 }
 
-/// Buy-mode feedback played in the world (see `render/shared/buildFx.ts`).
+/// Buy-mode feedback played in the world.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BuildEffect {
     pub kind: BuildEffectKind,
@@ -306,7 +306,7 @@ pub struct BuildEffect {
     pub y: Option<f64>,
 }
 
-/// An object the player resized (see `render/shared/modelParts.ts` `resizeMaps`): its kind's footprint (tiles) and its own size (m), across and deep before turning, and centimetres taller.
+/// An object the player resized: its kind's footprint (tiles) and its own size (m), across and deep before turning, and centimetres taller.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ObjectResize {
     pub from: [f64; 2],
@@ -648,9 +648,6 @@ pub struct CameraInfo {
     pub beta: [f64; 2],
 }
 
-// not ported: `RendererDebugHooks` is an interface of methods (objectClips, objectMotions, objectPoints, cameraInfo,
-// keepRoof): the renderer's own, with the Renderer interface (:485-925), which is not this unit's.
-
 /// The land brush's cursor (`Renderer.setLandBrush`): two rings draped over the land round town point
 /// (`x`, `z`), `radius` m and (where the brush is at full strength) `inner` m, tinted by what it does.
 #[derive(Clone, Debug, PartialEq)]
@@ -659,7 +656,7 @@ pub struct LandCursor {
     pub z: f64,
     pub radius: f64,
     pub inner: f64,
-    /// What the brush does: step 1's land brushes (`up` to `cover`), step 2's zone brush (a use, `uses.ts`, or `erase`), or `bad` where it can't.
+    /// What the brush does: step 1's land brushes (`up` to `cover`), step 2's zone brush (a use or `erase`), or `bad` where it can't.
     pub tone: LandCursorTone,
 }
 
@@ -689,7 +686,7 @@ mod tests {
         assert!((a - b).abs() < 1e-12, "{a} vs {b}");
     }
 
-    // Goldens: `bun -e` over the TS birdActivity body, for hours 0, 3, 6.5, 10, 13, 16, 18, 21, 24.
+    // Recorded values for hours 0, 3, 6.5, 10, 13, 16, 18, 21, 24.
     #[test]
     fn bird_activity_golden() {
         close(bird_activity(0.0), 0.5000000339949644);

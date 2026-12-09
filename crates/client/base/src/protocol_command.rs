@@ -1,4 +1,4 @@
-//! Wire types: commands, land shaping, routines, goals, plans: a port of web/src/core/protocol.ts:1-272 (W0-007).
+//! Wire types: commands, land shaping, routines, goals, plans.
 
 use crate::household_types::SimSpawn;
 use crate::js::Record;
@@ -627,8 +627,6 @@ mod tests {
         );
         assert_eq!(ran.land.as_ref().unwrap().flow.as_ref().unwrap()[2], "FFF");
     }
-
-    // not ported: shapeLandMeta "tiles coded by encodeTiles decode from the merged land" needs game/land (blankLand, encodeTiles, decodeLand).
 
     #[test]
     fn a_strokes_bridges_replace_its_roads_lists_the_other_roads_the_same_objects() {

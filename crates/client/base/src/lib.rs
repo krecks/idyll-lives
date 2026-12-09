@@ -1,6 +1,4 @@
 //! The client's shared ground: exact maths, wire and content shapes, settings and save rules. No browser code.
-//!
-//! Each module is a 1:1 port of the TypeScript it names (`render-plan/wave0.md` has the rules and the list).
 
 pub mod assets_build;
 pub mod assets_registry;

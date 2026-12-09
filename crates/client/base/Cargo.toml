@@ -6,7 +6,7 @@ version.workspace = true
 license.workspace = true
 
 [features]
-# `testing`: the shipped content and files for the ported tests (each client crate's dev-dependency turns it on).
+# `testing`: the shipped content and files for the tests (each client crate's dev-dependency turns it on).
 test-support = ["dep:content-pack"]
 
 [dependencies]

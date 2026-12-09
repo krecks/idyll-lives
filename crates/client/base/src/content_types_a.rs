@@ -1,4 +1,4 @@
-//! Content shapes: needs, interactions, cooking, items, recipes, objects: a port of web/src/content/content.ts:1-400 (W0-013).
+//! Content shapes: needs, interactions, cooking, items, recipes, objects.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -111,7 +111,7 @@ pub struct Cleans {
     pub outdoors: Option<bool>,
 }
 
-/// One thing an object offers its users (see the TS for every field).
+/// One thing an object offers its users.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct InteractionDef {
@@ -496,7 +496,7 @@ pub enum Approach {
     Around,
     Side,
     Behind,
-    /// Not in the TS union, but the content (sauna cabin) and the sim (`Approach::Door`) use it.
+    /// The content (sauna cabin) and the sim (`Approach::Door`) use it.
     Door,
 }
 

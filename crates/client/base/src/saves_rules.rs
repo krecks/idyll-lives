@@ -1,4 +1,4 @@
-//! Save slots: the rules without the database: a port of web/src/persistence/saves.ts:9-52,98-100,169-296 (W0-023).
+//! Save slots: the rules without the database.
 
 use crate::js;
 use crate::protocol_ui::SaveProblem;
@@ -373,7 +373,6 @@ pub fn pasted_state(text: &str, name: &str, now_ms: f64) -> Result<SaveRecord, S
     })
 }
 
-// not ported: saves.test.ts "openedSave" runs through a fake IndexedDB; its decision is `opened_meta` (tested below).
 #[cfg(test)]
 mod tests {
     use super::*;

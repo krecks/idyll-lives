@@ -1,4 +1,4 @@
-//! Storey rows and object helpers: a port of web/src/core/protocol.ts:1534-1573,1587-1605 (W0-008).
+//! Storey rows and object helpers.
 
 use crate::js;
 use crate::snapshot_layout::SnapshotLayout;
@@ -19,7 +19,7 @@ fn or_zero(v: Option<f64>) -> f64 {
 
 /// The newest thing (highest object id) a resident in `snapshot` uses or walks to, -1 if none. Ids
 /// are never reused (sim-core `next_object_id`), so one above the highest the main thread was sent
-/// is a thing it hasn't heard of yet (`sim.worker.ts` then sends the world at once).
+/// is a thing it hasn't heard of yet (the sim worker then sends the world at once).
 pub fn newest_object_used(snapshot: &[f32], layout: &SnapshotLayout) -> f64 {
     let mut newest = -1.0_f64;
     let count = or_zero(at(snapshot, layout.header.sim_count));
@@ -173,7 +173,7 @@ mod tests {
         assert_eq!(storey_row(&w, -1.0), 10.0);
         assert_eq!(storey_row(&w, 0.0), 0.0);
         assert_eq!(storey_row(&w, 1.0), 20.0);
-        // Goldens from `bun -e` over core/protocol.ts.
+        // Recorded values.
         assert_eq!(
             [35.0, 39.5, -1.0].map(|z| storey_of_row(&w, z)),
             [2.0, 2.0, 0.0]

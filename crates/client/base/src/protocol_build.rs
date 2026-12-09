@@ -1,4 +1,4 @@
-//! Wire types: walls, openings, paint, placements: a port of web/src/core/protocol.ts:274-460,1574-1586 (W0-003).
+//! Wire types: walls, openings, paint, placements.
 
 use crate::household_types::Appearance;
 use crate::js::Record;
@@ -181,7 +181,7 @@ pub struct Opening {
     pub head: Option<f64>,
 }
 
-/// Replaced by transferred buffers in A-03 (kept until then: the wire tests use it).
+/// Meshes as JSON arrays: the wire tests use it (the worker sends transferred buffers).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MeshArrays {
@@ -310,14 +310,13 @@ pub struct SimInfo {
     /// Life stage id (how they look: elders' hair greys).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stage: Option<String>,
-    /// The outfit they changed into at a wardrobe (absent: 0, the creator's; characters/outfit.ts `spareLook`).
+    /// The outfit they changed into at a wardrobe (absent: 0, the creator's).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outfit: Option<f64>,
 }
 
 /// A resident's look as the simulation carries it (it never reads it): a whole look, or, for a resident the town
-/// made, the seed the page draws one from (`game/session.ts` `Seeded`). (protocol.ts types it `Appearance`; the
-/// village's townies come as `{"seed": n}`: A-03's wire review.)
+/// made, the seed the page draws one from. (The village's townies come as `{"seed": n}`.)
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum SimLook {

@@ -1,7 +1,7 @@
-//! Render scale from the chosen resolution: a port of web/src/render/shared/resolution.ts:1-33 (W0-021).
+//! Render scale from the chosen resolution.
 
 // `Resolution` is the union 720 | 1080 | 1440 | 2160; as a number it is an `f64` (a setting that is none of them is
-// still representable, as in the TS test `0.8 as never`).
+// still representable).
 
 /// The resolutions offered: lines of pixels drawn.
 pub const RESOLUTIONS: [f64; 4] = [720.0, 1080.0, 1440.0, 2160.0];
@@ -33,8 +33,6 @@ pub fn render_scale(height: f64, resolution: Resolution) -> f64 {
     };
     (lines / height).min(1.0)
 }
-
-// not ported: `watchPixelRatio` (browser).
 
 #[cfg(test)]
 mod tests {
