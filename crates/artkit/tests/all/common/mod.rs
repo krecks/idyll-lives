@@ -1,5 +1,4 @@
 //! Reading the goldens: lines of words, a float as its bits in hex (8 digits single, 16 double).
-#![allow(dead_code)]
 
 pub mod cypress;
 

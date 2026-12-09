@@ -30,6 +30,7 @@
 //! (`tools/bench/tiers.sh`).
 
 #[path = "sim/common/mod.rs"]
+#[allow(dead_code)] // (The sim tests' helpers: this binary uses a few.)
 mod common;
 
 use std::alloc::{GlobalAlloc, Layout, System};

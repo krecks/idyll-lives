@@ -2,8 +2,6 @@
 //! layouts, laid out like the game's towns (two rows of plots on a street, the north
 //! row turned to face it, a park in the middle) but deterministic.
 
-#![allow(dead_code)]
-
 use serde_json::{Value, json};
 use sim_core::items::ItemAt;
 use sim_core::social::FORMER;

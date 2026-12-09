@@ -1,4 +1,5 @@
 //! The voices without a page (a native build checks and tests the client): nothing speaks.
+// The page build's shape kept whole for its callers, so fields and methods only the page reads go unread here.
 #![allow(dead_code)]
 
 use super::residents::Life;

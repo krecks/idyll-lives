@@ -331,12 +331,10 @@ pub fn road_tiles(roads: &[RoadPlan], w: usize, d: usize) -> Vec<u8> {
     out
 }
 
-/// A road's points, each with the direction along it and its left (x, z turned a quarter: (z, -x)), mitred at bends.
+/// A road's points, each with its left (the direction along it, x, z turned a quarter: (z, -x)), mitred at bends.
 #[derive(Clone, Copy, Debug)]
-#[allow(dead_code)]
 struct Frame {
     p: Pt,
-    t: Pt,
     /// The left, scaled so offset lines keep their distance through a bend.
     n: Pt,
     /// Arc length.
@@ -392,7 +390,6 @@ fn leveled_frames(
                         a.p[0] + (b.p[0] - a.p[0]) * f,
                         a.p[1] + (b.p[1] - a.p[1]) * f,
                     ],
-                    t,
                     n: [t[1], -t[0]],
                     s: a.s + len * f,
                 });
@@ -444,7 +441,6 @@ fn frames_of(road: &RoadPlan) -> Vec<Frame> {
             let k = f64::min(2.0, 1.0 / f64::max(0.5, t[0] * after[0] + t[1] * after[1]));
             Frame {
                 p,
-                t,
                 n: [t[1] * k, -t[0] * k],
                 s,
             }

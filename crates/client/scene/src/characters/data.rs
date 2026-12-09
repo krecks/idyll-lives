@@ -306,8 +306,6 @@ pub struct CharacterSet {
 #[derive(Deserialize)]
 struct IdentityJson {
     first: usize,
-    #[allow(dead_code)]
-    count: usize,
     eyes: Option<BTreeMap<String, BTreeMap<String, Vec<f64>>>>,
 }
 

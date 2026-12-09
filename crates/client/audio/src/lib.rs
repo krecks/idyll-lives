@@ -6,7 +6,6 @@
 //! `sfx` (the interface's blips) and `voices` (the residents' clips); `lifecycle` is the context's rules (unlock,
 //! hide, blur, resume). All of it runs natively: the browser gives it a ring and a stage.
 
-#[allow(dead_code)]
 #[path = "../../audio-engine/src/wire.rs"]
 pub mod wire;
 
