@@ -24,6 +24,8 @@ test-support = []
 content-pack = { path = "../content-pack" }
 serde.workspace = true
 serde_json.workspace = true
+# The enums the client reads and writes too.
+sim-types = { path = "../sim-types" }
 
 [dev-dependencies]
 sim-core = { path = ".", features = ["test-support"] }

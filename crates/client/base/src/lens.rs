@@ -97,9 +97,18 @@ pub const WALL_HALF: f64 = 0.07;
 
 /// Seconds of the sim's real time a real second at each game speed: the ticks a step runs (sim-core
 /// `clock::TICKS_PER_STEP`). Super speed's is its most; the snapshot says what it ran (`playbackRate`).
-pub const PLAYBACK_RATE: [f64; 5] = [0.0, 1.0, 3.0, 10.0, 60.0];
+pub const PLAYBACK_RATE: [f64; 5] = {
+    let t = sim_types::TICKS_PER_STEP;
+    [
+        t[0] as f64,
+        t[1] as f64,
+        t[2] as f64,
+        t[3] as f64,
+        t[4] as f64,
+    ]
+};
 /// Super speed (`clock::SUPER_SPEED`): up to 30×, up to 60× while everyone at home sleeps or is out.
-pub const SUPER_SPEED: f64 = 4.0;
+pub const SUPER_SPEED: f64 = sim_types::SUPER_SPEED as f64;
 
 /// The snapshot header's fields `playback_rate` reads: where the speed is, and where the ticks a step ran, if the layout has it.
 #[derive(Clone, Copy, Debug)]
@@ -163,16 +172,5 @@ mod tests {
         assert_eq!(ease(0.0), 0.0);
         assert_eq!(ease(1.0), 1.0);
         assert!((angle_delta(3.0, -3.0) - (2.0 * PI - 6.0)).abs() < 1e-12);
-    }
-
-    // tickRates "the playback rate is the ticks a step runs at each speed, super speed sim-core's"
-    #[test]
-    fn the_playback_rate_is_sim_cores_ticks_per_step() {
-        assert_eq!(
-            PLAYBACK_RATE,
-            sim_core::clock::TICKS_PER_STEP.map(f64::from)
-        );
-        assert_eq!(SUPER_SPEED, f64::from(sim_core::clock::SUPER_SPEED));
-        assert_eq!(SUPER_SPEED, f64::from(sim_core::clock::MAX_SPEED));
     }
 }

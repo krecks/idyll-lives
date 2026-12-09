@@ -37,54 +37,44 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("sandbox", play::sandbox, (1.98, 0.355, 1.98))
-                .key("model.sandbox")
                 .far_low()
                 .motions(motions(r#"{"uses": {"sandcastle": "castle"}}"#))
                 .paint(&[("frame", "Frame")]),
             Model::new("bikeRack", play::bike_rack, (1.8, 0.832, 0.58))
                 .centre(0.0, -0.07)
-                .key("model.bikeRack")
                 .far_low()
                 .motions(motions(r#"{"uses": {"tuneUp": "wheel_up"}, "loops": {"tuneUp": "wheel_turn"}}"#))
                 .paint(&[("rack", "Rack"), ("bike", "Bike")]),
             Model::new("bicycle", rides::bicycle, (1.839, 1.008, 0.645))
                 .centre(-0.0046, 0.0)
-                .key("model.bicycle")
                 .far_low()
                 .paint(&[("city", "Frame")]),
             Model::new("mountainBike", rides::mountain_bike, (1.832, 0.998, 0.725))
                 .tolerance(0.02)
-                .key("model.mountainBike")
                 .far_low()
                 .paint(&[("mtb", "Frame")]),
             Model::new("roadBike", rides::road_bike, (1.810, 0.961, 0.447))
                 .tolerance(0.02)
-                .key("model.roadBike")
                 .far_low()
                 .paint(&[("road", "Frame")]),
             Model::new("cargoBike", rides::cargo_bike, (2.727, 1.003, 0.644))
                 .tolerance(0.02)
-                .key("model.cargoBike")
                 .far_low()
                 .paint(&[("cargo", "Frame")]),
             Model::new("eBike", rides::e_bike, (1.879, 1.020, 0.624))
                 .centre(-0.0046, 0.0)
                 .tolerance(0.02)
-                .key("model.eBike")
                 .far_low()
                 .paint(&[("ebike", "Frame")]),
             Model::new("bicycleChild", rides::bicycle_child, (0.949, 0.679, 0.573))
                 .centre(-0.0062, 0.0)
-                .key("model.bicycleChild")
                 .far_low()
                 .paint(&[("kid", "Frame")]),
             Model::new("eScooter", rides::e_scooter, (0.952, 1.067, 0.596))
                 .centre(-0.0009, 0.0)
-                .key("model.eScooter")
                 .far_low()
                 .paint(&[("scooter", "Body")]),
             Model::new("raisedBed", garden::raised_bed, (1.861, 0.536, 0.88))
-                .key("model.raisedBed")
                 .far_low()
                 .motions(motions(
                     r#"{"growth": "grow", "uses": {"harvest": {"clip": "harvest", "over": 1}, "tend": {"clip": "rustle", "delay": 0.6, "every": 2.4}}}"#,
@@ -92,29 +82,24 @@ pub fn family() -> Family {
                 .paint(&[("bed", "Bed")]),
             Model::new("shedSmall", garden::shed_small, (1.981, 2.37, 1.913))
                 .centre(0.0, -0.056)
-                .key("model.shedSmall")
                 .far_low()
                 .motions(motions(r#"{"uses": {"potter": "door_open"}}"#))
                 .paint(&[("shed", "Wood"), ("roof", "Roof"), ("shed_door", "Door")]),
             Model::new("greenhouse", greenhouse::greenhouse, (1.805, 2.398, 2.84))
-                .key("model.greenhouse")
                 .far_low()
                 .motions(motions(r#"{"uses": {"tend": "door_open", "harvest": "door_open"}}"#))
                 .paint(&[("gh_frame", "Frame"), ("gh_wall", "Wall")]),
             Model::new("compostBin", garden::compost_bin, (0.84, 0.775, 0.792))
                 .centre(0.0, -0.08)
-                .key("model.compostBin")
                 .far_low()
                 .motions(motions(r#"{"uses": {"compost": "lid_open"}, "hold": 2}"#))
                 .paint(&[("bin", "Bin")]),
             Model::new("rainBarrel", garden::rain_barrel, (0.606, 0.97, 0.686))
                 .centre(0.0, 0.04)
-                .key("model.rainBarrel")
                 .far_low()
                 .paint(&[("barrel", "Barrel")]),
             Model::new("clothesline", line::clothesline, (2.76, 1.805, 0.763))
                 .centre(0.0, 0.031)
-                .key("model.clothesline")
                 .far_low()
                 .motions(motions(
                     r#"{"uses": {"washing": {"clip": "washing", "over": 1}, "takeIn": {"clip": "washing", "over": -1}}, "open": "washing"}"#,
@@ -122,21 +107,17 @@ pub fn family() -> Family {
                 .paint(&[("posts", "Posts"), ("washing", "Washing")]),
             Model::new("firewoodStack", line::firewood_stack, (1.0, 1.095, 0.377))
                 .centre(0.0, -0.238)
-                .key("model.firewoodStack")
                 .far_low()
                 .paint(&[("iron", "Shelter")]),
             Model::new("letterbox", chores::letterbox, (0.3, 1.35, 0.21))
-                .key("model.letterbox")
                 .far_low()
                 .motions(motions(r#"{"uses": {"fetchPost": {"clip": "door_open", "hold": 2.5}}, "open": "post_in"}"#))
                 .paint(&[("mailbox", "Box"), ("mail_post", "Post")]),
             Model::new("hoseReel", chores::hose_reel, (0.571, 0.848, 0.479))
-                .key("model.hoseReel")
                 .far_low()
                 .paint(&[("reel", "Frame"), ("hose", "Hose")]),
             Model::new("lawnMower", chores::lawn_mower, (0.553, 0.992, 1.417))
                 .centre(0.0, 0.2626)
-                .key("model.lawnMower")
                 .far_low()
                 .paint(&[("mower", "Body")]),
         ],
@@ -147,4 +128,5 @@ pub fn family() -> Family {
          washing goes out on the line a line at a time and stays out, the post waits half out of the letterbox's \
          slot and its door swings open to fetch it.",
     )
+    .prefix("model")
 }

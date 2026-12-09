@@ -239,96 +239,77 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("piano", piano::piano, (1.54, 1.48, 0.827))
-                .key("model.piano")
                 .centre(0.0, -0.0435 + piano::PIANO_FORWARD)
                 .motions(json!({"uses": {"play": (after_sitting("fallboard", None))}}))
                 .paint(&[("piano", "Body"), ("piano_trim", "Trim")]),
             Model::new("ukulele", guitars::ukulele, (0.348, 0.841, 0.258))
-                .key("model.ukulele")
                 .centre(0.0, 0.065)
                 .motions(off_stand())
                 .paint(&[("uke", "Body & neck"), ("uke_top", "Top"), ("stand", "Stand")]),
             Model::new("guitarElectric", electric::guitar_electric, (0.46, 1.001, 0.584))
-                .key("model.guitarElectric")
                 .centre(0.0, -0.128)
                 .motions(off_stand())
                 .paint(&[("electric", "Guitar"), ("amp", "Amp")]),
             Model::new("keyboardDigital", keyboard::keyboard_digital, (1.392, 1.047, 0.77))
-                .key("model.keyboardDigital")
                 .centre(0.0, -0.025 + keyboard::KB_FORWARD)
                 .paint(&[("kb_body", "Body"), ("kb_trim", "Trim")]),
             Model::new("drumKit", drum_kit::drum_kit, (1.732, 1.238, 1.165))
-                .key("model.drumKit")
                 .centre(0.05, -0.0175)
                 .motions(json!({"uses": {"drum": (after_sitting("cymbals", Some(0.9))),
                                          "practise": (after_sitting("cymbals", Some(0.9)))}}))
                 .paint(&[("shell", "Shells"), ("chrome", "Hardware")]),
             Model::new("guitarAcoustic", acoustic::guitar_acoustic, (0.4, 1.161, 0.405))
-                .key("model.guitarAcoustic")
                 .centre(0.0, -0.0217)
                 .motions(off_stand())
                 .paint(&[("acoustic", "Body"), ("spruce", "Top"), ("stand", "Stand")]),
             Model::new("chessTable", chess::chess_table, (1.7, 0.92, 0.48))
-                .key("model.chessTable")
                 .motions(json!({"uses": {"chess": (after_sitting("move", None)), "play": (after_sitting("move", None))}}))
                 .paint(&[("table_wood", "Table"), ("chair_wood", "Chair")]),
             Model::new("poolTable", pool::pool_table, (2.5, 0.807, 1.4))
-                .key("model.poolTable")
                 .motions(json!({"uses": {"pool": (pool()), "trickShots": (pool())}}))
                 .paint(&[("pool_frame", "Frame"), ("cloth", "Cloth")]),
             Model::new("foosball", foosball::foosball, (1.42, 0.947, 0.935))
-                .key("model.foosball")
                 .centre(0.0, 0.0375)
                 .motions(json!({"loops": {"foosball": "rods", "practise": "rods"}}))
                 .paint(&[("foos", "Table"), ("foos_trim", "Trim")]),
             Model::new("dartboard", darts::dartboard, (0.62, 0.62, 0.07))
-                .key("model.dartboard")
                 .centre(0.0, -0.393)
                 .on_wall()
                 .motions(json!({"uses": {"darts": "darts"}}))
                 .paint(&[("board", "Board"), ("cabinet", "Cabinet")]),
             Model::new("arcadeCabinet", arcade::arcade_cabinet, (0.672, 1.82, 0.872))
-                .key("model.arcadeCabinet")
                 .centre(0.0, 0.006)
                 .motions(json!({"loops": {"arcade": "joystick"}}))
                 .paint(&[("arcade", "Cabinet"), ("art", "Art")]),
             Model::new("puzzleTable", puzzle::puzzle_table, (0.865, 0.794, 0.891))
-                .key("model.puzzleTable")
                 .centre(0.0025, 0.0155)
                 .motions(json!({"uses": {"jigsaw": (after_sitting("pieces", None))}}))
                 .paint(&[("table_wood", "Table"), ("chair_wood", "Stool")]),
             Model::new("easel", easel::easel, (0.704, 1.747, 0.762))
-                .key("model.easel")
                 .centre(0.0318, -0.0347)
                 .motions(json!({"uses": {"paint": "painting"}}))
                 .paint(&[("easel_wood", "Wood"), ("easel_metal", "Metal")]),
             Model::new("workbench", workbench::workbench, (1.62, 1.69, 0.665))
-                .key("model.workbench")
                 .centre(0.0, -0.0975)
                 .motions(json!({"uses": {"tinker": "vice"}}))
                 .paint(&[("bench_top", "Top"), ("bench_frame", "Frame"), ("pegboard", "Tool board")]),
             Model::new("telescope", telescope::telescope, (0.664, 1.522, 0.912))
-                .key("model.telescope")
                 .centre(0.0, 0.026)
                 .motions(json!({"uses": {"stargaze": "aim"}}))
                 .paint(&[("tube", "Tube"), ("tripod", "Tripod")]),
             Model::new("sewingTable", sewing::sewing_table, (0.9, 1.08, 0.89))
-                .key("model.sewingTable")
                 .centre(0.0, 0.025)
                 .motions(json!({"uses": {"sew": (sew()), "mend": (sew())}}))
                 .paint(&[("sew_table", "Table"), ("sew_legs", "Legs"), ("machine", "Machine")]),
             Model::new("chemistrySet", chemistry::chemistry_set, (0.92, 1.4, 0.5))
-                .key("model.chemistrySet")
                 .centre(0.0, -0.18)
                 .motions(json!({"uses": {"experiment": "bubble"}}))
                 .paint(&[("chem_bench", "Bench"), ("glass", "Glassware")]),
             Model::new("potteryWheel", pottery::pottery_wheel, (0.6, 0.544, 0.88))
-                .key("model.potteryWheel")
                 .centre(0.06, 0.01)
                 .motions(json!({"uses": {"throw": (Json::Arr(vec![after_sitting("clay", None), after_sitting("wheel", Some(0.9))]))}}))
                 .paint(&[("wheel_body", "Wheel"), ("stool", "Stool")]),
             Model::new("craftTable", craft::craft_table, (1.7, 0.904, 0.89))
-                .key("model.craftTable")
                 .centre(0.0, 0.005)
                 .motions(json!({"uses": {"scrapbook": (after_sitting("book_open", None))}}))
                 .paint(&[("craft_top", "Wood"), ("craft_metal", "Metal")]),
@@ -339,4 +320,5 @@ pub fn family() -> Family {
          cymbals and the foosball rods move while played, the darts, the painting, the jigsaw patch, \
          the pot and the liquid grow, and the other hobbies move a part while a resident uses them.",
     )
+    .prefix("model")
 }

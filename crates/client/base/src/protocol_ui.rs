@@ -1,6 +1,7 @@
 //! Wire types: the HUD update (residents, jobs, rooms, funds, socials).
 
 use serde::{Deserialize, Serialize};
+use sim_types::VehicleKind;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -260,13 +261,6 @@ pub struct Trip {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum RideKind {
-    Bike,
-    Scooter,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub enum RideTo {
     Work,
     School,
@@ -278,7 +272,7 @@ pub enum RideTo {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Ride {
-    pub kind: RideKind,
+    pub kind: VehicleKind,
     pub to: RideTo,
 }
 
@@ -682,20 +676,7 @@ pub struct Catalog {
     pub build: BuildPrices,
 }
 
-/// What shaping the land costs (content `build.land`): `earth` a cubic metre raised or lowered by
-/// the brushes, `mountain` one by the peak, range and level tools (volume: sum |dh| x 4 m^2 over the
-/// 2 m samples); the rest a square metre, of water made and of cover planted or cleared.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LandPrices {
-    pub earth: f64,
-    pub mountain: f64,
-    pub water: f64,
-    pub woods: f64,
-    pub meadow: f64,
-    pub fields: f64,
-    pub clear: f64,
-}
+pub use sim_types::LandPrices;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

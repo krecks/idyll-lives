@@ -1,0 +1,12 @@
+[package]
+name = "sim-types"
+description = "The simulation's words the client speaks too: the content's and the wire's enums and the clock's rates both sides use, in one place."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

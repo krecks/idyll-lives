@@ -119,31 +119,25 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("tv", tv::tv, (0.91, 1.07, 0.445))
-                .key("model.tv")
                 .centre(0.0, -0.21)
                 .paint(&[("tv_cabinet", "Body"), ("tv_oak", "Trim")]),
             Model::new("tvWall", tv::tv_wall, (1.24, 0.87, 0.102))
-                .key("model.tvWall")
                 .centre(0.0, -0.379)
                 .on_wall()
                 .paint(&[("wall_frame", "Body"), ("wall_bar", "Trim")]),
             Model::new("tvRetro", tv::tv_retro, (0.816, 0.786, 0.426))
-                .key("model.tvRetro")
                 .centre(0.013, -0.217)
                 .motions(json!({"uses": {"watch": "antenna"}}))
                 .paint(&[("retro_shell", "Body"), ("retro_bezel", "Trim")]),
             Model::new("tvStandLow", bench::tv_stand_low, (1.82, 0.8, 0.464))
-                .key("model.tvStandLow")
                 .centre(0.0, -0.198)
                 .motions(json!({"uses": {"watch": "tv_up"}}))
                 .paint(&[("bench", "Bench"), ("bench_tv", "TV")]),
             Model::new("homeCinema", cinema::home_cinema, (1.88, 1.65, 0.448))
-                .key("model.homeCinema")
                 .centre(0.0, -0.206)
                 .motions(json!({"uses": {"watch": "screen_down", "film": "screen_down"}}))
                 .paint(&[("cinema_unit", "Body"), ("cinema_oak", "Trim")]),
             Model::new("stereo", stereo::stereo, (0.92, 0.84, 0.42))
-                .key("model.stereo")
                 .centre(0.0, -0.22)
                 // while the music plays the record turns (a loop) and the woofers pulse (`every` a hair under their beat)
                 .motions(json!({"uses": {"listen": {"clip": "pulse", "every": 0.45},
@@ -151,7 +145,6 @@ pub fn family() -> Family {
                                 "loops": {"listen": "record", "dance": "record"}}))
                 .paint(&[("stereo_wood", "Body"), ("stereo_dark", "Trim")]),
             Model::new("boombox", stereo::boombox, (0.6, 0.765, 0.44))
-                .key("model.boombox")
                 .motions(json!({"uses": {"listen": "cassette"}, "hold": 1.2}))
                 .paint(&[("boombox_body", "Body"), ("boombox_trim", "Trim")]),
             Model::new(
@@ -159,7 +152,6 @@ pub fn family() -> Family {
                 fireplace::fireplace_electric,
                 (1.76, 1.31, 0.92),
             )
-            .key("model.fireplaceElectric")
             .centre(0.0, 0.03)
             .motions(json!({"uses": {"relax": "flames"}, "burn": "burn"}))
             .paint(&[("surround", "Surround"), ("firebox", "Firebox")]),
@@ -168,4 +160,5 @@ pub fn family() -> Family {
          stereo, the boombox and the electric fireplace. The materials map onto the game's finishes so a model costs \
          one draw call per finish group.",
     )
+    .prefix("model")
 }

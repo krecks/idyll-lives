@@ -359,22 +359,10 @@ pub(super) const FIELDS: [SimField; 17] = [
 ];
 /// sim-core's rates (`TICKS_PER_SECOND`, `TICKS_PER_MINUTE`, `DRIVE_SCALE`).
 pub(super) fn tick_rates() -> (f64, f64, f64) {
-    let src = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sim-core/src/lib.rs"),
-    )
-    .unwrap();
-    let c = |name: &str| -> f64 {
-        let at = src
-            .find(&format!("const {name}:"))
-            .unwrap_or_else(|| panic!("{name}"));
-        let line = &src[at..];
-        let v = &line[line.find('=').unwrap() + 1..line.find(';').unwrap()];
-        v.trim().replace('_', "").parse().unwrap()
-    };
     (
-        c("TICKS_PER_SECOND"),
-        c("TICKS_PER_MINUTE"),
-        c("DRIVE_SCALE"),
+        sim_types::TICKS_PER_SECOND as f64,
+        sim_types::TICKS_PER_MINUTE as f64,
+        sim_types::DRIVE_SCALE as f64,
     )
 }
 

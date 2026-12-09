@@ -333,7 +333,7 @@ pub fn name_labels(meta: Option<&WorldMeta>) -> Vec<NameLabel> {
         }
     }
     for (i, a) in meta.areas.iter().flatten().enumerate() {
-        if a.kind != client_base::protocol_town::TownAreaKind::Hamlet && i != 0 {
+        if a.kind != client_base::protocol_town::AreaKind::Hamlet && i != 0 {
             continue;
         }
         let centre = meta.centre.iter().flatten().find(|c| c.area == i as f64);

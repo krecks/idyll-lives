@@ -14,9 +14,9 @@ use client_base::assets_types::MaterialEntry;
 use client_base::lens::WALL_HEIGHT;
 use client_base::protocol_build::Axis;
 use client_base::render_types::{
-    BuildEffect, BuildEffectKind, EdgeAxis, EdgePreview, EdgePreviewKind, GaragePreview,
-    GhostFront, LandCursor, LandCursorTone, PaintPreviewFace, PlacementGhost, PorchPreview,
-    ResizeHandle, RoomOverlayTile, ViewRect, WallMode,
+    BuildEffect, BuildEffectKind, EdgeAxis, EdgeKind, EdgePreview, GaragePreview, GhostFront,
+    LandCursor, LandCursorTone, PaintPreviewFace, PlacementGhost, PorchPreview, ResizeHandle,
+    RoomOverlayTile, ViewRect, WallMode,
 };
 use client_base::storeys::{storey_of_row, storey_row};
 use client_game::bridge::World;
@@ -565,17 +565,17 @@ impl BuildMode {
                 self.calls
                     .push(json!(["setHoverTile", { "x": centre[0], "z": centre[1] }]));
             }
-            "walls" => self.edges(gpu, lot, run(EdgePreviewKind::Wall), true),
+            "walls" => self.edges(gpu, lot, run(EdgeKind::Wall), true),
             "door" => self.edges(
                 gpu,
                 lot,
-                vec![edge(EdgeAxis::H, first.0, first.1, EdgePreviewKind::Door)],
+                vec![edge(EdgeAxis::H, first.0, first.1, EdgeKind::Door)],
                 true,
             ),
             "invalid" => {
-                let mut e = run(EdgePreviewKind::Wall);
-                e[1].kind = EdgePreviewKind::Window;
-                e.push(edge(EdgeAxis::H, first.0, first.1, EdgePreviewKind::Open));
+                let mut e = run(EdgeKind::Wall);
+                e[1].kind = EdgeKind::Window;
+                e.push(edge(EdgeAxis::H, first.0, first.1, EdgeKind::Open));
                 self.edges(gpu, lot, e, false);
             }
             "paint" | "paint-cover" => {
@@ -1055,12 +1055,12 @@ fn edge_json(e: &EdgePreview) -> Value {
         EdgeAxis::Dn => "dn",
     };
     let kind = match e.kind {
-        EdgePreviewKind::Wall => "wall",
-        EdgePreviewKind::Door => "door",
-        EdgePreviewKind::Window => "window",
-        EdgePreviewKind::Open => "open",
-        EdgePreviewKind::Fence => "fence",
-        EdgePreviewKind::Gate => "gate",
+        EdgeKind::Wall => "wall",
+        EdgeKind::Door => "door",
+        EdgeKind::Window => "window",
+        EdgeKind::Open => "open",
+        EdgeKind::Fence => "fence",
+        EdgeKind::Gate => "gate",
     };
     json!({ "axis": axis, "x": e.x, "z": e.z, "kind": kind })
 }

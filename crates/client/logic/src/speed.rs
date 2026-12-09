@@ -16,7 +16,7 @@ pub enum SpeedHold {
 /// Super speed (sim-core `clock::SUPER_SPEED`): as fast as the machine goes, up to 30x, and up to 60x while
 /// the household is all asleep or out. With the setting the simulation goes to it on its own as the household
 /// falls quiet, and back to the speed before it as that ends; picked by the player, it stays.
-pub const SUPER_SPEED: f64 = 4.0;
+pub use client_base::lens::SUPER_SPEED;
 /// How long after a speed is sent the simulation's views may still be from before it (ms).
 const SETTLE_MS: f64 = 300.0;
 
@@ -311,23 +311,5 @@ mod tests {
         // Pausing at super speed resumes at it.
         s.choose(0.0, T + 1000.0);
         assert_eq!(s.last, 4.0);
-    }
-
-    /// tickRates: super speed is sim-core's `clock::SUPER_SPEED`, and its `MAX_SPEED`.
-    #[test]
-    fn super_speed_is_sim_cores() {
-        let clock = include_str!("../../../sim-core/src/clock.rs");
-        let constant = |name: &str| -> f64 {
-            let at = clock.find(&format!("pub const {name}: ")).expect(name);
-            let line = clock[at..].lines().next().unwrap();
-            line.split("= ")
-                .nth(1)
-                .unwrap()
-                .trim_end_matches(';')
-                .parse()
-                .unwrap()
-        };
-        assert_eq!(SUPER_SPEED, constant("SUPER_SPEED"));
-        assert_eq!(SUPER_SPEED, constant("MAX_SPEED"));
     }
 }

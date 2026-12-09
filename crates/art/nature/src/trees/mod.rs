@@ -50,8 +50,8 @@ pub fn family() -> Family {
         base(),
         vec![
             tree(Model::new("oak", oak::oak, (5.488, 7.473, 5.23)).key("model.tree")),
-            tree(Model::new("maple", maple::maple, (4.983, 7.312, 5.335)).key("model.tree.maple")),
-            tree(Model::new("birch", birch::birch, (3.446, 8.184, 3.293)).key("model.tree.birch")),
+            tree(Model::new("maple", maple::maple, (4.983, 7.312, 5.335))),
+            tree(Model::new("birch", birch::birch, (3.446, 8.184, 3.293))),
             tree(
                 Model::new("cherry", cherry::cherry, (5.251, 5.454, 5.14))
                     .key("model.tree.blossom"),
@@ -73,16 +73,14 @@ pub fn family() -> Family {
                     japanese_maple::japanese_maple,
                     (3.723, 4.153, 3.828),
                 )
-                .key("model.tree.japaneseMaple")
                 .motions(json!({"uses": {"shape": "trim"}})),
             ),
             tree(
                 Model::new("magnolia", magnolia::magnolia, (4.1, 5.076, 3.756))
-                    .key("model.tree.magnolia")
                     .palette(magnolia::petals(&base())),
             ),
             tree(
-                Model::new("willow", willow::willow, (4.947, 6.1, 5.052)).key("model.tree.willow"),
+                Model::new("willow", willow::willow, (4.947, 6.1, 5.052)),
             ),
             conifer(Model::new("pine", pine::pine, (6.031, 9.2, 6.054)).key("model.pine")),
             conifer(Model::new("spruce", spruce::spruce, (5.188, 10.5, 5.154)).key("model.spruce")),
@@ -103,4 +101,5 @@ pub fn family() -> Family {
          follows the tree's ripeness (picked bare, the lemons all go), the Japanese maple's stray sprigs while it is \
          shaped.",
     )
+    .prefix("model.tree")
 }

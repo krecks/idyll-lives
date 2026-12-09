@@ -23,7 +23,6 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("mirror", mirrors::mirror, (0.80, 1.856, 0.56))
-                .key("model.mirror")
                 .paint(&[("frame", "Frame")]),
             // its own size: the pouf it carries stands out in front of the kneehole (0.86 m is the table's own depth)
             Model::new(
@@ -31,7 +30,6 @@ pub fn family() -> Family {
                 dressing_table::dressing_table,
                 (0.86, 1.533, 0.418),
             )
-            .key("model.dressingTable")
             .centre(0.0, -0.003)
             // getReady (the `wash` tag) slides the right drawer out to the seat, and back after a while
             .motions(motions(&format!(
@@ -40,12 +38,10 @@ pub fn family() -> Family {
             )))
             .paint(&[("table", "Table"), ("table_frame", "Frame")]),
             Model::new("mirrorWall", mirrors::mirror_wall, (0.62, 0.97, 0.09))
-                .key("model.mirrorWall")
                 .centre(0.0, -0.385)
                 .on_wall()
                 .paint(&[("wall_frame", "Frame")]),
             Model::new("mirrorFloor", mirrors::mirror_floor, (0.56, 1.78, 0.45))
-                .key("model.mirrorFloor")
                 .centre(0.0, -0.155)
                 .paint(&[("stand", "Frame")]),
         ],
@@ -54,4 +50,5 @@ pub fn family() -> Family {
          Each mirror's glass maps to a `mirror` material, so the game reflects the room in it live. The dressing \
          table slides its drawer out (`drawer_open`) while a resident gets ready.",
     )
+    .prefix("model")
 }

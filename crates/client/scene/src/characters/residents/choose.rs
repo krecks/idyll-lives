@@ -190,7 +190,7 @@ impl<V: ResidentView> Characters<V> {
             rig.use_def.clear();
             hands = HANDS.grip;
             fade = crate::char_vehicles::MOUNT_SECONDS;
-            if m.kind == crate::char_vehicles::MountKind::Bike {
+            if m.kind == crate::char_vehicles::VehicleKind::Bike {
                 let sp = self
                     .sit_pelvis
                     .get(&rig.body.name)

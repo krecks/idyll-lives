@@ -33,7 +33,6 @@ pub fn family() -> Family {
                 sleep::snoozecloud_bed,
                 (1.86, 1.292, 1.86),
             )
-            .key("model.lazy.snoozecloudBed")
             .motions(json!({"uses": {"sleepIn": "head_up"}, "hold": 2}))
             .paint(&[
                 ("body", "Body"),
@@ -41,29 +40,24 @@ pub fn family() -> Family {
                 ("throw", "Throw"),
             ]),
             Model::new("napPod", sleep::nap_pod, (0.918, 1.539, 0.908))
-                .key("model.lazy.napPod")
                 .centre(0.0, 0.0243)
                 .motions(json!({"uses": {"powerNap": "hood", "curlUp": "hood"}}))
                 .paint(&[("shell", "Body"), ("seat", "Upholstery"), ("hood", "Hood")]),
             Model::new("quiltTable", table::quilt_table, (1.82, 0.673, 0.56))
-                .key("model.lazy.quiltTable")
                 .centre(0.0, 0.0343)
                 .motions(json!({"uses": {"tuckIn": "quilt", "doze": "quilt"}}))
                 .paint(&[("oak", "Body"), ("quilt", "Upholstery"), ("pouf", "Poufs")]),
             Model::new("deliveryLocker", home::delivery_locker, (0.86, 1.96, 0.467))
-                .key("model.lazy.deliveryLocker")
                 .centre(0.0, -0.025)
                 .motions(
                     json!({"uses": {"takeout": "door_open", "noodles": "door_open"}, "hold": 2}),
                 )
                 .paint(&[("locker", "Body"), ("door", "Doors"), ("accent", "Trim")]),
             Model::new("vibePlate", home::vibe_plate, (0.67, 1.255, 0.771))
-                .key("model.lazy.vibePlate")
                 .centre(0.02, 0.0193)
                 .motions(json!({"loops": {"shake": "shake"}}))
                 .paint(&[("plate", "Body"), ("lime", "Trim"), ("pad", "Deck")]),
             Model::new("smartHub", table::smart_hub, (0.6, 0.806, 0.44))
-                .key("model.lazy.smartHub")
                 .centre(0.0, -0.009)
                 .motions(json!({"uses": {"program": "screen_up", "story": "screen_up"}}))
                 .paint(&[("wood", "Body"), ("speaker", "Speaker")]),
@@ -73,4 +67,5 @@ pub fn family() -> Family {
          it is used: the bed's head rises, the pod's hood swings over, the quilt lifts, a locker door opens, the plate \
          shakes and the tablet tilts up.",
     )
+    .prefix("model.lazy")
 }

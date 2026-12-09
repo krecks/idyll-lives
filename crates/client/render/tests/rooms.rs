@@ -5,7 +5,7 @@
 //! The libraries are assembled as `build.rs` does (each include once) with test entry points after them; the frame
 //! block, the room mask and the rooms' rows are the renderer's own (`rooms.rs`).
 
-use client_base::protocol_build::{DiagonalAxis, DiagonalWall, OpeningKind};
+use client_base::protocol_build::{DiagDir, DiagonalWall, OpeningKind};
 use client_base::render_types::WallMode;
 use client_render::device::{Gpu, Hooks, wgpu};
 use client_render::rooms::{
@@ -491,7 +491,7 @@ fn the_hole_and_the_dig_drop_what_they_cover() {
     assert_eq!(out[0][0], 0.0, "not dug while off");
 }
 
-fn diagonal(axis: DiagonalAxis, x: f64, z: f64, rooms: [f64; 2]) -> DiagonalWall {
+fn diagonal(axis: DiagDir, x: f64, z: f64, rooms: [f64; 2]) -> DiagonalWall {
     DiagonalWall {
         axis,
         x,
@@ -528,8 +528,8 @@ fn lot_mask() -> client_render::rooms::RoomMask {
         }
     }
     let diags = [
-        diagonal(DiagonalAxis::Dp, 11.0, 22.0, [5.0, 8.0]),
-        diagonal(DiagonalAxis::Dn, 14.0, 23.0, [8.0, 5.0]),
+        diagonal(DiagDir::Dp, 11.0, 22.0, [5.0, 8.0]),
+        diagonal(DiagDir::Dn, 14.0, 23.0, [8.0, 5.0]),
     ];
     // (The second storey's rows are 4 on in this world, drawn over the first: the mask's storeys.)
     let (m, ids) = mark_rooms((w, d), &world, &diags, [10, 20, 6, 4], 0, &[0, 4]);

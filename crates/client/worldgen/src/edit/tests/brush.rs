@@ -7,7 +7,7 @@ use crate::macro_::SHORE_GAP;
 use crate::open_draft::OpenWorldDraft;
 use crate::roads::nearest;
 use crate::uses::{USE_CELL, UseKind, unpack_uses, use_at, use_code};
-use client_base::protocol_town::{RoadEnd, RoadKind, TownArea, TownAreaKind};
+use client_base::protocol_town::{AreaKind, RoadEnd, RoadKind, TownArea};
 
 const W: usize = 128;
 const D: usize = 96;
@@ -47,7 +47,7 @@ fn world() -> NeighbourhoodDraft {
         open: Some(OpenWorldDraft {
             areas: vec![TownArea {
                 name: "Brushton".into(),
-                kind: TownAreaKind::Hamlet,
+                kind: AreaKind::Hamlet,
                 x: 10.0,
                 z: 10.0,
                 w: 100.0,

@@ -40,62 +40,50 @@ pub fn family() -> Family {
             SF.palette(),
             vec![
                 mine(Model::new("streetLamp", lamps::street_lamp, (0.657, 4.24, 0.467))
-                    .key("model.streetLamp")
                     .far_ratio(FAR)
                     .paint(&[("body", "Lamp post")])),
                 mine(Model::new("trafficLight", lamps::traffic_light, (0.52, 3.095, 0.56))
-                    .key("model.trafficLight")
                     .centre(0.0, 0.15)
                     .far_low()
                     .code()),
                 mine(Model::new("motorwaySign", motorway::motorway_sign, (3.0, 3.9, 0.32))
-                    .key("model.motorwaySign")
                     .centre(0.0, -0.125)
                     .far_ratio(FAR)
                     .code()),
                 mine(Model::new("parkBench", seats::park_bench, (2.5, 0.907, 0.572))
-                    .key("model.parkBench")
                     .centre(0.0, -0.036)
                     .far_ratio(FAR)
                     .paint(&[("body", "Frame")])),
                 mine(Model::new("drinkingFountain", fountains::drinking_fountain, (0.56, 1.093, 0.56))
-                    .key("model.drinkingFountain")
                     .far(fountains::drinking_fountain_far)
                     .motions(motions(r#"{"uses": {"drink": "water_on"}}"#))
                     .paint(&[("body", "Pillar")])),
                 mine(Model::new("litterBin", boxes::litter_bin, (0.474, 0.97, 0.582))
-                    .key("model.litterBin")
                     .centre(0.0, -0.034)
                     .far_ratio(FAR)
                     .paint(&[("body", "Bin")])),
                 mine(Model::new("busStop", seats::bus_stop, (2.98, 2.89, 1.205))
-                    .key("model.busStop")
                     .far_ratio(FAR)
                     .paint(&[("body", "Frame")])),
                 mine(Model::new("postBox", boxes::post_box, (0.5, 1.529, 0.524))
-                    .key("model.postBox")
                     .far_ratio(FAR)
                     .motions(motions(r#"{"uses": {"post": "flap"}, "hold": 1}"#))
                     .paint(&[("body", "Box")])),
                 mine(Model::new("noticeBoard", boxes::notice_board, (1.02, 2.065, 0.347))
-                    .key("model.noticeBoard")
                     .centre(0.0, -0.05)
                     .far_ratio(FAR)
                     .paint(&[("body", "Frame")])),
                 mine(Model::new("phoneBooth", phone::phone_booth, (0.952, 2.7, 0.952))
-                    .key("model.phoneBooth")
                     .far_ratio(FAR)
                     .motions(motions(
                         r#"{"uses": {"call": {"clip": "door_open", "delay": 0.3, "hold": 2.4, "out": 1.6}}}"#,
                     ))
                     .paint(&[("body", "Kiosk")])),
                 mine(Model::new("fountainTown", fountains::fountain_town, (2.96, 2.473, 2.94))
-                    .key("model.fountainTown")
                     .far(fountains::fountain_town_far)
                     .motions(motions(r#"{"idle": "water_run"}"#))
                     .paint(&[("body", "Stone")])),
                 mine(Model::new("townStatue", statue::town_statue, (1.8, 3.39, 1.8))
-                    .key("model.townStatue")
                     .far(statue::town_statue_far)
                     .paint(&[("body", "Statue")])),
             ],
@@ -110,4 +98,5 @@ pub fn family() -> Family {
              `post` (`flap`), the phone box's door opens for `call` (`door_open`) and the town fountain's water \
              runs near the camera (`water_run`, ambient).",
     )
+    .prefix("model")
 }

@@ -2,7 +2,7 @@
 //! click on it does; which of them are up at a zoom (`places_in_view`, `nearest_few`) and how they rank.
 
 use super::places::{HomeForSale, NameLabel, open_state, open_text};
-use client_base::protocol_town::{HouseholdInfo, PlotInfo, TownArea, TownAreaKind, TownPlace};
+use client_base::protocol_town::{AreaKind, HouseholdInfo, PlotInfo, TownArea, TownPlace};
 use client_base::protocol_ui::{RelationshipView, SimView};
 use client_logic::format::{friend_label, kin_label, romance_label};
 use client_logic::place::{Lots, PlaceHousehold, lot_in_sentence, plot_info, way_text};
@@ -393,14 +393,12 @@ pub fn place_tags(w: &TagWorld, yours: &[(f64, String)]) -> Vec<TownTag> {
             let state = open_state(p.hours.as_ref(), w.minute, w.weekday);
             let times = w.places.iter().filter(|q| q.name == p.name).count();
             let area = w.areas.get(p.area as usize);
-            let hamlet = if p.area > 0.0
-                && times > 1
-                && area.is_some_and(|a| a.kind == TownAreaKind::Hamlet)
-            {
-                area.map_or(String::new(), |a| a.name.clone())
-            } else {
-                String::new()
-            };
+            let hamlet =
+                if p.area > 0.0 && times > 1 && area.is_some_and(|a| a.kind == AreaKind::Hamlet) {
+                    area.map_or(String::new(), |a| a.name.clone())
+                } else {
+                    String::new()
+                };
             let mut parts = vec![hamlet, open_text(state, w.weekday, w.time, w.days)];
             if !there[i].is_empty() {
                 let more = if there[i].len() > 3 {

@@ -27,7 +27,7 @@ use client_base::js;
 use client_base::noise::{between, clamp01, fbm, forkable, mulberry32};
 use client_base::pmath;
 use client_base::protocol_town::{
-    CarPark, Hills, ParkingBay, RoadCrossing, RoadEnd, RoadKind, RoadPlan, TownArea, TownAreaKind,
+    AreaKind, CarPark, Hills, ParkingBay, RoadCrossing, RoadEnd, RoadKind, RoadPlan, TownArea,
     TownSize, WaterSide, WorldSize, WorldZone, ZoneKind as WorldZoneKind,
 };
 use client_base::road_kinds::is_separated;
@@ -3027,7 +3027,7 @@ pub fn generate_from_spec(
         .iter()
         .map(|p| TownArea {
             name: p.name.clone(),
-            kind: TownAreaKind::Hamlet,
+            kind: AreaKind::Hamlet,
             x: p.rect.x,
             z: p.rect.z,
             w: p.rect.w,

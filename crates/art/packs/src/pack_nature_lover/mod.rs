@@ -38,38 +38,31 @@ pub fn family() -> Family {
         vec![
             Model::new("veggieBed", bed::veggie_bed, (1.87, 1.3, 0.91))
                 .centre(0.0, 0.025)
-                .key("model.natureLover.veggieBed")
                 .motions(json!({
                     "uses": {"pickSnack": {"clip": "harvest", "over": 1}, "tendVeggies": {"clip": "rustle", "delay": 0.6, "every": 2.4}},
                     "growth": "grow"
                 }))
                 .paint(&[("cedar", "Wood"), ("cedar_dark", "Posts & rails")]),
             Model::new("pottingBench", bench::potting_bench, (1.76, 1.74, 0.6))
-                .key("model.natureLover.pottingBench")
                 .centre(0.0, -0.13)
                 .motions(json!({"uses": {"potSeedlings": "seedling", "tieBouquet": "bouquet"}}))
                 .paint(&[("bench", "Wood"), ("sage", "Frame")]),
             Model::new("birdFeeder", feeder::bird_feeder, (0.705, 1.783, 0.679))
-                .key("model.natureLover.birdFeeder")
                 .centre(0.01, -0.05)
                 .motions(json!({"uses": {"birdwatch": "bird"}}))
                 .paint(&[("cedar", "Wood"), ("roof", "Roof")]),
             Model::new("gardenHammock", hammock::garden_hammock, (2.88, 1.19, 0.68))
-                .key("model.natureLover.gardenHammock")
                 .motions(json!({"loops": {"swing": "sway", "doze": "sway"}, "ride": "sway"}))
                 .paint(&[("cedar_wood", "Wood"), ("canvas", "Fabric"), ("stripe", "Stripes")]),
             Model::new("cedarShower", shower::cedar_shower, (0.9, 2.082, 0.882))
-                .key("model.natureLover.cedarShower")
                 .centre(0.0, 0.011)
                 .motions(json!({"uses": {"rinse": "water_on"}}))
                 .paint(&[("cedar_wood", "Wood"), ("copper", "Copper")]),
             Model::new("mossTerrarium", terrarium::moss_terrarium, (0.4, 1.174, 0.4))
-                .key("model.natureLover.mossTerrarium")
                 .centre(0.03, 0.049)
                 .motions(json!({"uses": {"mist": "lid_open"}}))
                 .paint(&[("walnut", "Wood")]),
             Model::new("glasshouse", glasshouse::glasshouse, (1.887, 2.481, 1.86))
-                .key("model.natureLover.glasshouse")
                 // the door lets the resident in and shuts behind them (`hold`), and opens again to let them out
                 // (`out`); the vent stays open while they're in
                 .motions(json!({"uses": {
@@ -84,4 +77,5 @@ pub fn family() -> Family {
          the veggie bed (whose crop follows its growth stage), a seedling comes up, a bird lands, the \
          hammock sways, the shower runs, the cloche lifts and the glasshouse's door and vent open.",
     )
+    .prefix("model.natureLover")
 }

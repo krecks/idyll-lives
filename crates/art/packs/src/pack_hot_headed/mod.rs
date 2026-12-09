@@ -33,18 +33,15 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("heavyBag", bag::heavy_bag, (0.722, 2.002, 0.766))
-                .key("model.hotHeaded.heavyBag")
                 .centre(0.0, 0.0)
                 .motions(json!({"loops": {"pound": "swing"}}))
                 .paint(&[("bag", "Body")]),
             Model::new("smashBin", bag::smash_bin, (0.854, 0.643, 0.876))
-                .key("model.hotHeaded.smashBin")
                 .centre(0.003, 0.008)
                 // the lid stands open while plates are thrown in, and shuts when they're done (2026-10-21: after 1 s)
                 .motions(json!({"uses": {"smash": "lid_open"}}))
                 .paint(&[("crate", "Body")]),
             Model::new("thunderDrums", drums::thunder_drums, (1.89, 1.279, 0.9))
-                .key("model.hotHeaded.thunderDrums")
                 .centre(0.005, 0.02)
                 .motions(json!({"loops": {"drum": "cymbals"}}))
                 .paint(&[("shell", "Body")]),
@@ -54,16 +51,13 @@ pub fn family() -> Family {
                 (0.86, 0.236, 0.86),
             )
             .centre(0.0, 0.02)
-            .key("model.hotHeaded.coolDownCushion")
             .motions(json!({"uses": {"countToTen": "sink_in", "breathe": "sink_in"}}))
             .paint(&[("zafu", "Body")]),
             Model::new("grudgeJournal", calm::grudge_journal, (0.84, 1.003, 0.677))
-                .key("model.hotHeaded.grudgeJournal")
                 .centre(0.0, 0.111)
                 .motions(json!({"uses": {"writeItOut": "drawer_open"}}))
                 .paint(&[("body", "Body")]),
             Model::new("coldPlunge", calm::cold_plunge, (0.86, 0.86, 1.39))
-                .key("model.hotHeaded.coldPlunge")
                 .centre(0.0, -0.23)
                 .motions(json!({"uses": {"plunge": "cover_off"}}))
                 .paint(&[("cedar", "Body")]),
@@ -74,4 +68,5 @@ pub fn family() -> Family {
          while the kit is played, the zafu sinks, the desk drawer slides out and the plunge tub's slatted cover \
          rolls back.",
     )
+    .prefix("model.hotHeaded")
 }

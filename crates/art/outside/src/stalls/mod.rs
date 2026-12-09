@@ -33,7 +33,6 @@ pub fn family() -> Family {
                 ice_cream::ice_cream_cart,
                 (1.729, 2.355, 0.966),
             )
-            .key("model.iceCreamCart")
             .centre(-0.0235, 0.0023)
             // the seller slides the freezer's lid open to scoop (the game's `sell` clip: 1.5-2.1 s in)
             .motions(motions(
@@ -46,7 +45,6 @@ pub fn family() -> Family {
                 ("stripe", "Bands"),
             ]),
             Model::new("hotDogStand", hot_dog::hot_dog_stand, (1.577, 2.387, 0.981))
-                .key("model.hotDogStand")
                 .centre(-0.0915, 0.0033)
                 // the vendor lifts the hot plate's lid for a sausage
                 .motions(motions(
@@ -55,19 +53,16 @@ pub fn family() -> Family {
                 .far_ratio(FAR)
                 .paint(&[("stand", "Body"), ("awning", "Awning")]),
             Model::new("vendingSnack", machines::vending_snack, (0.9, 1.88, 0.748))
-                .key("model.vendingSnack")
                 .centre(0.0, -0.056)
                 .motions(motions(r#"{"uses": {"snack": "drop"}}"#))
                 .far_ratio(FAR)
                 .paint(&[("snack_red", "Body")]),
             Model::new("vendingDrink", drink::vending_drink, (0.9, 1.88, 0.785))
-                .key("model.vendingDrink")
                 .centre(0.0, -0.0375)
                 .motions(motions(r#"{"uses": {"drink": "drop"}}"#))
                 .far_ratio(FAR)
                 .paint(&[("drink_blue", "Body")]),
             Model::new("marketStall", market::market_stall, (1.841, 2.148, 0.983))
-                .key("model.marketStall")
                 .centre(0.0005, 0.02)
                 .far_ratio(FAR)
                 .paint(&[("timber", "Body"), ("awning_green", "Awning")]),
@@ -78,4 +73,5 @@ pub fn family() -> Family {
          (`lid_open`); a snack and a can drop to the machines' trays (`drop`). Each has a far version for the town \
          overview.",
     )
+    .prefix("model")
 }

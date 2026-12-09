@@ -33,7 +33,6 @@ pub fn family() -> Family {
         S.palette(),
         vec![
             Model::new("fireEngine", engine::fire_engine, (2.51, 3.17, 5.843))
-                .key("model.fireEngine")
                 .far_low()
                 .paint(&[
                     ("body", "Paint"),
@@ -43,53 +42,43 @@ pub fn family() -> Family {
                 ])
                 .palette(engine::ENGINE.palette()),
             Model::new("carLift", lift::car_lift, (2.94, 2.75, 3.98))
-                .key("model.carLift")
                 .far_low()
                 .paint(&[("body", "Lift"), ("car", "Car"), ("alloy", "Wheels")])
                 .palette(lift::LIFT.palette()),
             Model::new("printingPress", press::printing_press, (1.72, 1.51, 1.864))
-                .key("model.printingPress")
                 .motions(motions(r#"{"loops": {"watch": "rollers"}}"#))
                 .paint(&[("body", "Press")])
                 .palette(press::palette()),
             Model::new("firePole", station::fire_pole, (0.84, 2.8, 0.84))
-                .key("model.firePole")
                 .paint(&[("body", "Pole"), ("mat", "Mat")])
                 .palette(station::POLE.palette()),
             Model::new("hoseRack", station::hose_rack, (0.88, 0.786, 0.3))
-                .key("model.hoseRack")
                 .centre(0.0, -0.28)
                 .on_wall()
                 .paint(&[("body", "Rack"), ("hose", "Hose"), ("hose2", "Second hose")])
                 .palette(station::HOSE.palette()),
             Model::new("serverRack", server::server_rack, (0.6, 2.003, 0.889))
-                .key("model.serverRack")
                 .centre(0.0, 0.0145)
                 .motions(motions(r#"{"idle": "blink"}"#))
                 .paint(&[("body", "Cabinet"), ("unit", "Servers")])
                 .palette(server::SERVER.palette()),
             Model::new("tyreRack", garage::tyre_rack, (1.96, 2.0, 0.66))
-                .key("model.tyreRack")
                 .centre(0.0, -0.1)
                 .paint(&[("body", "Frame"), ("beam", "Beams")])
                 .palette(garage::TYRES.palette()),
             Model::new("toolChest", garage::tool_chest, (0.79, 1.429, 0.661))
-                .key("model.toolChest")
                 .centre(-0.0132, -0.0995)
                 .paint(&[("body", "Chest")])
                 .palette(garage::CHEST.palette()),
             Model::new("timberStack", yard::timber_stack, (1.86, 0.598, 0.931))
-                .key("model.timberStack")
                 .far_low()
                 .paint(&[("body", "Tarpaulin"), ("timber", "Timber")])
                 .palette(yard::TIMBER.palette()),
             Model::new("cementMixer", yard::cement_mixer, (0.8, 1.163, 0.965))
-                .key("model.cementMixer")
                 .far_low()
                 .paint(&[("body", "Mixer"), ("frame", "Stand")])
                 .palette(yard::MIXER.palette()),
             Model::new("flagPole", yard::flag_pole, (1.874, 6.17, 0.6))
-                .key("model.flagPole")
                 .centre(0.6368, 0.0)
                 .far_low()
                 .motions(motions(r#"{"idle": "flutter"}"#))
@@ -105,4 +94,5 @@ pub fn family() -> Family {
          server rack's LEDs blink (`blink`) and the flag sways at the top of its pole (`flutter`), both ambient; \
          the server rack's LEDs and its UPS's screen glow at night.",
     )
+    .prefix("model")
 }

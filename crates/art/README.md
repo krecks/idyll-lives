@@ -38,8 +38,8 @@ A family is a folder, `crates/art/<group>/src/<family>/` (snake case: `pack_couc
 `crates/art/rooms/src/dining`, `crates/art/wet/src/kitchen_counters` and `crates/art/nature/src/trees` are good ones
 to read first.
 
-**A family is a unit.** It imports `artkit` and its own group's `src/common.rs` (`crate::common`), never another
-family (`crate::<other family>`), so a family builds, checks and changes on its own; `tests/registry.rs` fails on
+**A family is a unit.** It imports `artkit` (shared parts live in `artkit::kit`) and its own group's
+`src/common.rs` (`crate::common`), never another family (`crate::<other family>`), so a family builds, checks and changes on its own; `tests/registry.rs` fails on
 a family or group without a `NOTES.md` and on a family that imports another. Two families of a group that want the
 same helper move it into the group's `src/common.rs` (create it and add `mod common;` to the group's `lib.rs`);
 if other groups want it too, it goes in `artkit::kit` (below).
@@ -148,8 +148,8 @@ rewrites the models, the pack and centres.json in the tree.
    family and its models; `cargo art template --preview` shows what it builds.
 2. **Register it.** `pub mod <family>;` and a row `("<family>", <family>::family())` in `families()` in the group's
    `src/lib.rs`; `family()` returns `Family::new(..)`. The name is the models' folder
-   (`models/<family>/`), the default key prefix (`model.<family>.<id>`) and the pack's folder
-   (`.pack("<name>")` for another).
+   (`models/<family>/`), the default key prefix (`model.<family>.<id>`; `.prefix("model")` keys its models
+   `model.<id>`) and the pack's folder (`.pack("<name>")` for another).
 3. **The content.** Each model's key must be one a content object or item names, or one a manifest has, or the
    build refuses it before building anything (a misspelt key); a model the game draws by code takes `.code()`.
    Add the content entries first (below, "Wiring a new object into the game").
@@ -248,7 +248,7 @@ rewrites the models, the pack and centres.json in the tree.
    | On `Model::new(id, build, (w, h, d))` | Does |
    |---|---|
    | `(w, h, d)` | The real size in game metres, checked after the build within `.tolerance(..)` (2 % a side if not said; a number, or one a side). Take it from the content, or from the measured line once the model is right. Never stretched |
-   | `.key("model.x")` | The key, when it isn't `model.<family>.<id>` |
+   | `.key("model.x")` | The key, when it isn't the family's (`model.<family>.<id>`, or `<prefix>.<id>`) |
    | `.motions(json!({..}))` | When its clips play (below); a value worked out goes in brackets: `{"hold": (HOLD * 2.0)}` |
    | `.paint(&[("body", "Body")])` | The parts the player may colour, the main one first |
    | `.centre(x, depth)` | Where it stands off its footprint's middle (written to centres.json) |

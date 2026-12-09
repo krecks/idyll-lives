@@ -8,7 +8,7 @@ use client_base::lens::WALL_HEIGHT;
 use client_base::noise::{hash, smoothstep, value_noise};
 use client_base::pmath;
 use client_base::protocol_build::{
-    Axis, DiagonalAxis, DiagonalWall, DoorOrWindow, OpeningKind, WallEdge,
+    Axis, DiagDir, DiagonalWall, DoorOrWindow, OpeningKind, WallEdge,
 };
 use client_base::protocol_town::RoadPlan;
 use client_base::protocol_world::WorldStructure;
@@ -403,10 +403,10 @@ fn axis_name(a: Axis) -> &'static str {
     }
 }
 
-fn diag_name(a: DiagonalAxis) -> &'static str {
+fn diag_name(a: DiagDir) -> &'static str {
     match a {
-        DiagonalAxis::Dp => "dp",
-        DiagonalAxis::Dn => "dn",
+        DiagDir::Dp => "dp",
+        DiagDir::Dn => "dn",
     }
 }
 
@@ -447,17 +447,17 @@ impl<'w> Build<'w> {
     /// Diagonal walls ending at grid corner (x, z), with their unit direction away from it.
     fn diagonals_at(&self, x: f64, z: f64) -> Vec<(&'w DiagonalWall, P2)> {
         let mut out = Vec::new();
-        let mut add = |tx: f64, tz: f64, axis: DiagonalAxis, dx: f64, dz: f64| {
+        let mut add = |tx: f64, tz: f64, axis: DiagDir, dx: f64, dz: f64| {
             if let Some(d) = self.diagonal(tx, tz)
                 && d.axis == axis
             {
                 out.push((d, [dx * SQRT1_2, dz * SQRT1_2]));
             }
         };
-        add(x, z, DiagonalAxis::Dp, 1.0, 1.0);
-        add(x - 1.0, z - 1.0, DiagonalAxis::Dp, -1.0, -1.0);
-        add(x - 1.0, z, DiagonalAxis::Dn, -1.0, 1.0);
-        add(x, z - 1.0, DiagonalAxis::Dn, 1.0, -1.0);
+        add(x, z, DiagDir::Dp, 1.0, 1.0);
+        add(x - 1.0, z - 1.0, DiagDir::Dp, -1.0, -1.0);
+        add(x - 1.0, z, DiagDir::Dn, -1.0, 1.0);
+        add(x, z - 1.0, DiagDir::Dn, 1.0, -1.0);
         out
     }
     fn diagonal_at_node(&self, x: f64, z: f64) -> bool {
@@ -1179,7 +1179,7 @@ impl<'w> Build<'w> {
     fn diag_leaf(&self, d: &DiagonalWall) -> (f64, f64, [P2; 2]) {
         let [a, b] = diagonal_ends(d.axis, d.x, d.z);
         let f = WallFrame::new(a[0], a[1], b[0], b[1]);
-        let sides: [(Axis, f64, f64); 2] = if d.axis == DiagonalAxis::Dp {
+        let sides: [(Axis, f64, f64); 2] = if d.axis == DiagDir::Dp {
             [(Axis::H, d.x, d.z), (Axis::V, d.x, d.z)]
         } else {
             [(Axis::V, d.x, d.z), (Axis::H, d.x, d.z + 1.0)]
@@ -2506,11 +2506,7 @@ impl Build<'_> {
         let step = if end == 1 { 1.0 } else { -1.0 };
         let next = self.diagonal(
             d.x + step,
-            d.z + if d.axis == DiagonalAxis::Dp {
-                step
-            } else {
-                -step
-            },
+            d.z + if d.axis == DiagDir::Dp { step } else { -step },
         );
         let axis_walls = self
             .edges
@@ -2560,7 +2556,7 @@ impl Build<'_> {
                     _ => EdgeKind::Wall,
                 },
                 mask: Self::diag_mask(d),
-                group: if d.axis == DiagonalAxis::Dp { 0 } else { 1 },
+                group: if d.axis == DiagDir::Dp { 0 } else { 1 },
                 height: if d.kind == OpeningKind::Wall && d.form.is_some_and(|f| f != 0.0) {
                     HALF_WALL_HEIGHT
                 } else {

@@ -31,32 +31,26 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("candlelitTable", dining::candlelit_table, (1.802, 1.096, 0.8))
-                .key("model.romantic.candlelitTable")
                 .centre(0.0, 0.1)
                 .motions(json!({"uses": {"candlelitDinner": "candles", "shareDessert": "candles"}}))
                 .paint(&[("body", "Body"), ("fabric", "Fabric"), ("cloth", "Tablecloth")]),
             Model::new("heartTub", dining::heart_tub, (1.865, 0.784, 1.817))
-                .key("model.romantic.heartTub")
                 .centre(-0.0174, -0.004)
                 .motions(json!({"uses": {"petalBath": "fill"}}))
                 .paint(&[("tub", "Body"), ("cloth", "Fabric")]),
             Model::new("vanity", vanity::vanity, (0.8, 1.623, 0.369))
-                .key("model.romantic.vanity")
                 .centre(0.0, -0.019)
                 .motions(json!({"uses": {"primp": "drawer_open"}, "hold": 2.0}))
                 .paint(&[("ivory", "Body"), ("velvet", "Fabric"), ("rosegold", "Rose gold")]),
             Model::new("gramophone", vanity::gramophone, (0.66, 1.498, 0.546))
-                .key("model.romantic.gramophone")
                 .centre(0.041, -0.079)
                 .motions(json!({"uses": {"listen": "needle", "waltz": "needle"}, "loops": {"listen": "platter", "waltz": "platter"}}))
                 .paint(&[("cabinet", "Body"), ("horn", "Horn")]),
             Model::new("letterBureau", bureau::letter_bureau, (0.84, 1.18, 0.911))
-                .key("model.romantic.letterBureau")
                 .centre(0.0, 0.0255)
                 .motions(json!({"uses": {"writeLetter": "fall_front", "writePoem": "fall_front"}}))
                 .paint(&[("ivory", "Body"), ("fabric", "Fabric")]),
             Model::new("roseArbourSwing", bureau::rose_arbour_swing, (1.844, 2.63, 0.821))
-                .key("model.romantic.roseArbourSwing")
                 .centre(0.0, 0.0)
                 .motions(json!({"uses": {"tendRoses": {"clip": "cut", "delay": 0.6, "slot": 0}}, "loops": {"swing": "swing"}, "ride": "swing"}))
                 .paint(&[("frame", "Body"), ("cushion", "Fabric")]),
@@ -67,4 +61,5 @@ pub fn family() -> Family {
          gramophone's arm drops onto the turning record, the bureau's flap drops and the arbour swing sways while a \
          bloom is cut.",
     )
+    .prefix("model.romantic")
 }

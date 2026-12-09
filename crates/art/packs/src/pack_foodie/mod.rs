@@ -32,33 +32,27 @@ pub fn family() -> Family {
         M.palette(),
         vec![
             Model::new("herbGarden", garden::herb_garden, (0.86, 1.209, 0.4))
-                .key("model.foodie.herbGarden")
                 .centre(0.0, -0.054)
                 .motions(json!({"uses": {"tendHerbs": "sprig"}}))
                 .paint(&[("cedar", "Body"), ("terracotta", "Pots")]),
             Model::new("deliPantry", deli::deli_pantry, (0.88, 1.99, 0.57))
-                .key("model.foodie.deliPantry")
                 .centre(0.0, -0.155)
                 .motions(json!({"uses": {"nibble": "doors_open", "cheeseBoard": "doors_open"}, "hold": 2.5}))
                 .paint(&[("cream", "Body"), ("marble", "Worktop"), ("honey", "Shelves")]),
             Model::new("espressoBar", cafe::espresso_bar, (0.76, 1.509, 0.514))
-                .key("model.foodie.espressoBar")
                 .centre(0.0, -0.18)
                 .motions(json!({"uses": {"espresso": "brew", "latteArt": "brew", "pour": "brew"}, "hold": 4.0}))
                 .paint(&[("teal", "Body"), ("oak_top", "Worktop"), ("machine", "Machine")]),
             Model::new("cookbookLectern", cafe::cookbook_lectern, (0.56, 1.149, 0.407))
-                .key("model.foodie.cookbookLectern")
                 .centre(0.022, -0.123)
                 .motions(json!({"uses": {"studyRecipes": "page", "foodMagazines": "page"}}))
                 .paint(&[("walnut", "Body"), ("honey_wood", "Stool & ledge"), ("cover", "Cookbook")]),
             Model::new("pizzaOven", oven::pizza_oven, (1.57, 1.9, 0.913))
-                .key("model.foodie.pizzaOven")
                 .centre(0.005, 0.018)
                 // a bake (the pizza, or any `bake` step of a recipe at it) takes the door off and lights the fire
                 .motions(json!({"uses": {"bakePizza": ["door_off", "flames"], "bake": ["door_off", "flames"], "warmUp": "flames"}}))
                 .paint(&[("plaster", "Body"), ("worktop", "Worktop"), ("brick", "Brick")]),
             Model::new("chefsIsland", island::chefs_island, (1.86, 1.075, 0.889))
-                .key("model.foodie.chefsIsland")
                 .centre(0.0, 0.0154)
                 // the drawer opens for the prep step's utensils (chop), the ring under the pan glows while it cooks
                 // (stir): keyed by the recipe's step tags, so each step at it plays its own (A-systems-03)
@@ -70,4 +64,5 @@ pub fn family() -> Family {
          grows, the pantry doors swing, the coffee runs, a page turns, the oven door lifts aside for the peel as the \
          fire grows, and the island's drawer pulls out.",
     )
+    .prefix("model.foodie")
 }

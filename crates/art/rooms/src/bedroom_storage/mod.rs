@@ -38,7 +38,6 @@ pub fn family() -> Family {
             // BR2: the three-drawer nightstand's top drawer slides out for a snack, the chest's lid lifts for a
             // blanket and the hamper's while the washing is sorted
             Model::new("nightstand", small::nightstand, (0.54, 0.66, 0.468))
-                .key("model.nightstand")
                 .centre(0.0, -0.1958)
                 .paint(&[("oak", "Body"), ("brass", "Handles")]),
             Model::new(
@@ -46,7 +45,6 @@ pub fn family() -> Family {
                 small::nightstand_modern,
                 (0.58, 0.56, 0.468),
             )
-            .key("model.nightstandModern")
             .centre(0.0, -0.196)
             .paint(&[("white", "Body"), ("iron", "Handles")]),
             Model::new(
@@ -54,7 +52,6 @@ pub fn family() -> Family {
                 small::nightstand_round,
                 (0.54, 0.57, 0.549),
             )
-            .key("model.nightstandRound")
             .centre(0.0, -0.0555)
             .paint(&[("clay", "Body"), ("brass", "Handles")]),
             Model::new(
@@ -62,7 +59,6 @@ pub fn family() -> Family {
                 small::nightstand_drawers,
                 (0.58, 0.6, 0.468),
             )
-            .key("model.nightstandDrawers")
             .centre(0.0, -0.196)
             .motions(motions(&snack_drawer))
             .paint(&[("walnut", "Body"), ("brass", "Handles")]),
@@ -71,11 +67,9 @@ pub fn family() -> Family {
                 small::nightstand_lamp,
                 (0.54, 1.08, 0.468),
             )
-            .key("model.nightstandLamp")
             .centre(0.0, -0.1958)
             .paint(&[("oak", "Body"), ("shade", "Shade")]),
             Model::new("cedarChest", cedar_chest::cedar_chest, (0.974, 0.505, 0.52))
-                .key("model.cedarChest")
                 .motions(motions(
                     r#"{"uses": {"takeBlanket": "lid_open"}, "hold": 2.0}"#,
                 ))
@@ -85,22 +79,18 @@ pub fn family() -> Family {
                 small::laundry_hamper,
                 (0.476, 0.631, 0.476),
             )
-            .key("model.laundryHamper")
             .centre(0.0, -0.2)
             .motions(motions(r#"{"uses": {"sortWashing": "lid_open"}}"#))
             .paint(&[("wicker", "Hamper")]),
             Model::new("benchBedEnd", small::bench_bed_end, (1.6, 0.471, 0.42))
-                .key("model.benchBedEnd")
                 .paint(&[("brass", "Frame"), ("olive", "Cushion")]),
             // BR3: each opens while a resident picks an outfit
             // its own size: the picture, vase and jewellery box it carries stand on it (0.89 m is the chest itself)
             Model::new("dresser", large::dresser, (1.44, 0.89, 0.54))
-                .key("model.dresser")
                 .centre(0.0, -0.16)
                 .motions(motions(CHANGE_DRAWER))
                 .paint(&[("oak", "Body"), ("brass", "Handles")]),
             Model::new("wardrobe", wardrobes::wardrobe, (1.84, 2.41, 0.626))
-                .key("model.wardrobe")
                 .centre(0.0, -0.117)
                 .motions(motions(CHANGE_DOORS))
                 // (the white carcass is its body; the birch doors are their own part)
@@ -110,12 +100,10 @@ pub fn family() -> Family {
                 large::chest_of_drawers,
                 (0.88, 1.16, 0.51),
             )
-            .key("model.chestOfDrawers")
             .centre(0.0, -0.175)
             .motions(motions(CHANGE_DRAWER))
             .paint(&[("linen", "Body"), ("brass", "Handles")]),
             Model::new("dresserLow", large::dresser_low, (1.82, 0.8, 0.635))
-                .key("model.dresserLow")
                 .centre(0.0, -0.1125)
                 .motions(motions(CHANGE_DRAWER))
                 .paint(&[("oak", "Body"), ("iron", "Handles")]),
@@ -124,17 +112,14 @@ pub fn family() -> Family {
                 wardrobes::wardrobe_single,
                 (0.6, 2.28, 0.617),
             )
-            .key("model.wardrobeSingle")
             .centre(0.0, -0.1215)
             .motions(motions(r#"{"uses": {"outfit": "door_open"}}"#))
             .paint(&[("white", "Body"), ("brass", "Handles")]),
             Model::new("armoire", wardrobes::armoire, (1.86, 2.109, 0.628))
-                .key("model.armoire")
                 .centre(0.0, -0.1162)
                 .motions(motions(CHANGE_DOORS))
                 .paint(&[("mahogany", "Body"), ("brass", "Handles")]),
             Model::new("shoeRack", shoe::shoe_rack, (0.90, 0.56, 0.30))
-                .key("model.shoeRack")
                 .paint(&[("oak", "Wood")]),
         ],
         "The bedroom storage (crates/art/rooms/src/bedroom_storage, built by cargo art): the nightstands, the \
@@ -142,4 +127,5 @@ pub fn family() -> Family {
          Listed in the base manifest's packs. A dresser or chest slides its middle drawer out 30 cm (`drawer_open`), \
          a wardrobe swings its doors open (`doors_open`, `door_open`) while a resident picks an outfit.",
     )
+    .prefix("model")
 }

@@ -21,20 +21,7 @@ pub enum RoadEnd {
     Merge,
 }
 
-/// `street` (default) · `lane` (narrow) · `country` (between areas) · `trail` (2 m, on foot only) · `avenue` (two lanes each
-/// way about a median) · `motorway` (one carriageway, one-way: a motorway is two) · `ramp` (one lane, one-way, onto
-/// the motorway or off it). Their widths and what each has: `road_kinds::ROAD_KIND`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum RoadKind {
-    Street,
-    Lane,
-    Country,
-    Trail,
-    Avenue,
-    Motorway,
-    Ramp,
-}
+pub use sim_types::RoadKind;
 
 /// The roads a road passes over or under: the other road's index, and the arc length (m) along this one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -151,20 +138,14 @@ pub enum WorldSize {
 /// Run-length mask over the ground grid, row-major from tile (0, 0): `[run, value(0|1), run, value, ...]`.
 pub type Rle = Vec<f64>;
 
-/// A hamlet or a stretch of countryside.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum TownAreaKind {
-    Hamlet,
-    Countryside,
-}
+pub use sim_types::AreaKind;
 
 /// A hamlet (area 0: the main town) or a stretch of countryside.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TownArea {
     pub name: String,
-    pub kind: TownAreaKind,
+    pub kind: AreaKind,
     pub x: f64,
     pub z: f64,
     pub w: f64,

@@ -60,15 +60,6 @@ pub fn plan_of(g: &GarageInfo) -> GaragePlan {
     }
 }
 
-pub fn garage_axis(a: EdgeAxis) -> garage_rules::EdgeAxis {
-    match a {
-        EdgeAxis::H => garage_rules::EdgeAxis::H,
-        EdgeAxis::V => garage_rules::EdgeAxis::V,
-        EdgeAxis::Dp => garage_rules::EdgeAxis::Dp,
-        EdgeAxis::Dn => garage_rules::EdgeAxis::Dn,
-    }
-}
-
 fn piece_kind(mode: PorchMode) -> Option<PorchPieceKind> {
     match mode {
         PorchMode::Door => None,

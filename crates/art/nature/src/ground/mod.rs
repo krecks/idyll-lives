@@ -65,22 +65,18 @@ pub fn family() -> Family {
                 .far_low(),
             drift(
                 Model::new("daisies", flowers::daisies, (0.578, 0.034, 0.466))
-                    .key("model.flowers.daisies")
                     .tolerance(0.15),
             ),
             drift(
                 Model::new("buttercups", flowers::buttercups, (0.581, 0.049, 0.436))
-                    .key("model.flowers.buttercups")
                     .tolerance(0.15),
             ),
             drift(
                 Model::new("violets", flowers::violets, (0.462, 0.039, 0.384))
-                    .key("model.flowers.violets")
                     .tolerance(0.15),
             ),
             drift(
-                Model::new("petals", flowers::petals, (4.948, 0.06, 4.948))
-                    .key("model.flowers.petals"),
+                Model::new("petals", flowers::petals, (4.948, 0.06, 4.948)),
             ),
             Model::new("rock", rock::rock, (1.137, 0.55, 0.829))
                 .key("model.rock")
@@ -97,4 +93,5 @@ pub fn family() -> Family {
         "The lawn's wildflowers, the woods' rocks and the selection marker (crates/art/nature/src/ground, \
          built by cargo art).",
     )
+    .prefix("model.flowers")
 }

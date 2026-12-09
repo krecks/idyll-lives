@@ -165,7 +165,7 @@ impl LandHost for Host<'_> {
         self.game.people.home
     }
     fn prices(&self) -> Option<LandPrices> {
-        let p = self.game.place.catalog.as_ref()?.build.land.clone()?;
+        let p = self.game.place.catalog.as_ref()?.build.land?;
         Some(LandPrices {
             earth: p.earth,
             mountain: p.mountain,

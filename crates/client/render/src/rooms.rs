@@ -7,7 +7,7 @@
 use crate::device::{Gpu, wgpu};
 use bytemuck::{Pod, Zeroable};
 use client_base::lens::WALL_HEIGHT;
-use client_base::protocol_build::{DiagonalAxis, DiagonalWall};
+use client_base::protocol_build::{DiagDir, DiagonalWall};
 use client_base::render_types::WallMode;
 use client_scene::environment::{Lighting, RGB, lighting_at};
 use client_scene::look::LOOK;
@@ -279,7 +279,7 @@ pub fn mark_rooms(
                         tiles[at] = a;
                         halves[at] = b
                             | ROOM_SPLIT
-                            | if d.axis == DiagonalAxis::Dn {
+                            | if d.axis == DiagDir::Dn {
                                 ROOM_SPLIT_DN
                             } else {
                                 0
@@ -506,7 +506,7 @@ mod tests {
         }
     }
 
-    fn diagonal(axis: DiagonalAxis, x: f64, z: f64, rooms: [f64; 2]) -> DiagonalWall {
+    fn diagonal(axis: DiagDir, x: f64, z: f64, rooms: [f64; 2]) -> DiagonalWall {
         DiagonalWall {
             axis,
             x,
@@ -524,7 +524,7 @@ mod tests {
         // A 4 × 3 world: room 7 on the left, room 9 on the right, outdoors on the top row; a 'dn' diagonal at (1, 2)
         // between 7 and 9. The view is the bottom two rows' middle two tiles.
         let rooms = [0, 0, 0, 0, 7, 7, 9, 9, 7, 7, 9, 9];
-        let diag = [diagonal(DiagonalAxis::Dn, 1.0, 2.0, [7.0, 9.0])];
+        let diag = [diagonal(DiagDir::Dn, 1.0, 2.0, [7.0, 9.0])];
         let (m, ids) = mark_rooms((4, 3), &rooms, &diag, [1, 1, 2, 2], 0, &[0]);
         assert_eq!(ids, HashMap::from([(7, 2), (9, 3)]));
         assert_eq!(m.tiles, vec![2, 3, 2, 3]);

@@ -47,7 +47,7 @@ jobs_for() {
     .github/workflows/ci.yml | tools/ci-local.sh | tools/ci-changes.sh | tools/ci-runner.sh) J="rust tools client" ;;
     rust-toolchain.toml | Cargo.toml | Cargo.lock | .cargo/*) J="rust tools client" ;;
     crates/tools/README.md | crates/art/*.md | crates/client/*.md | crates/client/*/*.md) J="" ;;
-    crates/sim-core/src/* | crates/content-pack/* | crates/sound/*) J="rust tools client" ;;
+    crates/sim-core/src/* | crates/content-pack/* | crates/sim-types/* | crates/sound/*) J="rust tools client" ;;
     # The Rust client's crates (ll-tools runs some of them) and the ones its wasm modules are built from.
     crates/client/*) J="rust tools client" ;;
     crates/sim-worker/* | crates/voice/*) J="rust client" ;;
