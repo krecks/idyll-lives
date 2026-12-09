@@ -145,7 +145,7 @@ mod tests {
 
     /// No TS test covers `Cells`: against `goldens/country_cells.json` (from `bun` on game/countryRouter.ts).
     #[test]
-    fn bun_goldens() {
+    fn goldens() {
         #[derive(serde::Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct G {

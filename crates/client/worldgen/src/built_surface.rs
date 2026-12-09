@@ -4010,7 +4010,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn surfaces_are_the_tss() {
+    fn surfaces_match_the_goldens() {
         let g = golden();
         // The test world, an edit, a settle.
         let t = &g["test"];
@@ -4179,7 +4179,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn profiles_are_the_tss() {
+    fn profiles_match_the_goldens() {
         let g = golden();
         let p = &g["profiles"];
         let land = land_of(&p["land"]);

@@ -527,7 +527,7 @@ mod tests {
 
     /// Against `goldens/uses.json` (from `bun` on game/uses.ts): two roads, a green, areas, a centre and uses.
     #[test]
-    fn bun_goldens() {
+    fn goldens() {
         #[derive(serde::Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct G {

@@ -3765,7 +3765,7 @@ mod tests {
     // ---- the generated worlds' people and town files (seededPeople's, moveIn's and homes' worlds) ----
 
     #[test]
-    fn the_worlds_people_and_town_files_are_the_tss() {
+    fn the_worlds_people_and_town_files_match_the_goldens() {
         let (c, t, p) = (content(), templates(), palettes());
         let mut check = Check::new();
         for w in goldens()["worlds"].as_array().unwrap() {
@@ -3936,7 +3936,7 @@ mod tests {
     // ---- the lots a town puts down ----
 
     #[test]
-    fn the_lots_a_town_puts_down_are_the_tss() {
+    fn the_lots_a_town_puts_down_match_the_goldens() {
         let (c, t) = (content(), templates());
         let mut check = Check::new();
         for g in goldens()["lots"].as_array().unwrap() {
@@ -4224,7 +4224,7 @@ mod tests {
     }
 
     #[test]
-    fn the_driveways_lines_are_the_tss() {
+    fn the_driveways_lines_match_the_goldens() {
         let (c, t) = (content(), templates());
         let mut check = Check::new();
         for (k, name) in ["hamlet", "village"].into_iter().enumerate() {

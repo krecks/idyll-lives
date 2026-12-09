@@ -1696,7 +1696,7 @@ pub(crate) mod golden {
     }
 
     #[test]
-    fn the_routers_calls_are_the_tss() {
+    fn the_routers_calls_match_the_goldens() {
         let mut wrong: Vec<String> = Vec::new();
         let mut count = 0;
         let mut took = std::time::Duration::ZERO;

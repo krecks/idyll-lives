@@ -381,7 +381,7 @@ mod tests {
 
     /// Each function on two inputs, against `goldens/land_masks.json` (from `bun` on game/landMasks.ts).
     #[test]
-    fn bun_goldens() {
+    fn goldens() {
         #[derive(serde::Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct G {

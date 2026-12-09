@@ -5157,7 +5157,7 @@ pub(crate) mod tests {
     // Every house of g05.ts (each lot size but the farm's, 20 seeds, seven households, garden sizes, no garden) is
     // the TS's to the last bit.
     #[test]
-    fn houses_are_the_tss() {
+    fn houses_match_the_goldens() {
         let t = templates();
         let (cfg, info) = (t.r#gen.as_ref().unwrap(), t.info.as_ref().unwrap());
         let mut check = Check::new();
@@ -5191,7 +5191,7 @@ pub(crate) mod tests {
 
     // Every building of flats, flats over a place and place with floors of g05.ts, bare and lived in.
     #[test]
-    fn flats_are_the_tss() {
+    fn flats_match_the_goldens() {
         let t = templates();
         let mut check = Check::new();
         for case in goldens()["flats"].as_array().unwrap() {
@@ -5272,7 +5272,7 @@ pub(crate) mod tests {
 
     // `town.ts` `turner`, as flats and the sample turn plots.
     #[test]
-    fn turner_is_the_tss() {
+    fn turner_matches_the_golden() {
         for (facing, want) in goldens()["turned"].as_array().unwrap().iter().enumerate() {
             let turn = turner(3.0, 5.0, 12.0, 9.0, facing as u8);
             let r = crate::town_types::Rect {

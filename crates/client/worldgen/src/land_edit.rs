@@ -2975,7 +2975,7 @@ mod tests {
     // ---- the goldens ----
 
     #[test]
-    fn the_editor_is_the_tss() {
+    fn the_editor_matches_the_golden() {
         use crate::built_surface::tests::{nums, same_all};
         use serde_json::Value;
         let g: Value = serde_json::from_str(include_str!("../goldens/edit.json")).unwrap();

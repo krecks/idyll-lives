@@ -1097,7 +1097,7 @@ mod tests {
     }
 
     #[test]
-    fn the_grid_towns_people_are_the_tss() {
+    fn the_grid_towns_people_match_the_goldens() {
         let (c, t, p) = (content(), templates(), palettes());
         let mut check = Check::new();
         for g in goldens()["grid"].as_array().unwrap() {
@@ -1252,7 +1252,7 @@ mod tests {
 
     #[test]
     fn one_seeds_households_are_as_pinned() {
-        // (The TS test's sha256 pins of `JSON.stringify` are those of the TS's own text, which `the_grid_towns_people_are_the_tss`
+        // (The TS test's sha256 pins of `JSON.stringify` are those of the TS's own text, which `the_grid_towns_people_match_the_goldens`
         // holds this one to byte for byte: its counts and first name here.)
         let w = people(&grid(48), 7.0, None);
         assert_eq!(w.first.households.len(), 45);

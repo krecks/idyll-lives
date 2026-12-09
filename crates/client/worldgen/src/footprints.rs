@@ -312,7 +312,7 @@ mod tests {
 
     /// Against `goldens/footprints.json` (from `bun` on game/footprints.ts).
     #[test]
-    fn bun_goldens() {
+    fn goldens() {
         #[derive(serde::Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct G {

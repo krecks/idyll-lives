@@ -364,7 +364,7 @@ mod tests {
 
     /// `floor_picker`, `laid_floors` and `path_looks` on 3 seeds against `goldens/floorings.json` (from `bun` on the TS).
     #[test]
-    fn bun_goldens() {
+    fn goldens() {
         #[derive(serde::Deserialize)]
         struct Laid {
             x: f64,

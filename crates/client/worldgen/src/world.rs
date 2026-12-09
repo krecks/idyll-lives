@@ -2415,7 +2415,7 @@ pub(crate) mod tests {
 
     /// The shapes, `extend` and `fill` on two seeds each, against `goldens/world.json` (`goldens/g02.ts`).
     #[test]
-    fn shapes_are_the_tss() {
+    fn shapes_match_the_goldens() {
         let g = goldens();
         for s in g["shapes"].as_array().unwrap() {
             let name = s["name"].as_str().unwrap();
@@ -2448,7 +2448,7 @@ pub(crate) mod tests {
 
     /// Every place with five sets of options (`spec_of`, its looks, `expectations`, `options_for`) and the classic worlds.
     #[test]
-    fn specs_are_the_tss() {
+    fn specs_match_the_goldens() {
         let g = goldens();
         let looks = |spec: &WorldSpec, want: &Value, seed: f64| {
             for (i, w) in want.as_array().unwrap().iter().enumerate() {
@@ -2493,7 +2493,7 @@ pub(crate) mod tests {
 
     /// Names, street names, avenues' names and taglines from the shipped content.
     #[test]
-    fn names_are_the_tss() {
+    fn names_match_the_goldens() {
         let g = goldens();
         let c = content();
         for (i, n) in g["named"].as_array().unwrap().iter().enumerate() {

@@ -37,7 +37,7 @@ fn offered_json(v: &[CivicOffer]) -> Value {
 }
 
 #[test]
-fn build_ups_are_the_tss() {
+fn build_ups_match_the_goldens() {
     let (c, t) = ct();
     let town = town();
     let mut check = Check::new();

@@ -865,7 +865,7 @@ mod tests {
 
     // `fenceRuns` over seeded fences (g05.ts `rides.json` `runs`): runs of one style along both axes, gates on their own.
     #[test]
-    fn fence_runs_are_the_tss() {
+    fn fence_runs_match_the_goldens() {
         let g: Value = serde_json::from_str(include_str!("../goldens/rides.json")).unwrap();
         for case in g["runs"].as_array().unwrap() {
             let style = |s: &str| if s == "picket" { PICKET } else { HEDGE };

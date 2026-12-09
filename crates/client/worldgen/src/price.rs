@@ -483,7 +483,7 @@ mod tests {
     }
 
     #[test]
-    fn the_generated_worlds_lots_are_priced_as_the_tss() {
+    fn the_generated_worlds_lots_are_priced_as_in_the_golden() {
         let (c, t) = (content(), templates());
         let mut check = Check::new();
         for (k, name) in ["hamlet", "village"].into_iter().enumerate() {

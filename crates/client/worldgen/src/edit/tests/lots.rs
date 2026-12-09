@@ -133,7 +133,7 @@ fn choice_of(w: &LotWhat) -> &LotChoice {
 }
 
 #[test]
-fn lot_edits_are_the_tss() {
+fn lot_edits_match_the_goldens() {
     let (c, t) = ct();
     let h = hamlet();
     let mut check = Check::new();

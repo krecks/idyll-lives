@@ -1163,7 +1163,7 @@ mod golden {
     use client_base::noise::mulberry32;
 
     #[test]
-    fn a_numbers_base_36_is_the_tss() {
+    fn a_numbers_base_36_matches_the_golden() {
         for pair in goldens()["radix"].as_array().unwrap() {
             let v = pair[0].as_f64().unwrap();
             assert_eq!(fraction_radix36(v), pair[1].as_str().unwrap(), "{v}");
@@ -1173,7 +1173,7 @@ mod golden {
     }
 
     #[test]
-    fn households_and_looks_are_the_tss() {
+    fn households_and_looks_match_the_goldens() {
         let (c, p) = (content(), palettes());
         let mut check = Check::new();
         for g in goldens()["households"].as_array().unwrap() {
@@ -1229,7 +1229,7 @@ mod golden {
     }
 
     #[test]
-    fn grey_hair_is_the_tss() {
+    fn grey_hair_matches_the_golden() {
         for g in goldens()["greyed"].as_array().unwrap() {
             let (hex, amount) = (g[0].as_str().unwrap(), g[1].as_f64().unwrap());
             assert_eq!(

@@ -563,7 +563,7 @@ mod golden {
     /// `clear_of_drives`, `by_square`, `beside_place`, `bay_rect`, `car_park_rect` on the centre goldens' three towns,
     /// against `goldens/parking.json` (`goldens/g02.ts`; the frontage is `town.ts` `frontageOf`'s).
     #[test]
-    fn car_parks_are_the_tss() {
+    fn car_parks_match_the_goldens() {
         let g: Value = serde_json::from_str(include_str!("../goldens/parking.json")).unwrap();
         for (c, p) in centres()
             .as_array()

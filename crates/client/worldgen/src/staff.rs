@@ -359,7 +359,7 @@ mod tests {
     }
 
     #[test]
-    fn the_servers_are_the_tss() {
+    fn the_servers_match_the_goldens() {
         let c = content();
         let objects: Vec<ObjectPlacement> = civic()
             .iter()

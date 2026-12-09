@@ -47,7 +47,7 @@ fn along(d: &NeighbourhoodDraft, r: usize, side: f64) -> Vec<UseStamp> {
 }
 
 #[test]
-fn build_from_uses_is_the_tss() {
+fn build_from_uses_matches_the_golden() {
     let (c, t) = ct();
     let mut check = Check::new();
     let cases = [
@@ -291,7 +291,7 @@ fn build_from_uses_is_the_tss() {
 }
 
 #[test]
-fn edit_settles_are_the_tss() {
+fn edit_settles_match_the_goldens() {
     let (c, t) = ct();
     let mut check = Check::new();
     let options = PartialWorldOptions {

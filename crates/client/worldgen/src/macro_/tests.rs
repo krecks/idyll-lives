@@ -132,7 +132,7 @@ fn only(label: &str) -> bool {
 }
 
 #[test]
-fn the_first_classic_world_is_the_tss() {
+fn the_first_classic_world_matches_the_golden() {
     let mut c = Check::new();
     c.world("classic small 11", &classic_world("small", 11.0));
     c.done();
@@ -141,7 +141,7 @@ fn the_first_classic_world_is_the_tss() {
 /// classicWorlds.slow: every classic world's draft equal to the TS's (whose JSON's SHA-256 is the pin: g07.ts checks).
 #[test]
 #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: --features slow-tests")]
-fn the_classic_worlds_are_the_tss() {
+fn the_classic_worlds_match_the_goldens() {
     let mut c = Check::new();
     for (kind, seed) in PINS {
         let label = format!("classic {kind} {}", js::number_to_string(seed));
@@ -183,7 +183,7 @@ fn new_world(kind: &str, seed: f64, o: &PartialWorldOptions) -> NeighbourhoodDra
 /// A place's worlds as a new game makes them (`generateWorld`: its land, then its town laid on it).
 #[test]
 #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: --features slow-tests")]
-fn the_places_worlds_are_the_tss() {
+fn the_places_worlds_match_the_goldens() {
     let mut c = Check::new();
     for kind in [
         "country", "farm", "seaside", "lakeside", "river", "mountain", "forest", "heath", "island",
@@ -262,7 +262,7 @@ fn town_on(
 /// cross painted (a village on every piece, bridges between), a site moved, a shaped land laid again with no plan.
 #[test]
 #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: --features slow-tests")]
-fn the_lands_and_their_towns_are_the_tss() {
+fn the_lands_and_their_towns_match_the_goldens() {
     use client_base::protocol_town::{LandSize, Villages};
     let mut c = Check::new();
     let river = land_draft(
@@ -342,7 +342,7 @@ fn the_lands_and_their_towns_are_the_tss() {
 /// slow tests use, held to the TS's.
 #[test]
 #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: --features slow-tests")]
-fn settled_worlds_are_the_tss() {
+fn settled_worlds_match_the_goldens() {
     let mut c = Check::new();
     for kind in ["country", "mountain"] {
         let label = format!("settled world {kind} 11");

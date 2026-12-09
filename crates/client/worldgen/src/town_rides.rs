@@ -401,7 +401,7 @@ mod tests {
     }
 
     #[test]
-    fn rides_are_the_tss() {
+    fn rides_match_the_goldens() {
         for case in goldens()["rides"].as_array().unwrap() {
             let ages: Vec<f64> = from(&case["ages"]);
             let members: Vec<String> = ages.iter().enumerate().map(|(k, a)| format!(r##"{{"uid":"m{k}","name":"m{k}","gender":"female","attractedTo":[],"appearance":{{"body":"#fff","skin":"#eee","hair":"#000","hairStyle":"sideSwept","height":1}},"traits":[],"perks":[],"age":{a}}}"##)).collect();
@@ -424,7 +424,7 @@ mod tests {
     }
 
     #[test]
-    fn placed_rides_are_the_tss() {
+    fn placed_rides_match_the_goldens() {
         let t = templates();
         let (cfg, info) = (t.r#gen.as_ref().unwrap(), t.info.as_ref().unwrap());
         let lot = *t.lot_sizes.as_ref().unwrap().get("medium").unwrap();

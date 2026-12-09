@@ -1149,7 +1149,7 @@ mod tests {
     }
 
     #[test]
-    fn the_dense_pass_is_the_tss() {
+    fn the_dense_pass_matches_the_golden() {
         let (c, t) = (content(), templates());
         let mut check = Check::new();
         for g in goldens()["dense"].as_array().unwrap() {

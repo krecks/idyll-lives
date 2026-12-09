@@ -2786,7 +2786,7 @@ mod tests {
     // The acceptance of G-05: `tools/housegen/sample.ts`'s town file for 20 seeds (houses on every lot size, buildings
     // of flats, flats over places, places with floors above), byte for byte.
     #[test]
-    fn the_sample_tools_towns_are_the_tss() {
+    fn the_sample_tools_towns_match_the_goldens() {
         let want = &crate::housegen::tests::goldens()["sample"];
         let got = sample(
             want["houses"].as_u64().unwrap() as usize,

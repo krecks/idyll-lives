@@ -631,7 +631,7 @@ pub(crate) mod tests {
     /// No TS test covers `centre.ts`: three towns' centres (`choose_centre`, the ground it takes, `densest_centre`,
     /// `centre_density`, `outline`) against `goldens/centre.json` (`goldens/g02.ts`).
     #[test]
-    fn centres_are_the_tss() {
+    fn centres_match_the_goldens() {
         for c in goldens().as_array().unwrap() {
             let (w, d) = (
                 c["box"]["w"].as_u64().unwrap() as usize,

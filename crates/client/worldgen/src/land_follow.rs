@@ -2409,7 +2409,7 @@ mod tests {
     }
 
     #[test]
-    fn a_land_the_town_follows_is_the_tss() {
+    fn a_land_the_town_follows_matches_the_golden() {
         let g = golden();
         let draft = draft_of(&g["draft"]);
         let c = crate::world::tests::content();

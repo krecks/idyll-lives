@@ -57,7 +57,7 @@ fn goes_json(g: &Result<VillageGoes, String>) -> Value {
 }
 
 #[test]
-fn village_edits_are_the_tss() {
+fn village_edits_match_the_goldens() {
     let (c, t) = ct();
     let mut check = Check::new();
     let big = plan_of(

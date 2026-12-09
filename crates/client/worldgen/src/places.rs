@@ -1258,7 +1258,7 @@ mod tests {
 
     /// Layouts, units, names, hours, `by_need`, `area_size` against `goldens/places.json` (`goldens/g02.ts`).
     #[test]
-    fn places_are_the_tss() {
+    fn places_match_the_goldens() {
         let g = goldens();
         let t = templates();
         let c = content();
