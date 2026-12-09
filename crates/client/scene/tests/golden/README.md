@@ -6,4 +6,4 @@ Blessed: `birds.snap`, `buildFx.snap`, `cars.json` (`meshes`), `recorded/birds.j
 
 Not blessed (their tests hold the code to them within a tolerance, the earlier client's float32 or summing order, so a
 re-record would not reproduce them): `clips.json`, `misc.json`, `residents.json`, `recorded/math.json`,
-`recorded/modelParts.json`, `recorded/imageProcessing.json`, and `cars.json` apart from `meshes`.
+`recorded/imageProcessing.json`, and `cars.json` apart from `meshes`.
