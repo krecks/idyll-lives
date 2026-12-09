@@ -560,7 +560,7 @@ fn open_up(sims: &mut [Sim], content: &Content, l: usize, t: usize, listened: bo
     } else {
         vec![l, t]
     };
-    // (Those sitting stay turned the way their seat faces: their heads turn, `characters.ts`.)
+    // (Those sitting stay turned the way their seat faces: their heads turn.)
     let standing = |sims: &[Sim], m: usize| sims[m].pose == Pose::Stand;
     if members.len() <= 2 {
         if standing(sims, l) {

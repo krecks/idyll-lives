@@ -1,4 +1,4 @@
-//! Privacy (G-72, `privacy.rs`), with the shipped content: a bathroom someone is in is kept shut
+//! Privacy (`privacy.rs`), with the shipped content: a bathroom someone is in is kept shut
 //! (others wait outside its door and go in after, or give up after a while; kept out with the
 //! bladder empty, the accident comes), visitors are refused the household's own things, and
 //! *Try for a baby* is two in a double bed behind a shut door.

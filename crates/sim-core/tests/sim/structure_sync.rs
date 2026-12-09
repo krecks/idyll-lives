@@ -8,7 +8,7 @@ use serde_json::Value;
 use sim_core::view::{StructureSync, structure_json_with};
 use sim_core::{Command, World};
 
-/// What the main thread does with an update (`bridge.ts` `mergeWorld`).
+/// What the client does with an update (`bridge::merge_world`).
 fn apply(view: &mut Value, update: &str) -> Value {
     let update: Value = serde_json::from_str(update).unwrap();
     let out = view.as_object_mut().unwrap();

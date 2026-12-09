@@ -12,7 +12,7 @@ pub(super) const TRESPASS: u32 = ORTHO * 20;
 /// Extra cost of stepping straight from one plot into another beside a garden (`Grounds::fenced`):
 /// three hundred tiles, so a garden is entered from the street at its front wherever there is one,
 /// and only crossed into where there isn't. Gardens are kept apart all round, though the renderer
-/// draws their fences and hedges (`shared/street.ts`) only from the house's front back, and none
+/// draws their fences and hedges only from the house's front back, and none
 /// round some: next door is by the street, as a visitor would go.
 pub(super) const OVER_THE_FENCE: u32 = ORTHO * 300;
 

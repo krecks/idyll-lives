@@ -4,7 +4,7 @@ pub fn structure_json(world: &World) -> String {
     structure_json_with(world, true)
 }
 
-/// Food and dishes for the renderer (`ItemPlacement` in protocol.ts).
+/// Food and dishes for the renderer (`ItemPlacement` in `client_base::protocol_build`).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ItemView<'a> {

@@ -1,4 +1,4 @@
-//! Generated houses (web/src/game/housegen.ts) checked by the simulation: each loads, has a
+//! Generated houses (`cargo house-sample`) checked by the simulation: each loads, has a
 //! bed, a fridge and a toilet in rooms of their own, and everything in it can be reached from the
 //! front door, upstairs too. Chairs face tables, things on tops stand on one (never on a hob or
 //! a sink) and curtains hang over a window; most houses have somewhere to sit down at a table and
@@ -21,7 +21,7 @@
 //! `generated-basement` (with a resident at the door), to open in the game with
 //! `?state=generated-basement`.
 //!
-//! Make the houses first: `bun tools/housegen/sample.ts houses.json`,
+//! Make the houses first: `cargo house-sample houses.json`,
 //! then `HOUSES=houses.json cargo test -p sim-core --test sim generated_houses:: -- --ignored --nocapture`.
 
 use crate::common;
@@ -58,7 +58,7 @@ fn cooks_or_washes(
 #[ignore]
 fn generated_houses_are_livable() {
     let path = std::env::var("HOUSES")
-        .expect("set HOUSES to a file made by `bun tools/housegen/sample.ts houses.json`");
+        .expect("set HOUSES to a file made by `cargo house-sample houses.json`");
     let houses: Vec<serde_json::Value> =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let content = common::content();

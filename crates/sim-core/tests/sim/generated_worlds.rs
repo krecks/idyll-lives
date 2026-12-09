@@ -1,4 +1,4 @@
-//! Generated worlds (web/src/game/world.ts and town.ts: farms, seaside, mountain, lakeside and
+//! Generated worlds (`cargo world-sample`: farms, seaside, mountain, lakeside and
 //! forest worlds, every one a big one: cosy and normal were dropped in 0.8.0) checked by the
 //! simulation: each loads with no more residents than a town holds, its roads make one network (as
 //! the sim joins them) its one-way roads cut no place off of (`Graph::strongly_connected`), every lot can be reached from the ends of every street and back,
@@ -194,7 +194,7 @@ fn livable_at_start(
     }
     // The town's roads one network as the sim joins them, its one-way roads cutting no place
     // off: every place a car comes onto the roads driven to and back from every other (the
-    // generator's one-way pairs, `web/src/game/oneway.ts`).
+    // generator's one-way pairs, `worldgen::oneway`).
     let graph = Graph::from_town(&w.travel.file, &world["town"]["meta"]);
     let networks = graph.networks();
     if networks != 1 {
@@ -690,7 +690,7 @@ fn fenced_in(w: &World, car: &sim_core::cars::Car) -> bool {
     })
 }
 
-/// A town's dead ends' turning circles (as `render/shared/roads.ts` paves them, to the sidewalk's
+/// A town's dead ends' turning circles (as the renderer paves them, to the sidewalk's
 /// outer edge: half the road's width and `TURNING` more): their middles and radii.
 fn turning_circles(town: &serde_json::Value) -> Vec<([f32; 2], f32)> {
     const TURNING: f32 = 2.4;
@@ -771,7 +771,7 @@ fn check_cars(
 /// `AT_BAY`, and as far again as it's still to pull over), which the furniture keeps clear of.
 const AT_BAY: f32 = 1.0;
 const STAND_ANGLE: f32 = 0.09;
-/// A street's or a lane's pavements (m, each side: `roads.ts` `SIDEWALK`).
+/// A street's or a lane's pavements (m, each side).
 const SIDEWALK: f32 = 1.35;
 const STAND_KERB: f32 = -0.05;
 /// Two cars on their way passing each other, both moving, one of them a work taxi, keep this far
@@ -1216,11 +1216,11 @@ impl Slips {
 /// livable towns' checks, run here over the same play as the cars' (they were a test of their own,
 /// which made and played every world a second time).
 ///
-/// The households' cars of generated worlds (`town.ts` writes them where the street drew them,
+/// The households' cars of generated worlds (the generator writes them where the street drew them,
 /// with the road each driveway meets): every one loads parked on its driveway on its lot (a flat's
 /// on its building's), nothing built over it, and few stay parked for want of a way onto the road
 /// (`NO_WAY`, a driveway that comes alongside its road: `Car::no_way`); no public bay is by a
-/// driveway's mouth or on one (`World::bays_by_a_mouth`, a guard the town never needs: `parking.ts`
+/// driveway's mouth or on one (`World::bays_by_a_mouth`, a guard the town never needs: `worldgen::parking`
 /// keeps its car parks clear of the driveways); driven for two days, the cars on the move keep to
 /// the paving (`OFF_PAVING`), every car parked out stands in its bay as the town file has it and
 /// inside its lines (`out_of_its_bay`), some drive to work and some go on trips to another
@@ -1235,7 +1235,7 @@ fn generated_worlds_cars_keep_to_the_roads() {
     use sim_core::cars::CarState;
     use sim_core::clock;
     let path = std::env::var("WORLDS")
-        .expect("set WORLDS to a file made by `bun tools/worlds/sample.ts worlds.json`");
+        .expect("set WORLDS to a file made by `cargo world-sample worlds.json`");
     let worlds: Vec<serde_json::Value> =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let content = common::content();
@@ -1316,7 +1316,7 @@ fn generated_worlds_cars_keep_to_the_roads() {
             }
             // A door with room to open, clear of the house, a garden fence or gate and things:
             // the driver's own or another (`Car::door`). A town's fences keep clear of every
-            // driveway's sides (`gardenFences.ts`), so only a house on one side and a tree or a
+            // driveway's sides (`worldgen::garden_fences`), so only a house on one side and a tree or a
             // thing next door on the other leave a car none (it stays parked: they walk).
             let nav = NavGrid {
                 lot: &w.lot,
@@ -1702,7 +1702,7 @@ const ACROSS_TRIES: usize = 6;
 fn generated_worlds_are_driven_across_in_about_half_an_hour() {
     use sim_core::travel::Mode;
     let path = std::env::var("WORLDS")
-        .expect("set WORLDS to a file made by `bun tools/worlds/sample.ts worlds.json`");
+        .expect("set WORLDS to a file made by `cargo world-sample worlds.json`");
     let worlds: Vec<serde_json::Value> =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let content = common::content();

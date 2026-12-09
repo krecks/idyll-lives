@@ -56,11 +56,11 @@ pub fn hamlets(
 }
 
 /// How wide the gap `hamlets_with_parking` leaves beside a hamlet's park for its parking bay
-/// (m): the bay's 3 m and the metre and a half either side of it `macro.ts` keeps clear (it takes
+/// (m): the bay's 3 m and the metre and a half either side of it a big world keeps clear (it takes
 /// a metre round a bay).
 pub const BAY_GAP: i64 = 6;
 
-/// `hamlets`, with public parking in hamlet `bay` (if any) as a big world has it (`macro.ts`): a
+/// `hamlets`, with public parking in hamlet `bay` (if any) as a big world has it: a
 /// bay off the street, square to it beyond its verge, on free ground by the park: the plots of
 /// both rows east of the park moved on `BAY_GAP` m to leave it (the hamlet that much wider). The
 /// bay's middle is half the street's width, half a metre and half its 6 m length off the
@@ -83,7 +83,7 @@ pub fn car_park_gap(bays: usize) -> i64 {
 }
 
 /// `hamlets_with_parking` with a car park of `bays` bays side by side in hamlet `bay` (if any),
-/// as a real town lays one (`parking.ts`): a row of nose-in bays 3 m apart square to the street
+/// as a real town lays one (`worldgen::parking`): a row of nose-in bays 3 m apart square to the street
 /// beyond its verge, on one apron (the town file's `carParks`), every bay of it (`park` 0). The
 /// gap by the park is `car_park_gap(bays)` m wide, the hamlet that much wider.
 pub fn hamlets_with_car_park(

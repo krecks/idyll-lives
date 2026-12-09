@@ -6,7 +6,7 @@ pub struct Error {
     pub message: String,
     /// What failed is damaged, not merely unreadable by this version: a save the loader's own checks
     /// found corrupt (a broken lot, a broken id, chemistry that isn't there). A save like that is not
-    /// worth keeping for a later version to open, so the menu removes it (`sim-wasm`'s `LoadError`).
+    /// worth keeping for a later version to open, so the menu removes it.
     damaged: bool,
 }
 

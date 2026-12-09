@@ -1,4 +1,4 @@
-//! Crops and fruit trees in the shipped content (G-68, I-systems-08, I-garden-10): weeding and
+//! Crops and fruit trees in the shipped content: weeding and
 //! watering bring a crop on (`tends`), a harvest is carried in to the fridge (`yields`), and the
 //! fruit trees ripen, are picked bare and fruit again (`grows`); the lemon is for cooking.
 

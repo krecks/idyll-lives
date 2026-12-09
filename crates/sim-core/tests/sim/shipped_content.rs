@@ -177,8 +177,8 @@ fn a_thousand_jobs_with_grades_and_skills() {
 #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: --features slow-tests")]
 fn sims_sleep_at_night_and_are_up_by_day() {
     // Several games (one game's six samples hang on chance: an afternoon in bed is allowed).
-    // Sixteen of them: with eight the day count sat a sample or two over the line (33 of 48
-    // before G-72), and any change to who goes where tipped it.
+    // Sixteen of them: with eight the day count sat a sample or two over the line (33 of 48),
+    // and any change to who goes where tipped it.
     let content = content();
     let mut asleep_at_night = 0;
     let mut awake_by_day = 0;
@@ -563,7 +563,7 @@ fn numbers(v: &serde_json::Value) -> Vec<f64> {
 /// Asset entries by key, each with the folder of the manifest that gave it (its `url` is relative to it).
 type AssetEntries = std::collections::HashMap<String, (serde_json::Value, std::path::PathBuf)>;
 
-/// The asset manifests' entries as the game's registry stacks them (registry.ts): the base manifest,
+/// The asset manifests' entries as the game's registry stacks them: the base manifest,
 /// then each pack it lists (depth first, in order), a later entry replacing an earlier one's.
 fn asset_entries() -> AssetEntries {
     fn walk(path: &std::path::Path, out: &mut AssetEntries) {

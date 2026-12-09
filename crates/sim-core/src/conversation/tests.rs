@@ -660,7 +660,7 @@ fn outcome_shown(w: &World, i: usize) -> f32 {
 
 #[test]
 fn a_refused_hug_shows_at_once_a_chat_halfway_through() {
-    // A hug is answered by the body, from the start (the renderer's step back, `characters.ts`).
+    // A hug is answered by the body, from the start (the renderer's step back).
     let mut w = town(
         r#"{"name":"A","x":5.5,"z":5.5},{"name":"B","x":7.5,"z":5.5}"#,
         "",

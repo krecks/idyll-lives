@@ -1,6 +1,6 @@
-//! Things standing on tops have uses (G-63): a kettle on the counter is used standing in front
+//! Things standing on tops have uses: a kettle on the counter is used standing in front
 //! of the counter, a laptop on a desk sitting on the chair pulled up to it (standing beside the
-//! desk without one). Uses have conditions (G-64): an hour of the day (stargazing after dark),
+//! desk without one). Uses have conditions: an hour of the day (stargazing after dark),
 //! open sky (outdoors), something to work on (washing up with dishes to wash, the laundry with
 //! washing to do), kept by free will and the player's orders alike. Coffee is for teens and up.
 

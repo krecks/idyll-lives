@@ -1,4 +1,4 @@
-//! Houses on lots turned round to face the street behind them (web/src/game/town.ts turns a
+//! Houses on lots turned round to face the street behind them (the town generator turns a
 //! layout 180°): everything in them can still be used. A thing two tiles wide is used from one of
 //! the two middle tiles in front of it; turned round, which of them counts as its front swaps, so
 //! the one the house was furnished to keep clear is the other one. Either will do.
@@ -16,7 +16,7 @@ const D: i32 = 10;
 /// A bedroom (x 1..5, z 1..6) with its door at the bottom left: a double bed in the top corner,
 /// a nightstand on the right of the tile in front of it (the left one kept clear to get into bed),
 /// and a sofa against the right-hand wall with a nightstand on its lower middle tile (the upper
-/// one kept clear to sit down). Turned round, everything as town.ts puts it on a lot facing the
+/// one kept clear to sit down). Turned round, everything as the town generator puts it on a lot facing the
 /// other way.
 fn town(turned: bool) -> String {
     let wall = |[x0, z0, x1, z1]: [i32; 4]| {
@@ -123,7 +123,7 @@ fn things_two_tiles_wide_on_a_turned_lot_can_be_reached() {
 
 #[test]
 fn with_both_middle_tiles_taken_it_is_still_used_from_the_front() {
-    // Build mode marks the front then (the web's `approachTile` finds no free tile): nothing else
+    // Build mode marks the front then (`approach_tile` finds no free tile): nothing else
     // is tried, so a thing boxed in on both is out of reach.
     let content = common::content();
     for turned in [false, true] {
@@ -180,7 +180,7 @@ fn on_a_turned_lot_they_get_into_bed_from_the_free_side() {
     }
     let s = &w.sims[0];
     assert_eq!(s.pose, Pose::Lie, "never got into bed");
-    // (From beside it, by the foot row: its other side is against the wall; G-51.)
+    // (From beside it, by the foot row: its other side is against the wall.)
     assert_eq!(
         stood,
         Some((W - 1 - 3, D - 1 - 2)),

@@ -493,7 +493,7 @@ fn a_rider_heading_at_a_cars_side_stops_with_the_front_wheel_outside_it() {
     );
 }
 
-/// Holly Clearing, a generated Normal forest town (`bun tools/worlds/sample.ts`, seed 209464, as
+/// Holly Clearing, a generated Normal forest town (`cargo world-sample`, seed 209464, as
 /// the 0.7.0 samples had it): at 8:36 a car turns in tight from the lane to the narrow road to
 /// the dead end, its tail swinging round, as four riders come out of it. The car waited for those
 /// beside it its turn would come nearer to, they for it (they keep clear of where it would be a

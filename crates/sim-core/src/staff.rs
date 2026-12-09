@@ -1,4 +1,4 @@
-//! Vendors and shopkeepers (I-community-09, Q-17): someone serves at the town's carts, stalls and
+//! Vendors and shopkeepers: someone serves at the town's carts, stalls and
 //! counters.
 //!
 //! Who they are: staff who come in to work at the town's public places, not residents. Each thing

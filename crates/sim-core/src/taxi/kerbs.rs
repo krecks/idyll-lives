@@ -24,7 +24,7 @@ pub(super) const KERB_KEEP: f32 = 0.15;
 /// Over how much of the way before it the taxi eases to where it stands (m).
 pub(super) const STAND_EASE: f32 = 8.0;
 /// Turning round in a dead end's turning circle (`u_turn`): how far its kerb reaches past the
-/// lane's (m, `roads.ts` `TURNING`), how far over it a front corner may swing (m), the swerve's
+/// lane's (m, as the renderer paves it), how far over it a front corner may swing (m), the swerve's
 /// radius into it and out (m), and the speed (m/s).
 pub(super) const TURNING: f32 = 2.4;
 pub(super) const TURN_OVER: f32 = 0.3;

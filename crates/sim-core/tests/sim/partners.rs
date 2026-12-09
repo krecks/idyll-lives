@@ -1,4 +1,4 @@
-//! Games for two (content `partner`, G-65): whoever starts one fetches someone free to play,
+//! Games for two (content `partner`): whoever starts one fetches someone free to play,
 //! who goes to the other place; it starts once both are there, gives both what it gives, and is
 //! over for both when either stops. With nobody free the player's order does the game's use for
 //! one (`alone`), or is refused; free will doesn't choose it. Only someone the game's age is for

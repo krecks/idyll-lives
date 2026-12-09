@@ -15,8 +15,8 @@ impl World {
 
     /// The public parking bays (`OpenWorld::parking`, by index) a car parked in would stand by a
     /// driveway's mouth or on the driveway (`Travel::by_a_mouth`): no trip parks there. A guard
-    /// for older towns and hand-made ones; a generated town lays none so (`parking.ts` keeps its
-    /// car parks `MOUTH_CLEAR` and `DRIVE_CLEAR` off every driveway).
+    /// for older towns and hand-made ones; a generated town lays none so (`worldgen::parking` keeps
+    /// its car parks `MOUTH_CLEAR` and `DRIVE_CLEAR` off every driveway).
     pub fn bays_by_a_mouth(&self) -> Vec<usize> {
         (self.travel.by_a_mouth.iter().enumerate())
             .filter_map(|(k, &by)| by.then_some(k))
@@ -160,16 +160,16 @@ pub(crate) fn settle_all(w: &mut World) {
 
 /// How near a driveway's mouth (where it meets its road, on the road's middle line) the middle of
 /// a car parked out on a trip may not be (m: a car's length and the swing of one turning in or out
-/// by it). The web's `parking.ts` lays its bays as far off (its `MOUTH_CLEAR`, held to this by a
+/// by it). `worldgen::parking` lays its bays as far off (its `MOUTH_CLEAR`, held to this by a
 /// test).
 pub const MOUTH_CLEAR: f32 = 7.0;
 
 /// How near a driveway (the line from its inner end to its mouth) the middle of a car parked out
 /// on a trip may not be (m: half of each of two cars side by side, the gap between them and some).
-/// Mirrored in `parking.ts` as `MOUTH_CLEAR` is.
+/// Mirrored in `worldgen::parking` as `MOUTH_CLEAR` is.
 pub const DRIVE_CLEAR: f32 = 2.5;
 
-/// A public parking bay as a town lays it (`parking.ts`): 3 m along the road by 6 m deep, side by
+/// A public parking bay as a town lays it (`worldgen::parking`): 3 m along the road by 6 m deep, side by
 /// side 3 m apart in a car park's row (m). A car parked in one stands at its middle facing its yaw
 /// (nose in), as the town file gives them (`park_spot`): its tiles and the stands at its doors
 /// keep to the grid a 3 by 6 m reservation always had.

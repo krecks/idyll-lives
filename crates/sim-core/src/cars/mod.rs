@@ -187,7 +187,7 @@ const KERB_KEEP: f32 = 0.05;
 /// in their lanes (a 6 m lane): back from the kerb, for them to pull over onto the pavement to
 /// pass (`pull_room`).
 pub const LANE_KERBSIDE: f32 = 0.5;
-/// How far in from a street's edge its kerbside furniture reaches elsewhere (m: `street.ts` stands
+/// How far in from a street's edge its kerbside furniture reaches elsewhere (m: the street stands
 /// it `SIDEWALK - KERB - 0.3` in, its widest about 0.3 across).
 pub(crate) const KERBSIDE: f32 = SIDEWALK - 0.14 - 0.3 + 0.3;
 /// The least gap between two cars' bodies (m): two coming towards each other pass no nearer
@@ -281,7 +281,7 @@ const JOIN_NEAR: f32 = 2.5;
 /// A driveway meeting its road further from square than this (the cosine of its angle to the
 /// road's side) comes alongside it rather than onto it: its car stays parked (`Car::no_way`).
 const OBLIQUE: f32 = 0.5;
-/// A street's or lane's sidewalks (m, each side: `roads.ts` `SIDEWALK`), inside its width; and how
+/// A street's or lane's sidewalks (m, each side), inside its width; and how
 /// far onto the sidewalk a turn out of (or into) a driveway may begin (`Bay::past_kerb`).
 pub(crate) const SIDEWALK: f32 = 1.35;
 const KERB_SLACK: f32 = 0.4;

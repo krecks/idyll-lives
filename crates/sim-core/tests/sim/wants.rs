@@ -634,7 +634,7 @@ fn at_work_they_eat_use_the_toilet_and_pay_for_lunch() {
     assert_eq!(w.households[h].funds, funds);
 }
 
-/// Resident 0's plan as the UI gets it (`SimView.plan` in `protocol.ts`).
+/// Resident 0's plan as the UI gets it (`SimView.plan`).
 fn ui_plan(w: &World) -> serde_json::Value {
     let ui: serde_json::Value = serde_json::from_str(&sim_core::view::ui_state_json(w)).unwrap();
     let sims = ui["sims"].as_array().expect("sims in the UI state");

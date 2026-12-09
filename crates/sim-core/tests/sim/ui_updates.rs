@@ -46,7 +46,7 @@ const DETAILS: [&str; 9] = [
     "grade", "needs", "mood", "emotion", "feelings", "actions", "skills", "phone", "plan",
 ];
 
-/// The UI's copy of the view, kept the way `game/uiUpdates.ts` keeps it.
+/// The UI's copy of the view, kept the way the client keeps it (`client_logic::ui_updates::UiMirror`).
 #[derive(Default, Debug, PartialEq)]
 struct Mirror {
     sims: BTreeMap<u64, Map<String, Value>>,

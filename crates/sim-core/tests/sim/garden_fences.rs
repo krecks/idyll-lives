@@ -1,4 +1,4 @@
-//! The garden fences, hedges and gates a town file puts up (`LotFile.fences`, `web/src/game/gardenFences.ts`):
+//! The garden fences, hedges and gates a town file puts up (`LotFile.fences`, `worldgen::garden_fences`):
 //! real fences in their styles, so a resident walking to next door's back garden goes round by the
 //! front (or through a gate), never through them; and a town file never puts one on a wall.
 
