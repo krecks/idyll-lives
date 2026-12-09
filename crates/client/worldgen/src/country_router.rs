@@ -1606,3 +1606,68 @@ impl<'a> CountryRouter<'a> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::macro_::generate_world;
+    use crate::oneway::strongly_connected;
+    use crate::town::fixtures::{content, templates};
+    use crate::world_options::PartialWorldOptions;
+    use client_base::protocol_town::{Hills, LandSize, RoadKind, TownSize, Villages};
+
+    /// A small hilly world of `kind` from `seed`, a hamlet and a few villages, as a new game lays it: a car can get
+    /// from every road to every other and back, and every country road keeps inside the world. (The three worlds
+    /// below take the router's climb, its ways off a port alongside a road, its T to a road's end, its course left
+    /// whole and its road on from one port to another, and the motorway's gates kept off the water.)
+    fn the_roads_join_up_and_stay_in(kind: &str, seed: f64) {
+        let o = PartialWorldOptions {
+            town: Some(TownSize::Hamlet),
+            villages: Some(Villages::Few),
+            hills: Some(Hills::Hilly),
+            woods: None,
+            size: Some(LandSize::Small),
+        };
+        let d = generate_world(
+            content(),
+            templates(),
+            kind,
+            seed,
+            None,
+            &mut |_| {},
+            &o,
+            None,
+        )
+        .unwrap();
+        assert!(strongly_connected(&d.roads, false), "{kind} {seed}");
+        let country: Vec<_> = d
+            .roads
+            .iter()
+            .filter(|r| r.kind == Some(RoadKind::Country))
+            .collect();
+        assert!(!country.is_empty(), "{kind} {seed}");
+        for r in country {
+            for p in &r.points {
+                assert!(
+                    (0.0..=d.width).contains(&p[0]) && (0.0..=d.depth).contains(&p[1]),
+                    "{kind} {seed}: {:?} at {p:?} is out of the world",
+                    r.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_mountain_worlds_roads_join_up_and_stay_in() {
+        the_roads_join_up_and_stay_in("mountain", 11.0);
+    }
+
+    #[test]
+    fn another_mountain_worlds_roads_join_up_and_stay_in() {
+        the_roads_join_up_and_stay_in("mountain", 22.0);
+    }
+
+    #[test]
+    fn an_island_worlds_roads_join_up_and_stay_in() {
+        the_roads_join_up_and_stay_in("island", 33.0);
+    }
+}
