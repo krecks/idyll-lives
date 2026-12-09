@@ -2,7 +2,8 @@
 // 9 down), as one compute pass of two dispatches at half the scene's size. `ao` reads the depth pre-pass (1×,
 // reversed-Z) and writes the raw occlusion with its pixel's linear depth; `blur` loads a tile of it with a 4-pixel
 // apron into workgroup memory and does both blur directions there, writing the map the lit core reads (`lit.wgsl`
-// `contact_at`). Both store 8 bits between steps.
+// `contact_at`): the shade in r, its pixel's depth in g and b (`depth_code`), for the lit core to read it only from
+// texels at its own depth. Both store 8 bits between steps.
 //@ compute ao entry=ao layout=auto
 //@ compute ao_blur entry=blur layout=auto
 
@@ -116,8 +117,19 @@ const TILE: u32 = 24u;
 var<workgroup> tile: array<vec2f, 576>;
 var<workgroup> across: array<f32, 384>;
 
+// How far apart in depth two pixels stop sharing their shade, as a share of the depth (`lit.wgsl` `CONTACT_EDGE`
+// the same): 10 cm at the play camera's 7 m. (At 1 m flat, a soap bottle or a tap standing in front of the crease
+// where a worktop meets the wall took the crease's shade and greyed.)
+const EDGE: f32 = 0.015;
+
+/// A linear depth (m) as 16 bits in two 8-bit channels: 1 / (1 + depth), fine near the eye (1 mm at 7 m).
+fn depth_code(depth: f32) -> vec2f {
+    let v = clamp(1.0 / (1.0 + depth), 0.0, 1.0) * 255.0;
+    return vec2f(floor(v) / 255.0, fract(v));
+}
+
 fn bilateral(depth: f32, other: f32) -> f32 {
-    let diff = other - depth;
+    let diff = (other - depth) / (EDGE * depth);
     return max(0.0, 1.0 - diff * diff);
 }
 
@@ -160,5 +172,5 @@ fn blur(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_id) local
         sum += across[(local.y + i) * 16u + local.x] * w;
         total += w;
     }
-    textureStore(shade_out, out, vec4f(sum / total, 0.0, 0.0, 1.0));
+    textureStore(shade_out, out, vec4f(sum / total, depth_code(depth), 1.0));
 }

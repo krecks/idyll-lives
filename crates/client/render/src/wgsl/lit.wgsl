@@ -105,13 +105,31 @@ fn bumped(n: vec3f, t: vec3f, strength: f32, dp1: vec3f, dp2: vec3f, duv1: vec2f
     return normalize((tangent * m.x - bitangent * m.y) * inv + n * m.z);
 }
 
-/// Contact shading's share of the light at a fragment (`@builtin(position)`): 1 where nothing is near.
+/// `ao.wgsl`'s `EDGE`: texels this share of the fragment's depth off it give it none of their shade.
+const CONTACT_EDGE: f32 = 0.015;
+
+/// Contact shading's share of the light at a fragment (`@builtin(position)`, its w 1 / the depth): 1 where nothing is
+/// near.
 fn contact_at(position: vec4f) -> f32 {
-    // The half-size map read between its texels (linear-filtered), clamped half a texel in from its edges as a clamping
-    // sampler would be (`smp` repeats).
-    let edge = 0.5 / vec2f(textureDimensions(ao_map));
-    let uv = clamp(position.xy * frame.pixel.xy, edge, 1.0 - edge);
-    return textureSampleLevel(ao_map, smp, uv, 0.0).r;
+    // The half-size map's four texels round the fragment, clamped half a texel in from its edges as a clamping sampler
+    // would be (`smp` repeats), weighted as a linear filter would and by how near each texel's depth is to the
+    // fragment's: a half-size texel on a thin thing (a tap, a bottle) gives nothing to the wall behind it, which would
+    // ring it with light, nor the wall's to it. None near: the linear filter's (the "no contact" texel: 1).
+    let size = vec2f(textureDimensions(ao_map));
+    let uv = clamp(position.xy * frame.pixel.xy, 0.5 / size, 1.0 - 0.5 / size);
+    // (A gather's order: (0, 1), (1, 1), (1, 0), (0, 0) of the footprint.)
+    let shade = textureGather(0, ao_map, smp, uv);
+    let code = textureGather(1, ao_map, smp, uv) + textureGather(2, ao_map, smp, uv) / 255.0;
+    let f = fract(uv * size - 0.5);
+    let linear = vec4f((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
+    let depth = 1.0 / position.w;
+    let off = (1.0 / code - 1.0 - depth) / (CONTACT_EDGE * depth);
+    let w = linear * max(vec4f(0.0), 1.0 - off * off);
+    let total = w.x + w.y + w.z + w.w;
+    if (total < 1e-3) {
+        return dot(shade, linear);
+    }
+    return dot(shade, w) / total;
 }
 
 /// The sky's ambient light on a surface facing `n` (nine harmonics).
