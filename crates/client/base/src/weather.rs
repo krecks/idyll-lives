@@ -4,23 +4,13 @@
 //! onward, weather transitions smoothly across 6-hour epochs using a deterministic hash shared by visual lighting,
 //! sky clouds, particle rain streaks, and procedural rain audio.
 
-use crate::noise::{hash, smoothstep};
-
-/// High-level weather regime for display and ambience logic.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum WeatherKind {
-    #[default]
-    Clear,
-    Overcast,
-    Rain,
-}
+use crate::noise::{hash, lerp, smoothstep};
 
 /// Instantaneous weather blend weights (each `0.0..=1.0`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct WeatherState {
     pub overcast: f64,
     pub rain: f64,
-    pub kind: WeatherKind,
 }
 
 const EPOCH_HOURS: f64 = 6.0;
@@ -60,21 +50,9 @@ pub fn weather_at(day: f64, minute: f64) -> WeatherState {
     let (next_oc, next_rain) = epoch_target(epoch);
 
     let b = smoothstep(0.0, BLEND_HOURS, into_epoch);
-    let overcast = (prev_oc + (next_oc - prev_oc) * b).clamp(0.0, 1.0);
-    let rain = (prev_rain + (next_rain - prev_rain) * b).clamp(0.0, 1.0);
-    let kind = if rain > 0.15 {
-        WeatherKind::Rain
-    } else if overcast > 0.30 {
-        WeatherKind::Overcast
-    } else {
-        WeatherKind::Clear
-    };
-
-    WeatherState {
-        overcast,
-        rain,
-        kind,
-    }
+    let overcast = lerp(prev_oc, next_oc, b).clamp(0.0, 1.0);
+    let rain = lerp(prev_rain, next_rain, b).clamp(0.0, 1.0);
+    WeatherState { overcast, rain }
 }
 
 #[cfg(test)]
@@ -110,10 +88,12 @@ mod tests {
                 assert!((w.rain - p.rain).abs() <= 0.85);
             }
             prev = Some(w);
-            match w.kind {
-                WeatherKind::Clear => saw_clear = true,
-                WeatherKind::Overcast => saw_overcast = true,
-                WeatherKind::Rain => saw_rain = true,
+            if w.rain > 0.15 {
+                saw_rain = true;
+            } else if w.overcast > 0.30 {
+                saw_overcast = true;
+            } else {
+                saw_clear = true;
             }
         }
 

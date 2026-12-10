@@ -191,10 +191,10 @@ impl LotView {
         }
     }
 
-    /// Feed active living-world particle emitters (fires, fountains, resident cooking/bath/wash, dusk/day motes) and return the active weather state.
+    /// Feed active living-world particle emitters (fires, fountains, resident cooking/bath/wash) and return the active weather state.
     pub(super) fn world_fx_frame(&mut self, camera: &Camera, light: &Light) -> WeatherState {
-        let weather = if self.still || self.stage.is_some() || self.gallery.is_some() || self.whole
-        {
+        let frozen = self.still || self.stage.is_some() || self.gallery.is_some() || self.whole;
+        let weather = if frozen {
             WeatherState::default()
         } else {
             let day = self.game.as_ref().map_or(0.0, |game| {
@@ -213,18 +213,10 @@ impl LotView {
         } else {
             weather.rain
         };
-        if self.still
-            || self.stage.is_some()
-            || self.gallery.is_some()
-            || self.whole
-            || self.reduced_motion
-        {
+        if frozen || self.reduced_motion {
             fx.world.clear();
             return weather;
         }
-        let mut lit = Lighting::default();
-        lighting_at(light.minute, &LOOK, &mut lit);
-        fx.world_night = lit.night;
         if self.view.as_ref().is_none_or(|v| v.storey >= 0.0) {
             fx.world_focus = Some([
                 f64::from(camera.target[0]),

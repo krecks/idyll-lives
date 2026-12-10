@@ -113,7 +113,6 @@ impl Lot {
     pub fn set_weather(&mut self, weather: client_base::weather::WeatherState) {
         if (self.weather.overcast - weather.overcast).abs() > 1e-4
             || (self.weather.rain - weather.rain).abs() > 1e-4
-            || self.weather.kind != weather.kind
         {
             self.weather = weather;
             self.drawn = None;

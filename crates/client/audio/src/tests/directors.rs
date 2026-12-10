@@ -541,7 +541,7 @@ fn the_hooks_answer_as_recorded() {
 
 #[test]
 fn rain_weather_spawns_sound_only_after_day_zero() {
-    use client_base::weather::{WeatherKind, weather_at};
+    use client_base::weather::weather_at;
 
     let (mut m, mut w, _) = stage();
     let placed_world = |rig: &Rig| {
@@ -558,7 +558,7 @@ fn rain_weather_spawns_sound_only_after_day_zero() {
 
     let (day, min) = (1..14)
         .flat_map(|d| (0..24).map(move |h| (f64::from(d), f64::from(h * 60 + 30))))
-        .find(|&(d, mm)| weather_at(d, mm).kind == WeatherKind::Rain)
+        .find(|&(d, mm)| weather_at(d, mm).rain > 0.15)
         .expect("rain epoch within 14 days");
     let mut rainy = Snap::new(min / 60.0);
     rainy.curr[rainy.layout.header.day as usize] = day as f32;
