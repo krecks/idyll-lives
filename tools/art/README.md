@@ -112,7 +112,7 @@ show; the kerbs are eased by their own profile (`roads/road_meshes.rs` `kerb_pro
 on them have eased tops (`house/boards.rs` `eased_top`): their faces stop 4 mm short and carry a sink in the cutaway's fourth
 byte (`Geo::sink_under`), so where a wall is cut its faces clamp 4 mm under the stub and its chamfer survives the cut
 (the shader and `built/edge_gate.rs`'s `cut_away` both read it). A post's outside corner indoors is cut across 4 mm
-(`house/planner.rs` `toned_face`'s `cut`), as is a mitred post's where its sides turn 60° or more; outdoors a corner board covers it, on
+(`house/planner/walls.rs` `toned_face`'s `cut`), as is a mitred post's where its sides turn 60° or more; outdoors a corner board covers it, on
 every storey from that storey's plinth (none a storey up). Roofs, plain (`add_roof`) or over an area (`add_roof_area`),
 ease their ridge caps, gable verges and eaves (the slopes stop 4 mm in from the fascias, a strip down to their tops)
 and cut their eave corners across; a door's knob is eased all round; a spire has eight sides; a bridge's noses are eased prisms (`street/decks.rs` `eased_prism`). The cars' bodies are eased by their own shapes
