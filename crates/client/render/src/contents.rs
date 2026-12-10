@@ -849,6 +849,12 @@ impl Contents {
         self.down = down;
         self.levels = levels;
         self.of_thing = of_thing;
+        // (A mirror's glass follows its thing's placement for hiding and veiling: the same things, placed again.)
+        for (id, old) in &self.body_of_thing {
+            for (&from, &to) in old.iter().zip(body_of_thing.get(id).into_iter().flatten()) {
+                lot.move_mirrors(from, to);
+            }
+        }
         self.body_of_thing = body_of_thing;
         self.placed_templates = placed_templates;
 

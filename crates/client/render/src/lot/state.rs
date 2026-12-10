@@ -103,6 +103,14 @@ impl Lot {
         self.drawn = None;
     }
 
+    /// The glass that went with placement `from` goes with `to` (its thing placed again: `Contents::patch_objects`;
+    /// placements are never reused, so `to` is no old one).
+    pub fn move_mirrors(&mut self, from: usize, to: usize) {
+        for p in self.mirror_of.iter_mut().filter(|p| **p == from) {
+            *p = to;
+        }
+    }
+
     /// Whether a frame from `camera` with `light` at `size` would draw what was drawn last (nothing to draw).
     pub fn same(&self, camera: &Camera, light: &Light, size: (u32, u32)) -> bool {
         // (A reflection marked and not yet due wants its frame.)

@@ -1007,6 +1007,11 @@ impl WorldSound {
             .copied()
             .collect();
         for key in gone {
+            // (Paused: silent but kept, so they go on where they were when the game does.)
+            if paused {
+                mixer.level(self.loops[&key].voice, 0.0, FADE);
+                continue;
+            }
             if let Some(l) = self.loops.remove(&key) {
                 mixer.level(l.voice, 0.0, FADE);
                 self.retiring.push((l.voice, t + FADE * 3.0));

@@ -952,6 +952,8 @@ impl BuildBuy {
 struct FitNearby<'a> {
     items: Vec<(&'a ObjectPlacement, &'a ObjectDef, Layer)>,
     overhangs: Vec<(Vec<[f64; 2]>, &'a ObjectDef)>,
+    /// Things whose kind the content lacks: on the floor (`Content::layer`'s default), as the simulation has them.
+    unknown: Vec<&'a ObjectPlacement>,
 }
 
 impl<'a> FitNearby<'a> {
@@ -968,12 +970,14 @@ impl<'a> FitNearby<'a> {
         let (z0, z1) = (z - 8.0, z + d + 8.0);
         let mut items = Vec::new();
         let mut overhangs = Vec::new();
+        let mut unknown = Vec::new();
         for o in objects {
             if Some(o.id) == moving || o.x + o.w <= x0 || o.x >= x1 || o.z + o.d <= z0 || o.z >= z1
             {
                 continue;
             }
             let Some(def) = content.object(&o.def) else {
+                unknown.push(o.as_ref());
                 continue;
             };
             let layer = content.layer(Some(def));
@@ -985,13 +989,18 @@ impl<'a> FitNearby<'a> {
             }
             items.push((o.as_ref(), def, layer));
         }
-        FitNearby { items, overhangs }
+        FitNearby {
+            items,
+            overhangs,
+            unknown,
+        }
     }
 
     fn taken(&self, on: Layer, tx: f64, tz: f64) -> bool {
         self.items
             .iter()
             .any(|(o, _, l)| *l == on && covers(o, tx, tz))
+            || (on == Layer::Floor && self.unknown.iter().any(|o| covers(o, tx, tz)))
     }
 
     fn taken_by(&self, tx: f64, tz: f64, test: &dyn Fn(&ObjectDef, Layer) -> bool) -> bool {

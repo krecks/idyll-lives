@@ -101,6 +101,8 @@ pub struct Hub {
     seed: u32,
     /// When the world's sound was last given a frame (the shared clock, ms).
     frame_at: f64,
+    /// When `tick` last ran (the shared clock, ms): the soundtrack plays in menus, where the world gets no frames.
+    tick_at: f64,
     /// The thread's time in `tick` and in the world's `frame` (ms): a running mean and the most.
     spent: [[f64; 2]; 2],
 }
@@ -152,6 +154,7 @@ pub fn connect(
         gust: client_scene::nature::grass::gust_noise(),
         seed,
         frame_at: worker::now(),
+        tick_at: worker::now(),
         spent: [[0.0; 2]; 2],
     };
     HUB.with(|h| *h.borrow_mut() = Some(hub));
@@ -198,6 +201,7 @@ impl Hub {
     /// written, the clips that ran out.
     pub fn tick(&mut self, settings: &Settings, mood: Mood) {
         let began = worker::now();
+        self.tick_at = began;
         let ctx = ctx_of(self.mixer.port.ring.word(CTX));
         self.life.state(ctx);
         self.life.drain();
@@ -271,7 +275,7 @@ impl Hub {
         if let Some(w) = &mut self.world {
             w.hush(&mut self.mixer, idle, running);
         }
-        if idle >= client_audio::world::STALE_MS && running {
+        if worker::now() - self.tick_at >= client_audio::world::STALE_MS && running {
             self.soundtrack.hush(&mut self.mixer);
         }
         self.mixer.pump();
