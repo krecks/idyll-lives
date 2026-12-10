@@ -31,21 +31,12 @@ pub const NAMES: [&str; 21] = [
     "notifyLow",
 ];
 
-/// A wave an oscillator plays.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Wave {
-    Sine,
-    Triangle,
-    Square,
-}
-
 /// A part of a blip.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Part {
     /// A pitched tone gliding from `from` to `to` Hz, with a fast attack and an exponential tail; `at` and
     /// `length` in seconds.
     Tone {
-        wave: Wave,
         from: f64,
         to: f64,
         at: f64,
@@ -96,9 +87,8 @@ impl Part {
     }
 }
 
-fn tone(wave: Wave, from: f64, to: f64, at: f64, length: f64, gain: f64) -> Part {
+fn tone(from: f64, to: f64, at: f64, length: f64, gain: f64) -> Part {
     Part::Tone {
-        wave,
         from,
         to,
         at,
@@ -151,7 +141,6 @@ fn wood_note(hz: f64, at: f64, tau: f64, gain: f64) -> Part {
 
 /// What each sound is made of (`BLIPS`); none: no such blip.
 pub fn parts(name: &str) -> Option<Vec<Part>> {
-    use Wave::*;
     Some(match name {
         // Crisp damped marimba/wood tap + soft fingertip click.
         "pick" => vec![
@@ -230,7 +219,7 @@ pub fn parts(name: &str) -> Option<Vec<Part>> {
         // Soft brush swish + gentle warm harmonic bloom.
         "paint" => vec![
             puff(1600.0, 0.9, 0.0, 0.15, 0.15),
-            tone(Sine, 520.0, 780.0, 0.035, 0.12, 0.045),
+            tone(520.0, 780.0, 0.035, 0.12, 0.045),
         ],
         // Warm ascending 4-note felt-marimba arpeggio (C6 E6 G6 C7).
         "upgrade" => [1046.5, 1318.5, 1568.0, 2093.0]
@@ -431,14 +420,13 @@ pub fn make(name: &str, rate: f64) -> Option<Vec<f32>> {
                 }
             }
             Part::Tone {
-                wave: kind,
                 from,
                 to,
                 at,
                 length,
                 gain,
             } => {
-                let mut phase = 0.0;
+                let mut phase: f64 = 0.0;
                 for i in first..last {
                     let t = i as f64 / rate - *at;
                     let f = if from == to {
@@ -447,63 +435,13 @@ pub fn make(name: &str, rate: f64) -> Option<Vec<f32>> {
                         sweep(&[*from, *to], &[0.0, *length], t)
                     };
                     let env = sweep(&[0.0001, *gain, 0.0001], &[0.0, 0.006, *length], t);
-                    add(&mut d, i, env * wave(*kind, phase, f, rate));
+                    add(&mut d, i, env * sin(2.0 * PI * (phase - phase.floor())));
                     phase += f / rate;
                 }
             }
         }
     }
     Some(d)
-}
-
-/// The browser's wave tables hold a period in this many samples (so half as many overtones at most), at the
-/// sample rates of sound cards.
-const TABLE: f64 = 4096.0;
-/// The tables thin out their overtones in steps of a third of an octave.
-const STEPS: f64 = 3.0;
-/// The square's level: the browser brings each wave's fullest table to a peak of 1, and a square built from
-/// overtones overshoots its corners by 18 % (Gibbs), so its flat parts sit at 0.85.
-const SQUARE_LEVEL: f64 = 0.8482;
-
-/// A wave at `phase` (in periods) played at `hz`, as a Web Audio `OscillatorNode` makes it: from its
-/// overtones, only those under half the sample rate (the last third of an octave of them fading out as the
-/// pitch rises), so a high square does not fold back into the band as false tones.
-fn wave(kind: Wave, phase: f64, hz: f64, rate: f64) -> f64 {
-    let angle = 2.0 * PI * (phase - phase.floor());
-    if kind == Wave::Sine {
-        return sin(angle);
-    }
-    // The two tables the pitch lies between: how many overtones each holds, and how far from the fuller to the
-    // thinner.
-    let lowest = rate / TABLE;
-    let range = max(0.0, 1.0 + STEPS * log2(max(hz, lowest / 2.0) / lowest));
-    let fuller = ((TABLE / 2.0) * pow(2.0, -range.floor() / STEPS)).floor();
-    let thinner = ((TABLE / 2.0) * pow(2.0, -(range.floor() + 1.0) / STEPS)).floor();
-    let fade = range - range.floor();
-    let mut sum = 0.0;
-    let mut n = 1.0;
-    while n <= fuller {
-        let share = if n <= thinner { 1.0 } else { 1.0 - fade };
-        let k = 2.0 / (n * PI);
-        let sign = if ((n as i64 - 1) >> 1) & 1 == 1 {
-            -1.0
-        } else {
-            1.0
-        };
-        sum += share
-            * (if kind == Wave::Square {
-                2.0 * k
-            } else {
-                2.0 * k * k * sign
-            })
-            * sin(n * angle);
-        n += 2.0;
-    }
-    if kind == Wave::Square {
-        sum * SQUARE_LEVEL
-    } else {
-        sum
-    }
 }
 
 #[cfg(test)]
@@ -516,13 +454,6 @@ mod tests {
             let a = make(name, 48000.0).unwrap();
             assert!(!a.is_empty());
             assert_eq!(a, make(name, 48000.0).unwrap(), "{name}");
-            assert!(!parts(name).unwrap().iter().any(|p| matches!(
-                p,
-                Part::Tone {
-                    wave: Wave::Square,
-                    ..
-                }
-            )));
         }
         assert_eq!(make("nothing", 48000.0), None);
     }

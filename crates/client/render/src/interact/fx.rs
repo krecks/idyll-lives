@@ -56,7 +56,6 @@ pub struct Effects {
     pub core: BuildEffectsCore<PopTarget, Host>,
     pub world: WorldFx,
     pub emitters: Vec<WorldEmitter>,
-    pub world_night: f64,
     pub world_rain: f64,
     pub world_focus: Option<[f64; 3]>,
     /// The particles' random numbers.
@@ -73,7 +72,6 @@ impl Default for Effects {
             }),
             world: WorldFx::default(),
             emitters: Vec::new(),
-            world_night: 0.0,
             world_rain: 0.0,
             world_focus: None,
             seed: 0x9E37_79B9_7F4A_7C15,
@@ -96,10 +94,7 @@ impl Effects {
             || h.sparkles.alive()
             || h.dust.alive()
             || self.world.alive()
-            || (!self.core.reduced_motion
-                && (!self.emitters.is_empty()
-                    || self.world_focus.is_some()
-                    || self.world_rain > 0.05))
+            || (!self.core.reduced_motion && (!self.emitters.is_empty() || self.world_rain > 0.05))
     }
 
     /// Each frame (`dt_ms`): the rings and pops, the particles a step on.
@@ -123,7 +118,6 @@ impl Effects {
         self.world.step(
             dt_ms,
             &self.emitters,
-            self.world_night,
             self.world_rain,
             self.world_focus,
             self.core.reduced_motion,
@@ -152,8 +146,6 @@ impl Effects {
             (&self.world.smoke, shape::PUFF),
             (&self.world.splash, shape::PUFF),
             (&self.world.embers, shape::GLOW | shape::ADD),
-            (&self.world.fireflies, shape::GLOW | shape::ADD),
-            (&self.world.pollen, shape::GLOW | shape::ADD),
         ] {
             let d = &sim.data;
             let [right, up, _] = axes;

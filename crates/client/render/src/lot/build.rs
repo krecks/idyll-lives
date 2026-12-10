@@ -136,12 +136,7 @@ impl Lot {
                 debug_assert!(put, "{name} fits its array");
             }
         }
-        let layer = |name: &Option<String>| name.as_ref().map_or(0, |n| layers[n]);
-        let mut material_rows: Vec<MaterialRow> = scene
-            .surfaces
-            .iter()
-            .map(|s| MaterialRow::of(s, layer(&s.albedo), layer(&s.normal), layer(&s.arm)))
-            .collect();
+        let mut material_rows = rows_of(&scene.surfaces, &layers);
         for (k, &(slot, uv)) in scene.cards.iter().enumerate() {
             let row = &mut material_rows[usize::from(slot)];
             (row.uv, row.layers[0]) = (uv, (k * crate::plants::cards::BANDS) as u32);
@@ -168,21 +163,7 @@ impl Lot {
             gpu.queue.write_buffer(&buffer, 0, bytes);
             buffer
         };
-        let mat_cap = material_rows.len().max(1);
-        let surface_bytes = (mat_cap * size_of::<MaterialRow>()) as u64;
-        let own0 = {
-            let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("lot materials"),
-                size: surface_bytes.max(64).next_multiple_of(16),
-                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
-            gpu.queue
-                .write_buffer(&buffer, 0, bytemuck::cast_slice(&material_rows));
-            buffer
-        };
-        let surface_cap =
-            (surface_bytes.max(64).next_multiple_of(16) as usize) / size_of::<MaterialRow>();
+        let (own0, surface_cap) = materials_buffer(gpu, &material_rows, material_rows.len().max(1));
         // (Every room the open sky's without lamps until `set_lamps`; an empty arena: no residents yet.)
         let own = [
             own0,
@@ -542,18 +523,7 @@ impl Lot {
     fn write_surfaces(&mut self, gpu: &Gpu, start_row: usize) {
         if self.surface_rows.len() > self.surface_cap {
             let new_cap = (self.surface_rows.len() * 2).max(64);
-            let bytes = (new_cap * size_of::<MaterialRow>()) as u64;
-            let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("lot materials"),
-                size: bytes.max(64).next_multiple_of(16),
-                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
-            gpu.queue
-                .write_buffer(&buffer, 0, bytemuck::cast_slice(&self.surface_rows));
-            self.own[0] = buffer;
-            self.surface_cap =
-                (bytes.max(64).next_multiple_of(16) as usize) / size_of::<MaterialRow>();
+            (self.own[0], self.surface_cap) = materials_buffer(gpu, &self.surface_rows, new_cap);
             self.groups.data = None;
             self.side_data = None;
             self.rerecord();
@@ -579,19 +549,8 @@ impl Lot {
         }
         self.ensure_maps(gpu, surfaces, find_map, true);
         let start = self.surface_rows.len();
-        for s in surfaces {
-            let layer = |name: &Option<String>| {
-                name.as_ref()
-                    .and_then(|n| self.map_parts.layers.get(n).copied())
-                    .unwrap_or(0)
-            };
-            self.surface_rows.push(MaterialRow::of(
-                s,
-                layer(&s.albedo),
-                layer(&s.normal),
-                layer(&s.arm),
-            ));
-        }
+        let rows = rows_of(surfaces, &self.map_parts.layers);
+        self.surface_rows.extend(rows);
         self.write_surfaces(gpu, start);
         self.drawn = None;
         base
@@ -636,7 +595,6 @@ impl Lot {
         centre: [f32; 3],
         reach: f32,
     ) -> Result<(), String> {
-        let mut meshes = Vec::with_capacity(scene.templates.len());
         // Add new meshes before removing or remove old first? Removing old first returns space to free lists.
         for ids in self.placed.drain(..) {
             for id in ids {
@@ -649,19 +607,8 @@ impl Lot {
                 self.core.meshes.remove(mesh, None);
             }
         }
-        for parts in &scene.templates {
-            match add_template_meshes(&mut self.core, gpu, parts) {
-                Some(ids) => meshes.push(ids),
-                None => {
-                    for rollback in meshes {
-                        for (mesh, _) in rollback {
-                            self.core.meshes.remove(mesh, None);
-                        }
-                    }
-                    return Err("the mesh buffers are full".into());
-                }
-            }
-        }
+        self.add_templates(gpu, &scene.templates)?;
+        let meshes = std::mem::take(&mut self.meshes);
         let radius = scene_radius(&self.core, &meshes, &scene.placed, centre, reach);
         self.core
             .draws
@@ -689,20 +636,7 @@ impl Lot {
             &|name| maps.iter().find(|(k, _)| k == name).map(|(_, f)| f.clone()),
             false,
         );
-        self.surface_rows.clear();
-        for s in &scene.surfaces {
-            let layer = |name: &Option<String>| {
-                name.as_ref()
-                    .and_then(|n| self.map_parts.layers.get(n).copied())
-                    .unwrap_or(0)
-            };
-            self.surface_rows.push(MaterialRow::of(
-                s,
-                layer(&s.albedo),
-                layer(&s.normal),
-                layer(&s.arm),
-            ));
-        }
+        self.surface_rows = rows_of(&scene.surfaces, &self.map_parts.layers);
         self.write_surfaces(gpu, 0);
 
         if !scene.mirrors.is_empty() || !self.mirror_of.is_empty() {
@@ -753,4 +687,32 @@ impl Lot {
         }
         self.drawn = None;
     }
+}
+
+/// The material rows of `surfaces`, their maps looked up in `layers` (none: layer 0, the white one).
+fn rows_of(surfaces: &[Surface], layers: &HashMap<String, u32>) -> Vec<MaterialRow> {
+    let layer = |name: &Option<String>| {
+        name.as_ref()
+            .and_then(|n| layers.get(n).copied())
+            .unwrap_or(0)
+    };
+    surfaces
+        .iter()
+        .map(|s| MaterialRow::of(s, layer(&s.albedo), layer(&s.normal), layer(&s.arm)))
+        .collect()
+}
+
+/// A storage buffer for `cap` material rows holding `rows`, and the rows it ends up with room for.
+fn materials_buffer(gpu: &Gpu, rows: &[MaterialRow], cap: usize) -> (wgpu::Buffer, usize) {
+    let bytes = (cap * size_of::<MaterialRow>()) as u64;
+    let size = bytes.max(64).next_multiple_of(16);
+    let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("lot materials"),
+        size,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    gpu.queue
+        .write_buffer(&buffer, 0, bytemuck::cast_slice(rows));
+    (buffer, size as usize / size_of::<MaterialRow>())
 }

@@ -6,9 +6,7 @@
 
 fn gameFxaaTex(c: vec2f) -> vec4f { return textureSampleLevel(source, smp, c, 0.0); }
 fn gameFxaaOut(c: vec4f, px: vec2f) -> vec4f {
-    let ign = fract(52.9829189 * fract(dot(px, vec2f(0.06711056, 0.00583715))));
-    let dither = (ign - 0.5) / 255.0;
-    let g = night_grade(clamp(c.rgb, vec3f(0.0), vec3f(1.0)), post.tone.z) + vec3f(dither);
+    let g = night_grade(clamp(c.rgb, vec3f(0.0), vec3f(1.0)), post.tone.z) + vec3f(screen_dither(px));
     return vec4f(clamp(g, vec3f(0.0), vec3f(1.0)), 1.0);
 }
 /// FXAA's quality settings: full sub-pixel removal, the documented edge thresholds.

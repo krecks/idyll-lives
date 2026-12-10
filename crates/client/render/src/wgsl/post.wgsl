@@ -50,12 +50,6 @@ fn image_processing(colour: vec3f, uv: vec2f) -> vec3f {
     return mix(vec3f(luma), c * curve.rgb, curve.a);
 }
 
-/// Interleaved Gradient Noise sub-LSB dither to break 8-bit sky and gradient banding.
-fn screen_dither(px: vec2f) -> f32 {
-    let ign = fract(52.9829189 * fract(dot(px, vec2f(0.06711056, 0.00583715))));
-    return (ign - 0.5) / 255.0;
-}
-
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4f {
     let scene = textureSample(source, smp, in.uv).rgb;
