@@ -1027,7 +1027,7 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
         .split_once("?v=")
         .map(|(_, id)| id.to_string())
         .filter(|id| !id.is_empty() && id != "dev");
-    client_web::bundle::init(build.clone(), &start.url, "../", build.is_some());
+    client_web::bundle::init(build.clone(), &start.url, "./", build.is_some());
     // (Asked for at once, beside the GPU's start: every data file waits for its hashes.)
     wasm_bindgen_futures::spawn_local(async {
         client_web::bundle::load().await;

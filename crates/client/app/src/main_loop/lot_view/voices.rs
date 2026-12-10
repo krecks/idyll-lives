@@ -266,10 +266,10 @@ impl Voices {
                     }
                 }
             };
-            let lines = get("../content/voice/en.json")
+            let lines = get("content/voice/en.json")
                 .await
                 .and_then(|t| Lines::from_json(&t, voice_pack.as_ref()));
-            let talk = get("../content/talk/en.json").await.and_then(|t| {
+            let talk = get("content/talk/en.json").await.and_then(|t| {
                 let v: serde_json::Value = serde_json::from_str(&t).ok()?;
                 let v = match &talk_pack {
                     Some(p) => client_base::content_index::merge_deep(&v, p),
