@@ -448,11 +448,19 @@ impl World {
         stable: Option<u32>,
     ) -> Result<u32, Error> {
         let mut obj = self.check_fit(def, x, z, rot, layout)?;
-        obj.stable = stable.unwrap_or_else(|| {
-            let id = self.next_object_id;
-            self.next_object_id = id.wrapping_add(1);
-            id
-        });
+        obj.stable = match stable {
+            Some(id) => id,
+            None => {
+                // Never wrap: `next_object_id` stays above every id handed out, which is how a
+                // command tells a gone object from an unknown one, and a reused id would point at
+                // another object.
+                let id = self.next_object_id;
+                self.next_object_id = id
+                    .checked_add(1)
+                    .ok_or_else(|| Error::new("no object ids are left in this game"))?;
+                id
+            }
+        };
         obj.colors = colors;
         obj.quality = quality.min(self.content.object_rules.max_quality);
         obj.value = value;

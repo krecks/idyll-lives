@@ -368,8 +368,8 @@ pub(super) fn bark(n: &Noise, r: &mut Rng, size: usize) -> Organic {
                 0.35 * crown * smoothstep(0.45, 0.65, drift),
             );
             top = mul(top, 0.86 + 0.24 * tone);
-            let wall = mix(rgb(22, 17, 13), rgb(84, 64, 46), smoothstep(-fw, 0.2, e));
-            let wall2 = mix(rgb(40, 31, 24), rgb(90, 72, 54), smoothstep(-0.4, 0.15, e2));
+            let wall = mix(rgb(48, 37, 29), rgb(84, 64, 46), smoothstep(-fw, 0.2, e));
+            let wall2 = mix(rgb(56, 44, 34), rgb(90, 72, 54), smoothstep(-0.4, 0.15, e2));
             let mut col = mix(wall2, top, open2 * (0.6 + 0.4 * crown));
             col = mix(wall, col, open);
             col = mix(col, mul(top, 0.45), 0.7 * flake * crown);
@@ -387,7 +387,7 @@ pub(super) fn bark(n: &Noise, r: &mut Rng, size: usize) -> Organic {
                 let kh = 0.40 - 0.22 * eye + 0.04 * curl * (1.0 - eye) + 0.04 * grit;
                 h = lerp(h, kh, inner) + 0.12 * lip * open;
                 let kc = mix(mul(top, 0.8), rgb(84, 66, 50), 0.3 + 0.3 * curl);
-                let kc = mix(kc, rgb(28, 20, 15), eye);
+                let kc = mix(kc, rgb(44, 34, 26), eye);
                 col = mix(col, mul(kc, 0.9 + 0.4 * grit + 0.3 * fibre), inner);
             }
             // Moss: streaks running down the trunk, thickest beside the fissures.
@@ -409,7 +409,7 @@ pub(super) fn bark(n: &Noise, r: &mut Rng, size: usize) -> Organic {
     let mut ao = vec![0.0; size * size];
     for i in 0..size * size {
         let o = occ[i].min(1.0);
-        let c = mul(cols[i], 1.31 * (1.0 - 0.3 * o));
+        let c = mul(cols[i], 1.28 * (1.0 - 0.16 * o));
         img[i * 3] = to_u8(c[0]);
         img[i * 3 + 1] = to_u8(c[1]);
         img[i * 3 + 2] = to_u8(c[2]);

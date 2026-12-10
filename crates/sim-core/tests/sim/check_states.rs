@@ -653,7 +653,7 @@ fn crowded_garden() {
 type Resized = (&'static str, i32, i32, i32, [u16; 2], i16);
 
 /// Things with moving parts in `garden_home()`'s room, each against a wall, as `review-resized`
-/// resizes them (A-systems-01).
+/// resizes them.
 const RESIZED: [Resized; 5] = [
     ("fridge", 4, 10, 2, [200, 100], 30),
     ("toilet", 7, 10, 2, [100, 100], 25),

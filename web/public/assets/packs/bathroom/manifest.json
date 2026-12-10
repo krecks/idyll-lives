@@ -16,7 +16,7 @@
           "finish": "material.finish.satin"
         },
         "metal": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "stone": {
           "finish": "material.finish.gloss"
@@ -76,7 +76,7 @@
           "finish": "material.finish.matte"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "teal": {
           "finish": "material.finish.gloss"
@@ -119,7 +119,7 @@
           "finish": "material.finish.satin"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "stone": {
           "finish": "material.finish.gloss"
@@ -173,7 +173,7 @@
           "finish": "material.finish.satin"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "stone": {
           "finish": "material.finish.gloss"
@@ -268,10 +268,10 @@
           "finish": "material.finish.chrome"
         },
         "cistern": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "seat": {
           "finish": "material.finish.gloss"
@@ -311,7 +311,7 @@
           "finish": "material.finish.chrome"
         },
         "cistern": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "dark": {
           "finish": "material.finish.satin"
@@ -320,7 +320,7 @@
           "finish": "material.finish.matte"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "seat": {
           "finish": "material.finish.gloss"
@@ -372,7 +372,7 @@
           "finish": "material.finish.matte"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "screen": {
           "finish": "material.finish.gloss"
@@ -415,10 +415,10 @@
           "finish": "material.finish.chrome"
         },
         "cistern": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "seat_wood": {
           "finish": "material.finish.wood"
@@ -461,7 +461,7 @@
           "finish": "material.finish.chrome"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "screen": {
           "finish": "material.finish.gloss"
@@ -784,7 +784,7 @@
           "finish": "material.finish.gloss"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "towel": {
           "finish": "material.finish.satin"
@@ -834,7 +834,7 @@
           "finish": "material.finish.metal"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "towel": {
           "finish": "material.finish.satin"
@@ -881,7 +881,7 @@
           "finish": "material.finish.chrome"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "towel": {
           "finish": "material.finish.satin"
@@ -943,7 +943,7 @@
           "finish": "material.finish.matte"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "sage": {
           "finish": "material.finish.gloss"

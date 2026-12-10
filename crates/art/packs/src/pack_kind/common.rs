@@ -9,7 +9,7 @@ use artkit::{boulder, fsphere, fsweep, jitter, kit, palette, torus};
 
 palette! { M:
     body = ("#6F8F6A", fabric), // the settee's sage velvet; its main part
-    enamel = ("#F1E6C8", gloss), // the range's buttercream enamel; the counter's main part
+    enamel = ("#F1E6C8", enamel), // the range's buttercream enamel; the counter's main part
     cabinet = ("#A8BFA0", satin), // the counter's sage cupboards
     cabinet_panel = ("#B9CDB2", satin),
     butcher = ("#C79A62", satin), // the counter's top and the wall shelf, plain (the towel takes the textured draw)
@@ -40,7 +40,7 @@ palette! { M:
     sack = ("#C9B48C", satin),
     quilt = ("#F6EEDC", fabric), // the settee's quilt
     honey = ("#C79A62", satin), // turned legs, the trolley
-    porcelain = ("#FBF6EC", gloss),
+    porcelain = ("#FBF6EC", ceramic),
     rose = ("#E3A0A0", gloss), // tea set bands, the heart tag
     heart = ("#D9483B", gloss),
     brass = ("#C9A54A", metal),

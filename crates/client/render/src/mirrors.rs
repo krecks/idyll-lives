@@ -95,8 +95,15 @@ struct Item {
     normal: [f64; 3],
     corners: [[f64; 3]; 4],
     pick: Candidate,
-    /// Its thing is out of sight (`Mirrors::set_hidden`): no reflection, no glass.
+    /// Its thing is out of sight (`Mirrors::set_hidden` or `Mirrors::set_veiled`): no reflection, no glass.
     hidden: bool,
+    veiled: bool,
+}
+
+impl Item {
+    fn out(&self) -> bool {
+        self.hidden || self.veiled
+    }
 }
 
 /// The glass's uniform block (`Glass` in `wgsl/mirror.wgsl`).
@@ -254,6 +261,7 @@ impl Mirrors {
                     slot: None,
                 },
                 hidden: false,
+                veiled: false,
             })
             .collect();
         let buffer = |label, size: usize| {
@@ -401,12 +409,24 @@ impl Mirrors {
         }
     }
 
-    /// Glass `i` (of `new`'s `faces`) out of sight with its thing (a storey above the one in view), or back: it takes
-    /// no reflection and is not drawn meanwhile. The reflections are given out again with the next frame.
+    /// Glass `i` (of `new`'s `faces`) out of sight with its thing (`hidden` when held/ridden, `veiled` when on a
+    /// storey above the one in view), or back: it takes no reflection and is not drawn meanwhile. The reflections are
+    /// given out again with the next frame.
     pub fn set_hidden(&mut self, i: usize, hidden: bool) {
-        if let Some(item) = self.items.get_mut(i).filter(|item| item.hidden != hidden) {
-            item.hidden = hidden;
-            self.light = None;
+        self.set_flag(i, |item| item.hidden = hidden);
+    }
+
+    pub fn set_veiled(&mut self, i: usize, veiled: bool) {
+        self.set_flag(i, |item| item.veiled = veiled);
+    }
+
+    fn set_flag(&mut self, i: usize, set: impl FnOnce(&mut Item)) {
+        if let Some(item) = self.items.get_mut(i) {
+            let was = item.out();
+            set(item);
+            if item.out() != was {
+                self.light = None;
+            }
         }
     }
 
@@ -467,7 +487,7 @@ impl Mirrors {
             let lo = std::array::from_fn(|j| k.iter().map(|p| p[j]).fold(f64::INFINITY, f64::min));
             let hi =
                 std::array::from_fn(|j| k.iter().map(|p| p[j]).fold(f64::NEG_INFINITY, f64::max));
-            p.on_screen = !item.hidden && policy::reaches(&frustum, lo, hi, 0.0);
+            p.on_screen = !item.out() && policy::reaches(&frustum, lo, hi, 0.0);
             p.slot = item.pick.slot;
         }
         policy::pick(&mut picks[..n], count, &mut self.order);
@@ -691,7 +711,7 @@ impl Mirrors {
             let (Some(i), Some(t)) = (slot.owner, &slot.target) else {
                 continue;
             };
-            if self.items[i].hidden {
+            if self.items[i].out() {
                 continue;
             }
             if draws == 0 {
@@ -974,5 +994,125 @@ mod tests {
             "{reflected} draws against the main view's {main}"
         );
         assert_eq!(crate::pipelines::made_in_play(), 0);
+    }
+
+    #[test]
+    fn mirror_item_hidden_and_veiled_stay_independent() {
+        let mut item = Item {
+            round: false,
+            face: [0.0; 16],
+            centre: [0.0; 3],
+            normal: [0.0, 0.0, 1.0],
+            corners: [[0.0; 3]; 4],
+            pick: Candidate {
+                distance: 0.0,
+                facing: 0.0,
+                on_screen: false,
+                slot: None,
+            },
+            hidden: false,
+            veiled: false,
+        };
+        assert!(!item.out());
+        item.veiled = true;
+        assert!(item.out());
+        item.hidden = false;
+        assert!(item.out(), "unhiding under a veil keeps the glass out");
+        item.hidden = true;
+        item.veiled = false;
+        assert!(item.out(), "lifting the veil keeps a hidden glass out");
+        item.hidden = false;
+        assert!(!item.out());
+    }
+
+    #[test]
+    fn hidden_and_veiled_glass_stay_independent() {
+        use crate::gpu::measure::tests::renderer;
+        use crate::lot::{Camera, Kind, Light, Lot, Part, Scene, Surface};
+        use crate::pipelines::How;
+        use client_base::render_types::{Shading, WallMode};
+
+        let Some(mut renderer) = renderer(160, 90) else {
+            return;
+        };
+        let layouts = Layouts::new(&renderer.gpu.device);
+        let key = Key::new(&renderer.gpu, &renderer.quality.settings);
+        let (set, fill) = Set::start(&renderer.gpu, &layouts, key, How::default());
+        pollster::block_on(fill);
+        let mut scene = Scene {
+            mirror_quality: Quality::of(&renderer.quality.settings, renderer.diag),
+            ..Default::default()
+        };
+        let slot = scene.surface(Surface::plain(0.5, 0.0));
+        scene.templates.push(vec![Part {
+            kind: Kind::Opaque,
+            vertices: vec![crate::gpu::meshes::Vertex {
+                position: [0.0, 0.0, 0.0],
+                normal: [0, 32767, 0],
+                slot,
+                colour: [255; 4],
+                uv: [0.0; 2],
+            }],
+            indices: vec![0, 0, 0],
+            cuts: Vec::new(),
+        }]);
+        let mut face = [0.0; 16];
+        (face[0], face[5], face[10], face[15]) = (1.0, 1.0, 1.0, 1.0);
+        scene.mirrors.push((
+            0,
+            client_scene::model_parts_b::MirrorFace {
+                matrix: face,
+                round: false,
+            },
+        ));
+        scene.place(0, &face, crate::gpu::instances::flags::SHOWN);
+        let sun = crate::lot::test_sun(&mut renderer, [0.0; 3], 10.0);
+        let mut lot = Lot::new(
+            &renderer.gpu,
+            &layouts,
+            &set,
+            &scene,
+            &[],
+            [0.0; 3],
+            10.0,
+            sun,
+        )
+        .expect("made");
+
+        assert!(!lot.mirrors.items[0].out());
+        lot.set_veiled(0, true);
+        assert!(lot.mirrors.items[0].out());
+        lot.set_placement_hidden(0, false);
+        assert!(
+            lot.mirrors.items[0].out(),
+            "showing placement under veil keeps mirror hidden"
+        );
+        lot.set_placement_hidden(0, true);
+        lot.set_veiled(0, false);
+        assert!(
+            lot.mirrors.items[0].out(),
+            "held placement stays hidden after veil lifts"
+        );
+        lot.set_placement_hidden(0, false);
+        assert!(!lot.mirrors.items[0].out());
+
+        // Smoke frame check so Light/Camera imports remain exercised.
+        let camera = Camera {
+            eye: [0.0, 1.0, 3.0],
+            target: [0.0, 0.0, 0.0],
+            fov: 0.9,
+            near: 0.1,
+            far: 100.0,
+        };
+        let light = Light {
+            minute: 600.0,
+            shading: Shading::Soft,
+            diag: crate::frame::Diag::default(),
+            fog: None,
+            walls: WallMode::Cutaway,
+            page: false,
+        };
+        lot.plan(&mut renderer.budget, &light);
+        renderer.frame(16.0, 0.0, |f| lot.draw(f, &camera, &light, (160, 90)));
     }
 }

@@ -39,8 +39,9 @@ struct Surface {
     ao: f32,
     contact: f32,
     emissive: vec3f,
-    /// The soft look's saturation (1.15; skin has its own).
+    /// The soft look's saturation (1.15; skin has its own) and grazing rim weight (subtle on flat surfaces, stronger on residents and leaves).
     saturation: f32,
+    rim: f32,
 }
 
 struct Light {
@@ -70,6 +71,7 @@ fn surface_at(world: vec3f, normal: vec3f) -> Surface {
     s.contact = 1.0;
     s.emissive = vec3f(0.0);
     s.saturation = 1.15;
+    s.rim = 0.10;
     return s;
 }
 
@@ -127,7 +129,7 @@ fn contact_at(position: vec4f) -> f32 {
     let w = linear * max(vec4f(0.0), 1.0 - off * off);
     let total = w.x + w.y + w.z + w.w;
     if (total < 1e-3) {
-        return dot(shade, linear);
+        return 1.0;
     }
     return dot(shade, w) / total;
 }
@@ -198,6 +200,14 @@ fn sky_read(uv: vec2f, level: f32, shiny: bool) -> vec3f {
     return c * c;
 }
 
+/// Gentle time-of-day chromatic shift for the prefiltered noon sky IBL, keeping midday neutral white.
+fn sky_ibl_tint() -> vec3f {
+    let lum = max(dot(frame.sky.rgb, LUM), 1e-3);
+    let chroma = frame.sky.rgb / lum;
+    let shift = clamp(chroma / vec3f(0.76, 0.96, 1.28), vec3f(0.6), vec3f(1.5));
+    return mix(vec3f(1.0), shift, 0.45);
+}
+
 /// What the sky shows along `dir` to a surface of `gloss`, at the environment's strength: on the pre-filtered sky, the
 /// shiny levels by the pixel's footprint (`sky_shiny`), the rough ones by the gloss.
 fn reflected_sky(dir: vec3f, gloss: f32) -> vec3f {
@@ -217,7 +227,7 @@ fn reflected_sky(dir: vec3f, gloss: f32) -> vec3f {
     if (level > il) {
         c = mix(near, sky_read(uv, il + 1.0, false), level - il);
     }
-    return c * frame.ground.w;
+    return c * frame.ground.w * sky_ibl_tint();
 }
 
 /// A 3 × 3 filter of a depth map (four linear compare reads): the lit share at `uv`, depth `z`.
@@ -301,7 +311,11 @@ fn light_add(l: ptr<function, Light>, s: Surface, to: vec3f, colour: vec3f, high
     let c = colour * max(dot(s.n, to), 0.0);
 #endif
     (*l).direct += c;
-    let h = normalize(to + s.v);
+    let hv = to + s.v;
+    if (dot(hv, hv) <= 1e-8) {
+        return;
+    }
+    let h = normalize(hv);
     let spec = specularity(s);
 #if OWN_LIGHT
     let shine = own_shine(s, to, h, c);
@@ -354,7 +368,7 @@ fn light_pbr(l: Light, s: Surface) -> vec3f {
     // The reflection is occluded twice: whole, its weight (a) with its colour, and the look gives the contact back to
     // the colour alone. (Measured on the village: roofs, road and lawn were 1 to 3.5 of 255 lighter without it.)
     return diffuse * light_falling(l, s) + diffuse * l.ambient * (s.ao * s.contact)
-        + l.specular * (frame.look.y * shine) + l.reflection * (shine * s.ao * s.contact);
+        + l.specular * (frame.look.y * shine) + l.reflection * (shine * s.ao);
 }
 
 /// `pbr` as shown: PBR or the soft ramp, then the emission and the haze; or what `frame.look.z` asks for instead
@@ -369,7 +383,7 @@ fn light_look(pbr: vec3f, l: Light, s: Surface) -> vec3f {
     }
     var colour = pbr;
     if (frame.look.x > 0.5) {
-        colour = soft_look(pbr, diffuse_colour(s) * light_falling(l, s), base_colour(s), dot(s.n, s.v), s.saturation);
+        colour = soft_look(pbr, diffuse_colour(s) * light_falling(l, s), base_colour(s), dot(s.n, s.v), s.saturation, s.rim);
     }
     return shown(fogged(colour + s.emissive, s.world));
 }

@@ -32,7 +32,9 @@ use client_base::render_types::{DoorSound, STOREY_HEIGHT, ViewRect};
 use client_base::settings::Settings;
 use client_base::storeys::{StoreyLayout, storey_of_row, storey_row, storey_shown};
 use client_media::acoustics::{Acoustics, RoomMap, distance_cutoff, distance_gain};
-use client_media::audio_catalog::{AMBIENCE, EVENTS, LOOPS, once_kinds, once_level, piece_at};
+use client_media::audio_catalog::{
+    AMBIENCE, EVENTS, LOOPS, LoopDef, once_kinds, once_level, piece_at,
+};
 use client_media::audio_events::{changed, door_may};
 use client_media::audio_kinds::{MUSIC, ROOM_SIZES, WATER};
 use client_media::world_sound_of::{
@@ -105,7 +107,7 @@ struct Ambient {
     when: Option<(&'static str, Tiles, bool)>,
 }
 
-/// Who makes a loop this tick: how many, and where they are on average.
+/// Who makes a loop in one room this tick: how many, and where they are on average.
 #[derive(Default, Clone, Copy)]
 struct Users {
     n: f64,
@@ -115,15 +117,44 @@ struct Users {
 }
 
 impl Users {
+    fn add(&mut self, pan: f64, muffle: f64, room_size_idx: Option<usize>) {
+        self.pan = (self.pan * self.n + pan) / (self.n + 1.0);
+        self.muffle = (self.muffle * self.n + muffle) / (self.n + 1.0);
+        self.n += 1.0;
+        if let Some(i) = room_size_idx {
+            self.rooms[i] += 1.0;
+        }
+    }
+
+    fn merge(&mut self, other: &Users) {
+        let total = self.n + other.n;
+        if total <= 0.0 {
+            return;
+        }
+        self.pan = (self.pan * self.n + other.pan * other.n) / total;
+        self.muffle = (self.muffle * self.n + other.muffle * other.n) / total;
+        self.n = total;
+        for i in 0..3 {
+            self.rooms[i] += other.rooms[i];
+        }
+    }
+
     /// Where a loop's users are on average, as its place: the share of them in rooms of each size (the rest outdoors).
     fn place(&self) -> Place {
         Place {
             pan: self.pan,
             muffle: self.muffle,
-            rooms: self.rooms.map(|r| r / self.n),
+            rooms: if self.n > 0.0 {
+                self.rooms.map(|r| r / self.n)
+            } else {
+                [0.0; 3]
+            },
         }
     }
 }
+
+/// At most this many distinct spatial voices per loop kind (e.g. showers in separate rooms).
+const MAX_LOOP_ROOMS: usize = 3;
 
 /// What sounded on an update (`WorldSound.playing`).
 #[derive(Clone, Debug, Default)]
@@ -183,7 +214,7 @@ pub struct WorldSound {
     birds: Birds,
     rand: Rand,
     last_tick: f64,
-    loops: BTreeMap<&'static str, Loop>,
+    loops: BTreeMap<(&'static str, u32), Loop>,
     /// The piece of music playing.
     piece: Option<&'static str>,
     storeys: Option<StoreyLayout>,
@@ -191,6 +222,8 @@ pub struct WorldSound {
     view: Option<ViewRect>,
     bed: Option<u16>,
     crickets: Option<u16>,
+    rain: Option<u16>,
+    room_tone: Option<u16>,
     /// Loops fading out, to be stopped at audio time.
     retiring: Vec<(u16, f64)>,
     /// Residents knocking last tick (by id), and when each knocks again (ms).
@@ -275,6 +308,8 @@ impl WorldSound {
             view: None,
             bed: None,
             crickets: None,
+            rain: None,
+            room_tone: None,
             retiring: Vec::new(),
             knocking: HashMap::new(),
             bathers: HashMap::new(),
@@ -457,6 +492,13 @@ impl WorldSound {
         &self.heard
     }
 
+    /// Whether diegetic world music (stereo/radio/instrument) is currently playing.
+    pub fn music_playing(&self) -> bool {
+        self.loops
+            .keys()
+            .any(|(k, _)| *k == "music" || MUSIC.contains(k))
+    }
+
     /// Whether the storey of a row (the world's) is shown.
     fn shown(&self, row: f64, game: Game) -> bool {
         self.storeys
@@ -514,38 +556,49 @@ impl WorldSound {
         let Some(s) = self.made(mixer, kind) else {
             return false;
         };
-        play_once(mixer, s, once_level(kind).unwrap_or(0.0), place, 1.0, 0.0);
+        let rate = 0.95 + 0.10 * self.rand.float();
+        let level = once_level(kind).unwrap_or(0.0) * (0.92 + 0.12 * self.rand.float());
+        play_once(mixer, s, level, place, rate, 0.0);
         true
     }
 
-    /// One more user of a loop at `pan`, at tile point (`x`, `z`).
+    /// One more user of a loop at `pan`, at tile point (`x`, `z`), bucketed per room up to `MAX_LOOP_ROOMS`.
     fn join(
         &self,
-        users: &mut BTreeMap<&'static str, Users>,
+        users: &mut BTreeMap<&'static str, Vec<(u32, Users)>>,
         kind: &'static str,
         pan: f64,
         x: f64,
         z: f64,
     ) {
-        let u = users.entry(kind).or_default();
-        u.pan = (u.pan * u.n + pan) / (u.n + 1.0);
-        u.muffle = (u.muffle * u.n + self.acoustics.muffle_at(x, z)) / (u.n + 1.0);
-        u.n += 1.0;
-        if let Some(i) = self
+        let room = self.acoustics.room_at(x, z);
+        let muffle = self.acoustics.muffle_at(x, z);
+        let size_idx = self
             .acoustics
             .size_at(x, z)
-            .and_then(|s| ROOM_SIZES.iter().position(|r| *r == s))
-        {
-            u.rooms[i] += 1.0;
+            .and_then(|s| ROOM_SIZES.iter().position(|r| *r == s));
+        let buckets = users.entry(kind).or_default();
+        if let Some((_, u)) = buckets.iter_mut().find(|(r, _)| *r == room) {
+            u.add(pan, muffle, size_idx);
+        } else if buckets.len() < MAX_LOOP_ROOMS {
+            let mut u = Users::default();
+            u.add(pan, muffle, size_idx);
+            buckets.push((room, u));
+        } else {
+            buckets[0].1.add(pan, muffle, size_idx);
         }
     }
 
-    /// A loop all round (the outdoors), silent until faded in; it starts somewhere along the loop, so it never
-    /// sounds the same twice.
-    fn bed<P: Port, M: Maker>(&mut self, mixer: &mut Mixer<P, M>, kind: &str) -> Option<u16> {
+    /// An ambient bed loop, silent until faded in; it starts somewhere along the loop, so it never sounds the same twice.
+    fn bed<P: Port, M: Maker>(
+        &mut self,
+        mixer: &mut Mixer<P, M>,
+        kind: &str,
+        route: u32,
+    ) -> Option<u16> {
         let s = mixer.sound(&Want::sound(kind))?;
         let at = self.rand.float() * s.secs;
-        let v = mixer.play(&POOL, s, wire::WORLD, wire::PANNED, true, 0.0, at, 1.0)?;
+        let v = mixer.play(&POOL, s, wire::WORLD, route, true, 0.0, at, 1.0)?;
         mixer.set(v, wire::LEVEL, 0.0, 0.0);
         Some(v)
     }
@@ -573,6 +626,7 @@ impl WorldSound {
         let (target, radius) = view.camera();
         let row = self.storeys.map_or(0.0, |s| storey_row(&s, game.storey));
         self.acoustics.look(target[0], target[2] + row, radius);
+        self.acoustics.set_walls(game.walls);
         // (Read every time, so they don't pile up while nothing is heard.)
         let doors = view.door_sounds();
         let happened = std::mem::take(&mut self.happened);
@@ -604,25 +658,70 @@ impl WorldSound {
 
         // Ambience by the time of day.
         let (curr, layout) = (frame.curr, frame.layout);
+        let day_count = curr
+            .get(layout.header.day as usize)
+            .map_or(0.0, |v| f64::from(*v));
         let minute = curr
             .get(layout.header.minute as usize)
             .map_or(0.0, |v| f64::from(*v));
         let hour = (minute / 60.0) % 24.0;
         let day = daylight(hour);
         let night = 1.0 - smooth(4.5, 6.0, hour) * (1.0 - smooth(19.5, 21.0, hour));
+        let weather = client_base::weather::weather_at(day_count, minute);
+        let dry = (1.0 - weather.rain * 0.78).max(0.18);
+        let indoors = if game.storey < 0.0 {
+            1.0
+        } else {
+            self.acoustics.inside()
+        };
+        let outdoors = if game.storey < 0.0 {
+            0.0
+        } else {
+            1.0 - self.acoustics.inside() * 0.72
+        };
+        let outdoor_place = Place {
+            pan: 0.0,
+            muffle: indoors * 0.85,
+            rooms: [0.0; 3],
+        };
         if self.bed.is_none() {
-            self.bed = self.bed(mixer, "bed");
+            self.bed = self.bed(mixer, "bed", wire::PLACED);
         }
         if self.crickets.is_none() {
-            self.crickets = self.bed(mixer, "crickets");
+            self.crickets = self.bed(mixer, "crickets", wire::PLACED);
+        }
+        if weather.rain > 0.01 && self.rain.is_none() {
+            self.rain = self.bed(mixer, "rain", wire::PLACED);
+        }
+        if self.room_tone.is_none() {
+            self.room_tone = self.bed(mixer, "roomTone", wire::PANNED);
         }
         if let Some(v) = self.bed {
-            mixer.level(v, AMBIENCE.bed.night + AMBIENCE.bed.day * day, FADE);
+            mixer.level(
+                v,
+                (AMBIENCE.bed.night + AMBIENCE.bed.day * day) * outdoors,
+                FADE,
+            );
+            mixer.place(v, &outdoor_place, false);
         }
         if let Some(v) = self.crickets {
-            mixer.level(v, AMBIENCE.crickets * night, FADE);
+            mixer.level(v, AMBIENCE.crickets * night * outdoors * dry, FADE);
+            mixer.place(v, &outdoor_place, false);
         }
-        self.birds.update(mixer, &mut self.rand, now, hour, view);
+        if let Some(v) = self.rain {
+            let level = if game.storey < 0.0 {
+                0.0
+            } else {
+                AMBIENCE.rain * weather.rain * (0.42 + 0.58 * outdoors)
+            };
+            mixer.level(v, level, FADE);
+            mixer.place(v, &outdoor_place, false);
+        }
+        if let Some(v) = self.room_tone {
+            mixer.level(v, AMBIENCE.room_tone * indoors, FADE);
+        }
+        self.birds
+            .update(mixer, &mut self.rand, now, hour, outdoors * dry, view);
         // The street and the weather: the cars passing, the town from above, the wind in the leaves.
         let cars = self.outside.update(
             mixer,
@@ -643,7 +742,7 @@ impl WorldSound {
             .get(layout.header.sim_count as usize)
             .map_or(0, |v| *v as usize);
         let paused = game.speed == 0.0;
-        let mut users: BTreeMap<&'static str, Users> = BTreeMap::new();
+        let mut users: BTreeMap<&'static str, Vec<(u32, Users)>> = BTreeMap::new();
         let mut seen: HashSet<i64> = HashSet::new();
         let mut bathing: HashSet<i64> = HashSet::new();
         let mut once: Vec<(&'static str, f64)> = Vec::new();
@@ -840,9 +939,19 @@ impl WorldSound {
             .filter(|s| now - s.1 < 10_000.0)
             .copied();
         let once_all: Vec<(&'static str, f64)> = kept.chain(once).collect();
+        let mut agg_loops: BTreeMap<&'static str, f64> = BTreeMap::new();
+        let mut agg_places: BTreeMap<&'static str, Place> = BTreeMap::new();
+        for (&kind, buckets) in &users {
+            let mut total = Users::default();
+            for (_, u) in buckets {
+                total.merge(u);
+            }
+            agg_loops.insert(kind, total.n);
+            agg_places.insert(kind, total.place());
+        }
         self.heard = Heard {
-            loops: users.iter().map(|(k, u)| (*k, u.n)).collect(),
-            places: users.iter().map(|(k, u)| (*k, u.place())).collect(),
+            loops: agg_loops,
+            places: agg_places,
             piece: self.piece,
             once: once_all,
             radius: self.acoustics.radius,
@@ -862,33 +971,62 @@ impl WorldSound {
         self.knocking.retain(|id, _| seen.contains(id));
         self.bathers.retain(|id, _| bathing.contains(id));
         let music_gain = Lifecycle::music_gain(settings);
-        for (name, def) in LOOPS.iter() {
-            let name: &'static str = name;
-            let u = users.get(name).copied();
+        let desired_piece = users.contains_key("music").then(|| piece_at(hour, dancing));
+        if let Some(piece) = desired_piece
+            && Some(piece) != self.piece
+        {
+            let stale: Vec<(&'static str, u32)> = self
+                .loops
+                .keys()
+                .filter(|(k, _)| *k == "music")
+                .copied()
+                .collect();
+            for key in stale {
+                if let Some(l) = self.loops.remove(&key) {
+                    mixer.level(l.voice, 0.0, FADE);
+                    self.retiring.push((l.voice, t + FADE * 3.0));
+                }
+            }
+        }
+        let mut active: BTreeMap<(&'static str, u32), (&LoopDef, Users)> = BTreeMap::new();
+        for (&name, buckets) in &users {
+            let Some(def) = LOOPS.iter().find(|(k, _)| *k == name).map(|(_, d)| d) else {
+                continue;
+            };
+            if paused {
+                continue;
+            }
+            for &(room, u) in buckets {
+                active.insert((name, room), (def, u));
+            }
+        }
+        let gone: Vec<(&'static str, u32)> = self
+            .loops
+            .keys()
+            .filter(|k| !active.contains_key(k))
+            .copied()
+            .collect();
+        for key in gone {
+            // (Paused: silent but kept, so they go on where they were when the game does.)
+            if paused {
+                mixer.level(self.loops[&key].voice, 0.0, FADE);
+                continue;
+            }
+            if let Some(l) = self.loops.remove(&key) {
+                mixer.level(l.voice, 0.0, FADE);
+                self.retiring.push((l.voice, t + FADE * 3.0));
+            }
+        }
+        for (&(name, room), &(def, u)) in &active {
             // (The music at its own volume too: the residents playing drums, singing or a cello are the world's.)
             let music = name == "music" || MUSIC.contains(&name);
-            let target = match u {
-                Some(u) if !paused => {
-                    def.level * u.n.sqrt().min(1.6) * if music { music_gain } else { 1.0 }
-                }
-                _ => 0.0,
-            };
-            // The music is one of a few pieces: another one wanted (someone dances, the evening comes), this one
-            // fades out and the other starts.
-            let piece = (name == "music").then(|| piece_at(hour, dancing));
-            if let (Some(l), Some(piece)) = (self.loops.get(name), piece)
-                && target > 0.0
-                && Some(piece) != self.piece
-            {
-                let voice = l.voice;
-                mixer.level(voice, 0.0, FADE);
-                self.retiring.push((voice, t + FADE * 3.0));
-                self.loops.remove(name);
-            }
-            if !self.loops.contains_key(name) {
-                let Some(u) = u.filter(|_| target > 0.0) else {
+            let target = def.level * u.n.sqrt().min(1.6) * if music { music_gain } else { 1.0 };
+            let piece =
+                (name == "music").then(|| desired_piece.unwrap_or_else(|| piece_at(hour, dancing)));
+            if !self.loops.contains_key(&(name, room)) {
+                if target <= 0.0 {
                     continue;
-                };
+                }
                 // Still being made: it starts when it's ready.
                 let Some(s) = self.made(mixer, piece.unwrap_or(name)) else {
                     continue;
@@ -908,7 +1046,7 @@ impl WorldSound {
                     mixer.set(v, wire::RATE, r, 0.0);
                 }
                 self.loops.insert(
-                    name,
+                    (name, room),
                     Loop {
                         voice: v,
                         drift: def.drift,
@@ -916,13 +1054,11 @@ impl WorldSound {
                 );
             }
             let (voice, drift) = {
-                let l = &self.loops[name];
+                let l = &self.loops[&(name, room)];
                 (l.voice, l.drift)
             };
             mixer.level(voice, target, FADE);
-            if let Some(u) = u {
-                mixer.place(voice, &u.place(), false);
-            }
+            mixer.place(voice, &u.place(), false);
             if let Some(drift) = drift
                 && target > 0.0
                 && self.rand.float() < 0.05
@@ -1031,14 +1167,9 @@ impl WorldSound {
                 post += 1;
             }
             let place = place_at(&self.acoustics, pan, x, row);
-            play_once(
-                mixer,
-                made,
-                once_level(name).unwrap_or(0.0),
-                &place,
-                1.0,
-                0.0,
-            );
+            let rate = 0.95 + 0.10 * self.rand.float();
+            let level = once_level(name).unwrap_or(0.0) * (0.92 + 0.12 * self.rand.float());
+            play_once(mixer, made, level, &place, rate, 0.0);
             played.push(kind_of(name));
         }
     }
@@ -1053,7 +1184,10 @@ impl WorldSound {
         for l in self.loops.values() {
             mixer.level(l.voice, 0.0, FADE);
         }
-        for v in [self.bed, self.crickets].into_iter().flatten() {
+        for v in [self.bed, self.crickets, self.rain, self.room_tone]
+            .into_iter()
+            .flatten()
+        {
             mixer.level(v, 0.0, FADE);
         }
         self.outside.hush(mixer);

@@ -78,7 +78,7 @@ The rain barrel and the log store are still. The rides have no clips: the render
   no handle (a metal one would be a second draw on it), as the nature lover's glasshouse. Its plants are plain
   satin (a foliage draw would make 5). `check-glb` warns of the 4.
 - The washing is all fabric, its pegs too (a plain peg would be a second draw on a part). Since 0.5.0
-  (A-outdoor-02) each line's washing is a part of its own, a draw each, so the still body is one finish to stay
+  each line's washing is a part of its own, a draw each, so the still body is one finish to stay
   within four: the posts (were metal), the lines and the basket by the post (was fabric) are satin. `check-glb`
   warns of the 4.
 - The compost bin's lid has a wooden grip, not metal: not furniture hardware, and metal would be a fourth draw.
@@ -111,7 +111,7 @@ built, then dropped: the gate warned the models stood 7 cm off the old parts' ce
 `check-glb`: 0 failed; one warning, the greenhouse's 4 draws. Khronos validator: 0 errors, 0 warnings on every
 file and far file.
 
-**In the game** (2026-10-16, headless, WebGPU and WebGL2, by day and at 22:00): the gallery next to the old parts;
+**In the game** (2026-10-16, headless, WebGPU, by day and at 22:00): the gallery next to the old parts;
 the clips bench; all nine bought in the garden of `bathroom-check` (the compost bin, the barrel and the log store at
 rot 1, 2 and 3), and a resident tending in the greenhouse, pottering in the shed, building a sand castle, hanging out
 the washing (still out after), turning the compost, tuning up the bike, and harvesting a ripe raised bed (a state
@@ -130,7 +130,7 @@ defaults, `Bike::default()`, so the rack is built as before: 5248 triangles, far
 in one piece, the chain ring, cranks, pedals and chain). The rack's chain is on +z, to the front; the rides' is on the
 **rider's right, game −z** (`drive: -1.0`: facing +x, +z is the rider's left).
 
-No clips: the renderer moves their parts by code (as the birds', `birds.md`). The parts are the scene's top-level
+No clips: the renderer moves their parts by code (as the birds', `crates/art/things/src/birds/NOTES.md`). The parts are the scene's top-level
 nodes, unrotated, at scale 1, each with its origin on its pivot:
 
 | Node | What | Origin (game x, height, depth) |
@@ -214,7 +214,7 @@ detail (`far_low`).
 
 ```
 cargo art yard            # every .glb, the pack, check-glb
-cargo art yard --preview  # previews/yard/sandbox.png, sandbox@castle.png, …
+cargo art yard --preview  # tools/art/previews/yard/sandbox.png, sandbox@castle.png, …
 ```
 
 ## The soft forms pass (2026-11-13)

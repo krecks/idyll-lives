@@ -5,27 +5,27 @@ in `models/held/`. Built 2026-10-16. They aren't buyable: no content entry, no V
 
 - **Items** (`item.*`, content `items[].model`): drawn on the palms while carried (`write_carried`:
   one hand or both, content `hold`, level and facing the way the resident faces, base 2 cm under the palms), and set
-  down on tops, tables and the floor (scene `items`, one thin-instanced template per model, turned by the item's `yaw`).
+  down on tops, tables and the floor (scene `items`, one instanced template per model, turned by the item's `yaw`).
 - **Tools**: the chopping board (`chop`), the stew pot (`stir`: `item.mealPot` itself, the
   pot they then carry away; it was the frying pan, `tool.pan`, removed 2026-11-25), the mixing bowl (`mix`,
   2026-10-21) and the food on the grill (`flip`), on the station's top while a resident works there (at its
-  `STATION_SPOTS`, else 15 cm towards the cook), turned to face the way they face.
-- **The cook's tool in hand** (2026-11-03; `characters::actions::PROPS`, by `ACTIONS`):
+  `station_spots`, else 15 cm towards the cook), turned to face the way they face.
+- **The cook's tool in hand** (2026-11-03; `characters::actions::PROPS`, by `action`):
   a chef's knife while chopping (the board's own knife is gone), a wooden spoon while stirring, a turner at the grill and a
   whisk while mixing (the mixing bowl's wooden spoon rests on its rim, not doubled in the hand). Each is built lying, its
   front (+depth) the working end, its origin at the middle of its grip, and turned into the fist by `turn` (grip `hand`).
-- **Bites** (2026-11-03; `characters::actions::BITES`, `bite_of`): what is eaten by hand at the table goes to the mouth as the fork
+- **Bites** (2026-11-03; `characters::actions::bite_of`): what is eaten by hand at the table goes to the mouth as the fork
   does (`eatFork`, grip `bite`): half the sandwich, half a slice of toast, the pizza slice, a cookie (the treats), the
   takeaway's burger, the hot dog out of its boat, a cracker with cheese (the cheese board), the croissant, a few crisps,
   and the apple itself (`item.apple`, already the size of one). Each lies face up, the end bitten to the front, held at
   its back end, 4 cm along the bite's line from the palm. The plate stays on the table, or, carried (seated without a
   table, or standing with no free seat), on the left palm while the right hand takes the fork or the bite to the mouth
   (standing, `eat` is played as `eatFork`, and between bites the plate is held in front, `holdPlate`, not
-  at the hip); a drink served as a plate (the smoothie: `SIPPED`) is drunk from its glass, `item.smoothie` itself in
+  at the hip); a drink served as a plate (the smoothie: `sipped`) is drunk from its glass, `item.smoothie` itself in
   the hand (`drink`, held between sips: `holdCup`); what is itself the food (the hot dog, the apple, the pastry,
   the crisps) carried in the hand goes to the mouth as it is, nothing more in the hand.
 - **Props in hand** (`tool.*`, 2026-10-26; `characters::actions::PROPS`, `write_hand`): what a resident
-  holds while they use a thing, chosen by the use's animation tag and the object (`ACTIONS[tag].prop`) and placed by
+  holds while they use a thing, chosen by the use's animation tag and the object (`action`'s `prop`) and placed by
   the hands as posed, by its grip (`characters::props::place_hand`): a book open across both palms, its pages to the eyes
   (`read`); a phone at the ear (`phone`) or in both hands before the chest (`phoneScreen`); a mug, a tumbler, a wine
   glass or a can upright beside the palm, tipped to the lips as the hand comes to the mouth (`drink`); a fork, a spoon
@@ -100,7 +100,7 @@ sideways; the grill food, which stands off its middle, takes its measured `centr
 | `tool.shaker` | the bar cart's cocktail shaker, 22 cm, chrome (the cart's own is hidden while it is in the hands) | 320 | 320 |
 | `tool.wateringCan` | a green plastic watering can, 5 litres: a round body, a hoop handle over it (held at its middle, 26 cm up), a spout to a rose 35 cm out | 336 | 336 |
 | `tool.secateurs` | bypass secateurs, 17.5 cm, closed: red grips, a steel blade over an iron anvil, the pivot bolt | 220 | 220 |
-| `tool.iron` | a steam iron, 26 cm, on its steel soleplate, the point ahead: a white shell, the handle arched over it (held at its middle, 13.8 cm up: grip `level`), a teal water window and a 3.2 cm dial. Drawn while a resident irons at the ironing board (`ACTIONS.clean.prop`), whose own iron is hidden then (2026-11-19); both are `kit::steam_iron` (2026-11-25: the dial was 1.6 cm here, 3.2 cm on the board) | 676 | 676 |
+| `tool.iron` | a steam iron, 26 cm, on its steel soleplate, the point ahead: a white shell, the handle arched over it (held at its middle, 13.8 cm up: grip `level`), a teal water window and a 3.2 cm dial. Drawn while a resident irons at the ironing board (the `iron` `manner`'s `prop`), whose own iron is hidden then (2026-11-19); both are `kit::steam_iron` (2026-11-25: the dial was 1.6 cm here, 3.2 cm on the board) | 676 | 676 |
 | `tool.paintbrush` | an artist's brush, 25 cm: a lacquered wooden handle, a steel ferrule, bristles dipped in blue | 192 | 192 |
 | `tool.chalk` | a stick of white chalk, 8 cm, its tip worn down | 44 | 36 |
 | `tool.babyBottle` | a baby's bottle, 17 cm: a clear body two thirds full of milk, a blue screw ring, a teat | 380 | 380 |
@@ -110,7 +110,7 @@ sideways; the grill food, which stands off its middle, takes its measured `centr
 | `tool.pencil` | a yellow pencil, 17 cm, six-sided, sharpened: the bare wood cone and the lead | 60 | 60 |
 | `tool.marker` | a whiteboard marker, 15.5 cm with its cap on its back end: a white body, a blue cap and felt tip | 148 | 148 |
 | `tool.receiver` | the phone box's receiver, 21 cm: a black bar, the earpiece's and the mouthpiece's cups (drawn on the box's hook by code, `REST_PROPS`, and in the caller's hand) | 268 | 268 |
-| `tool.paddle` | the ice cream cart's flat wooden spoon, 9.5 cm (`EATEN_WITH.iceCreamCone`) | 28 | 28 |
+| `tool.paddle` | the ice cream cart's flat wooden spoon, 9.5 cm (`eaten_with`, `iceCreamCone`) | 28 | 28 |
 | `tool.knife` | a chef's knife 28 cm: a black riveted handle, a steel bolster, a blade curving up to its point, edge to the left | 156 | 156 |
 | `tool.woodenSpoon` | a wooden spoon 31 cm, held 10 cm from its end | 144 | 144 |
 | `tool.spatula` | a slotted turner 27 cm: a black grip, a steel shank bent down to a blade 8 x 10 cm with three slots | 280 | 280 |
@@ -131,14 +131,14 @@ sideways; the grill food, which stands off its middle, takes its measured `centr
   the thing is (`wave`, `deform`). At most 750 triangles under 35 cm, 2,000 for the few 35-40 cm across (half the
   budgets: they are drawn many times). Was 212-508 each.
 
-- **Their own models** (2026-10-21, review M-held-01): ice cream, toast, the smoothie, noodles and takeout borrowed the
+- **Their own models** (2026-10-21): ice cream, toast, the smoothie, noodles and takeout borrowed the
   treat plate, the sandwich, the prep bowl and the meal plate; each now has its own (`base.json` `items`), sized as the
   real thing (a 14 cm tumbler, a 10 cm noodle pail, a 12.5 cm dessert bowl), with a smaller `radius` on a top.
-- **The dish that went in comes out** (2026-10-21, review M-held-02): the tasting and cheese boards empty to
+- **The dish that went in comes out** (2026-10-21): the tasting and cheese boards empty to
   `boardDirty`, the pizza to its own round board (`pizzaBoardDirty`), the pie to its dish (`pieDishDirty`), the ice
   cream to its bowl (`bowlDirty`), not to the grill's oval platter or the baking tray. Each is a content `items` entry
   (`dirty`, washed as the others are).
-- **Bought in town** (2026-10-22, review M-held-03; made 2026-10-26): each in what it is sold in. The ice cream cart's
+- **Bought in town** (2026-10-22: made 2026-10-26): each in what it is sold in. The ice cream cart's
   ice cream in a paper cup (`item.iceCreamCup`, radius 0.05), the hot dog stand's hot dog in its bun on a paper boat
   (`item.hotDog`, 0.1), the snack machine's crisps in their packet (`item.crisps`, 0.11, the item's label *Crisps*),
   the market stall's fruit as an apple (`item.apple`, 0.045) and the bakery case's pastry in a paper bag

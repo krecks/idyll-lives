@@ -49,14 +49,14 @@ rider's rocks on the saddle, the merry-go-round's goes round sitting on the plat
   over the deck: a child stands under them), a ladder at the back whose rails go on up as handrails either side of
   an open way in, an arch over the chute's mouth rising 0.55 m (a child sits up under it), and a yellow chute swept
   down a smoothstep curve (flat at the top and at its run-out) to the front. Until 2026-10-21 the eaves were 1.93 m,
-  a bar crossed the deck's back at 1.86 m and a hoop rose 0.27 m over the chute (M-community-07); the slide's round
+  a bar crossed the deck's back at 1.86 m and a hoop rose 0.27 m over the chute; the slide's round
   (`clips::rides::SLIDE_HOOP`) holds the arch.
 - **Climbing frame** (2 × 2): a wooden fort, deck at 1.1 m, railings on three sides, a pitched roof with a flag, a rope
   net up the front and a fireman's pole beside it (the content's description).
 - **Ping-pong table** (3 × 2): a green top at the ITTF's 2.74 × 1.525 m, 0.76 m up, with white lines, on two concrete
   legs, a steel net 15.25 cm high reaching 15.25 cm past each side, and a ball; the players stand at its
   ends (`places` ±1.8 m; it was 1.9 × 0.94 m on 2 × 1, its top 0.78). The bats are in the players' hands (`crates/art/things/src/held`'s
-  `tool.bat`; 2026-10-26, review I-community-06: two lay on the top while it was played).
+  `tool.bat`; 2026-10-26: two lay on the top while it was played).
   All plain finishes: one draw call.
 
 ## Far versions
@@ -117,7 +117,7 @@ validator: 0 errors, 0 warnings on all 16 files.
 
 ```
 cargo art playground            # the 16 .glb, the pack, check-glb
-cargo art playground --preview  # previews/playground/<id>.png, <id>@<clip>.png, <id>.far.png
+cargo art playground --preview  # tools/art/previews/playground/<id>.png, <id>@<clip>.png, <id>.far.png
 ```
 
 ## The soft forms pass (2026-11-13)

@@ -49,7 +49,7 @@ palette! { M:
     chair_dark = ("#3A3C40", metal), // the glass set's chair frames
     seat_grey = ("#C9CBCC", satin), // and their seats
     runner = ("#E8DCC0", fabric), // a table runner
-    porcelain = ("#F5F3EE", gloss), // plates, a cup
+    porcelain = ("#F5F3EE", ceramic), // plates, a cup
     food = ("#E7D9BF", gloss),
     tumbler = ("#DCE6EA", gloss), // drinking glasses (gloss, as the old parts')
     cutlery = ("#B9BDC1", satin),
@@ -68,9 +68,9 @@ palette! { M:
     seat_windsor = ("#6B4A33", wood),
     frame_bent = ("#3B2A20", wood), // the bentwood chair
     seat_bent = ("#8E2A2A", fabric),
-    frame_steel = ("#C3C7CB", metal), // the folding chair
+    frame_steel = ("#C3C7CB", brushed), // the folding chair
     seat_teal = ("#4E7A7F", satin),
-    cap = ("#2B2C2E", satin), // rubber feet
+    cap = ("#2B2C2E", rubber), // rubber feet
     frame_oak = ("#CDB08A", wood), // the carver chair, the bar stool
     seat_oak = ("#CDB08A", wood), // the bench's seat
     leather = ("#C08A52", leather), // the high bar stool's seat
@@ -85,7 +85,7 @@ palette! { M:
     top_china = ("#F1EDE4", satin),
     back_blue = ("#9DB7C9", satin), // its back, behind the glass
     plinth = ("#B9A890", satin),
-    plate_blue = ("#9DC6CF", gloss),
+    plate_blue = ("#9DC6CF", ceramic),
     // the bar cart
     frame_brass = ("#B8925A", metal),
     tray = ("#DCE6EA", glass),

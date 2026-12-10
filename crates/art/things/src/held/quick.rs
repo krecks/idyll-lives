@@ -1,5 +1,5 @@
-//! The quick foods, each its own (review M-held-01: they borrowed the plates and the prep bowl), and the dishes
-//! emptied, each the dish that went in (review M-held-02).
+//! The quick foods, each its own (they borrowed the plates and the prep bowl), and the dishes
+//! emptied, each the dish that went in .
 
 use super::M;
 use super::common::{_object, _spoon, F, WELL, done, loft, plate0, rrect};

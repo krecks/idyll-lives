@@ -84,7 +84,7 @@ across from the game's camera, and the gate doesn't ask for one.
   belly. Blackbird (male): black, orange bill and eye ring. Collared dove: buff-grey, the narrow black half-collar with
   its white edge, a blue-grey band along the arm, dark primaries, the tail pale-ended above and black at the base with a
   broad white end underneath.
-- **Materials.** There is one material per zone (`BASE`): `back`, `rump`, `cap`, `brow`, `mask`, `face`, `throat`,
+- **Materials.** There is one material per zone (the family's `palette!`): `back`, `rump`, `cap`, `brow`, `mask`, `face`, `throat`,
   `nape`, `collar`, `breast`, `belly`, `wing`, `bar`, `flight`, `edge`, `tip`, `under`, `tail`, `outer`, `tailtip`,
   `undertail`, `bill`, `eye`, `ring`, `leg`. Each species colours them itself (`palette`); a zone added in the detail
   pass that a species doesn't colour takes the zone it stands for (`SAME`: `rump` the back, `edge` the flight
@@ -98,9 +98,9 @@ across from the game's camera, and the gate doesn't ask for one.
 
 ## Looking at them
 
-`cargo art birds --preview` renders each bird into `previews/birds/<id>.png`: the front three-quarter with its wings
+`cargo art birds --preview` renders each bird into `tools/art/previews/birds/<id>.png`: the front three-quarter with its wings
 spread. (To see one perched, from the side, the front and above, or on a lawn beside a 1.77 m figure at 6 and 20 m,
-use the game's gallery: `/gallery.html?keys=model.bird.blackbird&scale=adult`, or `--camera game`, draws them as
+use the game's gallery: `/?gallery=1&keys=model.bird.blackbird&scale=adult` (a `--dev` build) draws them as
 built. At real size, a tit
 is a few pixels across at 20 m and a blackbird or a dove about ten.)
 
@@ -108,7 +108,7 @@ is a few pixels across at 20 m and a blackbird or a dove about ten.)
 
 ```
 cargo art birds            # the .glb files, the pack, check-glb
-cargo art birds --preview  # previews/birds/<id>.png
+cargo art birds --preview  # tools/art/previews/birds/<id>.png
 cargo art birds --check    # rebuilds and fails on any byte that differs
 ```
 

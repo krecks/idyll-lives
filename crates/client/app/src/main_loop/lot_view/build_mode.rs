@@ -21,7 +21,7 @@ use client_base::render_types::{
 use client_base::storeys::{storey_of_row, storey_row};
 use client_game::bridge::World;
 use client_render::assets::model;
-use client_render::contents::PlotView;
+use client_render::contents::{PatchedScene, PlotView};
 use client_render::device::Gpu;
 use client_render::gpu::instances::flags;
 use client_render::interact::fx::PopTarget;
@@ -40,13 +40,14 @@ use client_web::events::{Input, PointerKind};
 use serde_json::{Value, json};
 use std::rc::Rc;
 
-/// A thing on the plot as the lot placed it: its placement, its template, its box.
+/// A thing on the plot as the lot placed it: its body and moving-part placements, its model templates (still
+/// body first, then moving parts), its box.
 #[derive(Clone)]
 pub struct Thing {
     pub id: f64,
     pub model: String,
-    pub placement: usize,
-    pub template: usize,
+    pub placements: Vec<usize>,
+    pub templates: Vec<usize>,
     pub rect: [f64; 4],
     /// Its storey (and whether it is a flight of stairs down, shown from the ground up too: `contents::shown`), that
     /// storey's floor, its bottom above it (a wall's or the ceiling's things) and its top.
@@ -93,8 +94,10 @@ pub struct BuildMode {
     pub interact: Interact,
     /// The land under the Land tab's cursor (its heights as drawn; None: flat at 0).
     pub cursor_ground: Option<Box<dyn Fn(f64, f64) -> f64>>,
-    /// The thing hidden where it stood (in hand, or moved until the world that moves it), and its instances.
-    held: Option<(f64, Vec<u32>)>,
+    /// The thing hidden where it stood (in hand, or moved until the world that moves it), and fallback instances
+    /// when `Contents` is absent.
+    held_id: Option<f64>,
+    held_fallback: Vec<u32>,
     overlay: Option<Overlay>,
     scene_name: Option<String>,
     made: Option<Made>,
@@ -179,7 +182,8 @@ impl BuildMode {
         // (A lot built again: what was added to the last one went with it, and nothing of it is hidden.)
         self.built.clear();
         self.ghost = None;
-        self.held = None;
+        self.held_id = None;
+        self.held_fallback.clear();
         self.interact.ghost_parts.clear();
         self.interact.set_ghost(None);
         self.overlay = Overlay::new(gpu, layouts, set, lot.frame_buffer());
@@ -187,8 +191,22 @@ impl BuildMode {
         if self.overlay.is_none() {
             web_sys::console::warn_1(&"[client] the overlays' pipelines are not in the set".into());
         }
-        self.boxes = made
-            .things
+        let view = made.view.clone();
+        self.interact.star = made
+            .star
+            .and_then(|t| made.scene.templates.get(t).cloned())
+            .unwrap_or_default();
+        self.sync_things(lot, &made.things);
+        self.made = Some(made);
+        self.set_view(view);
+        if let Some(name) = self.scene_name.clone() {
+            self.stage(&name, gpu, lot);
+        }
+        self.interact.changed = true;
+    }
+
+    fn sync_things(&mut self, lot: &Lot, things: &[Thing]) {
+        self.boxes = things
             .iter()
             .map(|t| PickBox {
                 id: t.id,
@@ -202,27 +220,46 @@ impl BuildMode {
                 hidden: false,
             })
             .collect();
-        let view = made.view.clone();
-        self.interact.star = made
-            .star
-            .and_then(|t| made.scene.templates.get(t).cloned())
-            .unwrap_or_default();
         // (The pops of the last lot's buffers end; the things placed since spring up in this one.)
         self.interact.fx.core.clear_pops();
         for id in std::mem::take(&mut self.pops_due) {
-            if let Some(t) = made.things.iter().find(|t| t.id == id) {
+            if let Some(t) = things.iter().find(|t| t.id == id) {
                 self.interact.fx.core.pop(PopTarget {
                     matrix: t.matrix.map(|v| v as f32),
-                    instances: lot.placed(t.placement).to_vec(),
+                    instances: thing_instances(lot, t),
                 });
             }
         }
-        self.made = Some(made);
-        self.set_view(view);
-        if let Some(name) = self.scene_name.clone() {
-            self.stage(&name, gpu, lot);
+    }
+
+    /// Scene snapshot currently built on the lot (`Contents::patch_objects` aligns new slots and templates with it).
+    pub fn made_scene(&self) -> Option<&Scene> {
+        self.made.as_ref().map(|m| &m.scene)
+    }
+
+    /// Updates `made.world`, `made.things`, picking boxes, and pop animations after objects were patched in-place.
+    pub fn patch_things(
+        &mut self,
+        lot: &mut Lot,
+        world: Rc<World>,
+        things: Vec<Thing>,
+        added: PatchedScene,
+    ) {
+        self.held_fallback.clear();
+        if let Some(made) = &mut self.made {
+            made.scene.surfaces.extend(added.surfaces);
+            made.scene.templates.extend(added.templates);
+            made.world = world;
+            made.things = things;
         }
+        let boxes_things = self
+            .made
+            .as_ref()
+            .map_or(&[][..], |m| m.things.as_slice())
+            .to_vec();
+        self.sync_things(lot, &boxes_things);
         self.interact.changed = true;
+        lot.touch();
     }
 
     pub fn event(&mut self, event: &Input, camera: &client_scene::camera::GameCamera) {
@@ -282,10 +319,10 @@ impl BuildMode {
             if let Some(old) = self.ghost.take() {
                 lot.remove(old);
             }
-            let template = (self.made.as_ref())
+            let templates = (self.made.as_ref())
                 .and_then(|m| m.things.iter().find(|t| t.model == g.model))
-                .map(|t| t.template);
-            self.set_ghost_of(gpu, lot, &g, template);
+                .map(|t| t.templates.clone());
+            self.set_ghost_of(gpu, lot, &g, templates.as_deref());
             self.interact.changed = true;
         }
         let Some(overlay) = &mut self.overlay else {
@@ -722,7 +759,8 @@ impl BuildMode {
                     valid,
                     wall: None,
                 };
-                self.set_ghost(gpu, lot, &g, t.template);
+                let templates = t.templates.clone();
+                self.set_ghost(gpu, lot, &g, &templates);
                 self.calls.push(json!(["setPlacementGhost", {
                     "model": g.model, "x": g.x, "z": g.z, "rot": g.rot, "w": 1, "d": 1,
                     "front": { "x": garden.0 + 2.0, "z": garden.1, "out": 1 }, "valid": valid }]));
@@ -779,7 +817,7 @@ impl BuildMode {
                 });
                 self.interact.fx.core.pop(PopTarget {
                     matrix: t.matrix.map(|v| v as f32),
-                    instances: lot.placed(t.placement).to_vec(),
+                    instances: thing_instances(lot, t),
                 });
                 // (Held a quarter of a second in: the ring spreading, the sparkles up.)
                 for _ in 0..15 {
@@ -796,11 +834,14 @@ impl BuildMode {
         }
     }
 
-    /// The thing in hand: its model's template (the lot's `template`) added hidden for where it fits, the red copy
-    /// made of the same parts.
-    fn set_ghost(&mut self, gpu: &Gpu, lot: &mut Lot, g: &PlacementGhost, template: usize) {
+    /// The thing in hand: its model's templates (still body and moving parts at rest) added hidden for where it
+    /// fits, the red copy made of the same parts.
+    fn set_ghost(&mut self, gpu: &Gpu, lot: &mut Lot, g: &PlacementGhost, templates: &[usize]) {
         let Some(m) = &self.made else { return };
-        let parts = m.scene.templates.get(template).cloned().unwrap_or_default();
+        let parts: Vec<Part> = templates
+            .iter()
+            .flat_map(|&t| m.scene.templates.get(t).into_iter().flatten().cloned())
+            .collect();
         if self.interact.set_ghost(Some(g)) {
             if let Some(old) = self.ghost.take() {
                 lot.remove(old);
@@ -861,12 +902,12 @@ impl BuildMode {
         self.last_ghost = p.ghost.clone();
         match &p.ghost {
             Some(g) => {
-                let template = self
+                let templates = self
                     .made
                     .as_ref()
                     .and_then(|m| m.things.iter().find(|t| t.model == g.model))
-                    .map(|t| t.template);
-                self.set_ghost_of(gpu, lot, g, template);
+                    .map(|t| t.templates.clone());
+                self.set_ghost_of(gpu, lot, g, templates.as_deref());
             }
             None => {
                 self.interact.set_ghost(None);
@@ -878,16 +919,16 @@ impl BuildMode {
         self.interact.changed = true;
     }
 
-    /// The thing in hand: its model's template where the lot has one; else its model read in play (`ghost_template`),
+    /// The thing in hand: its model's templates where the lot has one; else its model read in play (`ghost_template`),
     /// a stand-in box of its size until its file comes.
     fn set_ghost_of(
         &mut self,
         gpu: &Gpu,
         lot: &mut Lot,
         g: &PlacementGhost,
-        template: Option<usize>,
+        templates: Option<&[usize]>,
     ) {
-        if let Some(t) = template {
+        if let Some(t) = templates {
             return self.set_ghost(gpu, lot, g, t);
         }
         // (The same model in hand, moved: its template not made again each pointer move.)
@@ -957,8 +998,16 @@ impl BuildMode {
                 wasm_bindgen_futures::spawn_local(async move {
                     match super::bytes(&copy).await.and_then(|b| model::read(&b)) {
                         Ok(file) => {
+                            let mut prefetch = Scene::default();
+                            let mat_lookup = |k: &str| -> Option<MaterialEntry> {
+                                serde_json::from_value(assets.entries.get(k)?.clone()).ok()
+                            };
+                            prefetch.template(&entry, &file, &mat_lookup);
                             assets.files.borrow_mut().insert(key, file);
                             came.set(true);
+                            wake();
+                            // Warm the decoded BC7 textures while hovering so placing avoids a full rebuild.
+                            let _ = super::maps(&prefetch, &assets, None).await;
                             wake();
                         }
                         Err(why) => {
@@ -1001,19 +1050,31 @@ impl BuildMode {
     }
 
     /// The thing hidden where it stands: the one in hand, or one moved until its new place shows.
-    pub fn hold(&mut self, lot: &mut Lot, id: Option<f64>) {
-        if self.held.as_ref().map(|h| h.0) == id {
+    pub fn hold(
+        &mut self,
+        lot: &mut Lot,
+        contents: Option<&mut client_render::contents::Contents>,
+        id: Option<f64>,
+    ) {
+        if self.held_id == id {
             return;
         }
-        if let Some((_, ids)) = self.held.take() {
-            lot.set_hidden(&ids, false);
+        if !self.held_fallback.is_empty() {
+            lot.set_hidden(&std::mem::take(&mut self.held_fallback), false);
         }
-        let thing = id.and_then(|id| self.made.as_ref()?.things.iter().find(|t| t.id == id));
-        if let (Some(id), Some(t)) = (id, thing) {
-            let ids = lot.placed(t.placement).to_vec();
-            lot.set_hidden(&ids, true);
-            self.held = Some((id, ids));
+        match contents {
+            Some(c) => c.hide_held(lot, id),
+            None => {
+                let thing =
+                    id.and_then(|id| self.made.as_ref()?.things.iter().find(|t| t.id == id));
+                if let Some(t) = thing {
+                    let ids = thing_instances(lot, t);
+                    lot.set_hidden(&ids, true);
+                    self.held_fallback = ids;
+                }
+            }
         }
+        self.held_id = id;
         lot.touch();
     }
 
@@ -1024,7 +1085,7 @@ impl BuildMode {
         let rows = self.made.as_ref().map(|m| m.view.layout);
         for mut e in effects {
             if let Some(id) = e.object_id
-                && self.held.as_ref().is_none_or(|h| h.0 != id)
+                && self.held_id != Some(id)
             {
                 self.pops_due.push(id);
             }
@@ -1036,6 +1097,13 @@ impl BuildMode {
             self.interact.fx.core.play(&e);
         }
     }
+}
+
+fn thing_instances(lot: &Lot, t: &Thing) -> Vec<u32> {
+    t.placements
+        .iter()
+        .flat_map(|&p| lot.placed(p).iter().copied())
+        .collect()
 }
 
 fn axis_key(a: EdgeAxis) -> &'static str {

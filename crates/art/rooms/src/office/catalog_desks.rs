@@ -116,7 +116,7 @@ pub fn desk_simple() -> Vec<Obj> {
 
 // The corner desk: an L of two 0.7 m wings along the back and the left (the walls of a room's corner), the inner
 // corner cut on the diagonal, and its own swivel chair in the inner corner facing it, both wings in reach (content
-// `places`: `CORNER_SEAT`, turned to face the corner). Review M-office-01: it was a 1.86 m square slab with one
+// `places`: `CORNER_SEAT`, turned to face the corner). it was a 1.86 m square slab with one
 // corner cut, read as an island, its middle a metre from any edge.
 pub(super) const CORNER_WING: f64 = 0.7;
 pub(super) const CORNER_CUT: f64 = -0.06; // the diagonal edge: game x + depth = this
@@ -775,7 +775,7 @@ pub fn desk_executive() -> Vec<Obj> {
             rot = (0, 0, 20)
         );
     });
-    join!(&still, "deskExecutive", origin = (0, 0, 0));
+    let body = join!(&still, "body", origin = (0, 0, 0));
     // the middle drawer, still: no use opens it yet
     let parts = new_parts(|| {
         kit::shaker!(
@@ -810,7 +810,8 @@ pub fn desk_executive() -> Vec<Obj> {
             M.walnut2,
         );
     });
-    join(&parts, "drawer", None);
+    let drawer = join(&parts, "drawer", None);
+    join(&[body, drawer], "body", Some(P3::ZERO));
     settle!(centre = false);
     meshes()
 }

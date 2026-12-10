@@ -16,7 +16,7 @@
           "finish": "material.finish.satin"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "shadow": {
           "finish": "material.finish.matte"
@@ -49,7 +49,7 @@
           "finish": "material.finish.matte"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "silo": {
           "finish": "material.finish.metal"
@@ -58,7 +58,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "paint": [
@@ -78,7 +78,7 @@
       "url": "../../models/farm/tractor.glb",
       "materials": {
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "lamp": {
           "finish": "material.finish.gloss"
@@ -96,7 +96,7 @@
           "finish": "material.finish.gloss"
         },
         "tyre": {
-          "finish": "material.finish.matte"
+          "finish": "material.finish.rubber"
         }
       },
       "paint": [
@@ -220,10 +220,10 @@
       "url": "../../models/farm/trough.glb",
       "materials": {
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "trough": {
           "finish": "material.finish.metal"
@@ -257,7 +257,7 @@
           "finish": "material.finish.satin"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "trough": {
           "finish": "material.finish.metal"

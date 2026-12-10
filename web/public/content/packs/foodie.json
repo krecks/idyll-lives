@@ -23,7 +23,8 @@
           "effects": { "fun": 0.15, "comfort": 0.05 },
           "tags": ["chores", "nature", "garden"],
           "skills": { "cooking": 0.06, "handiness": 0.04 },
-          "feeling": "foodie.freshHerbs"
+          "feeling": "foodie.freshHerbs",
+          "sound": "cloth"
         }
       ]
     },
@@ -48,7 +49,8 @@
           "pose": "stand",
           "autonomous": true,
           "effects": { "hunger": 0.35, "fun": 0.05 },
-          "tags": ["food"]
+          "tags": ["food"],
+          "sound": "woodLatch"
         },
         {
           "id": "cheeseBoard",
@@ -136,7 +138,8 @@
           "autonomous": true,
           "effects": { "fun": 0.1 },
           "tags": ["reading", "training", "cooking"],
-          "skills": { "cooking": 0.22, "writing": 0.05 }
+          "skills": { "cooking": 0.22, "writing": 0.05 },
+          "sound": "woodLatch"
         },
         {
           "id": "foodMagazines",
@@ -147,7 +150,8 @@
           "autonomous": true,
           "effects": { "fun": 0.45 },
           "tags": ["entertainment", "reading"],
-          "skills": { "cooking": 0.06 }
+          "skills": { "cooking": 0.06 },
+          "sound": "woodLatch"
         }
       ]
     },

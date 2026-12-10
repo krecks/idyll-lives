@@ -1735,7 +1735,7 @@
           "finish": "material.finish.satin"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "walnut_warm": {
           "finish": "material.finish.wood"
@@ -1775,7 +1775,7 @@
           "finish": "material.finish.matte"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "red_gloss": {
           "finish": "material.finish.gloss"

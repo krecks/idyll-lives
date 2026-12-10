@@ -262,7 +262,8 @@
             "gardening": 0.1
           },
           "feeling": "garden.homegrown",
-          "feelingMinSkill": 3
+          "feelingMinSkill": 3,
+          "sound": "cloth"
         },
         {
           "id": "harvest",
@@ -291,7 +292,8 @@
             "gardening": 0.15
           },
           "feeling": "garden.homegrown",
-          "feelingMinSkill": 2
+          "feelingMinSkill": 2,
+          "sound": "cloth"
         },
         {
           "id": "shade",
@@ -1563,7 +1565,8 @@
             "nature",
             "outdoors"
           ],
-          "feeling": "garden.sweetScent"
+          "feeling": "garden.sweetScent",
+          "sound": "cloth"
         }
       ]
     },
@@ -1880,7 +1883,8 @@
           "skills": {
             "gardening": 0.1
           },
-          "feeling": "garden.freshHerbs"
+          "feeling": "garden.freshHerbs",
+          "sound": "cloth"
         },
         {
           "id": "water",
@@ -2347,7 +2351,8 @@
           },
           "skill": "gardening",
           "feeling": "garden.zen",
-          "feelingMinSkill": 3
+          "feelingMinSkill": 3,
+          "sound": "cloth"
         },
         {
           "id": "water",
@@ -2496,7 +2501,8 @@
             "lounge",
             "nature",
             "outdoors"
-          ]
+          ],
+          "sound": "none"
         },
         {
           "id": "feedFish",
@@ -2510,7 +2516,8 @@
             "nature",
             "outdoors"
           ],
-          "cost": 2
+          "cost": 2,
+          "sound": "none"
         }
       ]
     },

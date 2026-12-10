@@ -775,10 +775,15 @@ fn the_stand_in_lot_is_lit() {
     let schlick = 0.04 + 0.96 * (1.0 - f(dot(v, h))).powi(5);
     let up = f(frame.hemi[1]) * 0.5 + 0.5;
     let slant = (1.0 - f(v[1])).powi(5);
+    let sky_lum =
+        (0.2126 * f(frame.sky[0]) + 0.7152 * f(frame.sky[1]) + 0.0722 * f(frame.sky[2])).max(1e-3);
+    let sky_norm = [0.76, 0.96, 1.28];
     // (The reflection is the sky atlas' one texel, RGBP-decoded, at the environment's strength; `harmonics` the ambient.)
     let atlas = |ch: usize| {
         let k = -(SKY_TEXEL[3] as f64 / 255.0) * 7.0 + 8.0;
-        (SKY_TEXEL[ch] as f64 / 255.0 * k).powi(2) * f(frame.ground[3])
+        let shift = (f(frame.sky[ch]) / sky_lum / sky_norm[ch]).clamp(0.6, 1.5);
+        let tint = 1.0 + (shift - 1.0) * 0.45;
+        (SKY_TEXEL[ch] as f64 / 255.0 * k).powi(2) * f(frame.ground[3]) * tint
     };
     let harmonics = |d: [f64; 3], ch: usize| {
         let s = |i: usize| f(frame.sh[i][ch]);

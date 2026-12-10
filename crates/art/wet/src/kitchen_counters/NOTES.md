@@ -57,7 +57,7 @@ groups; the still bodies of the textured things (oak shelves, a basket) are kept
 ## Clips
 
 Every moving part is its own object with its origin on the hinge (or the front face for a slide); each
-clip is one NLA track named for the pack's `motions`. Frame 1 is the rest pose. A door that a resident
+clip is named for the pack's `motions` and starts from the rest pose. A door that a resident
 opens swings out 100° (`DOOR_SECONDS` 1.6 s, `DOOR_HOLD` 2.5 s); a drawer slides out 25 cm
 (`SECONDS` 1.4 s, `HOLD` 1.5 s). Settling runs before `swing`/`slide`, since a clip keys the
 rest pose where it is.
@@ -74,12 +74,12 @@ shared parts, in `common.rs`:
 - `shaker`: a shaker door or drawer front: a frame (an outline with a hole, its edges eased) round a flat panel, a
   middle rail on the larders' tall doors. The panel is a margin ring under the frame and a field whose corners are
   clear of it: the baked shading is per vertex, and a panel whose four corners hide under the frame went dark all over.
-- `_pull`: a bar pull swept in one piece (legs bending into the bar); its `reach` is set so it never stands past the
+- `pull`: a bar pull swept in one piece (legs bending into the bar); its `reach` is set so it never stands past the
   old front-most point (the worktop's nose on a counter), so no bounding box, centre or wall gap moved.
 - `drawer`: the shaker drawer front, its box, and a cutlery tray (spoons, forks, knives, a serving spoon as flat
   outlines) in the front of the box, which shows when it slides out; the butcher block's drawer holds a knife insert.
-- `_lathe` and what is turned with it: stacked plates, bowls, jugs, canisters with lids, cans, a
-  crock, pans, a saucepan, ladles, jars (glass with what is in them); `basket`, a ribbed, hollow woven basket. The
+- `lathe` (`turned.rs`) and what is turned with it: stacked plates, bowls, jugs, canisters with lids, cans, a
+  crock, pans, a saucepan, ladles, jars (glass with what is in them); `basket` (`storage.rs`), a ribbed, hollow woven basket. The
   mugs with handles are the kit's (`kit::mug!`, 2026-11-25: revolved, not lofted, the same shape in fewer vertices).
 
 Doors on the 1 m counters are now 4 mm apart and line up with the drawer above (they were 3 cm apart). A counter's
@@ -211,7 +211,7 @@ the old `shallow`). Islands stand free, centred.
 
 ```
 cargo art kitchen_counters            # the .glbs, the pack, check-glb
-cargo art kitchen_counters --preview  # previews/kitchen_counters/<id>.png, <id>@<clip>.png
+cargo art kitchen_counters --preview  # tools/art/previews/kitchen_counters/<id>.png, <id>@<clip>.png
 ```
 
 ## The soft forms pass (2026-11-13)

@@ -444,6 +444,20 @@ pub(super) fn phone(b: &mut Build, h: &mut Hud, v: &View, sim: &SimView) {
                 }
             });
         }
+        let show_filter = contacts.len() > 5 || !h.phone_query.is_empty();
+        if show_filter {
+            let typed = b.field(
+                crate::kit::Field::new("Filter contacts")
+                    .kind("search")
+                    .placeholder("Filter contacts…"),
+                &mut h.phone_query,
+            );
+            if typed.cancelled && !h.phone_query.is_empty() {
+                h.phone_query.clear();
+            }
+        }
+        let query = h.phone_query.trim().to_lowercase();
+        let mut shown_contacts = 0usize;
         b.with(
             El::column()
                 .key("contacts")
@@ -465,6 +479,10 @@ pub(super) fn phone(b: &mut Build, h: &mut Hud, v: &View, sim: &SimView) {
                     let back = rel(c.id, sim.id);
                     let who = v.game.people.roster.iter().find(|x| x.id == c.id);
                     let name = who.map_or("", |w| w.name.as_str());
+                    if !query.is_empty() && !name.to_lowercase().contains(&query) {
+                        continue;
+                    }
+                    shown_contacts += 1;
                     let family = kin_label(r.and_then(|r| r.kin), who.map(|w| w.gender.as_str()));
                     let romance = romance_label(r.map(|r| &**r));
                     b.with(
@@ -526,7 +544,7 @@ pub(super) fn phone(b: &mut Build, h: &mut Hud, v: &View, sim: &SimView) {
                                         why.is_some(),
                                         28.0,
                                     );
-                                    if r.hovered {
+                                    if r.hovered || r.focused {
                                         hovered = Some((*i, c.id));
                                     }
                                     if r.clicked {
@@ -537,6 +555,9 @@ pub(super) fn phone(b: &mut Build, h: &mut Hud, v: &View, sim: &SimView) {
                             });
                         },
                     );
+                }
+                if !contacts.is_empty() && shown_contacts == 0 && !query.is_empty() {
+                    super::muted(b, "No matching contacts.", 12.5);
                 }
             },
         );

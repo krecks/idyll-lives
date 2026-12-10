@@ -94,6 +94,54 @@ fn a_resident_in_the_shower_is_heard_in_the_world() {
 }
 
 #[test]
+fn two_showers_in_different_rooms_get_separate_spatial_voices() {
+    let (mut m, mut w, _) = stage();
+    let mut rooms = vec![0u16; 16 * 16];
+    for z in 2..6 {
+        for x in 2..6 {
+            rooms[z * 16 + x] = 1;
+        }
+        for x in 10..14 {
+            rooms[z * 16 + x] = 2;
+        }
+    }
+    let world = WorldView {
+        version: 1.0,
+        width: 16.0,
+        depth: 16.0,
+        layout: StoreyLayout {
+            depth: 16.0,
+            ..Default::default()
+        },
+        rooms: &rooms,
+        objects: &[],
+        floors: None,
+        meta: None,
+    };
+    w.set_world(&world, None);
+    let mut snap = Snap::new(12.0);
+    snap.resident(0, 1.0, 3.0, 3.0, "shower");
+    snap.resident(1, 2.0, 12.0, 3.0, "shower");
+    let mut view = Flat::new();
+    view.radius = 8.0;
+    play(&mut m, &mut w, &snap, &mut view, 1000.0, 3.0);
+    assert_eq!(w.playing().loops.get("shower"), Some(&2.0));
+    let shower_plays = ops(&m, wire::PLAY)
+        .into_iter()
+        .filter(|r| {
+            (r[0] >> 8) & 0xf == wire::WORLD
+                && (r[0] >> 12) & 0xf == wire::PLACED
+                && r[1] >> 31 == 1
+        })
+        .count();
+    // Both showers (room 1 and room 2) plus placed outdoor beds should yield >1 placed shower voice.
+    assert!(
+        shower_plays >= 4,
+        "expected 2 shower voices + 2 beds, got {shower_plays}"
+    );
+}
+
+#[test]
 fn the_music_is_a_piece_by_the_hour_and_another_while_someone_dances() {
     let (mut m, mut w, _) = stage();
     let mut snap = Snap::new(12.0);
@@ -489,4 +537,31 @@ fn the_hooks_answer_as_recorded() {
     assert_eq!(mix["limiting"], 0.0);
     assert_eq!(mix["effects"], 0.5);
     assert_eq!(mix["music"], 1.0);
+}
+
+#[test]
+fn rain_weather_spawns_sound_only_after_day_zero() {
+    use client_base::weather::weather_at;
+
+    let (mut m, mut w, _) = stage();
+    let placed_world = |rig: &Rig| {
+        ops(rig, wire::PLAY)
+            .into_iter()
+            .filter(|r| (r[0] >> 8) & 0xf == wire::WORLD && (r[0] >> 12) & 0xf == wire::PLACED)
+            .count()
+    };
+    let clear = Snap::new(12.0);
+    let mut view = Flat::new();
+    let now = play(&mut m, &mut w, &clear, &mut view, 1000.0, 0.5);
+    let before = placed_world(&m);
+    assert_eq!(before, 2, "only bed and crickets on clear day 0");
+
+    let (day, min) = (1..14)
+        .flat_map(|d| (0..24).map(move |h| (f64::from(d), f64::from(h * 60 + 30))))
+        .find(|&(d, mm)| weather_at(d, mm).rain > 0.15)
+        .expect("rain epoch within 14 days");
+    let mut rainy = Snap::new(min / 60.0);
+    rainy.curr[rainy.layout.header.day as usize] = day as f32;
+    play(&mut m, &mut w, &rainy, &mut view, now, 1.5);
+    assert_eq!(placed_world(&m), before + 1, "rain bed spawned once");
 }

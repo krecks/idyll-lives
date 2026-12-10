@@ -3,7 +3,7 @@
 use crate::feed::{Frame, Game, View};
 use crate::testing::{Rig, rig, sim_layout};
 use client_base::content_index::Content;
-use client_base::render_types::{DoorSound, SeenBird, SimStride};
+use client_base::render_types::{DoorSound, SeenBird, SimStride, WallMode};
 use client_base::snapshot_layout::SnapshotLayout;
 use client_base::testing::merged_content;
 use sim_core::snapshot::{self as s, sim};
@@ -149,6 +149,7 @@ pub fn game() -> Game {
         speed: 1.0,
         town_open: false,
         storey: 0.0,
+        walls: WallMode::Up,
     }
 }
 

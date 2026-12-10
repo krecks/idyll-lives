@@ -34,7 +34,7 @@ pub const SPECULAR_UNITS: f32 = 2.8;
 /// A light fitting's lit glass at night: this many times the colour it glows in, so it clears the bloom's threshold.
 pub const LAMP_GLASS: f64 = 1.5;
 /// The share of contact shading that the sun's and the lamps' light takes (`frame.look.w`; the sky's takes it all).
-pub const CONTACT_DIRECT: f32 = 0.35;
+pub const CONTACT_DIRECT: f32 = 0.0;
 /// Where the sky's fill comes from (game space; normalised in the block).
 pub const SKY_FILL_DIRECTION: [f32; 3] = [0.2, 1.0, -0.3];
 /// The sun map: receivers are read this many texels out along their normal, and shadows fade to lit over this

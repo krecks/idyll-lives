@@ -66,7 +66,7 @@ mod tests {
         let checked: Vec<&str> = [&water::WATER[..], &THINGS, &HOME, &EVENTS].concat();
         let once: Vec<&str> = [&water::ONCE[..], &ONCE_THINGS, &ONCE_HOME, &ONCE_EVENTS].concat();
         let music = music::PIECES.map(|(name, _, _)| name);
-        let outdoors = ["carEngine", "carTyres", "town", "leaves"];
+        let outdoors = ["carEngine", "carTyres", "town", "leaves", "rain"];
         let all: Vec<&str> = [&checked[..], &outdoors, &music].concat();
         std::thread::scope(|s| {
             for kind in all {

@@ -40,7 +40,7 @@
           "finish": "material.finish.matte"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -70,7 +70,7 @@
           "finish": "material.finish.satin"
         },
         "frame": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "pads": {
           "finish": "material.finish.satin"
@@ -82,7 +82,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -127,7 +127,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -189,7 +189,7 @@
           "finish": "material.finish.satin"
         },
         "frame": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "plate": {
           "finish": "material.finish.satin"
@@ -228,13 +228,13 @@
           "finish": "material.finish.satin"
         },
         "rubber": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         },
         "sage": {
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "towel": {
           "finish": "material.finish.satin"
@@ -290,7 +290,7 @@
           "finish": "material.finish.glass"
         },
         "heater": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "needle": {
           "finish": "material.finish.satin"
@@ -342,7 +342,7 @@
           "finish": "material.finish.gloss"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {

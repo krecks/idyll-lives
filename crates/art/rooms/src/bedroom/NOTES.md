@@ -10,23 +10,23 @@ The module builds the nine beds of BR1 into `web/public/assets/models/bedroom/` 
   0.84 m behind the middle, feet 0.86 m in front) at furniture.json `beds` (`bunks` for the bunk's two). Each
   mattress top is that height: `bed` 0.58, `bedSingle` 0.5, `bedBunk` 0.44 and 1.38, `bedFuton` 0.4, `bedKing`
   0.59. The oak double, the queen and the four-poster are 0.52 and the daybed 0.51, as the old parts were: they
-  got `BEDS` entries with those tops. Headboard faces stay behind depth -0.87, so heads don't go into them.
+  got furniture.json `beds` entries with those tops. Headboard faces stay behind depth -0.87, so heads don't go into them.
 - **The head end stands on the wall's face** (depth -0.93): headboards, posts, rails and the canopy's head end
   stop there, not the mattress, so the sleepers keep their places. Each bed's bounds therefore stand 1–2.5 cm
   forward of the middle (the Model's `centre`, said by `settle_bed`); the old parts were cut back the same way
-  (`to_wall`, the posted beds' head ends moved forward).
-- **The duvet turns down (`turn_down`).** The game lays its own quilt over each sleeper on `BLANKET_BEDS` (now
+  (the posted beds' head ends moved forward).
+- **The duvet turns down (`turn_down`).** The game lays its own quilt over each sleeper on `blanket_beds()` (now
   also `bedDouble`, `bedQueenUpholstered`, `bedCanopy`), so the bed's duvet isn't a second cover over them. It is
   two parts: the lower two thirds (`duvet`, one soft, puffed box draped down the sides and the foot, still) and
   the top third (`kit::duvet_flap`, flat on the mattress with the sheet turned down over its head edge), hinged
   across the fold on the duvet's top 3 mm up. `turn_down` turns the flap 180° about X in 1 s, laying it over the
   rest toward the foot, and flattens it as it goes (`turn_down`); half way over it is gathered to a fifth of its
-  length (`ROLL`, a scale along the bed there and back, 2026-10-21), so it rolls over its fold as cloth, a low
+  length (`kit::turn_down`'s `roll`, a scale along the bed there and back, 2026-10-21), so it rolls over its fold as cloth, a low
   bulge, not a 0.45 m board standing up across the bed's head. The game's quilt lies 10 cm above the mattress
   off the body times the sleeper's size (8.5 cm for the smallest), rounding down to 6 cm over its outer 8 cm. A
   flap folded at full thickness topped out at 10.1 cm (its sheet at 10.5) and showed through it, along the
   sides of the single, the bunk and the king and between two sleepers in a wide bed. Folded, it is now 40 % of
-  its thickness (`FOLDED`), its sheet's top 7.5 cm above the mattress, and on the one-tile beds and the king it
+  its thickness (`kit::turn_down`'s `folded`), its sheet's top 7.5 cm above the mattress, and on the one-tile beds and the king it
   narrows to 8 cm inside the quilt's edge (`quilt_edge`: 0.46 m from a one-tile bed's middle, 1.0 m on a two-tile
   bed's outer side); the king's runner is 1.93 m across, just round its duvet, for the same reason. Without a
   quilt (as the resident lies down, before it comes up) the bed still shows turned down. `motions` plays it for
@@ -45,7 +45,7 @@ The module builds the nine beds of BR1 into `web/public/assets/models/bedroom/` 
 |---|---|---|---|---|---|
 | `model.bed` | 1.90 × 1.13 × 1.88 m | 6,242 | 3 | `turn_down` | upholstered linen base piped round top and bottom, piped headboard with four lofted padded channels, teak legs, a sage runner swept over the foot |
 | `model.bedSingle` | 0.96 × 0.95 × 1.91 m | 6,776 | 3 | `turn_down` | oak posts with collars and ball finials, an arched top rail over five rounded slats, a framed and panelled footboard |
-| `model.bedBunk` | 0.97 × 1.90 × 1.90 m | 7,992 | 4 | `turn_down` (lower bunk, slot 0), `turn_down_upper` (slot 1, 5 s in) | oak; posts with capped tops, arched end boards (the upper bunk's with a hand hold), the ladder hooked over the upper rail; the ladder (right, at the foot) is still; each bunk's duvet turns down for its own sleeper (`slot` in `motions.uses`), at a fourth draw; the upper one once its sleeper has climbed the ladder and crawled in (`delay` 5 s, `BUNK_LADDER` in `characters::actions`: the climb is 7 s), not at the ladder's foot (A-bedroom-06) |
+| `model.bedBunk` | 0.97 × 1.90 × 1.90 m | 7,992 | 4 | `turn_down` (lower bunk, slot 0), `turn_down_upper` (slot 1, 5 s in) | oak; posts with capped tops, arched end boards (the upper bunk's with a hand hold), the ladder hooked over the upper rail; the ladder (right, at the foot) is still; each bunk's duvet turns down for its own sleeper (`slot` in `motions.uses`), at a fourth draw; the upper one once its sleeper has climbed the ladder and crawled in (`delay` 5 s, `BUNK_LADDER` in `characters::actions`: the climb is 7 s), not at the ladder's foot |
 | `model.bedFuton` | 1.96 × 0.99 × 1.91 m | 7,496 | 3 | `unfold` (held open) | ash slatted platform with rounded rails and tenons showing, a low headboard with four slots under a rounded cap; tufted seat and back, a folded quilt |
 | `model.bedKing` | 1.98 × 1.40 × 1.90 m | 7,930 | 3 | `turn_down` | piped base and headboard, five lofted padded channels, piped wings, tapered square legs, sage runner |
 | `model.bedDouble` | 1.62 × 0.95 × 1.90 m | 7,096 | 3 | `turn_down` | oak frame with a bead, posts with pyramid caps, an arched top rail over eight rounded teak slats, tapered square legs, blue duvet |
@@ -57,7 +57,7 @@ The module builds the nine beds of BR1 into `web/public/assets/models/bedroom/` 
 
 Rebuilt with the forms and the kit, same sizes, centres, parts, clips, draws and mattress tops:
 - **Bedding.** `mattress`: a soft box with a piped seam round its top, its middle exactly at the mattress
-  top (`BEDS`), puffed a few mm, in the three steps it always had (the sleeper's height is probed on it).
+  top (furniture.json `beds`), puffed a few mm, in the three steps it always had (the sleeper's height is probed on it).
   `pillow`: plump in the middle (a third of its thickness is the box, a third each face's puff), thin at the
   seams, its corners pinched in, a little crumpled (`jitter`). The duvet (`duvet`) is a soft box rumpled by
   the form (`rumple` 3 cm in folds 26 cm apart, lying askew; its sides hang in flutes to a square hem and it
@@ -119,7 +119,7 @@ residents asleep in it stay in view from above.
 
 ```
 cargo art bedroom            # every .glb, the pack, check-glb
-cargo art bedroom --preview  # previews/bedroom/bed.png, bed@turn_down.png, …
+cargo art bedroom --preview  # tools/art/previews/bedroom/bed.png, bed@turn_down.png, …
 cargo art bedroom --check    # rebuilt and held to the committed files, byte for byte
 ```
 

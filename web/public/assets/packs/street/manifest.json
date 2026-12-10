@@ -7,7 +7,7 @@
       "url": "../../models/street/bench.glb",
       "materials": {
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "wood": {
           "finish": "material.finish.wood"
@@ -38,7 +38,7 @@
           "finish": "material.finish.satin"
         },
         "tie": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         },
         "trunk": {
           "finish": "material.finish.satin"

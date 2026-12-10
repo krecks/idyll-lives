@@ -165,7 +165,8 @@
           ],
           "skills": {
             "creativity": 0.12
-          }
+          },
+          "sound": "woodLatch"
         }
       ]
     },
@@ -203,7 +204,8 @@
           ],
           "skills": {
             "perception": 0.1
-          }
+          },
+          "sound": "woodLatch"
         }
       ]
     },

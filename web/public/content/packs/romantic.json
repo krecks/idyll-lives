@@ -87,7 +87,8 @@
           "autonomous": true,
           "effects": { "fun": 0.1, "social": 0.05 },
           "tags": ["training", "romance"],
-          "skills": { "writing": 0.22, "charisma": 0.06 }
+          "skills": { "writing": 0.22, "charisma": 0.06 },
+          "sound": "woodLatch"
         },
         {
           "id": "writePoem",
@@ -101,7 +102,8 @@
           "skills": { "writing": 0.08, "creativity": 0.06 },
           "skill": "writing",
           "feeling": "romantic.lovestruck",
-          "feelingMinSkill": 3
+          "feelingMinSkill": 3,
+          "sound": "woodLatch"
         }
       ]
     },
@@ -128,7 +130,8 @@
           "tags": ["romance"],
           "skills": { "charisma": 0.08 },
           "skill": "charisma",
-          "feeling": "romantic.dateReady"
+          "feeling": "romantic.dateReady",
+          "sound": "drawer"
         }
       ]
     },
@@ -188,7 +191,8 @@
           "pose": "sit",
           "autonomous": true,
           "effects": { "comfort": 0.45, "fun": 0.2 },
-          "tags": ["outdoors", "lounge", "nature", "romance"]
+          "tags": ["outdoors", "lounge", "nature", "romance"],
+          "sound": "cushion"
         },
         {
           "id": "tendRoses",

@@ -42,11 +42,16 @@ pub(super) fn panel(b: &mut Build, h: &mut Hud, v: &View) {
         "Now"
     };
     let canvas = b.canvas();
+    let below = if g.live.strip_height > 0.0 {
+        g.live.strip_height as f32 + GAP
+    } else {
+        88.0
+    };
     let panel = El::column()
         .key("simpanel")
         .w(320.0)
-        .max_h((canvas[1] - super::TOP - EDGE - 88.0).max(120.0))
-        .absolute(Some(EDGE), None, None, Some(EDGE + 88.0))
+        .max_h((canvas[1] - super::TOP - EDGE - below).max(120.0))
+        .absolute(Some(EDGE), None, None, Some(EDGE + below))
         .access(Kind::Box, "")
         .role("region")
         .named(&sim.name)
@@ -126,7 +131,7 @@ pub(super) fn panel(b: &mut Build, h: &mut Hud, v: &View) {
                 }
                 match shown {
                     "Now" => now(b, h, v, &sim, mine, baby, grown_up),
-                    "People" => people(b, v, &sim),
+                    "People" => people(b, h, v, &sim),
                     "Career" => super::tabs::career(b, h, v, &sim),
                     "Skills" => super::tabs::skills(b, v, &sim),
                     "Phone" => super::tabs::phone(b, h, v, &sim),
@@ -545,13 +550,14 @@ fn now(
     }
 }
 
-fn people(b: &mut Build, v: &View, sim: &SimView) {
+fn people(b: &mut Build, h: &mut Hud, v: &View, sim: &SimView) {
     let rels = &v.game.people.relationships;
     let mut list: Vec<_> = rels.iter().filter(|r| r.a == sim.id).collect();
     list.sort_by(|x, y| {
         let w = |r: &client_base::protocol_ui::RelationshipView| r.friendship.abs() + r.romance;
         w(y).partial_cmp(&w(x)).unwrap_or(std::cmp::Ordering::Equal)
     });
+    let show_filter = list.len() > 5 || !h.people_query.is_empty();
     b.with(
         El::column()
             .key("people")
@@ -570,7 +576,21 @@ fn people(b: &mut Build, v: &View, sim: &SimView) {
                     .access(Kind::Box, &format!("{} hasn't met anyone yet.", sim.name))
                     .class("idle"),
                 );
+                return;
             }
+            if show_filter {
+                let typed = b.field(
+                    crate::kit::Field::new("Filter people")
+                        .kind("search")
+                        .placeholder("Filter by name or relationship…"),
+                    &mut h.people_query,
+                );
+                if typed.cancelled && !h.people_query.is_empty() {
+                    h.people_query.clear();
+                }
+            }
+            let query = h.people_query.trim().to_lowercase();
+            let mut shown_count = 0usize;
             for rel in list {
                 let back = rels.iter().find(|x| x.a == rel.b && x.b == rel.a);
                 let who = v.game.people.roster.iter().find(|r| r.id == rel.b);
@@ -583,34 +603,51 @@ fn people(b: &mut Build, v: &View, sim: &SimView) {
                     friend_label(rel.friendship, back.map_or(0.0, |b| b.friendship)),
                     romance.map_or(String::new(), |r| format!(" · {r}"))
                 );
-                b.with(
-                    El::row()
-                        .key(rel.b as i64)
-                        .gap(8.0)
-                        .align(AlignItems::START)
-                        .access(Kind::Box, "")
-                        .role("listitem"),
-                    |b| {
-                        face(b, v, rel.b, name, None, 30.0);
-                        b.with(El::column().gap(3.0).grow().min_w(0.0), |b| {
-                            b.with(El::row().gap(6.0).wrap(), |b| {
-                                b.add(El::text(name, Style::new(12.5, 700), TEXT_STRONG));
-                                b.add(
-                                    El::text(&status, Style::new(11.5, 400), TEXT_MUTED).wrapped(),
-                                );
-                            });
-                            rel_track(b, rel.friendship, false);
-                            if rel.romance > 0.0 {
-                                rel_track(b, rel.romance, true);
-                            }
-                            b.add(El::text(
-                                chemistry_label(rel.chemistry),
-                                Style::new(11.0, 400),
-                                TEXT_MUTED,
-                            ));
+                if !query.is_empty()
+                    && !name.to_lowercase().contains(&query)
+                    && !status.to_lowercase().contains(&query)
+                {
+                    continue;
+                }
+                shown_count += 1;
+                let target_id = rel.b;
+                let row_id = b.id_of(("person", target_id as i64));
+                let (hovered, _) = b.held(row_id);
+                let row = El::row()
+                    .key(("person", target_id as i64))
+                    .gap(8.0)
+                    .pad_xy(6.0, 4.0)
+                    .align(AlignItems::START)
+                    .bg(if hovered { HAIRLINE } else { CLEAR }, RADIUS_SM)
+                    .tip(&format!("Look at {name}"))
+                    .access(Kind::Button, name)
+                    .role("listitem")
+                    .sense(sense::CLICK | sense::HOVER | sense::FOCUS);
+                if b.with(row, |b| {
+                    face(b, v, rel.b, name, None, 30.0);
+                    b.with(El::column().gap(3.0).grow().min_w(0.0), |b| {
+                        b.with(El::row().gap(6.0).wrap(), |b| {
+                            b.add(El::text(name, Style::new(12.5, 700), TEXT_STRONG));
+                            b.add(El::text(&status, Style::new(11.5, 400), TEXT_MUTED).wrapped());
                         });
-                    },
-                );
+                        rel_track(b, rel.friendship, false);
+                        if rel.romance > 0.0 {
+                            rel_track(b, rel.romance, true);
+                        }
+                        b.add(El::text(
+                            chemistry_label(rel.chemistry),
+                            Style::new(11.0, 400),
+                            TEXT_MUTED,
+                        ));
+                    });
+                })
+                .clicked
+                {
+                    h.act(move |p| p.inspect(Some(target_id)));
+                }
+            }
+            if shown_count == 0 && !query.is_empty() {
+                super::muted(b, "No matching people.", 12.5);
             }
         },
     );

@@ -33,11 +33,11 @@ mod vanities;
 
 palette! { M:
     body = ("#EDEBE6", satin),       // cabinet / vanity / pedestal / basin; the main part the player colours
-    porcelain = ("#F6F6F4", gloss),  // white ceramic
+    porcelain = ("#F6F6F4", ceramic),  // white ceramic
     stone = ("#DCDDDA", gloss),      // worktops and vanity tops
     wood = ("#B98A5A", wood),        // wooden tops, shelves and legs
     trim = ("#B9BCBF", satin),       // plinths and seals
-    metal = ("#8E9196", metal),      // basin interiors, grey metal
+    metal = ("#8E9196", brushed),      // basin interiors, grey metal
     chrome = ("#D0D3D6", chrome),    // chrome taps
     brass = ("#C9A54A", metal),      // brass taps and legs
     blackmetal = ("#2F3236", metal), // black taps and legs
@@ -49,7 +49,7 @@ palette! { M:
     // the toilets
     seat = ("#EFEFEC", gloss),       // a toilet's seat and lid
     seat_wood = ("#8A5A36", wood),   // the classic toilet's wooden seat and lid
-    cistern = ("#F6F6F4", gloss),    // a cistern on the bowl
+    cistern = ("#F6F6F4", ceramic),    // a cistern on the bowl
     panel = ("#E4E3DF", satin),      // the smart toilet's boxed-in cistern
     boxing = ("#C9C6C0", matte),     // the wall-hung toilet's boxed-in cistern
     screen = ("#2A2C30", gloss),     // flush plates and the smart toilet's display

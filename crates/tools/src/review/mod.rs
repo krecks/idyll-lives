@@ -17,7 +17,7 @@
 //!   cargo review uses [--md <dir>]    each object's uses, poses, minutes, effects, skills, slots, approach,
 //!                                     motions and sounds, and what looks wrong there: a summary per category
 //!                                     (`--md`: every object, `<dir>/uses-<cat>.md`)
-//!         [--check]                   fails on a hard flag (an anim not in `ACTIONS`, a stray `motions` key, an
+//!         [--check]                   fails on a hard flag (an anim `action` has no entry for, a stray `motions` key, an
 //!                                     open without `motions.open`), and on an object with more of a counted flag
 //!                                     than tools/art/gate-baseline.json holds for it (`USES_CHECKS`, by id: a `how`
 //!                                     not in `MANNERS`, a clip with no sound, an `overWindow` with no `night` clip

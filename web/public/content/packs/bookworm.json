@@ -19,7 +19,8 @@
           "pose": "sit",
           "effects": { "fun": 0.55, "comfort": 0.5 },
           "tags": ["reading", "entertainment", "cozy", "lounge"],
-          "skills": { "intelligence": 0.08, "writing": 0.03 }
+          "skills": { "intelligence": 0.08, "writing": 0.03 },
+          "sound": "cushion"
         }
       ]
     },
@@ -45,7 +46,8 @@
           "skills": { "intelligence": 0.24, "writing": 0.06 },
           "skill": "intelligence",
           "feeling": "bookworm.eureka",
-          "feelingMinSkill": 4
+          "feelingMinSkill": 4,
+          "sound": "woodLatch"
         },
         {
           "id": "browse",
@@ -55,7 +57,8 @@
           "minutes": 45,
           "effects": { "fun": 0.48 },
           "tags": ["reading", "entertainment"],
-          "skills": { "intelligence": 0.1, "perception": 0.04 }
+          "skills": { "intelligence": 0.1, "perception": 0.04 },
+          "sound": "woodLatch"
         }
       ]
     },
@@ -81,7 +84,8 @@
           "skills": { "writing": 0.23, "creativity": 0.06 },
           "skill": "writing",
           "feeling": "bookworm.wordsFlowing",
-          "feelingMinSkill": 5
+          "feelingMinSkill": 5,
+          "sound": "woodLatch"
         },
         {
           "id": "letter",
@@ -93,7 +97,8 @@
           "effects": { "social": 0.18, "fun": 0.08 },
           "tags": ["creative", "cozy"],
           "skills": { "writing": 0.08, "charisma": 0.04 },
-          "skill": "writing"
+          "skill": "writing",
+          "sound": "woodLatch"
         }
       ]
     },
@@ -176,7 +181,8 @@
           "minutes": 20,
           "effects": { "fun": 0.2, "comfort": 0.05 },
           "tags": ["reading", "entertainment", "cozy"],
-          "skills": { "intelligence": 0.06 }
+          "skills": { "intelligence": 0.06 },
+          "sound": "woodLatch"
         }
       ]
     }

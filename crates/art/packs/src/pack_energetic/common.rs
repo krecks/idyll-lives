@@ -27,7 +27,7 @@ palette! { M:
     bike_pad = ("#2F3B4A", fabric),       // the seat and backrest
     bike_grey = ("#9EA3A8", satin),
     flywheel = ("#E8692E", satin),
-    steel = ("#C3C7CB", metal),
+    steel = ("#C3C7CB", brushed),
     dark = ("#3A3D41", satin),
     route = ("#1E4F7A", gloss),
     route_line = ("#7FB800", gloss),

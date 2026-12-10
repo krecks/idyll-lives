@@ -90,14 +90,20 @@ pub(super) fn stream(b: &mut Build, s: &Shell, now: f64) {
     });
 }
 
-/// The performance overlay: rows of a label and its value, top right.
-pub(super) fn perf(b: &mut Build, rows: &[(String, String)]) {
+/// The performance overlay: rows of a label and its value. In a game it sits top-left below the bar so it
+/// doesn't cover the story feed, journal, or town map on the right.
+pub(super) fn perf(b: &mut Build, rows: &[(String, String)], in_game: bool) {
+    let (left, right) = if in_game {
+        (Some(EDGE), None)
+    } else {
+        (None, Some(EDGE))
+    };
     let panel = El::column()
         .key("perf")
         .w(300.0)
         .gap(2.0)
         .pad(12.0)
-        .absolute(None, Some(EDGE + 56.0), Some(EDGE), None)
+        .absolute(left, Some(EDGE + 56.0), right, None)
         .look(glass())
         .through()
         .class("perf");

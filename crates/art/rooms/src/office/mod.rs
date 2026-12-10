@@ -63,14 +63,14 @@ palette! { M:
     paper = ("#FFFFFF", matte),
     notebook = ("#D4A843", matte),
     pen = ("#2A2C30", satin),
-    mug = ("#3F8C8C", gloss),
+    mug = ("#3F8C8C", ceramic),
     pot = ("#F5F3EE", gloss),
     soil = ("#4A3A2C", matte),
     cactus = ("#5E8F4E", satin),
     leaf = ("#5E8F4E", foliage),
     lamp = ("#2B2C2E", metal),        // desk lamps
     bulb = ("#FFF1CF", gloss),
-    aluminium = ("#C9CBCC", metal),   // the laptop; the whiteboard's frame and tray
+    aluminium = ("#C9CBCC", brushed),   // the laptop; the whiteboard's frame and tray
     // the gaming PC
     desk = ("#2F3236", satin),
     mat = ("#3A3D41", matte),
@@ -80,7 +80,7 @@ palette! { M:
     screen2 = ("#3B2E6E", gloss),
     blade = ("#1E1F22", satin),       // fan blades
     // the filing cabinet
-    steel = ("#8E959B", metal),
+    steel = ("#8E959B", brushed),
     label = ("#F2F0EA", gloss),
     folder = ("#C9B79C", matte),
     // the whiteboard and the corkboard

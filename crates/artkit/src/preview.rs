@@ -1,8 +1,8 @@
 //! Pictures of a model for its author to look at after a build (`cargo art --preview`, `cargo check-glb
-//! --preview`), drawn by `raster` from the .glb as the game reads it (`glb::read`): what
-//! tools/art/blender/gamekit/preview.py rendered in Blender's Workbench. The front three-quarter, each clip where
+//! --preview`), drawn by `raster` from the .glb as the game reads it (`glb::read`). The
+//! front three-quarter, each clip where
 //! it is most open, the far version, the perches as red balls, and a sheet of four sides, the baked shading
-//! alone and each clip along its length; the views, framing and sizes are those renders'. Each finish is its
+//! alone and each clip along its length. Each finish is its
 //! flat colour times its baked shading under a sun and a sky, a cut-out one (leaf cards) on its texture; the
 //! lit, textured view is the game's own (`/?gallery=1`, the inspector).
 
@@ -67,21 +67,20 @@ impl View {
 }
 
 /// What a model's materials are drawn with beyond their colour, by material name: a cut-out finish's texture (a
-/// tree's leaf cards on their atlas) and the alpha it is cut at; a textured finish's (wood, fabric, bark) tint, its
-/// texture's average colour, which the game multiplies the colour by.
+/// tree's leaf cards on their atlas) and the alpha it is cut at, and a textured finish's tiling texture.
 #[derive(Clone, Debug, Default)]
 pub struct Maps {
     pub textures: Vec<Texture>,
     pub cutouts: BTreeMap<String, (usize, f32)>,
-    /// Linear RGB.
-    pub tints: BTreeMap<String, Vec3>,
+    /// Tiling albedo textures (material name -> `(texture_index, uv_scale)`) for textured finishes.
+    pub mapped: BTreeMap<String, (usize, f32)>,
 }
 
 /// The background, as Blender's Workbench had it: a dark grey.
 const BACKGROUND: [u8; 3] = [61, 61, 61];
 /// The floor, a little lighter.
 const FLOOR: [u8; 3] = [78, 78, 76];
-/// The perches' balls (perch.py's `perch_marker`).
+/// The perches' balls.
 const PERCH_RED: [u8; 3] = [0xFF, 0x20, 0x20];
 
 /// `model`'s triangles in `pose`, placed: a mesh a primitive, each its material's colour (tinted, or a cut-out one
@@ -97,15 +96,14 @@ pub fn meshes(model: &Model, pose: Pose, maps: &Maps) -> Vec<raster::Mesh> {
         for p in &mesh.primitives {
             let material = p.material.and_then(|i| model.materials.get(i));
             let cut = material.and_then(|mat| maps.cutouts.get(&mat.name));
+            let mapped = material.and_then(|mat| maps.mapped.get(&mat.name));
             let base = material.map(|mat| mat.base).unwrap_or([1.0; 4]);
-            let tint = material
-                .and_then(|mat| maps.tints.get(&mat.name))
-                .copied()
-                .unwrap_or([1.0; 3]);
+            let tex = cut.map(|c| c.0).or_else(|| mapped.map(|m| m.0));
+            let uv_scale = mapped.map(|m| m.1).unwrap_or(1.0);
             out.push(raster::Mesh {
                 positions: p.positions.iter().map(|&v| glb::apply(m, v)).collect(),
                 normals: p.normals.iter().map(|&v| glb::apply_normal(m, v)).collect(),
-                uvs: if cut.is_some() {
+                uvs: if tex.is_some() {
                     p.uvs.clone().unwrap_or_default()
                 } else {
                     Vec::new()
@@ -117,10 +115,13 @@ pub fn meshes(model: &Model, pose: Pose, maps: &Maps) -> Vec<raster::Mesh> {
                     .unwrap_or_default(),
                 indices: p.indices.clone(),
                 surface: Surface {
-                    colour: [base[0] * tint[0], base[1] * tint[1], base[2] * tint[2]],
-                    texture: cut.map(|c| c.0),
+                    colour: [base[0], base[1], base[2]],
+                    texture: tex,
                     cutout: cut.map(|c| c.1).or(material.and_then(|mat| mat.cutoff)),
                     two_sided: cut.is_some() || material.is_some_and(|mat| mat.double_sided),
+                    roughness: material.map_or(0.75, |mat| mat.roughness),
+                    metallic: material.map_or(0.0, |mat| mat.metallic),
+                    uv_scale,
                 },
             });
         }
@@ -263,8 +264,8 @@ fn moved(model: &Model, pose: Pose) -> f32 {
 }
 
 /// The time (s) a picture shows `clip` at: where it is most open. Its last frame, or for a clip that comes home
-/// (a spin, a rock, a squash and back) the frame furthest from rest; Blender's builds marked that frame
-/// (motion.py's `peak`), which a file doesn't keep.
+/// (a spin, a rock, a squash and back) the frame furthest from rest, which a file doesn't
+/// mark.
 pub fn peak(model: &Model, clip: usize) -> f32 {
     let end = last_frame(model, clip);
     let far: Vec<f32> = (1..=end)

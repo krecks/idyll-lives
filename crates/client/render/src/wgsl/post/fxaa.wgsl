@@ -5,7 +5,10 @@
 #include "post/block.wgsl"
 
 fn gameFxaaTex(c: vec2f) -> vec4f { return textureSampleLevel(source, smp, c, 0.0); }
-fn gameFxaaOut(c: vec4f) -> vec4f { return vec4f(night_grade(clamp(c.rgb, vec3f(0.0), vec3f(1.0)), post.tone.z), 1.0); }
+fn gameFxaaOut(c: vec4f, px: vec2f) -> vec4f {
+    let g = night_grade(clamp(c.rgb, vec3f(0.0), vec3f(1.0)), post.tone.z) + vec3f(screen_dither(px));
+    return vec4f(clamp(g, vec3f(0.0), vec3f(1.0)), 1.0);
+}
 /// FXAA's quality settings: full sub-pixel removal, the documented edge thresholds.
 const FXAA_SUBPIX: f32 = 1.0;
 const FXAA_EDGE_THRESHOLD: f32 = 0.166;
@@ -29,7 +32,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     let range = most - least;
     // Too little local contrast: no edge here.
     if (range < max(FXAA_EDGE_THRESHOLD_MIN, most * FXAA_EDGE_THRESHOLD)) {
-        return gameFxaaOut(centre);
+        return gameFxaaOut(centre, in.clip.xy);
     }
     let lumaNW = FxaaLuma(gameFxaaTex(pos + vec2f(-rcp.x, -rcp.y)));
     let lumaNE = FxaaLuma(gameFxaaTex(pos + vec2f(rcp.x, -rcp.y)));
@@ -116,5 +119,5 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     } else {
         pos.x += offset * lengthSign;
     }
-    return gameFxaaOut(gameFxaaTex(pos));
+    return gameFxaaOut(gameFxaaTex(pos), in.clip.xy);
 }

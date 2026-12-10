@@ -38,12 +38,12 @@ palette! { M:
     // shared details
     dark = ("#2B2C2E", satin),
     charcoal = ("#3A3D41", satin),
-    steel = ("#C3C7CB", metal),
+    steel = ("#C3C7CB", brushed),
     chrome = ("#D0D3D6", chrome),
     brass = ("#C9A54A", metal),
     wood = ("#9C6B43", satin),         // plain, not `wood`: a textured finish would be a second draw call
     wood_dark = ("#7A5234", satin),
-    porcelain = ("#F5F3EE", gloss),
+    porcelain = ("#F5F3EE", ceramic),
     paper = ("#F7F7F5", matte),
     leaf = ("#5E8F4E", satin),         // plain, not `foliage`, for the same reason
     leaf_light = ("#7FA35A", satin),
@@ -65,7 +65,7 @@ palette! { M:
     coffee = ("#5A3A26", gloss),
     wine = ("#6E1E2A", gloss),
     // TT1 kitchenware
-    kettle = ("#F2F0EA", gloss),
+    kettle = ("#F2F0EA", enamel),
     toaster = ("#E3D9C6", gloss),
     blender_base = ("#3A3D41", satin),
     jug = ("#DCE6EA", gloss),          // opaque, so the smoothie shows as the jug's lower half
@@ -89,9 +89,9 @@ palette! { M:
     cookie_dark = ("#8A5A36", matte),
     tomato_flesh = ("#EE7A63", satin),
     // TT2 tableware
-    fruit_bowl = ("#E8E2D6", gloss),
-    plate = ("#F5F3EE", gloss),
-    plate_rim = ("#3E5470", gloss),
+    fruit_bowl = ("#E8E2D6", ceramic),
+    plate = ("#F5F3EE", ceramic),
+    plate_rim = ("#3E5470", ceramic),
     napkin = ("#E7E0D4", matte),
     cake_stand = ("#F2F0EA", gloss),
     sponge = ("#E9C8A0", matte),
@@ -99,9 +99,9 @@ palette! { M:
     tray = ("#9C6B43", satin),
     teapot = ("#F2F0EA", gloss),
     teapot_trim = ("#3E5470", gloss),
-    mug_a = ("#3E5470", gloss),
-    mug_b = ("#E9C46A", gloss),
-    mug_c = ("#E4B8AE", gloss),
+    mug_a = ("#3E5470", ceramic),
+    mug_b = ("#E9C46A", ceramic),
+    mug_c = ("#E4B8AE", ceramic),
     bottle = ("#2F4A33", gloss),
     candle = ("#F4EBD8", satin),
     flame = ("#FFD27A", gloss, glow("#FFC46A")),   // gloss, never emissive; it glows at night (lit)

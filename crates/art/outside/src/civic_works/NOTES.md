@@ -100,10 +100,10 @@ failed, no warnings. Khronos validator: 0 errors, 0 warnings on all sixteen file
 
 ```
 cargo art civic_works              # the .glb and .far.glb files, the pack, check-glb
-cargo art civic_works --preview    # previews/civic_works/<id>.png, <id>@<clip>.png, <id>.far.png (--sheet: four sides)
+cargo art civic_works --preview    # tools/art/previews/civic_works/<id>.png, <id>@<clip>.png, <id>.far.png (--sheet: four sides)
 ```
 
-The Workbench previews draw glass opaque and metal dark: the server rack's servers show only in the game
+The previews draw each finish as its flat colour, glass opaque: the server rack's servers show only in the game
 (`/?gallery=1&keys=model.serverRack`).
 
 ## Edges at the play camera (2026-11-25)

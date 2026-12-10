@@ -3,7 +3,7 @@
 The family builds the kitchen's cookers and small appliances into
 `web/public/assets/models/kitchen_cooking/` and their entries in `packs/kitchen_cooking/manifest.json`:
 the six **K2 cookers** — the electric cooker (`model.stoveElectric`), the gas range (`model.stoveGas`), the
-own tower (`model.wallOven`), the range cooker (`model.rangeCooker`), the hob counter (`model.cooktopCounter`)
+oven tower (`model.wallOven`), the range cooker (`model.rangeCooker`), the hob counter (`model.cooktopCounter`)
 and the microwave counter (`model.microwave`) — and the four **K3 small appliances** — the coffee machine
 (`model.coffeeMachine`), the breakfast counter (`model.breakfastCounter`) and the two dishwashers
 (`model.dishwasher`, `model.dishwasherCompact`). Built 2026-10-14.
@@ -138,8 +138,8 @@ the range cooker's and the coffee machine's rails moved under a micrometre).
 ## Cooking at them (2026-11-03)
 
 What the cook brings and uses is drawn by the game on the station (`characters::actions`):
-the tool by the step's tag at `STATION_SPOTS` (the stew pot on the burner the clip lights), what they carried in at
-`SET_DOWN_SPOTS` (the prepped bowl on a cold burner or ring, clear of the pan). Each number is the model's, in the
+the tool by the step's tag at `station_spots` (the stew pot on the burner the clip lights), what they carried in at
+`set_down_spots` (the prepped bowl on a cold burner or ring, clear of the pan). Each number is the model's, in the
 footprint's frame (x to the right, depth to the front, height):
 
 | Model | The pot (`stir`) | Set down | Was |
@@ -172,7 +172,7 @@ The models, to match:
 
 ```
 cargo art kitchen_cooking            # the .glbs, the pack, check-glb
-cargo art kitchen_cooking --preview  # previews/kitchen_cooking/<id>.png, <id>@<clip>.png
+cargo art kitchen_cooking --preview  # tools/art/previews/kitchen_cooking/<id>.png, <id>@<clip>.png
 ```
 
 ## Where it stands (review, 2026-10-14)

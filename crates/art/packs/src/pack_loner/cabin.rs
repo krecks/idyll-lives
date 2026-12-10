@@ -11,7 +11,7 @@ use artkit::scene::Obj;
 use artkit::{boulder, fbox, fcyl, fextrude, fsweep, jitter, settle, soft, swing, torus};
 
 // --- the cedar sauna for one (1x2): seated in the middle on the bench, a glass door at the front ----------------
-// the door's depth: the seated bather's feet inside it (2026-10-21: 0.42, the shoes at and past the glass: I-packs-17)
+// the door's depth: the seated bather's feet inside it (2026-10-21: 0.42, the shoes at and past the glass)
 const FRONT: f64 = 0.7;
 
 pub fn solo_sauna() -> Vec<Obj> {

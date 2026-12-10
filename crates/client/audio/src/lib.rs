@@ -19,6 +19,7 @@ pub mod lifecycle;
 pub mod made;
 pub mod outside;
 pub mod sfx;
+pub mod soundtrack;
 pub mod voices;
 pub mod world;
 

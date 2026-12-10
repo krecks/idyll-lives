@@ -423,7 +423,7 @@ impl Saves {
 
 const STILL_PREFIX: &str = "littlelives-menu-still-";
 /// Bumped if what is kept stops matching the code that reads it.
-const STILL_CACHE: &str = "littlelives-menu-still-v1";
+const STILL_CACHE: &str = "littlelives-menu-still-v2";
 /// The town's name, with the picture.
 const STILL_NAME: &str = "X-Town-Name";
 

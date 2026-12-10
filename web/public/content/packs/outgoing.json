@@ -71,7 +71,8 @@
           "pose": "sit",
           "autonomous": true,
           "effects": { "comfort": 0.7, "fun": 0.08 },
-          "tags": ["rest", "lounge", "party"]
+          "tags": ["rest", "lounge", "party"],
+          "sound": "cushion"
         }
       ]
     },
@@ -135,7 +136,8 @@
           "autonomous": true,
           "effects": { "social": 0.3, "fun": 0.08 },
           "tags": ["screen", "entertainment"],
-          "feeling": "outgoing.caughtUp"
+          "feeling": "outgoing.caughtUp",
+          "sound": "none"
         }
       ]
     },
@@ -184,7 +186,8 @@
           "pose": "stand",
           "autonomous": true,
           "effects": { "fun": 0.08, "social": 0.06 },
-          "tags": ["party"]
+          "tags": ["party"],
+          "sound": "none"
         }
       ]
     }

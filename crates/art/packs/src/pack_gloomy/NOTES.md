@@ -6,15 +6,15 @@ Validate › Gloomy until checked in play.
 
 Each is built where the game places it (`F`, game axes; `settle!(centre = false)` and `.centre(..)` on its `Model`),
 backs on the wall's face (−0.43; the tub's ledge −0.93). Seats keep the default 0.45 (the cello's stool, the desk's
-chair, the window seat's cushion top); the tub keeps `SEATS`/`BEDS` 0.25 (its inside floor is at 0.095).
+chair, the window seat's cushion top); the tub's seat is 0.1 (`furniture.json` `seats`; its inside floor is at 0.095).
 
 | Model | Moving part and clip | Played by |
 |---|---|---|
 | `recordCabinet` | the lid over the turntable's well, hinged along its back's top edge (its back edge tips forward, clear of the wall): `lid_open` lifts it 80° (0.9 s) | `listen`, `newAlbum` |
 | `recordCabinet` | the platter and record, origin on the spindle: `platter_spin`, one turn clockwise in 1.8 s (33 rpm), a loop | `listen`, `newAlbum` (loop) |
 | `cello` | the cello, built upright on its stand, origin on the end pin's foot: `off_stand` (0.9 s) moves it across to between the player's knees and leans it back 14° | `practise`, `lament` |
-| `journalDesk` | the tall candle's flame, built full size on its wick and scaled to nothing: `candle` lights it (0.6 s); its material glows at night. Its top is at 0.75 (2026-10-21: 0.78, over a desk's 0.72–0.76: M-packs-08), everything on it 3 cm lower with it | `journal`, `poetry` |
-| `rainLamp` | the rain, 18 lines with drops from the canopy to the pool, squashed to nothing under the canopy: `rain` runs them down (0.6 s). Under the canopy its light (`lamp_light`), the pool and the rain (`pool`, `rain`) glow at night with the content's `light` (range 2.5 m, at 1.3 m), switched as a lamp (2026-10-21, M-packs-07) | `watchRain` |
+| `journalDesk` | the tall candle's flame, built full size on its wick and scaled to nothing: `candle` lights it (0.6 s); its material glows at night. Its top is at 0.75 (2026-10-21: 0.78, over a desk's 0.72–0.76), everything on it 3 cm lower with it | `journal`, `poetry` |
+| `rainLamp` | the rain, 18 lines with drops from the canopy to the pool, squashed to nothing under the canopy: `rain` runs them down (0.6 s). Under the canopy its light (`lamp_light`), the pool and the rain (`pool`, `rain`) glow at night with the content's `light` (range 2.5 m, at 1.3 m), switched as a lamp (2026-10-21) | `watchRain` |
 | `rainLamp` | the ripples on the pool: `ripple` swells them 12 % and back (2 s), ambient (`idle`) | always (not on Low) |
 | `windowSeat` | the seat cushion with its throw and a book, origin on the underside: `sink_in` presses them 2 cm (0.6 s) | `brood`, `doze` |
 | `soakingTub` | the water up to 0.52 with a little foam, origin under the tub's floor, flat there at rest: `fill` raises it (1.5 s) | `soak` |
@@ -49,10 +49,10 @@ satin book); the tub's ledge `wood`, the rest plain.
 The desk's apron runs only along its far edge and its ends (the old part's deep apron took the writer's hands).
 
 `check-glb`: 6 models, 0 failed; the record cabinet's 4-draw warning above. Khronos validator: 0 errors, 0
-warnings each. Gallery next to the old parts; clips bench at rest, open and mid-loop on WebGPU and WebGL,
+warnings each. Gallery next to the old parts; clips bench at rest, open and mid-loop on WebGPU,
 coloured (cabinet, window seat). In play (`wants-asking`, WebGPU): the cello played (in the player's arms), the
 record played (lid up, record turning), brooding on the window seat, writing at the desk by the lit candle, watching
-the rain, soaking in the tub. At night (`office-night`, WebGL): the window seat in four facings, the tub, the
+the rain, soaking in the tub. At night (`office-night`): the window seat in four facings, the tub, the
 cabinet, the desk and the lamp. Not seen: the cello in the night yard (no free spot for its facing), `doze` on the
 window seat.
 
@@ -97,7 +97,7 @@ window seat 3,668 → 5,828, tub 4,120 → 6,848; draws unchanged).
 
 ```
 cargo art pack_gloomy            # the six .glb, the pack, check-glb
-cargo art pack_gloomy --preview  # previews/pack_gloomy/<id>.png, <id>@<clip>.png
+cargo art pack_gloomy --preview  # tools/art/previews/pack_gloomy/<id>.png, <id>@<clip>.png
 ```
 
 ## The soft forms pass (2026-11-13)

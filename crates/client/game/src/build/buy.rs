@@ -422,15 +422,17 @@ impl BuildBuy {
         let tiles = || range(z, z + d).flat_map(move |tz| range(x, x + w).map(move |tx| (tx, tz)));
         // Only things on the same layer take each other's place (a picture over a sofa, a rug under it).
         let layer = content.layer(Some(def));
+        if layer == Layer::Floor && self.has_post(game, x, z, w, d) {
+            return no("A porch post is in the way");
+        }
+        let near = FitNearby::new(self.objects(game), moving, content, x, z, w, d);
         for (tx, tz) in tiles() {
             if !home.on(tx, tz) {
                 return Err(None);
             }
-            if self.taken(layer, tx, tz, moving, content, game) {
+            if near.taken(layer, tx, tz) {
                 return if layer == Layer::Wall {
-                    let what = self.thing_at(tx, tz, moving, content, game, |o| {
-                        content.layer(Some(o)) == Layer::Wall
-                    });
+                    let what = near.thing_at(tx, tz, |_, l| l == Layer::Wall);
                     Err(Some(format!(
                         "The {} hangs there",
                         what.as_deref().unwrap_or("thing")
@@ -443,43 +445,39 @@ impl BuildBuy {
         if def.outdoors.unwrap_or(false) && tiles().any(|(tx, tz)| self.indoors(tx, tz)) {
             return no("Goes outdoors");
         }
-        // As the simulation: furniture doesn't go where a porch's post stands, or a post on its own.
-        if layer == Layer::Floor {
-            let posts = self.post_tiles(game);
-            if tiles().any(|(tx, tz)| posts.contains(&(tx as i32, tz as i32))) {
-                return no("A porch post is in the way");
-            }
-        }
         if layer == Layer::Ceiling && tiles().any(|(tx, tz)| !self.indoors(tx, tz)) {
             return no("Hangs from a ceiling");
         }
         // As the simulation (`check_fit`): furniture as tall as the wall leaves no room on the wall or the ceiling
         // over it, and a thing hanging low from the ceiling none under it.
-        let over = |test: &dyn Fn(&ObjectDef) -> bool| {
-            tiles().any(|(tx, tz)| self.taken_by(tx, tz, moving, content, game, test))
+        let over = |test: &dyn Fn(&ObjectDef, Layer) -> bool| {
+            tiles().any(|(tx, tz)| near.taken_by(tx, tz, test))
         };
-        let on = |o: &ObjectDef, layers: &[Layer]| layers.contains(&content.layer(Some(o)));
+        let on = |l: Layer, layers: &[Layer]| layers.contains(&l);
         let fills = |o: &ObjectDef| o.fills_wall.unwrap_or(false);
         let low = |o: &ObjectDef| o.hangs_low.unwrap_or(false);
         let head = |o: &ObjectDef| o.head_height.unwrap_or(false);
         if (layer == Layer::Wall || layer == Layer::Ceiling)
-            && over(&|o| on(o, &[Layer::Floor]) && fills(o))
+            && over(&|o, l| l == Layer::Floor && fills(o))
         {
             return no("The furniture there is as tall as the wall");
         }
-        if layer == Layer::Ceiling && low(def) && over(&|o| on(o, &[Layer::Floor])) {
+        if layer == Layer::Ceiling && low(def) && over(&|_, l| l == Layer::Floor) {
             return no("Hangs too low over the furniture there");
         }
-        if layer == Layer::Floor && fills(def) && over(&|o| on(o, &[Layer::Wall, Layer::Ceiling])) {
+        if layer == Layer::Floor
+            && fills(def)
+            && over(&|_, l| on(l, &[Layer::Wall, Layer::Ceiling]))
+        {
             return no("Too tall for what hangs there");
         }
-        if layer == Layer::Floor && over(&low) {
+        if layer == Layer::Floor && over(&|o, _| low(o)) {
             return no("Something hangs too low there");
         }
         // Nor under (or into) a shade reaching over from beside (content `overhang`: an arc lamp's).
         if fills(def) || low(def) || head(def) {
             for (tx, tz) in tiles() {
-                if let Some(shade) = self.shade_over(tx, tz, moving, content, game) {
+                if let Some(shade) = near.shade_over(tx, tz) {
                     return Err(Some(if layer == Layer::Floor {
                         format!("Too tall for the {shade} hanging there")
                     } else {
@@ -494,17 +492,13 @@ impl BuildBuy {
         for &[tx, tz] in &reach {
             if !home.on(tx, tz)
                 || self.diagonal_at(tx, tz).is_some()
-                || self.taken_by(tx, tz, moving, content, game, &|o| {
-                    o.stairs.unwrap_or(false)
-                })
+                || near.taken_by(tx, tz, &|o, _| o.stairs.unwrap_or(false))
             {
                 return no("Would hang over the edge");
             }
-            let into = self
-                .thing_at(tx, tz, moving, content, game, |o| {
-                    fills(o) || low(o) || head(o)
-                })
-                .or_else(|| self.shade_over(tx, tz, moving, content, game));
+            let into = near
+                .thing_at(tx, tz, |o, _| fills(o) || low(o) || head(o))
+                .or_else(|| near.shade_over(tx, tz));
             if let Some(into) = into {
                 return Err(Some(format!("Would hang into the {into}")));
             }
@@ -518,41 +512,50 @@ impl BuildBuy {
         // On a wall, or built to stand against one (`againstWall`): its back all along a wall.
         if layer == Layer::Wall || (layer == Layer::Floor && def.against_wall.unwrap_or(false)) {
             let r = rot % 4.0;
-            let mut backs = Vec::new();
-            for tx in range(x, x + w) {
-                if r == 0.0 || r == 2.0 {
-                    backs.push(Edge {
-                        axis: EdgeAxis::H,
-                        x: tx,
-                        z: if r == 0.0 { z } else { z + d },
-                    });
-                }
-            }
-            for tz in range(z, z + d) {
-                if r == 1.0 || r == 3.0 {
-                    backs.push(Edge {
-                        axis: EdgeAxis::V,
-                        x: if r == 1.0 { x } else { x + w },
-                        z: tz,
-                    });
-                }
-            }
             let hangs = layer == Layer::Wall;
-            if !backs
-                .iter()
-                .all(|e| matches!(self.edge_state(*e), EdgeKind::Wall | EdgeKind::Window))
-            {
+            let back_edge_h = |tx: f64| Edge {
+                axis: EdgeAxis::H,
+                x: tx,
+                z: if r == 0.0 { z } else { z + d },
+            };
+            let back_edge_v = |tz: f64| Edge {
+                axis: EdgeAxis::V,
+                x: if r == 1.0 { x } else { x + w },
+                z: tz,
+            };
+            let mut has_window = false;
+            let mut all_walls = true;
+            if r == 0.0 || r == 2.0 {
+                for tx in range(x, x + w) {
+                    match self.edge_state(back_edge_h(tx)) {
+                        EdgeKind::Wall => {}
+                        EdgeKind::Window => has_window = true,
+                        _ => {
+                            all_walls = false;
+                            break;
+                        }
+                    }
+                }
+            } else {
+                for tz in range(z, z + d) {
+                    match self.edge_state(back_edge_v(tz)) {
+                        EdgeKind::Wall => {}
+                        EdgeKind::Window => has_window = true,
+                        _ => {
+                            all_walls = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            if !all_walls {
                 return no(if hangs {
                     "Hangs on a wall"
                 } else {
                     "Stands against a wall"
                 });
             }
-            if !def.over_window.unwrap_or(false)
-                && backs
-                    .iter()
-                    .any(|e| self.edge_state(*e) == EdgeKind::Window)
-            {
+            if !def.over_window.unwrap_or(false) && has_window {
                 return no(if hangs {
                     "Not over a window"
                 } else {
@@ -569,7 +572,7 @@ impl BuildBuy {
         let shape = surf::Shape::from(def);
         if !unused
             && surf::approach_tile(Some(&shape), x, z, rot, size, &|c| {
-                self.standable(moving, &home, c, content, game)
+                self.standable_with(&near, &home, c)
             })
             .is_none()
         {
@@ -627,113 +630,36 @@ impl BuildBuy {
         }
     }
 
-    /// The tiles the home's porch posts stand on: its porches' and its posts on their own.
-    pub(super) fn post_tiles(&self, game: &Game) -> std::collections::HashSet<(i32, i32)> {
-        let mut out = std::collections::HashSet::new();
+    /// Whether any porch post in `game` stands in tile rectangle `[x, x + w) × [z, z + d)`.
+    fn has_post(&self, game: &Game, x: f64, z: f64, w: f64, d: f64) -> bool {
+        let inside = |px: f64, pz: f64| px >= x && px < x + w && pz >= z && pz < z + d;
         for p in self.home_porches(game) {
-            for [x, z] in client_worldgen::porch::porch_post_tiles(&super::site::porch_of(&p)) {
-                out.insert((x as i32, z as i32));
+            if client_worldgen::porch::porch_post_tiles(&super::site::porch_of(&p))
+                .into_iter()
+                .any(|[px, pz]| inside(px, pz))
+            {
+                return true;
             }
         }
-        for p in self.home_pieces(game) {
-            if p.kind == client_base::protocol_world::PorchPieceKind::Post {
-                out.insert((p.x as i32, p.z as i32));
-            }
-        }
-        out
+        self.home_pieces(game).iter().any(|p| {
+            p.kind == client_base::protocol_world::PorchPieceKind::Post && inside(p.x, p.z)
+        })
     }
 
     fn objects<'g>(&self, game: &'g Game) -> &'g [Rc<ObjectPlacement>] {
         &game.place.objects
     }
 
-    /// Whether something on layer `on` (other than `moving`) takes a tile.
-    fn taken(
-        &self,
-        on: Layer,
-        tx: f64,
-        tz: f64,
-        moving: Option<f64>,
-        content: &client_base::content_index::Content,
-        game: &Game,
-    ) -> bool {
-        self.objects(game).iter().any(|o| {
-            Some(o.id) != moving && covers(o, tx, tz) && content.layer(content.object(&o.def)) == on
-        })
-    }
-
-    /// Whether something (other than `moving`) of a kind that passes `test` stands on or hangs over a tile.
-    fn taken_by(
-        &self,
-        tx: f64,
-        tz: f64,
-        moving: Option<f64>,
-        content: &client_base::content_index::Content,
-        game: &Game,
-        test: &dyn Fn(&ObjectDef) -> bool,
-    ) -> bool {
-        self.objects(game).iter().any(|o| {
-            Some(o.id) != moving && covers(o, tx, tz) && content.object(&o.def).is_some_and(test)
-        })
-    }
-
-    /// The name (lower case) of a thing (other than `moving`) of a kind that passes `test` on or over a tile.
-    pub(super) fn thing_at(
-        &self,
-        tx: f64,
-        tz: f64,
-        moving: Option<f64>,
-        content: &client_base::content_index::Content,
-        game: &Game,
-        test: impl Fn(&ObjectDef) -> bool,
-    ) -> Option<String> {
-        self.objects(game).iter().find_map(|o| {
-            let def = (Some(o.id) != moving && covers(o, tx, tz))
-                .then(|| content.object(&o.def))
-                .flatten()?;
-            test(def).then(|| def.name.to_lowercase())
-        })
-    }
-
-    /// The name (lower case) of a thing (other than `moving`) whose shade reaches over a tile from beside it.
-    fn shade_over(
-        &self,
-        tx: f64,
-        tz: f64,
-        moving: Option<f64>,
-        content: &client_base::content_index::Content,
-        game: &Game,
-    ) -> Option<String> {
-        self.objects(game).iter().find_map(|o| {
-            let def = (Some(o.id) != moving)
-                .then(|| content.object(&o.def))
-                .flatten()?;
-            let over = def.overhang.as_ref().is_some_and(|_| {
-                surf::overhang_tiles(def.overhang.as_deref(), o.x, o.z, o.rot)
-                    .iter()
-                    .any(|t| t[0] == tx && t[1] == tz)
-            });
-            over.then(|| def.name.to_lowercase())
-        })
-    }
-
     /// Whether a resident can stand on a tile beside a thing to use it, as the simulation has it (`approach_tiles`).
-    fn standable(
-        &self,
-        moving: Option<f64>,
-        home: &Home,
-        c: &surf::Approach,
-        content: &client_base::content_index::Content,
-        game: &Game,
-    ) -> bool {
+    fn standable_with(&self, near: &FitNearby<'_>, home: &Home, c: &surf::Approach) -> bool {
         let [tx, tz] = c.tile;
         let [ix, iz] = c.inner;
         home.on(tx, tz)
-            && !self.taken(Layer::Floor, tx, tz, moving, content, game)
-            && !self.taken_by(tx, tz, moving, content, game, &|o| {
+            && !near.taken(Layer::Floor, tx, tz)
+            && !near.taken_by(tx, tz, &|o, _| {
                 o.hangs_low.unwrap_or(false) || o.head_height.unwrap_or(false)
             })
-            && self.shade_over(tx, tz, moving, content, game).is_none()
+            && near.shade_over(tx, tz).is_none()
             && self.diagonal_at(tx, tz).is_none()
             && !self.wall_between(ix, iz, tx, tz)
     }
@@ -788,8 +714,9 @@ impl BuildBuy {
                 [p.d, p.w]
             };
             home.and_then(|home| {
+                let near = FitNearby::new(self.objects(game), moving, &content, p.x, p.z, p.w, p.d);
                 surf::approach_tile(Some(&shape), p.x, p.z, p.rot, Some(size), &|c| {
-                    self.standable(moving, &home, c, &content, game)
+                    self.standable_with(&near, &home, c)
                 })
             })
         } else {
@@ -1018,6 +945,88 @@ impl BuildBuy {
         if let Some(g) = ground {
             self.hover_buy(g, game);
         }
+    }
+}
+
+/// Single-pass spatial subset of placed objects around `(x, z, w, d)` used by `Buy::fits` and `hover_buy`.
+struct FitNearby<'a> {
+    items: Vec<(&'a ObjectPlacement, &'a ObjectDef, Layer)>,
+    overhangs: Vec<(Vec<[f64; 2]>, &'a ObjectDef)>,
+    /// Things whose kind the content lacks: on the floor (`Content::layer`'s default), as the simulation has them.
+    unknown: Vec<&'a ObjectPlacement>,
+}
+
+impl<'a> FitNearby<'a> {
+    fn new(
+        objects: &'a [Rc<ObjectPlacement>],
+        moving: Option<f64>,
+        content: &'a client_base::content_index::Content,
+        x: f64,
+        z: f64,
+        w: f64,
+        d: f64,
+    ) -> Self {
+        let (x0, x1) = (x - 8.0, x + w + 8.0);
+        let (z0, z1) = (z - 8.0, z + d + 8.0);
+        let mut items = Vec::new();
+        let mut overhangs = Vec::new();
+        let mut unknown = Vec::new();
+        for o in objects {
+            if Some(o.id) == moving || o.x + o.w <= x0 || o.x >= x1 || o.z + o.d <= z0 || o.z >= z1
+            {
+                continue;
+            }
+            let Some(def) = content.object(&o.def) else {
+                unknown.push(o.as_ref());
+                continue;
+            };
+            let layer = content.layer(Some(def));
+            if def.overhang.is_some() {
+                let tiles = surf::overhang_tiles(def.overhang.as_deref(), o.x, o.z, o.rot);
+                if !tiles.is_empty() {
+                    overhangs.push((tiles, def));
+                }
+            }
+            items.push((o.as_ref(), def, layer));
+        }
+        FitNearby {
+            items,
+            overhangs,
+            unknown,
+        }
+    }
+
+    fn taken(&self, on: Layer, tx: f64, tz: f64) -> bool {
+        self.items
+            .iter()
+            .any(|(o, _, l)| *l == on && covers(o, tx, tz))
+            || (on == Layer::Floor && self.unknown.iter().any(|o| covers(o, tx, tz)))
+    }
+
+    fn taken_by(&self, tx: f64, tz: f64, test: &dyn Fn(&ObjectDef, Layer) -> bool) -> bool {
+        self.items
+            .iter()
+            .any(|(o, def, l)| covers(o, tx, tz) && test(def, *l))
+    }
+
+    fn thing_at(
+        &self,
+        tx: f64,
+        tz: f64,
+        test: impl Fn(&ObjectDef, Layer) -> bool,
+    ) -> Option<String> {
+        self.items.iter().find_map(|(o, def, l)| {
+            (covers(o, tx, tz) && test(def, *l)).then(|| def.name.to_lowercase())
+        })
+    }
+
+    fn shade_over(&self, tx: f64, tz: f64) -> Option<String> {
+        self.overhangs.iter().find_map(|(tiles, def)| {
+            tiles
+                .iter()
+                .any(|t| t[0] == tx && t[1] == tz)
+                .then(|| def.name.to_lowercase())
+        })
     }
 }
 

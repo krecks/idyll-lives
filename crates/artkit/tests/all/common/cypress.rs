@@ -1,5 +1,4 @@
-//! The Italian cypress as families/trees.py builds it (with the helper of trees.py it needs), line for line: the
-//! kernel's proof from end to end on a model that needs no leaf cards.
+//! The Italian cypress, built step by step on the kernel (with the trees' helper it needs): the kernel's proof from end to end on a model that needs no leaf cards.
 
 // Also borrowed by crates/art's tests (`#[path]`), which use only part of it.
 #![allow(dead_code)]

@@ -19,7 +19,8 @@
           "pose": "sit",
           "effects": { "comfort": 0.7, "fun": 0.2 },
           "tags": ["lounge", "cozy"],
-          "feeling": "loner.recharged"
+          "feeling": "loner.recharged",
+          "sound": "cloth"
         },
         {
           "id": "read",
@@ -29,7 +30,8 @@
           "pose": "sit",
           "effects": { "fun": 0.45, "comfort": 0.2 },
           "tags": ["reading", "entertainment", "cozy"],
-          "skills": { "intelligence": 0.1, "writing": 0.03 }
+          "skills": { "intelligence": 0.1, "writing": 0.03 },
+          "sound": "cloth"
         }
       ]
     },
@@ -90,7 +92,8 @@
           "pose": "sit",
           "effects": { "fun": 0.42 },
           "tags": ["entertainment", "cozy"],
-          "skills": { "perception": 0.1, "intelligence": 0.04 }
+          "skills": { "perception": 0.1, "intelligence": 0.04 },
+          "sound": "woodLatch"
         },
         {
           "id": "newPuzzle",
@@ -104,7 +107,8 @@
           "cost": 6,
           "skill": "perception",
           "feeling": "loner.inTheZone",
-          "feelingMinSkill": 3
+          "feelingMinSkill": 3,
+          "sound": "woodLatch"
         }
       ]
     },
@@ -188,7 +192,8 @@
           "pose": "stand",
           "effects": { "hunger": 0.75, "fun": 0.05 },
           "tags": ["food"],
-          "cost": 9
+          "cost": 9,
+          "sound": "woodLatch"
         },
         {
           "id": "treat",
@@ -199,7 +204,8 @@
           "pose": "stand",
           "effects": { "hunger": 0.25, "fun": 0.08 },
           "tags": ["food"],
-          "cost": 4
+          "cost": 4,
+          "sound": "woodLatch"
         }
       ]
     }

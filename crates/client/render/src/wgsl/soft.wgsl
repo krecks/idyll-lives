@@ -6,15 +6,15 @@
 const LUM: vec3f = vec3f(0.2126, 0.7152, 0.0722);
 
 /// `pbr`: the whole lit colour. `direct`: the part of it that is the diffuse colour times the light falling on the
-/// surface. `base`: the colour the ramp draws (metals in their own). `nv`: normal · the eye's way.
-fn soft_look(pbr: vec3f, direct: vec3f, base: vec3f, nv: f32, saturation: f32) -> vec3f {
+/// surface. `base`: the colour the ramp draws (metals in their own). `nv`: normal · the eye's way. `rim`: edge lift.
+fn soft_look(pbr: vec3f, direct: vec3f, base: vec3f, nv: f32, saturation: f32, rim: f32) -> vec3f {
     let ambient = max(pbr - direct, vec3f(0.0));
     let light = direct / max(dot(base, LUM), 0.06);
     let amount = dot(light, LUM);
     let colour = light / max(amount, 1e-3);
     let shade = mix(vec3f(0.72, 0.8, 1.15), vec3f(2.3, 2.15, 1.85), smoothstep(0.0, 1.3, amount));
     var soft = ambient * 0.6 + base * shade * colour * clamp(amount * 0.42, 0.0, 1.0);
-    soft *= 1.0 + 0.35 * pow(1.0 - max(nv, 0.0), 3.0);
+    soft *= 1.0 + rim * pow(1.0 - max(nv, 0.0), 3.0);
     soft = mix(vec3f(dot(soft, LUM)), soft, saturation);
     return max(soft, vec3f(0.0));
 }

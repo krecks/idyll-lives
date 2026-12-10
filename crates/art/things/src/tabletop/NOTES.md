@@ -76,7 +76,7 @@ drink's surface), the plants' leaves and flowers the botany's. Sixteen were over
 
 ## The lids and the roll-top (2026-10-26)
 
-Things on tops have uses (review I-tabletop-01); three of them open for theirs, each a
+Things on tops have uses ; three of them open for theirs, each a
 part of its own (two draws):
 
 - `kettle`: the `lid` is hinged on the handle's side (it was at its back edge), as a jug kettle's is, the knob
@@ -105,7 +105,7 @@ speed); its red hub stays on the face. Three draws: the body and the two hands.
 
 ## The candles (2026-10-21)
 
-`candlesticks` was drawn with its flames lit all day and dark at night (review M-tabletop-01). Its two flames are now
+`candlesticks` was drawn with its flames lit all day and dark at night . Its two flames are now
 one part of their own (`flames`, one more draw: two), built lit and sunk 3.4 cm into the candles' tops at rest, hidden
 in the wax (1.3 cm across to their 2.2). `lit` slides them up over the wicks (`slide!`, 0.6 s) and is the model's
 `night` clip, held open dusk to dawn: by day the wicks are dark, at night the flames stand on them. The flame's
@@ -114,7 +114,7 @@ candles show their flames unlit). Its height is the candles' at rest: 0.33 m.
 
 ## The alarm clock's size (2026-10-21)
 
-`tableClock` was 0.15 × 0.23 × 0.06 m, half again a real twin-bell clock's height (review M-tabletop-02). It is built
+`tableClock` was 0.15 × 0.23 × 0.06 m, half again a real twin-bell clock's height . It is built
 at 0.72 (`S`): the case 10.7 cm across, 0.11 × 0.16 × 0.05 m in all, its ticks and hands as thick as
 before.
 

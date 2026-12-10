@@ -326,6 +326,7 @@ pub fn cctv_camera() -> Vec<Obj> {
         M.cam_lens,
         bevel = 0.006
     );
+    join_all("body");
     settle!(centre = false, floor = false); // on the wall at its real height, as the wall clock
     meshes()
 }
@@ -517,6 +518,7 @@ pub fn hall_stand() -> Vec<Obj> {
         M.oak,
         bevel = 0.004
     );
+    join_all("body");
     settle!();
     meshes()
 }

@@ -1,4 +1,4 @@
-//! H2: the chess table, for two (M-hobbies-11): a pedestal table in the middle of its 2 x 1 tiles with a board and a
+//! H2: the chess table, for two: a pedestal table in the middle of its 2 x 1 tiles with a board and a
 //! game in play, and a chair at each end facing over it, where the content's two `places` seat the players (x = -0.66
 //! and 0.66 m, their knees under the top): white plays from the left. A black pawn is its own part and slides one
 //! square towards white while they play (`move`).
@@ -151,7 +151,7 @@ pub fn chess_table() -> Vec<Obj> {
     let turn = M4::rotation(radians(90.0), Axis::Z);
     let still = new_parts(|| {
         // the top 0.48 × 0.64 m (0.64 between the players once turned), room at each player's end of the board for
-        // the pieces they have taken and their hands (review M-hobbies-02: it was 0.46 × 0.40, the board filling it);
+        // the pieces they have taken and their hands (it was 0.46 × 0.40, the board filling it);
         // the board inlaid, framed in the table's wood
         fextrude!(
             f,

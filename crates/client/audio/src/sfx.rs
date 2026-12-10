@@ -32,11 +32,39 @@ fn clock(name: &str) -> &str {
     }
 }
 
-#[derive(Default)]
+/// Whether a UI sound is a tactile mechanical/foley cue that benefits from slight pitch/level variation
+/// (as opposed to pitched musical chimes/notifications that should stay in tune).
+fn tactile(name: &str) -> bool {
+    matches!(
+        name,
+        "pick"
+            | "place"
+            | "rotate"
+            | "build"
+            | "remove"
+            | "paint"
+            | "tab"
+            | "menu"
+            | "choose"
+            | "speed"
+    )
+}
+
 pub struct Sfx {
     last: HashMap<String, f64>,
+    rand: crate::Rand,
     /// Blips started so far.
     pub played: u32,
+}
+
+impl Default for Sfx {
+    fn default() -> Self {
+        Sfx {
+            last: HashMap::new(),
+            rand: crate::Rand::new(0x5f),
+            played: 0,
+        }
+    }
 }
 
 impl Sfx {
@@ -65,6 +93,14 @@ impl Sfx {
         let Some(s) = mixer.sound(&Want::blip(name)) else {
             return false;
         };
+        let (rate, level) = if tactile(name) {
+            (
+                0.96 + 0.08 * self.rand.float(),
+                0.93 + 0.11 * self.rand.float(),
+            )
+        } else {
+            (1.0, 1.0)
+        };
         let Some(v) = mixer.play(
             &POOL,
             s,
@@ -73,11 +109,13 @@ impl Sfx {
             false,
             AHEAD,
             0.0,
-            1.0,
+            rate,
         ) else {
             return false;
         };
-        let _ = v;
+        if (level - 1.0).abs() > 1e-9 {
+            mixer.set(v, wire::LEVEL, level, 0.0);
+        }
         self.played += 1;
         true
     }

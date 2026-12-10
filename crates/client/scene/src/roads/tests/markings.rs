@@ -278,3 +278,32 @@ fn the_fixture_is_laid_out_as_the_markings_expect_a_sanity_check_of_its_widths()
         EAST_Z
     );
 }
+
+#[test]
+fn narrow_unlit_t_junction_on_an_avenue_does_not_carve_out_cross_arm_reach() {
+    use client_worldgen::junctions_derive::plans_of;
+    let ave: RoadPlan = serde_json::from_value(serde_json::json!({
+        "points": [[0.0, 50.0], [100.0, 50.0]],
+        "width": 14.0,
+        "kind": "avenue",
+        "ends": ["out", "out"]
+    }))
+    .unwrap();
+    let lane: RoadPlan = serde_json::from_value(serde_json::json!({
+        "points": [[50.0, 50.0], [50.0, 100.0]],
+        "width": 5.0,
+        "kind": "lane",
+        "ends": ["join", "dead"]
+    }))
+    .unwrap();
+    let roads = [ave, lane];
+    let plans = plans_of(&roads);
+    let cuts = junction_stretches(&roads[0], &plans, None);
+    assert_eq!(cuts.len(), 1);
+    let east = cuts[0][1] - 50.0;
+    let span = cuts[0][1] - cuts[0][0];
+    assert!(
+        east < 6.6 && span < 16.5,
+        "unlit narrow T-junction cut east={east}m, total={span}m (cuts={cuts:?})"
+    );
+}

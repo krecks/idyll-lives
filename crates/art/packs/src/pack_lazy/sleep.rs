@@ -245,7 +245,7 @@ const POD: (f64, f64, f64) = (0.0, 0.82, 0.09); // the egg's centre (x, height, 
 const POD_R: f64 = 0.44; // its radius across
 const POD_H: f64 = 0.66; // and its half height (a grown-up sitter's crown reaches about 1.4)
 const HOOD: (f64, f64, f64) = (0.0, 1.05, 0.09); // the hood's centre: a sphere about the egg's upper half, clear of a grown-up's head
-const HOOD_R: f64 = 0.5; // 2026-10-21: 0.48 about 0.95, the hood closing onto the head (A-packs-04)
+const HOOD_R: f64 = 0.5; // 2026-10-21: 0.48 about 0.95, the hood closing onto the head
 
 pub fn nap_pod() -> Vec<Obj> {
     let f = &GameFrame::new(0.0);

@@ -57,7 +57,7 @@ pub fn quilt_geometry(
     tucked: bool,
 ) -> QuiltGeometry {
     let top_z = chest_z;
-    let toe_z = feet_z + 0.03;
+    let toe_z = feet_z + 0.05;
     let foot_z = feet_z + past;
     let half = BLANKET_WIDTH / 2.0;
     let nx = round(BLANKET_WIDTH / CELL) as usize + 1;
@@ -84,6 +84,7 @@ pub fn quilt_geometry(
             }
         }
     }
+    let splat_h = h.clone();
     // Tent: the cloth hangs between high points (gentle along the body, steeper across it).
     let mut tent = |stride: usize, count: usize, lines: usize, line_stride: usize, slope: f64| {
         for l in 0..lines {
@@ -133,16 +134,21 @@ pub fn quilt_geometry(
         }
     }
     // Clearance (shoes, breathing); past the toes the cloth falls to the mattress, then lies flat.
+    // Enforce the unblurred dilated body peak height so narrow knees/toes never poke through after box blur.
+    let toe_row = round((toe_z - top_z) / CELL).max(0.0).min((nz - 1) as f64) as usize;
     for j in 0..nz {
         let z = top_z + j as f64 * CELL;
         for i in 0..nx {
             let k = j * nx + i;
-            let mut v = f(h[k]) + 0.04;
+            let body_clear = f(splat_h[k]) + 0.035;
+            let surface_h = f(h[k]).max(f(splat_h[k]) + 0.01);
+            let mut v = surface_h + 0.04;
             if z > toe_z {
-                v = v.min(
-                    f(h[round((toe_z - top_z) / CELL) as usize * nx + i]) + 0.04
-                        - 1.1 * (z - toe_z),
-                );
+                let toe_base =
+                    f(h[toe_row * nx + i]).max(f(splat_h[toe_row * nx + i]) + 0.01) + 0.04;
+                v = v.min(toe_base - 1.1 * (z - toe_z)).max(body_clear);
+            } else {
+                v = v.max(body_clear);
             }
             // Floor: over the bed's own throw / runner at the foot end.
             h[k] = v.max(FLOOR) as f32;
@@ -251,4 +257,43 @@ pub fn quilt_tint(hex: &str, out: &mut [f32], o: usize) {
     out[o] = (hex_linear(hex, 1) * k) as f32;
     out[o + 1] = (hex_linear(hex, 3) * k) as f32;
     out[o + 2] = (hex_linear(hex, 5) * k) as f32;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quilt_clears_sharp_knee_and_foot_peaks_without_clipping() {
+        let mut lying = Vec::new();
+        // Flat torso baseline, narrow tall knee peak (z = 0.60, y = 0.34), and toe peak (z = 1.05, y = 0.24).
+        for z_step in 0..24 {
+            let z = 0.10 + f64::from(z_step) * 0.04;
+            for x in [-0.12_f32, 0.0, 0.12] {
+                lying.extend_from_slice(&[x, 0.18, z as f32]);
+            }
+        }
+        lying.extend_from_slice(&[-0.08, 0.34, 0.60, 0.08, 0.34, 0.60]);
+        lying.extend_from_slice(&[-0.06, 0.24, 1.05, 0.06, 0.24, 1.05]);
+
+        let q = quilt_geometry(&lying, 0.0, 1.05, STRETCH, DROP, true);
+        let clear_above = |tx: f32, tz: f32, peak_y: f32| {
+            let max_q = q
+                .positions
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .filter(|p| (p[0] - tx).abs() <= 0.03 && (p[2] - tz).abs() <= 0.03)
+                .map(|p| p[1])
+                .fold(f32::NEG_INFINITY, f32::max);
+            assert!(
+                max_q >= peak_y + 0.034,
+                "quilt height {max_q} clipped peak ({tx}, {tz}, {peak_y})"
+            );
+        };
+        clear_above(-0.08, 0.60, 0.34);
+        clear_above(0.08, 0.60, 0.34);
+        clear_above(-0.06, 1.05, 0.24);
+        clear_above(0.06, 1.05, 0.24);
+    }
 }

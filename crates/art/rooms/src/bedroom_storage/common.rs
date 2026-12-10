@@ -17,7 +17,7 @@ palette! { M:
     pull = ("#7A5638", wood),        // the dresser's jewellery box
     ebony = ("#2B2C2E", wood),       // the dark gap behind a wood drawer
     brass = ("#B8925A", metal),      // brass handles, knobs and pulls, the bench's frame and the lamp's stem
-    iron = ("#2B2C2E", metal),       // black metal: the modern nightstand's and low dresser's pulls, the chest's straps
+    iron = ("#2B2C2E", iron),       // black metal: the modern nightstand's and low dresser's pulls, the chest's straps
     white = ("#F1F0EC", satin),      // painted white: the modern nightstand and the two wardrobes
     birch = ("#CDB08A", satin),      // the wardrobe's doors
     plinth = ("#2F3236", satin),     // plinths, and the dark gap behind a painted drawer
@@ -34,14 +34,14 @@ palette! { M:
     wicker2 = ("#B8955F", fabric),   // its lid, rim and bands
     olive = ("#8C9468", fabric),     // the bench's cushion
     olive2 = ("#737B54", fabric),    // its buttons
-    porcelain = ("#E8E2D6", gloss),  // the lamp's base
+    porcelain = ("#E8E2D6", ceramic),  // the lamp's base
     bulb = ("#FFF1CF", gloss),       // the lamp's bulb
     shade = ("#F4EBD8", fabric, glow("#FFD9A0")),   // the lamp's shade, glowing at night
     teal = ("#4E7A7F", matte),       // a book
     book2 = ("#B5653F", matte),      // more books
     book3 = ("#E3D5B8", matte),
     paper = ("#F2EDE0", matte),      // a book's pages, a box's label
-    cream = ("#EFE5D3", gloss),      // a mug
+    cream = ("#EFE5D3", ceramic),      // a mug
     coffee = ("#4A2E1E", gloss),     // the coffee in it
     tin = ("#4E7A7F", gloss),        // a biscuit tin in the nightstand's drawer
     wrapper = ("#C65D52", satin),    // chocolate bars

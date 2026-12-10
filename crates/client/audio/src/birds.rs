@@ -130,6 +130,7 @@ impl Birds {
         rand: &mut Rand,
         now: f64,
         hour: f64,
+        outdoors: f64,
         view: &mut dyn View,
     ) {
         let day = daylight(hour);
@@ -163,7 +164,7 @@ impl Birds {
             if now < self.all[i].next {
                 continue;
             }
-            if active < 0.05 || self.all[i].next == 0.0 {
+            if active < 0.05 || outdoors < 0.05 || self.all[i].next == 0.0 {
                 // Silent for now; when it may sing again, it starts after a while.
                 self.all[i].left = 0.0;
                 self.all[i].next =
@@ -189,6 +190,7 @@ impl Birds {
                 * sp.level
                 * b.voice.near
                 * (0.5 + 0.5 * day)
+                * outdoors
                 * if in_view { b.near } else { far };
             let ahead = 0.03 + rand.float() * 0.05;
             let Some(v) = mixer.play(

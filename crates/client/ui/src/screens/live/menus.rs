@@ -25,13 +25,13 @@ pub(super) fn pie(b: &mut Build, h: &mut Hud, v: &View) {
         return;
     };
     let canvas = b.canvas();
-    // Keep the ring on screen.
-    let cx = (menu.x as f32)
-        .max(RADIUS + 80.0)
-        .min(canvas[0] - RADIUS - 80.0);
-    let cy = (menu.y as f32)
-        .max(RADIUS + 40.0)
-        .min(canvas[1] - RADIUS - 40.0);
+    let n = menu.items.len().max(1) as f32;
+    let radius = RADIUS + ((n - 6.0).max(0.0) * 10.0).min(44.0);
+    // Keep the ring and wide pills inside the viewport.
+    let pad_x = (radius + 110.0).min((canvas[0] / 2.0 - 8.0).max(radius));
+    let pad_y = (radius + 36.0).min((canvas[1] / 2.0 - 8.0).max(radius));
+    let cx = (menu.x as f32).clamp(pad_x, (canvas[0] - pad_x).max(pad_x));
+    let cy = (menu.y as f32).clamp(pad_y, (canvas[1] - pad_y).max(pad_y));
     let actor_id = menu.ground.map_or(g.people.selected, |gr| gr.sim);
     let actor = g.people.sims.iter().find(|s| s.id == actor_id);
     let layer = El::new()
@@ -41,7 +41,6 @@ pub(super) fn pie(b: &mut Build, h: &mut Hud, v: &View) {
         .role("menu")
         .named(&menu.title)
         .class("pie");
-    let n = menu.items.len().max(1) as f32;
     b.with(layer, |b| {
         let title = match actor {
             Some(a) => format!("{} · {}", menu.title, a.name),
@@ -61,7 +60,7 @@ pub(super) fn pie(b: &mut Build, h: &mut Hud, v: &View) {
         for (i, item) in menu.items.iter().enumerate() {
             let poor = item.cost.is_some_and(|c| c > g.people.funds);
             let angle = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::TAU / n;
-            let (dx, dy) = (angle.cos() * RADIUS, angle.sin() * RADIUS);
+            let (dx, dy) = (angle.cos() * radius, angle.sin() * radius);
             let key = ("item", item.index as i64);
             let w = b.rect(b.id_of(key)).map_or(120.0, |r| r[2]);
             let id = b.id_of(key);

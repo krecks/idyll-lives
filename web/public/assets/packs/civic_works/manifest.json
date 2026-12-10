@@ -26,7 +26,7 @@
           "finish": "material.finish.matte"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "ladder": {
           "finish": "material.finish.metal"
@@ -41,13 +41,13 @@
           "finish": "material.finish.gloss"
         },
         "rubber": {
-          "finish": "material.finish.matte"
+          "finish": "material.finish.rubber"
         },
         "shutter": {
           "finish": "material.finish.metal"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "stripe": {
           "finish": "material.finish.gloss"
@@ -105,7 +105,7 @@
           "finish": "material.finish.gloss"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "lamp": {
           "finish": "material.finish.gloss"
@@ -117,10 +117,10 @@
           "finish": "material.finish.gloss"
         },
         "rubber": {
-          "finish": "material.finish.matte"
+          "finish": "material.finish.rubber"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "tinted": {
           "finish": "material.finish.gloss"
@@ -156,7 +156,7 @@
           "finish": "material.finish.gloss"
         },
         "blanket": {
-          "finish": "material.finish.matte"
+          "finish": "material.finish.rubber"
         },
         "body": {
           "finish": "material.finish.satin"
@@ -174,7 +174,7 @@
           "finish": "material.finish.matte"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "paper": {
           "finish": "material.finish.matte"
@@ -183,16 +183,16 @@
           "finish": "material.finish.satin"
         },
         "plate": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "red_lens": {
           "finish": "material.finish.gloss"
         },
         "roller": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "type": {
           "finish": "material.finish.matte"
@@ -226,7 +226,7 @@
           "roughness": 0.2
         },
         "mat": {
-          "finish": "material.finish.matte"
+          "finish": "material.finish.rubber"
         }
       },
       "paint": [
@@ -327,7 +327,7 @@
           "glow": "#7FC8FF"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "unit": {
           "finish": "material.finish.satin"
@@ -364,7 +364,7 @@
           "finish": "material.finish.matte"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "label": {
           "finish": "material.finish.gloss"
@@ -376,7 +376,7 @@
           "finish": "material.finish.gloss"
         },
         "rubber": {
-          "finish": "material.finish.matte"
+          "finish": "material.finish.rubber"
         }
       },
       "paint": [
@@ -413,10 +413,10 @@
           "finish": "material.finish.gloss"
         },
         "rubber": {
-          "finish": "material.finish.matte"
+          "finish": "material.finish.rubber"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "paint": [
@@ -440,7 +440,7 @@
           "finish": "material.finish.matte"
         },
         "rubber": {
-          "finish": "material.finish.matte"
+          "finish": "material.finish.rubber"
         },
         "timber": {
           "finish": "material.finish.wood"
@@ -475,7 +475,7 @@
           "finish": "material.finish.metal"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "plastic": {
           "finish": "material.finish.satin"
@@ -484,10 +484,10 @@
           "finish": "material.finish.gloss"
         },
         "rubber": {
-          "finish": "material.finish.matte"
+          "finish": "material.finish.rubber"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "yellow": {
           "finish": "material.finish.gloss"
@@ -532,7 +532,7 @@
           "finish": "material.finish.matte"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {

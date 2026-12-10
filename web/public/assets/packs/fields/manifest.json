@@ -69,7 +69,7 @@
       "url": "../../models/fields/gate.glb",
       "materials": {
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "oak": {
           "finish": "material.finish.wood"
@@ -118,7 +118,7 @@
       "url": "../../models/fields/fingerpost.glb",
       "materials": {
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "paint": {
           "finish": "material.finish.satin"

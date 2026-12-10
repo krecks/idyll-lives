@@ -82,11 +82,29 @@ fn ao(@builtin(global_invocation_id) id: vec3u) {
         return;
     }
     let origin = view_position(uv, -lin);
-    let uvdx = snapped(uv + vec2f(sao.a.x, 0.0));
-    let uvdy = snapped(uv + vec2f(0.0, sao.a.y));
-    let px = view_position(uvdx, -linear_depth(uvdx));
-    let py = view_position(uvdy, -linear_depth(uvdy));
-    let normal = normalize(cross(px - origin, py - origin));
+    // Pick the shallower depth step on each axis so normals never twist sideways across silhouette edges
+    // (pipes, shelves, faucets, tiles, or corners).
+    let step_uv = 1.0 / vec2f(textureDimensions(depth_map));
+    let uvr = snapped(uv + vec2f(step_uv.x, 0.0));
+    let uvl = snapped(uv - vec2f(step_uv.x, 0.0));
+    let uvd = snapped(uv + vec2f(0.0, step_uv.y));
+    let uvu = snapped(uv - vec2f(0.0, step_uv.y));
+    let lr = linear_depth(uvr);
+    let ll = linear_depth(uvl);
+    let ld = linear_depth(uvd);
+    let lu = linear_depth(uvu);
+    let dx = select(
+        origin - view_position(uvl, -ll),
+        view_position(uvr, -lr) - origin,
+        abs(lr - lin) < abs(lin - ll),
+    );
+    let dy = select(
+        origin - view_position(uvu, -lu),
+        view_position(uvd, -ld) - origin,
+        abs(ld - lin) < abs(lin - lu),
+    );
+    let cross_n = cross(dx, dy);
+    let normal = select(vec3f(0.0, 0.0, 1.0), normalize(cross_n), dot(cross_n, cross_n) > 1e-12);
     var occlusion = 0.0;
     if (sao.d.x > 0.0) {
         let noise = random(pixel);

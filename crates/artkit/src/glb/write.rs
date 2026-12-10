@@ -88,7 +88,12 @@ pub fn write(objs: &[Obj], texcoords: bool, finishes: &Finishes) -> Vec<u8> {
                 normal.push(rounded_normal(normals[l]));
                 let uv = mesh.uvs.as_ref().map(|u| u[l]).unwrap_or([0.0, 0.0]);
                 uvs.push([uv[0], 1.0 - uv[1]]);
-                let a = mesh.ao.as_ref().map(|ao| ao[v]).unwrap_or(1.0);
+                let a = mesh
+                    .corner_ao
+                    .as_ref()
+                    .and_then(|ao| ao.get(l).copied())
+                    .or_else(|| mesh.ao.as_ref().map(|ao| ao[v]))
+                    .unwrap_or(1.0);
                 colours.push([a, a, a, 1.0]);
             }
             let material = slot.map(|slot| {

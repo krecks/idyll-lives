@@ -4,10 +4,10 @@ The street's dressing props (`model.street.*`): the kerbside bench, the planter 
 the street-name sign, the taxi rank's sign, the car park's P sign, the door pot, the garden path light and the flower clump.
 One pack, `packs/street/manifest.json`, models in `models/street/`. Built 2026-10-16. They aren't buyable: no content entry, no Validate group.
 
-The renderer's `street` draws them as thin instances (`PROP`, `FOLIAGE`): benches, planters and flower tubs along
+The renderer's street (`crates/client/render/src/street.rs`) draws them as instances (`street::plan::prop`, `FOLIAGE`): benches, planters and flower tubs along
 the kerb in front of the public places, the taxi rank's sign at a row's end beside its shelter (one a street at most, 60 m apart), the P sign by each car park (where the town file's `carParks` stand it: `roads::street_ground`), the street-name signs at the ends of the streets, pots by the
 neighbours' front doors and path lights along their garden paths, flower clumps in the beds along their house fronts.
-The town overview draws the same street again from afar, from the far versions (`BuildOptions.far`). Each model is
+Groups away from the camera's target draw the far versions (`FAR_MODELS`; on Low everywhere). Each model is
 built where the game places it (game axes, `F`), at its size within 2 %; the bench and the taxi rank's sign stand
 off their middle as the old parts do (`settle_with`, not centred, and the Model's `centre`).
 
@@ -19,7 +19,7 @@ planter's trunk is plain `satin` (`trunk`), not `bark`, so the planter stays two
 
 The path light's lens is `lens` (satin) with `glow` `#FFD9A0`, where the old part had its glass bulb. The street
 now draws a thin-instanced template's `glows` (it didn't before): one mesh per glowing model, lit with the
-streetlights' level (`setNight`), off by day. That also lights the glows of the public places' things the street draws
+streetlights' level (`set_light`), off by day. That also lights the glows of the public places' things the street draws
 from another lot (the street lamp's lantern, the vending machines' fronts).
 
 ## Far versions
@@ -46,7 +46,7 @@ each at most half its size class's triangle target (street props stand by the do
 | `flowers` | 0.60 × 0.34 × 0.53 m | 1,868 | 288 | 1 | three leafy clumps and three tufts, fourteen open flowers in seven colours, each on its stem from where the clump is under it (found by a ray cast), turned to face out |
 
 The street's hedges are `model.hedge` (the plants' `streetHedge`): the pack's own hedge,
-which nothing drew, was dropped (2026-10-21, authenticity review M-town-02).
+which nothing drew, was dropped (2026-10-21, authenticity).
 
 Draws are unchanged by the detail pass. Before it (2026-10-16 to 10-22) the bench was 820 triangles, the planter
 1,092, the tub 1,408, the sign 944, the bus sign (now the taxi rank's) 700, the pot 704, the path light 308 and the clump 860.
@@ -65,5 +65,5 @@ The street sign's blades and the taxi rank's fares case are bevelled (4 and 3 mm
 
 ```
 cargo art street            # the nine .glb and .far.glb, the pack, check-glb
-cargo art street --preview  # previews/street/<id>.png, <id>.far.png
+cargo art street --preview  # tools/art/previews/street/<id>.png, <id>.far.png
 ```

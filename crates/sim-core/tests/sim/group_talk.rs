@@ -1,7 +1,7 @@
 //! Group conversations with the shipped content: while two residents chat, a lonely third one
 //! comes over and joins in (`conversation/`, socials with `joinable`); two sitting on the sofa
 //! talk from their seats, and the third walks over to listen. One listening in doesn't stay to wait
-//! by a hug the leader is taken into (A-social-02).
+//! by a hug the leader is taken into.
 
 use crate::common;
 
@@ -241,7 +241,7 @@ fn a_lonely_housemate_joins_a_chat_at_home() {
     assert!(near(w.sims[c].pos, w.sims[a].pos) && near(w.sims[c].pos, w.sims[b].pos));
     common::ticks(&mut w, u64::from(sim_core::TICKS_PER_SECOND) * 3);
     common::dump_state(&w, "group-talk");
-    // The talk broken off, and B hugs A (A-social-02): C, who was listening in, doesn't stand by
+    // The talk broken off, and B hugs A: C, who was listening in, doesn't stand by
     // the hug waiting for A's next word.
     w.autonomy = false;
     w.relationships.get_mut(a, b).friendship = 70.0;

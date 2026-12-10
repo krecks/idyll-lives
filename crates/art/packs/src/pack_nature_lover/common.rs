@@ -20,14 +20,14 @@ palette! { M:
     gravel = ("#B8A88E", matte),
     soil = ("#5A4030", matte),
     terra = ("#C7744F", satin),      // terracotta pots
-    porcelain = ("#F2F2F0", gloss),
+    porcelain = ("#F2F2F0", ceramic),
     canvas = ("#EDE4D3", fabric),    // the hammock's sling
     stripe = ("#7FA87A", fabric),
     rope = ("#D9CDB4", fabric),
     pillow = ("#E8B07A", fabric),
     cushion = ("#E8B07A", satin),    // the glasshouse bench's cushions
     copper = ("#C27A4A", metal),
-    steel = ("#8A9096", metal),
+    steel = ("#8A9096", brushed),
     can = ("#8EA5A0", metal),
     dark = ("#3A3D41", satin),
     label = ("#F2F2F0", matte),

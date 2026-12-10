@@ -17,7 +17,7 @@ agree within a centimetre.
 | `shortwaveRadio` | the tuning knob on the receiver's face: `dial` turns it 150° (1 s); the antenna's inner section: `antenna` runs it 45 cm up out of its tube (1 s) | `tune` (dial); `airwaves` (antenna and dial) |
 | `puzzleTable` | a patch of seven pieces, built flat across with its origin on its left edge: `pieces` grows it across the gap in the puzzle (0.9 s) | `piece`, `newPuzzle` |
 | `bonsaiBench` | a leggy twig with two tufts, origin where it leaves the pad: `trim` shrinks it away (0.7 s); `mist` nods it 10° each way (1.2 s, a loop) | `shape`; `tend` (loop) |
-| `soloSauna` | the glass door with its cedar pull, hinged on its post: `door_open` swings it 60° out (0.8 s), `hold` 1.5 s and `out` 1.5 s: it lets the bather in, shuts behind them and opens to let them out. The cabin is 1.64 m deep, the door at depth 0.7, so the seated bather's feet stay inside it (2026-10-21: the door at 0.42, the shoes at and past the glass: I-packs-17) | `sweat` |
+| `soloSauna` | the glass door with its cedar pull, hinged on its post: `door_open` swings it 60° out (0.8 s), `hold` 1.5 s and `out` 1.5 s: it lets the bather in, shuts behind them and opens to let them out. The cabin is 1.64 m deep, the door at depth 0.7, so the seated bather's feet stay inside it (2026-10-21: the door at 0.42, the shoes at and past the glass) | `sweat` |
 | `deliveryHatch` | the steel hatch door, hinged on its edge: `hatch` swings it 105° open (0.8 s) over a recess with a parcel, `hold` 2 s | `order`, `treat` |
 
 `tend` (Mist and feed) nods the twig under the mister for as long as it lasts (`loops`), on the part `trim`
@@ -53,11 +53,11 @@ The plan's colour parts are "Body, Wood" for all six; the sauna is all wood, so 
 and the dark cedar trim (the door pull).
 
 `check-glb`: 6 models, 0 failed, the two warnings above. Khronos validator: 0 errors, 0 warnings each.
-On the clips bench (WebGPU and WebGL), every clip at rest and open, the radio's dial from behind; colours
-on the bench (`&colors=`). In play (`wants-asking`, WebGPU): all six bought in the living room; the pod (`retreat`:
+On the clips bench (WebGPU), every clip at rest and open, the radio's dial from behind; colours
+on the bench. In play (`wants-asking`, WebGPU): all six bought in the living room; the pod (`retreat`:
 the hood swings over the seated reader), the sauna (`sweat`: the door opens and shuts after 1.5 s with the resident
 seated inside), the radio (`tune`) and the hatch (`order`: it opens as the resident arrives) used. At night
-(`office-night`, WebGL): the sauna at all four facings in the yard, the other five coloured.
+(`office-night`): the sauna at all four facings in the yard, the other five coloured.
 
 ## Detail pass (2026-10-22)
 
@@ -94,7 +94,7 @@ each.
 
 ```
 cargo art pack_loner            # the six .glb, the pack, check-glb
-cargo art pack_loner --preview  # previews/pack_loner/<id>.png, <id>@<clip>.png
+cargo art pack_loner --preview  # tools/art/previews/pack_loner/<id>.png, <id>@<clip>.png
 ```
 
 ## The soft forms pass (2026-11-13)

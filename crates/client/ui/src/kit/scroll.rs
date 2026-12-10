@@ -37,6 +37,13 @@ impl Build<'_> {
         self.with(el, inside)
     }
 
+    /// A horizontal scroll area: `el` (a row) cut at its edges and scrolled sideways.
+    pub fn scroll_x(&mut self, el: El, inside: impl FnOnce(&mut Build)) -> Response {
+        let mut el = el.clip().sense(sense::WHEEL).min_w(0.0);
+        el.style.overflow.x = Overflow::Scroll;
+        self.with(el, inside)
+    }
+
     /// A scroll area of `count` rows, each `row` pixels high, of which only those near the window are built:
     /// `build(b, index)` says a row (inside a box of the row's height).
     pub fn rows(

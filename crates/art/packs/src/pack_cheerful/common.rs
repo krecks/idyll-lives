@@ -28,7 +28,7 @@ palette! { M:
     speaker = ("#8A6BC0", gloss), // the speaker cabinet; its main part
     speaker_trim = ("#54456E", satin),
     cone = ("#3B2F4E", satin),
-    steel = ("#C9CCD0", metal),
+    steel = ("#C9CCD0", brushed),
     dark = ("#2B2433", satin), // the screen's case, the mic, the tablet
     lyrics = ("#3B2A6B", gloss, glow("#8E7BFF"), screen()), // the lyrics screen: lit while it's sung to
     white = ("#F4F4F2", gloss),
@@ -39,8 +39,8 @@ palette! { M:
     // the mocktail cart
     canopy = ("#F28D8D", fabric),
     canopy_white = ("#F4F4F2", fabric),
-    tyre = ("#F2F2F0", satin),
-    porcelain = ("#F6F3EA", gloss),
+    tyre = ("#F2F2F0", rubber),
+    porcelain = ("#F6F3EA", ceramic),
     juice = ("#FF9A3C", gloss),
     ice = ("#E6F7FF", gloss),
     tumbler = ("#E6F0F2", gloss), // the glasses' rims, opaque (no glass draw)

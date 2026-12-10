@@ -53,7 +53,7 @@ palette! { M:
     can_b = ("#3E8EDE", gloss),
     can_c = ("#9DAF8C", gloss),
     takeout = ("#F2EDE2", satin),
-    bowl = ("#F2EDE2", gloss),
+    bowl = ("#F2EDE2", ceramic),
     crisps = ("#E9B54A", matte),
     // the workout game
     fit_stand = ("#E8E8E6", satin),       // the TV stand; its main part

@@ -4,7 +4,7 @@
 
 use client_base::protocol_build::ObjectPlacement;
 use client_base::protocol_town::WorldMeta;
-use client_base::render_types::{DoorSound, SeenBird, SimStride};
+use client_base::render_types::{DoorSound, SeenBird, SimStride, WallMode};
 use client_base::snapshot_layout::SnapshotLayout;
 use client_base::storeys::StoreyLayout;
 use std::rc::Rc;
@@ -17,12 +17,13 @@ pub struct Frame<'a> {
     pub now: f64,
 }
 
-/// What the directors read of the game's state (`game.speed`, `game.townOpen`, `game.storey`).
+/// What the directors read of the game's state (`game.speed`, `game.townOpen`, `game.storey`, `game.walls`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Game {
     pub speed: f64,
     pub town_open: bool,
     pub storey: f64,
+    pub walls: WallMode,
 }
 
 /// The renderer's answers (`Renderer.project`, `simHead`, `simStride`, `doorSounds`, `birds`, `birdSings`, `gust`)

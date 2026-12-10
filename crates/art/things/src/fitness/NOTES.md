@@ -19,8 +19,8 @@ top (content `stand.height`, 0.156 m), as it does for the trampoline.
 - **The slats** (`slats`): 6 strips across the belt, 30 cm apart (`SLAT`). `belt_run` moves them one slat back
   (towards the rear) in 0.13 s at an even speed (`scroll`, 2.25 m/s, a run; a clip of 4 frames: 3 failed the
   gate's even-speed test), a loop for the whole run
-  (`loops: {run: belt_run}`). It was 0.4 m/s with 10 cm slats, a slow walk under a running stride (review
-  A-fitness-02, 2026-10-21): the long pitch is what lets the belt run that fast and still be seen going back, as
+  (`loops: {run: belt_run}`). It was 0.4 m/s with 10 cm slats, a slow walk under a running stride (until
+  2026-10-21): the long pitch is what lets the belt run that fast and still be seen going back, as
   each frame moves the slats under half a pitch (4 cm a frame at 60 frames a second, 9 cm at the fastest game
   speed, 2.5×). The game jumps the loop home at the end of each round; the slats then stand where their neighbours
   were, and the first and last are under the motor hood and the rear roller cap (the last placed a slat short of
@@ -41,7 +41,7 @@ the bottom at rest; `pedal` in `characters::residents`).
 
 ## The yoga mat
 
-A full 1.8 × 0.62 m mat on a 1 × 2 footprint (2026-10-21, review M-fitness-02: it unrolled to 0.9 m on one tile). At
+A full 1.8 × 0.62 m mat on a 1 × 2 footprint (2026-10-21: it unrolled to 0.9 m on one tile). At
 rest it lies rolled up at the back, on the wall's face, with a foam block and a bottle. `unroll` (1 s, a
 use: `uses: {yoga: unroll}`, back when the yoga ends) moves two parts together:
 
@@ -66,7 +66,7 @@ is never two of it.
 
 - **Weight bench**: 2 cm forward of where the game placed it (both now stop at the wall's face), a flat padded bench
   (top 0.44 m, `PAD_TOP`, `beds.weightBench`: a bench-press bench is 0.43–0.45, so the feet reach the floor either
-  side; 2026-10-21, review M-fitness-01: 0.50 m, with a leg roller at the foot where the shins would come down), a
+  side; 2026-10-21: 0.50 m, with a leg roller at the foot where the shins would come down), a
   rack at the head end with the bar on red J-hooks (the lifter's head lies under it), and two dumbbells on the floor
   by the feet. The bar with its plates
   is `bar`, its origin at its middle (`BAR`); `bar_off` hides it (`"held": {"part": "bar", "grip": "bar"}`),
@@ -74,7 +74,7 @@ is never two of it.
   lies back (0.98 s in), so it leaves the hooks then rather than vanishing for the lie-down.
 - **Dumbbell rack**: two tilted shelves of two hex dumbbell pairs each on A-frames (the lower shelf's heavier),
   back on the wall's face (`RACK_SHIFT`), and a 0.7 × 0.48 m rubber mat filling the front of the tile, where the
-  lifter steps in to curl (0.6 m back; 2026-10-21, review I-fitness-02: they stood on the tile
+  lifter steps in to curl (0.6 m back; 2026-10-21: they stood on the tile
   in front, the mat empty between them and the rack). The upper shelf's left pair (`LIFTED`) is two parts, `dumbbell_l` and `dumbbell_r`,
   each with its origin at its middle; `pair_off` hides both (`"held": {"part": ["dumbbell_l", "dumbbell_r"],
   "grip": "pair"}`).
@@ -141,7 +141,7 @@ its hood and cap covers as they were), motions, paint and draws; the held bar an
 
 ```
 cargo art fitness            # the eight .glb, the pack, check-glb
-cargo art fitness --preview  # previews/fitness/<id>.png, <id>@<clip>.png
+cargo art fitness --preview  # tools/art/previews/fitness/<id>.png, <id>@<clip>.png
 cargo art fitness --check    # rebuilds and fails on any byte that differs
 ```
 

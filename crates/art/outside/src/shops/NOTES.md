@@ -21,7 +21,7 @@ An oak counter (`wood`) on a walnut plinth: a walnut worktop with a rounded nose
 frame-and-panel bays in front (`kit::shaker!`, walnut frames round raised oak panels), two shaker cupboard doors with
 turned knobs at the back. On the worktop a till (the keypad sloping to the shopkeeper, the customer's display on a post), a receipt printer with its
 paper curling out, a chrome service bell, a sweet jar with a shoulder and a domed lid, and a magazine rack with shaped
-ends, a lip and four magazines. The till is the shopkeeper's (0.5.0, I-community-09): its keypad slopes up to the
+ends, a lip and four magazines. The till is the shopkeeper's (0.5.0): its keypad slopes up to the
 front, to whoever stands behind the counter, and the customer's display stands on its post at the till's front.
 One moving part:
 
@@ -84,11 +84,11 @@ errors, 0 warnings on all ten files (models and far versions).
 
 ```
 cargo art shops            # the five .glb and their .far.glb, the pack, check-glb
-cargo art shops --preview  # previews/shops/<id>.png, <id>@<clip>.png, <id>.far.png
+cargo art shops --preview  # tools/art/previews/shops/<id>.png, <id>@<clip>.png, <id>.far.png
 ```
 
-The Workbench previews draw glass opaque: the case's bakes and its back door only show in the game (the clips bench,
-`/clips.html?keys=model.bakeryCase&alpha=-2&t=99` looks at its back with the door open).
+The previews draw each finish as its flat colour, glass opaque: the case's bakes and its back door only show in the game (the clips bench,
+`/?dev=clips&keys=model.bakeryCase&alpha=-2&t=99` in a `--dev` build, looks at its back with the door open).
 
 ## The soft forms pass (2026-11-13)
 

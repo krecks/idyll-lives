@@ -165,6 +165,12 @@ fn arrows_in_the_place_grid_go_by_one_across_and_by_a_row_down() {
 }
 
 #[test]
+fn the_place_grid_is_three_across_beside_the_world_and_as_many_as_fit_stacked() {
+    assert_eq!(land_panel::place_columns(1600.0, Step::Land), 3);
+    assert_eq!(land_panel::place_columns(700.0, Step::Land), 8);
+}
+
+#[test]
 fn step_four_offers_cards_with_faces_and_plays_the_one_chosen() {
     let member = |name: &str, face| Member {
         name: name.into(),
@@ -834,4 +840,20 @@ fn step_five_asks_first_when_there_are_fewer_beds_than_sleepers() {
     page.click(&anyway);
     assert_eq!(page.asks(), vec![Ask::MoveIn]);
     assert!(!page.setup.home.asking_beds);
+}
+
+#[test]
+fn creation_look_tab_toggles_face_groups() {
+    let mut setup = creator();
+    setup.creator.as_mut().unwrap().view.tab = 1;
+    let mut page = Page::new(setup);
+    // Only the first face group is open initially.
+    assert!(page.nodes().iter().any(|n| n.name == "Jaw"));
+    assert!(!page.nodes().iter().any(|n| n.name == "Cheekbones"));
+    let cheeks = page.named("Cheeks");
+    page.click(&cheeks);
+    assert!(page.nodes().iter().any(|n| n.name == "Cheekbones"));
+    let all = page.named("All");
+    page.click(&all);
+    assert!(page.nodes().iter().any(|n| n.name == "Lips"));
 }

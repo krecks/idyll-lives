@@ -38,6 +38,8 @@ pub struct Creator {
     pub age_typed: Option<String>,
     /// When the stage first showed (ms): its hint fades after 5 s.
     pub shown_at: Option<f64>,
+    /// Bitmask of open facial slider groups in the Look tab (None defaults to the first group open).
+    pub face_groups: Option<u8>,
 }
 
 const NAMEPLATE: Style = Style::new(26.0, 700);
@@ -570,7 +572,7 @@ fn editor(b: &mut Build, c: &mut Creator, asks: &mut Vec<Ask>) {
             .class("pane");
         b.scroll(pane, |b| match tab {
             0 => identity(b, c, asks),
-            1 => look(b, &c.view, asks),
+            1 => look(b, c, asks),
             2 => traits(b, &c.view, asks),
             4 => bonds(b, c, asks),
             _ => perks(b, &c.view, asks),
@@ -1001,7 +1003,8 @@ fn garments(
     });
 }
 
-fn look(b: &mut Build, v: &View, asks: &mut Vec<Ask>) {
+fn look(b: &mut Build, c: &mut Creator, asks: &mut Vec<Ask>) {
+    let v = &c.view;
     field(b, "Skin tone", |b| {
         swatches(b, "Skin tone", &v.skin, Swatch::Skin, asks)
     });
@@ -1009,6 +1012,9 @@ fn look(b: &mut Build, v: &View, asks: &mut Vec<Ask>) {
         swatches(b, "Eye colour", &v.eyes, Swatch::Eyes, asks)
     });
     field(b, "", |b| {
+        let mut mask = c.face_groups.unwrap_or(1);
+        let all_mask = (1u8 << FACE_GROUPS.len()).saturating_sub(1);
+        let all_open = mask == all_mask;
         b.with(
             El::row()
                 .key("face-head")
@@ -1022,6 +1028,15 @@ fn look(b: &mut Build, v: &View, asks: &mut Vec<Ask>) {
                         .class("eyebrow"),
                 );
                 b.with(El::row().key("row").gap(8.0).class("row"), |b| {
+                    if b.button(
+                        Button::new(if all_open { "Collapse" } else { "All" })
+                            .small()
+                            .tone(Tone::Ghost),
+                    )
+                    .clicked
+                    {
+                        mask = if all_open { 1 } else { all_mask };
+                    }
                     if icon_button(b, "icon.ui.dice", "Random face", false) {
                         asks.push(Ask::Edit(Edit::RollFace));
                     }
@@ -1031,34 +1046,62 @@ fn look(b: &mut Build, v: &View, asks: &mut Vec<Ask>) {
                 });
             },
         );
-        for g in FACE_GROUPS {
-            b.add(
-                El::text(g.name, Style::new(12.0, 600), TEXT_MUTED)
-                    .key(("group", g.name))
-                    .class("face-group"),
-            );
-            b.with(
-                El::new()
-                    .key(("grid", g.name))
-                    .grid(2)
-                    .gap(10.0)
-                    .class("face-grid"),
-                |b| {
-                    for ch in g.channels {
-                        let now = v
-                            .face
-                            .iter()
-                            .find(|(c, _)| *c == ch.id)
-                            .map_or(0.0, |f| f.1);
-                        if let Some(x) =
-                            slider(b, ch.label, ch.low, ch.high, now, (-1.0, 1.0, 0.05))
-                        {
-                            asks.push(Ask::Edit(Edit::Face(ch.id, x)));
+        for (gi, g) in FACE_GROUPS.iter().enumerate() {
+            let bit = 1u8 << gi;
+            let open = mask & bit != 0;
+            let prefix = if open { "▾" } else { "▸" };
+            let header = El::row()
+                .key(("group", g.name))
+                .gap(6.0)
+                .pad_xy(6.0, 4.0)
+                .align(AlignItems::CENTER)
+                .justify(JustifyContent::SPACE_BETWEEN)
+                .bg(if open { CLEAR } else { HAIRLINE }, RADIUS_SM)
+                .access(Kind::Button, g.name)
+                .attr("aria-expanded", open.to_string())
+                .class("face-group")
+                .sense(FOCUSABLE);
+            if b.with(header, |b| {
+                b.add(El::text(
+                    &format!("{prefix} {}", g.name),
+                    Style::new(12.0, 600),
+                    if open { TEXT } else { TEXT_MUTED },
+                ));
+                b.add(El::text(
+                    &format!("{}", g.channels.len()),
+                    Style::new(11.0, 500),
+                    TEXT_MUTED,
+                ));
+            })
+            .clicked
+            {
+                mask ^= bit;
+            }
+            if open {
+                b.with(
+                    El::new()
+                        .key(("grid", g.name))
+                        .grid(2)
+                        .gap(10.0)
+                        .class("face-grid"),
+                    |b| {
+                        for ch in g.channels {
+                            let now = v
+                                .face
+                                .iter()
+                                .find(|(c, _)| *c == ch.id)
+                                .map_or(0.0, |f| f.1);
+                            if let Some(x) =
+                                slider(b, ch.label, ch.low, ch.high, now, (-1.0, 1.0, 0.05))
+                            {
+                                asks.push(Ask::Edit(Edit::Face(ch.id, x)));
+                            }
                         }
-                    }
-                },
-            );
+                    },
+                );
+            }
         }
+        c.face_groups = Some(mask);
         if v.baby {
             hint(
                 b,

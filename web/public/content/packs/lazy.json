@@ -64,7 +64,8 @@
           "minutes": 45,
           "pose": "lie",
           "effects": { "energy": 0.16, "comfort": 0.18 },
-          "tags": ["rest", "nap", "cozy"]
+          "tags": ["rest", "nap", "cozy"],
+          "sound": "cloth"
         },
         {"id": "tryForBaby", "label": "Try for a baby", "anim": "nap", "minutes": 30, "pose": "lie", "partner": true, "conceive": true, "autonomous": false, "stages": ["youngAdult", "adult"], "effects": {"social": 0.05, "comfort": 0.1}, "tags": ["romantic", "intimate"]}
       ]
@@ -86,7 +87,8 @@
           "minutes": 30,
           "pose": "sit",
           "effects": { "comfort": 0.55, "fun": 0.1 },
-          "tags": ["rest", "lounge", "cozy"]
+          "tags": ["rest", "lounge", "cozy"],
+          "sound": "cloth"
         },
         {
           "id": "powerNap",
@@ -96,7 +98,8 @@
           "pose": "sit",
           "effects": { "energy": 0.1, "comfort": 0.1 },
           "tags": ["rest", "nap"],
-          "feeling": "lazy.powerNap"
+          "feeling": "lazy.powerNap",
+          "sound": "cloth"
         }
       ]
     },
@@ -117,7 +120,8 @@
           "minutes": 40,
           "pose": "sit",
           "effects": { "comfort": 0.7, "fun": 0.1 },
-          "tags": ["rest", "lounge", "cozy"]
+          "tags": ["rest", "lounge", "cozy"],
+          "sound": "cloth"
         },
         {
           "id": "doze",
@@ -126,7 +130,8 @@
           "minutes": 30,
           "pose": "sit",
           "effects": { "energy": 0.11, "comfort": 0.13 },
-          "tags": ["rest", "nap", "cozy"]
+          "tags": ["rest", "nap", "cozy"],
+          "sound": "cloth"
         }
       ]
     },
@@ -150,7 +155,8 @@
           "effects": { "hunger": 0.8, "fun": 0.1 },
           "tags": ["food"],
           "cost": 10,
-          "feeling": "lazy.noDishes"
+          "feeling": "lazy.noDishes",
+          "sound": "woodLatch"
         },
         {
           "id": "noodles",
@@ -160,7 +166,8 @@
           "eat": { "item": "noodles", "minutes": 12 },
           "effects": { "hunger": 0.55 },
           "tags": ["food"],
-          "cost": 5
+          "cost": 5,
+          "sound": "woodLatch"
         }
       ]
     },
@@ -182,7 +189,8 @@
           "minutes": 30,
           "effects": { "fun": 0.05, "energy": -0.08, "hygiene": -0.05 },
           "tags": ["training", "fitness"],
-          "skills": { "endurance": 0.2, "strength": 0.06 }
+          "skills": { "endurance": 0.2, "strength": 0.06 },
+          "sound": "none"
         }
       ]
     },

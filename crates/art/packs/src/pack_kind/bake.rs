@@ -144,7 +144,7 @@ fn bakes(l: &Layout) -> Vec<Obj> {
         let top = 0.905; // the worktop's top
         // the bakes: a lattice pie, a wire rack of biscuits with the rolling pin in front, a pink cake on its stand; the
         // worktop's right end, by the range, is left free (a patch of flour on it) for the cook's mixing bowl or board and
-        // what they set down behind it (`STATION_SPOTS`, `SET_DOWN_SPOTS`: the pin lay where the bowl goes)
+        // what they set down behind it (`station_spots`, `set_down_spots`: the pin lay where the bowl goes)
         let (px, pz) = (cxm - 0.28, -0.06);
         kit::turned!(
             f,

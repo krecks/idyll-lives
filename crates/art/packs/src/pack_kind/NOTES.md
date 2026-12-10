@@ -57,11 +57,11 @@ The range sits on the wall's face (−0.43), 2.5 cm forward of the old part's; t
 coin standing in its slot; the rocker's yarn basket stands 2 cm further out.
 
 `check-glb`: 6 models, 0 failed, no warnings. Khronos validator: 0 errors, 0 warnings each. Clips bench: every clip
-at rest and open on WebGPU and WebGL (the rocker from the side, the coin close up). In play (`wants-asking`, WebGPU):
+at rest and open on WebGPU (the rocker from the side, the coin close up). In play (`wants-asking`, WebGPU):
 each object used by a resident: the oven door open while the pie bakes, the coin, the knitter rocking, the tea
 poured, the feeder's roof up for the refill and the songbirds out while watched, the settee's cushions; all six
 turned in the yard (the settee to all four facings, the range to 1, 2 and 3); colours on the clips bench; at night
-(`office-night`, WebGL) in the house.
+(`office-night`) in the house.
 
 ## Detail pass (2026-10-22)
 
@@ -99,7 +99,7 @@ feeder 5,004 → 6,724, settee 3,188 → 7,360; draws unchanged).
 
 ```
 cargo art pack_kind            # the six .glb, the pack, check-glb
-cargo art pack_kind --preview  # previews/pack_kind/<id>.png, <id>@<clip>.png
+cargo art pack_kind --preview  # tools/art/previews/pack_kind/<id>.png, <id>@<clip>.png
 ```
 
 ## Baking at the counter (2026-11-03)
@@ -111,7 +111,7 @@ cargo art pack_kind --preview  # previews/pack_kind/<id>.png, <id>@<clip>.png
   corner (at 0.9, under the hob's 0.92). The worktop's right end, by the range, is free now: the rack of biscuits moved
   5 cm left with the rolling pin in front of it, the patch of flour under where the bowl goes. The bowl (or the board)
   stands there, (0.13, −0.01) at the top's 0.905, and what the cook carried in behind it, (0.13, −0.31)
-  (`STATION_SPOTS`, `SET_DOWN_SPOTS`).
+  (`station_spots`, `set_down_spots` in `crates/client/scene/src/characters/actions.rs`).
 
 ## The soft forms pass (2026-11-13)
 

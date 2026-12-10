@@ -67,7 +67,7 @@
           "finish": "material.finish.satin"
         },
         "trim": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "walnut": {
           "finish": "material.finish.wood"
@@ -215,7 +215,7 @@
           "finish": "material.finish.metal"
         },
         "trim": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "paint": [
@@ -235,7 +235,7 @@
       "url": "../../models/shops/cafeTable.glb",
       "materials": {
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "marble": {
           "finish": "material.finish.gloss",

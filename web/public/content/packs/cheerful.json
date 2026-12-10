@@ -149,7 +149,8 @@
           "pose": "lie",
           "autonomous": true,
           "effects": { "comfort": 0.45, "fun": 0.15 },
-          "tags": ["lounge", "outdoors"]
+          "tags": ["lounge", "outdoors"],
+          "sound": "cushion"
         },
         {
           "id": "doze",
@@ -159,7 +160,8 @@
           "pose": "lie",
           "autonomous": true,
           "effects": { "energy": 0.12, "comfort": 0.18 },
-          "tags": ["rest", "nap", "outdoors"]
+          "tags": ["rest", "nap", "outdoors"],
+          "sound": "cushion"
         }
       ]
     },
@@ -187,7 +189,8 @@
           "effects": { "energy": 0.05, "comfort": 0.1, "fun": 0.05 },
           "tags": ["fitness"],
           "skills": { "endurance": 0.05 },
-          "feeling": "cheerful.brightMorning"
+          "feeling": "cheerful.brightMorning",
+          "sound": "none"
         }
       ]
     },
@@ -212,7 +215,8 @@
           "effects": { "fun": 0.6, "social": 0.45, "comfort": 0.2 },
           "tags": ["party", "lounge", "entertainment"],
           "skills": { "charisma": 0.06 },
-          "feeling": "cheerful.partyGlow"
+          "feeling": "cheerful.partyGlow",
+          "sound": "cloth"
         }
       ]
     }

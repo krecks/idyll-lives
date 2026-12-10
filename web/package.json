@@ -2,7 +2,7 @@
   "name": "idyll-lives",
   "private": true,
   "license": "GPL-3.0-or-later",
-  "version": "0.10.4",
+  "version": "0.11.0",
   "type": "module",
   "devDependencies": {
     "gltf-validator": "2.0.0-dev.3.10"

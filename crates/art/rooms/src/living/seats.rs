@@ -19,7 +19,7 @@ use artkit::{fbox, fextrude, fsweep, jitter, loft, ring, settle, soft, sphere, s
 // The recliner: its seat and back tip back 25° about the sitter's hips and glide 8 cm forward as they do
 // (`recline`, a wall-hugger's), carrying them (`ride`), and its footrest swings up 80° from the front of the
 // base (`footrest_up`), for relax and doze. A high back with a head cushion (1.0 m) over a 0.80 m deep base and
-// footrest: reclined, the head rests on it (it stopped at the shoulder blades: M-living-04). It stands 11 cm off
+// footrest: reclined, the head rests on it (it stopped at the shoulder blades). It stands 11 cm off
 // the wall's face; the glide keeps the back's top out of the wall when tipped.
 const RC_Z0: f64 = -0.32; // the base, back to front
 const RC_Z1: f64 = 0.48;

@@ -16,7 +16,7 @@ use artkit::{cylinder, extrude, fcyl, fextrude, fsweep, loft, revolve, ring, set
 pub use crate::common::{F, bent, rod};
 
 palette! { M:
-    iron = ("#2A2C30", metal),           // cast and wrought iron frames
+    iron = ("#2A2C30", iron),           // cast and wrought iron frames
     park_slats = ("#9A6E4A", wood),      // the park bench's slats
     bistro = ("#B5784A", wood),          // the bistro set's slats
     pine = ("#9C7A58", wood),            // the picnic table's planks
@@ -25,7 +25,7 @@ palette! { M:
     teak_dark = ("#7E5636", wood),       // the teak table's legs and aprons
     bench_slats = ("#A9744E", wood),     // the garden bench's slats
     bar_top = ("#C9A06A", wood),         // the bar's counter
-    steel = ("#8E959B", metal),          // the bar's foot rail
+    steel = ("#8E959B", brushed),          // the bar's foot rail
     garden_white = ("#F2F0EA", satin),   // the garden chair
     adirondack = ("#3E7A6E", satin),     // the Adirondack chair
     patio_green = ("#2F5A4E", metal),    // the patio chair's frame
@@ -42,11 +42,11 @@ palette! { M:
     wicker = ("#C9A979", fabric),        // the picnic basket
     wicker_rim = ("#B8955F", fabric),
     handle = ("#8E6E52", wood),          // the basket's handle
-    cup = ("#F2F1EE", gloss),            // cups and a jug on the tables
+    cup = ("#F2F1EE", ceramic),            // cups and a jug on the tables
     jug = ("#9DC6CF", gloss),
     // OU3, the grills and the fire pit
-    kettle = ("#2A2C30", gloss),         // the charcoal grill's enamelled bowl (Body)
-    kettle_lid = ("#2A2C30", gloss),     // its lid (Lid)
+    kettle = ("#2A2C30", enamel),         // the charcoal grill's enamelled bowl (Body)
+    kettle_lid = ("#2A2C30", enamel),     // its lid (Lid)
     grate = ("#3A3D41", metal),          // cooking grates, legs, the kettle's vent and handle brackets
     handle_steel = ("#D0D3D6", chrome),  // handles and knobs
     wheel = ("#2A2C30", satin),

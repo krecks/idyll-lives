@@ -76,6 +76,10 @@ pub struct RoomLight {
     pub dir: Option<[f64; 3]>,
     /// It can cast shadows.
     pub casts: bool,
+    /// Lamp tint (linear RGB).
+    pub colour: [f64; 3],
+    /// Non-zero phase (radians offset) for organic firelight flicker; 0.0 when steady.
+    pub flicker: f32,
 }
 
 /// Per world room, in the order met: its indoor tiles in view (half for each half of a split tile) and the sums of
@@ -150,6 +154,59 @@ pub fn lamp_casts(light: &LampLight) -> bool {
     light.while_.is_none() && light.fire != Some(true) && light.aim != Some(LightAim::Up)
 }
 
+/// Colour temperature tint (linear RGB) and firelight flicker phase for a placed light.
+fn lamp_tint(def: &str, light: &LampLight, x: f64, z: f64) -> ([f64; 3], f32) {
+    let d = def.to_ascii_lowercase();
+    let hex = |h: &str| {
+        let c = linear_hex(h);
+        [c.r, c.g, c.b]
+    };
+    if light.fire == Some(true)
+        || ["fire", "hearth", "candle", "brazi", "campfire", "brazier"]
+            .iter()
+            .any(|k| d.contains(k))
+    {
+        // Non-zero deterministic phase from position + def so nearby flames never lock-step.
+        let mut h = 0x517c_c1b7_2722_0a95_u64;
+        for b in def.bytes() {
+            h = h.wrapping_mul(0x100_0000_01b3) ^ u64::from(b);
+        }
+        let px = (x * 100.0).round() as i64 as u64;
+        let pz = (z * 100.0).round() as i64 as u64;
+        h = h.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ px ^ pz.rotate_left(17);
+        let phase = 1.0 + ((h & 0xffff) as f32 / 65535.0) * 60.0;
+        return (hex("#FFA048"), phase);
+    }
+    if light.while_.is_some()
+        && [
+            "tv",
+            "screen",
+            "computer",
+            "arcade",
+            "console",
+            "fridge",
+            "neon",
+            "aquarium",
+            "monitor",
+            "projector",
+        ]
+        .iter()
+        .any(|k| d.contains(k))
+    {
+        return (hex("#D4E4FF"), 0.0);
+    }
+    if [
+        "hood", "kitchen", "bath", "vanity", "mirror", "desk", "office", "shop", "garage", "work",
+        "flood", "strip", "track",
+    ]
+    .iter()
+    .any(|k| d.contains(k))
+    {
+        return (hex("#FFE4C4"), 0.0);
+    }
+    (lamp_colour(), 0.0)
+}
+
 /// The lights of the viewed house: every lamp `in_view` keeps (`light_of` its content light), and a dim fill from the
 /// ceiling of each room of `tiles` without one. Each room's first light before any room's second, the biggest rooms'
 /// first. `room_at`: the world room of a tile (0 outdoors).
@@ -190,6 +247,7 @@ pub fn place_lights<'a>(
             }
             None => None,
         };
+        let (colour, flicker) = lamp_tint(&o.def, light, x, z);
         lights.push(RoomLight {
             x: x + ax * c + az * s,
             y,
@@ -203,8 +261,11 @@ pub fn place_lights<'a>(
             always: light.while_.is_some(),
             dir,
             casts: lamp_casts(light),
+            colour,
+            flicker,
         });
     }
+    let fill_colour = lamp_colour();
     for (r, t) in tiles.iter().filter(|(r, _)| !lamplit.contains(r)) {
         lights.push(RoomLight {
             x: t.sx / t.n,
@@ -219,6 +280,8 @@ pub fn place_lights<'a>(
             always: false,
             dir: None,
             casts: false,
+            colour: fill_colour,
+            flicker: 0.0,
         });
     }
     // How many lights of its room come before each; then (stable) the biggest rooms first.
@@ -461,7 +524,6 @@ pub fn light(
     dimmed: impl Fn(u16) -> bool,
     rooms: &LampRooms,
 ) -> Lit {
-    let colour = lamp_colour();
     let mut lit = Lit {
         rooms: vec![RoomRow::default(); ROOMS],
         ..Lit::default()
@@ -536,12 +598,12 @@ pub fn light(
         lit.lamps.push(LampRow {
             pos: [pos[0], pos[1], pos[2], reach as f32],
             colour: [
-                (colour[0] * k) as f32,
-                (colour[1] * k) as f32,
-                (colour[2] * k) as f32,
+                (l.colour[0] * k) as f32,
+                (l.colour[1] * k) as f32,
+                (l.colour[2] * k) as f32,
                 0.0,
             ],
-            dir: [dir[0], dir[1], dir[2], 0.0],
+            dir: [dir[0], dir[1], dir[2], l.flicker],
             cone: [cone[0], cone[1], f32::from(there), 0.0],
             shadow: [[0.0; 4]; 4],
         });
@@ -744,6 +806,8 @@ mod tests {
             always: false,
             dir: None,
             casts: false,
+            colour: lamp_colour(),
+            flicker: 0.0,
         };
         let want = [
             RoomLight {
@@ -915,6 +979,8 @@ mod tests {
             always: false,
             dir: None,
             casts: false,
+            colour: lamp_colour(),
+            flicker: 0.0,
         }];
         let mut levels = Levels::new(night_exposure());
         levels.place(uses(&l, true));
@@ -1027,6 +1093,8 @@ mod tests {
             always: false,
             dir: None,
             casts: false,
+            colour: lamp_colour(),
+            flicker: 0.0,
         };
         let levels = Levels::new(night_exposure());
         let night = Night {
@@ -1106,5 +1174,28 @@ mod tests {
             rooms: vec![RoomRow::default(); ROOMS],
             ..Lit::default()
         }
+    }
+
+    #[test]
+    fn lamp_tint_assigns_temperatures_and_fire_flicker() {
+        let steady = light_def(serde_json::json!({"intensity": 1.0, "range": 4.0}));
+        let fire = light_def(serde_json::json!({"intensity": 1.0, "fire": true}));
+        let while_screen = light_def(serde_json::json!({"intensity": 0.4, "while": "tv"}));
+
+        let (lamp_col, lamp_fl) = lamp_tint("model.tableLamp", &steady, 1.0, 2.0);
+        assert_eq!(lamp_col, lamp_colour());
+        assert_eq!(lamp_fl, 0.0);
+
+        let (fire_col, fire_fl) = lamp_tint("model.fireplaceBrick", &fire, 3.0, 4.0);
+        assert!(fire_col[0] > fire_col[1] && fire_col[1] > fire_col[2]);
+        assert!(fire_fl >= 1.0);
+
+        let (tv_col, tv_fl) = lamp_tint("model.tvWall", &while_screen, 2.0, 2.0);
+        assert!(tv_col[2] > tv_col[0]);
+        assert_eq!(tv_fl, 0.0);
+
+        let (kitchen_col, k_fl) = lamp_tint("model.cookerHood", &steady, 1.0, 1.0);
+        assert!(kitchen_col[2] > lamp_col[2]);
+        assert_eq!(k_fl, 0.0);
     }
 }

@@ -17,9 +17,9 @@ use artkit::{fbox, fcyl, fextrude, spin};
 
 own_palette! { PRESS:
     body = ("#6A8C80", satin),        // the press's machine green
-    plate = ("#B9BEC2", metal),       // the plate cylinder's aluminium plate
-    blanket = ("#2E3F63", matte),     // the blanket's rubber
-    roller = ("#3B3E42", satin),      // the ink rollers' rubber
+    plate = ("#B9BEC2", brushed),       // the plate cylinder's aluminium plate
+    blanket = ("#2E3F63", rubber),     // the blanket's rubber
+    roller = ("#3B3E42", rubber),      // the ink rollers' rubber
     go = ("#3FAE5A", gloss),          // the run button
 }
 /// Grey type, on the blanket and the pages (`type` is no name a field can have).

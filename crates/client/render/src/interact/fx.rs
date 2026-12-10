@@ -12,6 +12,7 @@ use client_scene::build_fx::{
     BuildEffectsCore, BuildEffectsHost, DUST, PARTICLE, ParticleKind, ParticleSim, PopInstance,
     RING_COLORS, RingState, SPARKLES, animation_ratio,
 };
+use client_scene::world_fx::{WorldEmitter, WorldFx};
 
 /// A placed thing popping: its matrix (column-major) and its instances in the lot.
 pub struct PopTarget {
@@ -53,6 +54,10 @@ impl BuildEffectsHost<PopTarget> for Host {
 
 pub struct Effects {
     pub core: BuildEffectsCore<PopTarget, Host>,
+    pub world: WorldFx,
+    pub emitters: Vec<WorldEmitter>,
+    pub world_rain: f64,
+    pub world_focus: Option<[f64; 3]>,
     /// The particles' random numbers.
     seed: u64,
 }
@@ -65,6 +70,10 @@ impl Default for Effects {
                 dust: ParticleSim::new(DUST),
                 written: Vec::new(),
             }),
+            world: WorldFx::default(),
+            emitters: Vec::new(),
+            world_rain: 0.0,
+            world_focus: None,
             seed: 0x9E37_79B9_7F4A_7C15,
         }
     }
@@ -78,10 +87,14 @@ fn ring_rgb(kind: BuildEffectKind) -> [f64; 3] {
 }
 
 impl Effects {
-    /// Whether anything plays (a ring spreading, a pop, particles in the air).
+    /// Whether anything plays (a ring spreading, a pop, build or world particles in the air).
     pub fn playing(&self) -> bool {
         let h = &self.core.host;
-        self.core.busy() || h.sparkles.alive() || h.dust.alive()
+        self.core.busy()
+            || h.sparkles.alive()
+            || h.dust.alive()
+            || self.world.alive()
+            || (!self.core.reduced_motion && (!self.emitters.is_empty() || self.world_rain > 0.05))
     }
 
     /// Each frame (`dt_ms`): the rings and pops, the particles a step on.
@@ -102,6 +115,14 @@ impl Effects {
         let h = &mut self.core.host;
         h.sparkles.step(ratio, &mut rng);
         h.dust.step(ratio, &mut rng);
+        self.world.step(
+            dt_ms,
+            &self.emitters,
+            self.world_rain,
+            self.world_focus,
+            self.core.reduced_motion,
+            &mut rng,
+        );
         self.seed = s.wrapping_add(0x9E37_79B9_7F4A_7C15);
     }
 
@@ -121,6 +142,10 @@ impl Effects {
         for (sim, slot) in [
             (&h.sparkles, shape::SPARKLE | shape::ADD),
             (&h.dust, shape::PUFF),
+            (&self.world.steam, shape::PUFF),
+            (&self.world.smoke, shape::PUFF),
+            (&self.world.splash, shape::PUFF),
+            (&self.world.embers, shape::GLOW | shape::ADD),
         ] {
             let d = &sim.data;
             let [right, up, _] = axes;
@@ -147,6 +172,32 @@ impl Effects {
                     ],
                     rgba([c[0], c[1], c[2]], c[3]),
                     slot,
+                );
+            }
+        }
+        let rain = &self.world.rain;
+        if rain.count > 0 {
+            let d = &rain.data;
+            let [right, up, _] = axes;
+            for p in 0..rain.count {
+                let o = p * PARTICLE.stride;
+                let at = [0, 1, 2].map(|k| f64::from(d[o + PARTICLE.x + k]));
+                let size = f64::from(d[o + PARTICLE.size]);
+                let c = [0, 1, 2, 3].map(|k| f64::from(d[o + PARTICLE.color + k]));
+                let (w, h) = (size * 0.16, size * 2.8);
+                let corner = |u: f64, v: f64| {
+                    let (cx, cy) = ((u - 0.5) * w + (v - 0.5) * h * 0.12, (v - 0.5) * h);
+                    std::array::from_fn(|k| at[k] + right[k] * cx + up[k] * cy)
+                };
+                out.quad(
+                    [
+                        corner(0.0, 0.0),
+                        corner(1.0, 0.0),
+                        corner(1.0, 1.0),
+                        corner(0.0, 1.0),
+                    ],
+                    rgba([c[0], c[1], c[2]], c[3]),
+                    shape::PUFF,
                 );
             }
         }
@@ -192,5 +243,54 @@ mod tests {
         assert!(!fx.playing());
         // (The pop ends at the thing's own matrix.)
         assert_eq!(fx.core.host.written.last().unwrap().1[0], 1.0);
+    }
+
+    #[test]
+    fn world_emitters_draw_quads_and_stop_under_reduced_motion() {
+        use client_scene::world_fx::WorldEmitterKind;
+
+        let mut fx = Effects::default();
+        fx.emitters.push(WorldEmitter::new(
+            WorldEmitterKind::Embers,
+            3.0,
+            0.5,
+            3.0,
+            0.3,
+            30.0,
+        ));
+        let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        for _ in 0..4 {
+            fx.frame(50.0);
+        }
+        let mut m = Mesh::default();
+        fx.write(&mut m, &axes);
+        assert!(!m.vertices.is_empty());
+        assert!(
+            m.vertices
+                .iter()
+                .all(|v| v.slot == shape::GLOW | shape::ADD)
+        );
+
+        fx.emitters.clear();
+        fx.core.reduced_motion = true;
+        fx.frame(50.0);
+        assert!(!fx.playing());
+    }
+
+    #[test]
+    fn rain_streaks_draw_vertical_quads_when_raining() {
+        let mut fx = Effects {
+            world_rain: 0.85,
+            world_focus: Some([0.0, 0.0, 0.0]),
+            ..Default::default()
+        };
+        let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        for _ in 0..4 {
+            fx.frame(50.0);
+        }
+        let mut m = Mesh::default();
+        fx.write(&mut m, &axes);
+        assert!(!m.vertices.is_empty());
+        assert!(m.vertices.iter().all(|v| v.slot == shape::PUFF));
     }
 }

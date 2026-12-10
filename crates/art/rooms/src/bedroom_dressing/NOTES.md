@@ -9,12 +9,12 @@ until checked in play.
 ## Shared
 
 - **Mirror glass (E6).** Each mirror's glass is one flat box (or oval) of a mirror material: `mirror`
-  (`'gloss', 'front'`) on all four (the dressing table's faces the pouf in front of it). The game lays the reflection on the glass's box, across its thinnest
+  (`gloss, mirror(Mirror::Front)`) on all four (the dressing table's faces the pouf in front of it). The game lays the reflection on the glass's box, across its thinnest
   side, so **the glass stands upright**: the old parts of the cheval and standing mirrors leaned back 6° and 8°;
   these don't (a tilted pane's box would put the reflection beside it). The dressing table's glass is an oval,
   so the game draws an oval reflection; the others are rectangles.
-- **Gloss, not see-through.** The mirror materials map to `gloss`, as the old parts' mirrors: only the
-  High preset reflects live, so elsewhere (the gallery, Low and Medium, a mirror beyond the nearest two) the
+- **Gloss, not see-through.** The mirror materials map to `gloss`, as the old parts' mirrors: Low and
+  Medium reflect live in the nearest mirror, High in the nearest two, so elsewhere (the gallery, a mirror beyond those) the
   pane shows as pale gloss, never what is behind it.
 - **Frames** are swept loops (`frame_loop`): a moulded cross-section (`moulding`) round a rounded rectangle or an
   ellipse, so a frame is one closed mesh. The glass is set into the frame from the front: its face is behind
@@ -74,17 +74,17 @@ stays at 4 draw calls (its drawer's oak and brass knob, as the body's).
 
 ## In the game
 
-Checked 2026-10-14 headless (WebGPU and WebGL2): the gallery next to the old parts, the clips bench
+Checked 2026-10-14 headless (WebGPU): the gallery next to the old parts, the clips bench
 (`drawer_open`), and in play: each bought, the wall mirror on a wall, a resident sitting at the dressing table
 to get ready (the drawer opens beside them and shuts after the hold), turned to other facings. With
-`&quality=high` (live mirrors are High only, the nearest two) all four reflect the room; the dressing table's oval
+`&quality=high` (High reflects live in the nearest two) all four reflect the room; the dressing table's oval
 shows the seated resident.
 
 ## Rebuild
 
 ```
 cargo art bedroom_dressing            # every .glb, the pack, check-glb
-cargo art bedroom_dressing --preview  # previews/bedroom_dressing/mirror.png, dressingTable@drawer_open.png, …
+cargo art bedroom_dressing --preview  # tools/art/previews/bedroom_dressing/mirror.png, dressingTable@drawer_open.png, …
 cargo art bedroom_dressing --check    # rebuilt and held to the committed files, byte for byte
 ```
 

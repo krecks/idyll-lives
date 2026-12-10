@@ -16,7 +16,7 @@
           "finish": "material.finish.gloss"
         },
         "enamel": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.enamel"
         },
         "grate": {
           "finish": "material.finish.satin"
@@ -28,10 +28,10 @@
           "finish": "material.finish.gloss"
         },
         "plate": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "tray": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -70,7 +70,7 @@
           "finish": "material.finish.satin"
         },
         "enamel": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.enamel"
         },
         "flame": {
           "finish": "material.finish.gloss"
@@ -85,13 +85,13 @@
           "finish": "material.finish.satin"
         },
         "plate": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "pot": {
           "finish": "material.finish.metal"
         },
         "tray": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -140,10 +140,10 @@
           "finish": "material.finish.gloss"
         },
         "plate": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "tray": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -178,7 +178,7 @@
           "finish": "material.finish.gloss"
         },
         "enamel2": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.enamel"
         },
         "flame": {
           "finish": "material.finish.gloss"
@@ -196,7 +196,7 @@
           "finish": "material.finish.satin"
         },
         "plate": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "pot": {
           "finish": "material.finish.metal"
@@ -205,7 +205,7 @@
           "finish": "material.finish.satin"
         },
         "tray": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -257,7 +257,7 @@
           "finish": "material.finish.gloss"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "worktop": {
           "finish": "material.finish.gloss",
@@ -299,7 +299,7 @@
           "finish": "material.finish.chrome"
         },
         "cup": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "dark": {
           "finish": "material.finish.satin"
@@ -317,7 +317,7 @@
           "finish": "material.finish.gloss"
         },
         "plate": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "worktop": {
           "finish": "material.finish.gloss",
@@ -380,7 +380,7 @@
           "finish": "material.finish.gloss"
         },
         "cup": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "dark": {
           "finish": "material.finish.satin"
@@ -389,7 +389,7 @@
           "finish": "material.finish.gloss"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "worktop": {
           "finish": "material.finish.gloss",
@@ -502,7 +502,7 @@
           "finish": "material.finish.chrome"
         },
         "cup": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "dark": {
           "finish": "material.finish.satin"
@@ -511,13 +511,13 @@
           "finish": "material.finish.gloss"
         },
         "plate": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "tray": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -553,7 +553,7 @@
           "finish": "material.finish.chrome"
         },
         "cup": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "dark": {
           "finish": "material.finish.satin"
@@ -562,13 +562,13 @@
           "finish": "material.finish.gloss"
         },
         "plate": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "tray": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {

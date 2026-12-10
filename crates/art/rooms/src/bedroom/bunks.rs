@@ -228,7 +228,7 @@ pub fn bed_bunk() -> Vec<Obj> {
 
 // ---------------------------------------------------------------- the futon
 
-const FUTON_TOP: f64 = 0.4; // BEDS['bedFuton']
+const FUTON_TOP: f64 = 0.4; // furniture.json `beds` `bedFuton`
 const FUTON_HINGE: f64 = -0.2; // the depth where the back folds up from the seat
 const FUTON_BACK: f64 = 66.0; // the back's lean at rest, degrees up from flat
 const FUTON_TUFTS: [f64; 4] = [-0.66, -0.22, 0.22, 0.66];

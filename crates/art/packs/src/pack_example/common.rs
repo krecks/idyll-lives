@@ -8,9 +8,9 @@ use artkit::scene::Obj;
 use artkit::shapes::shade;
 
 palette! { M:
-    body = ("#C3C7CB", metal),       // the stove's stainless steel; its main part
+    body = ("#C3C7CB", brushed),       // the stove's stainless steel; its main part
     dark = ("#2F3236", satin),       // the hob top, kick plate, control strip and the oven's enamel inside
-    grate = ("#1E1F22", satin),      // cast-iron grates and burner heads
+    grate = ("#1E1F22", iron),      // cast-iron grates and burner heads
     cap = ("#4A4D52", metal),        // burner caps
     window = ("#1D2228", gloss),     // the oven windows (opaque, glossy black)
     chrome = ("#D0D3D6", chrome),    // handles, knobs' skirts, the utensil rail, the tub's jets

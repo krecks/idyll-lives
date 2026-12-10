@@ -1125,8 +1125,11 @@ const SHORTCUTS: [(&str, &[Shortcut]); 7] = [
     (
         "Camera",
         &[
-            (&["Drag"], "Rotate (left) / pan (right)"),
+            (&["Drag"], "Rotate (left) / pan (right or Ctrl+left)"),
             (&["Wheel"], "Zoom"),
+            (&["Arrows"], "Rotate (Ctrl+arrows: pan)"),
+            (&["+", "−"], "Zoom in / out"),
+            (&["PgUp", "PgDn"], "Storey up / down"),
             (&["H"], "Whole house"),
             (&["W"], "Walls up / cutaway / down"),
         ],
@@ -1139,6 +1142,7 @@ const SHORTCUTS: [(&str, &[Shortcut]); 7] = [
             (&["V"], "Build: Furnish"),
             (&["C"], "Build: Construct (walls, rooms, paint)"),
             (&["O"], "Build: Home (how the rooms are doing)"),
+            (&["G"], "Build: Land (shape the world)"),
             (&["P"], "Planner"),
             (&["J"], "Journal"),
             (&["M"], "Town map"),
@@ -1148,8 +1152,9 @@ const SHORTCUTS: [(&str, &[Shortcut]); 7] = [
     (
         "Build",
         &[
-            (&["R"], "Rotate (Shift: the other way)"),
-            (&["E"], "Eyedropper"),
+            (&["R"], "Rotate (Shift: finer step)"),
+            (&["E", "Alt"], "Eyedropper"),
+            (&["Shift", "Click"], "Paint or floor a whole room"),
             (&["Del"], "Sell"),
             (&["Ctrl", "Z"], "Undo"),
             (&["Ctrl", "Y"], "Redo"),
@@ -1217,41 +1222,46 @@ fn controls(b: &mut Build, s: &mut Shell) {
         );
     });
     section(b, "Keyboard", |b| {
-        b.with(
-            El::new()
-                .key("shortcuts")
-                .grid(2)
-                .gap(16.0)
-                .class("shortcuts"),
-            |b| {
-                for (title, keys) in SHORTCUTS {
-                    b.with(El::column().key(title).gap(4.0), |b| {
-                        b.add(El::text(title, Style::new(12.0, 650), TEXT_STRONG).wrapped());
-                        for (caps, action) in keys {
-                            b.with(
-                                El::row().key(*action).gap(8.0).align(AlignItems::CENTER),
-                                |b| {
-                                    b.with(El::row().gap(3.0).w(92.0).fixed(), |b| {
-                                        for cap in *caps {
-                                            if *cap == "–" {
-                                                b.add(El::text("–", SMALL, TEXT_MUTED));
-                                            } else {
-                                                b.add(
-                                                    El::text(cap, Style::new(11.0, 650), TEXT)
-                                                        .pad_xy(6.0, 2.0)
-                                                        .bg(SURFACE_MUTED, 6.0)
-                                                        .border(1.0, HAIRLINE),
-                                                );
-                                            }
-                                        }
-                                    });
-                                    b.add(El::text(action, SMALL, TEXT_MUTED).wrapped().grow());
-                                },
-                            );
-                        }
-                    });
-                }
-            },
-        );
+        shortcuts(b);
     });
+}
+
+/// The keyboard shortcuts grid (shared between Settings › Controls and the Pause menu's Controls modal).
+pub(super) fn shortcuts(b: &mut Build) {
+    b.with(
+        El::new()
+            .key("shortcuts")
+            .grid(2)
+            .gap(16.0)
+            .class("shortcuts"),
+        |b| {
+            for (title, keys) in SHORTCUTS {
+                b.with(El::column().key(title).gap(4.0), |b| {
+                    b.add(El::text(title, Style::new(12.0, 650), TEXT_STRONG).wrapped());
+                    for (caps, action) in keys {
+                        b.with(
+                            El::row().key(*action).gap(8.0).align(AlignItems::CENTER),
+                            |b| {
+                                b.with(El::row().gap(3.0).w(102.0).fixed(), |b| {
+                                    for cap in *caps {
+                                        if *cap == "–" {
+                                            b.add(El::text("–", SMALL, TEXT_MUTED));
+                                        } else {
+                                            b.add(
+                                                El::text(cap, Style::new(11.0, 650), TEXT)
+                                                    .pad_xy(6.0, 2.0)
+                                                    .bg(SURFACE_MUTED, 6.0)
+                                                    .border(1.0, HAIRLINE),
+                                            );
+                                        }
+                                    }
+                                });
+                                b.add(El::text(action, SMALL, TEXT_MUTED).wrapped().grow());
+                            },
+                        );
+                    }
+                });
+            }
+        },
+    );
 }

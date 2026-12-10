@@ -1,7 +1,7 @@
 # packs (art-packs)
 
 The group's crate; each family is a folder in `src/<family>/` with its own `NOTES.md`, and imports only `artkit`
-and this group's `src/common.rs`, never another family (`tests/registry.rs` checks it).
+and this group's `src/common.rs`, never another family (`crates/art/tests/registry.rs` checks it).
 
 ## Families
 

@@ -10,6 +10,13 @@ use client_worldgen::junctions::{JunctionPlan, carriageway};
 use client_worldgen::junctions_derive::plans_of;
 use serde_json::{Value, json};
 
+fn bless_keys(prefix: &str, items: impl IntoIterator<Item = (String, Value)>) {
+    client_base::testing::check_golden(
+        "crates/client/scene/src/roads/tests/golden.json",
+        items.into_iter().map(|(k, v)| (format!("{prefix}/{k}"), v)),
+    );
+}
+
 static GOLDEN: &str = include_str!("golden.json");
 
 pub fn golden() -> Value {
@@ -61,6 +68,32 @@ pub fn same(a: &Value, b: &Value, at: &str, wrong: &mut Vec<String>) {
         _ if a == b => {}
         _ => wrong.push(format!("{at}: {a} not {b}")),
     }
+}
+
+/// Under `BLESS` records `ours`' `keys` under `prefix`; else compares each with the golden `want`'s.
+fn check_keys(prefix: &str, ours: &Value, want: &Value, keys: &[&str]) {
+    if std::env::var_os("BLESS").is_some() {
+        bless_keys(
+            prefix,
+            keys.iter().map(|k| (k.to_string(), ours[*k].clone())),
+        );
+        return;
+    }
+    let mut wrong = Vec::new();
+    for k in keys {
+        same(&ours[*k], &want[*k], k, &mut wrong);
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} differences, the first: {:?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(8)]
+    );
+}
+
+/// All of an object's keys.
+fn keys_of(v: &Value) -> Vec<&str> {
+    v.as_object().unwrap().keys().map(String::as_str).collect()
 }
 
 pub fn check(ours: Value, theirs: &Value) {
@@ -161,16 +194,7 @@ fn the_hierarchy_roads_match_the_golden() {
         "plain": { "surface": stat(&p.surface), "walk": stat(&p.walk), "shadows": stat(&p.shadows) },
         "low": stat(&low),
     });
-    let mut wrong = Vec::new();
-    for k in ["worn", "clip", "plain", "low"] {
-        same(&ours[k], &h[k], k, &mut wrong);
-    }
-    assert!(
-        wrong.is_empty(),
-        "{} differences, the first: {:?}",
-        wrong.len(),
-        &wrong[..wrong.len().min(8)]
-    );
+    check_keys("/hierarchy", &ours, h, &["worn", "clip", "plain", "low"]);
 }
 
 #[test]
@@ -213,25 +237,21 @@ fn the_hierarchy_answers_match_the_golden() {
         .sum();
     let stops: Vec<usize> = roads.iter().take(4).map(|r| level_stops(r).len()).collect();
     let ours = json!({ "pairs": pairs, "bars": bars, "signs": signs, "layouts": layouts, "stretches": stretches, "heights": heights, "lifted": lifted, "tiles": tiles, "levelStops": stops });
-    let mut wrong = Vec::new();
-    for k in [
-        "pairs",
-        "bars",
-        "signs",
-        "layouts",
-        "stretches",
-        "heights",
-        "lifted",
-        "tiles",
-        "levelStops",
-    ] {
-        same(&ours[k], &h[k], k, &mut wrong);
-    }
-    assert!(
-        wrong.is_empty(),
-        "{} differences, the first: {:?}",
-        wrong.len(),
-        &wrong[..wrong.len().min(8)]
+    check_keys(
+        "/hierarchy",
+        &ours,
+        h,
+        &[
+            "pairs",
+            "bars",
+            "signs",
+            "layouts",
+            "stretches",
+            "heights",
+            "lifted",
+            "tiles",
+            "levelStops",
+        ],
     );
     // The markings alone, on the roads in the golden's order.
     let mut marks = Geo::new();
@@ -269,14 +289,12 @@ fn the_junction_scenes_match_the_golden() {
             "surface": stat(&m.surface), "walk": stat(&m.walk), "shadows": stat(&m.shadows), "marks": stat(m.marks.as_ref().unwrap()), "median": stat(m.median.as_ref().unwrap()),
             "kerb": { "length": k.length, "at": ([0.0, 10.0, 33.3, 90.0].map(|x| k.at(x, 0.5))), "yaw": ([0.0, 33.0].map(|x| k.yaw(x))), "open": ([0.0, 10.0, 49.0, 51.0, 60.0, 99.0].map(|x| k.open(x))), "along": k.along(30.0, 55.0) },
         });
-        let mut wrong = Vec::new();
-        same(&ours, s, name, &mut wrong);
-        assert!(
-            wrong.is_empty(),
-            "{name}: {} differences, the first: {:?}",
-            wrong.len(),
-            &wrong[..wrong.len().min(8)]
-        );
+        let mut want = keys_of(s);
+        want.sort_unstable();
+        let mut have = keys_of(&ours);
+        have.sort_unstable();
+        assert_eq!(have, want, "{name}: the golden's keys");
+        check_keys(&format!("/scenes/{name}"), &ours, s, &keys_of(&ours));
     }
 }
 
@@ -405,16 +423,7 @@ fn a_land_the_town_follows_matches_the_golden() {
         "at": ([[10.0, 10.0], [100.0, 40.0], [120.0, 70.0], [50.0, 100.0]].map(|[x, z]| levels.at(x, z))),
         "groundUnder": ([[10.0, 10.0], [100.0, 40.0]].map(|[x, z]| levels.ground_under(x, z))),
     });
-    let mut wrong = Vec::new();
-    for k in ours.as_object().unwrap().keys() {
-        same(&ours[k], &l[k], k, &mut wrong);
-    }
-    assert!(
-        wrong.is_empty(),
-        "{} differences, the first: {:?}",
-        wrong.len(),
-        &wrong[..wrong.len().min(8)]
-    );
+    check_keys("/land", &ours, l, &keys_of(&ours));
 }
 
 #[test]

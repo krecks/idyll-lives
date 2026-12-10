@@ -87,7 +87,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "terra": {
           "finish": "material.finish.satin"
@@ -152,7 +152,7 @@
           "finish": "material.finish.gloss"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "sea_a": {
           "finish": "material.finish.satin"
@@ -167,7 +167,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "wood": {
           "finish": "material.finish.wood"
@@ -210,7 +210,7 @@
           "finish": "material.finish.foliage"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "sack": {
           "finish": "material.finish.matte"
@@ -219,7 +219,7 @@
           "finish": "material.finish.matte"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "teak": {
           "finish": "material.finish.satin"
@@ -277,7 +277,7 @@
           "finish": "material.finish.glass"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "lamp": {
           "finish": "material.finish.gloss"
@@ -338,7 +338,7 @@
           "finish": "material.finish.gloss"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "screen": {
           "finish": "material.finish.gloss"
@@ -350,7 +350,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "terra": {
           "finish": "material.finish.satin"

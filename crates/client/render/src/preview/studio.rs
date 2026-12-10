@@ -61,11 +61,11 @@ pub fn studio_lights() -> StudioLights {
     };
     StudioLights {
         lights: vec![
-            light([0.78, -0.2, -0.6], 0.95, [0.84, 0.9, 1.0], false),
-            light([0.45, -0.4, 0.8], 2.8, [1.0, 0.96, 0.92], true),
-            light([-0.6, -0.3, 0.75], 1.5, [0.86, 0.92, 1.0], true),
+            light([0.78, -0.2, -0.6], 1.05, [0.84, 0.91, 1.0], false),
+            light([0.45, -0.42, 0.78], 2.45, [1.0, 0.94, 0.86], true),
+            light([-0.6, -0.32, 0.75], 1.65, [0.82, 0.90, 1.0], true),
         ],
-        contrast: 1.08,
+        contrast: 1.06,
     }
 }
 
@@ -81,11 +81,11 @@ pub fn studio_lighting() -> Lighting {
             y: d[1] / n,
             z: d[2] / n,
         },
-        sun_intensity: 2.9,
-        sun_color: rgb(1.0, 0.95, 0.88),
-        sky_intensity: 0.35,
+        sun_intensity: 2.8,
+        sun_color: rgb(1.0, 0.96, 0.89),
+        sky_intensity: 0.38,
         sky_color: rgb(0.95, 0.97, 1.0),
-        ground_color: rgb(0.45, 0.4, 0.38),
+        ground_color: rgb(0.48, 0.43, 0.40),
         env_intensity: 0.7,
         exposure: 1.15,
         night: 0.0,

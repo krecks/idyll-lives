@@ -29,9 +29,9 @@ mod weights;
 
 palette! { M:
     body = ("#D8D9D7", satin), // a machine's frame and housings; the main part the player colours
-    frame = ("#5C6168", metal), // the bench's and the rack's steel
+    frame = ("#5C6168", brushed), // the bench's and the rack's steel
     pads = ("#3E6E73", satin), // vinyl pads, foam grips
-    steel = ("#9EA3A8", metal), // the treadmill's uprights and handlebars
+    steel = ("#9EA3A8", brushed), // the treadmill's uprights and handlebars
     dark = ("#3A3D41", satin), // feet, caps, the flywheel
     belt = ("#26282B", matte), // the treadmill's belt
     slat = ("#4A4E54", matte), // its slats

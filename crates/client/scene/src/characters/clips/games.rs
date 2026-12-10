@@ -1,4 +1,4 @@
-//! Games and sport at things (`ACTIONS.play`, `ACTIONS.exercise` and `STEP_IN` pick them by object): darts thrown at
+//! Games and sport at things (`action` `play` and `exercise`, and `STEP_IN` pick them by object): darts thrown at
 //! the board, a pool shot bent over the rail, a foosball table's rods turned, a table-tennis rally, plates smashed
 //! into the bin, a bouldering problem climbed on the wall and a yoga flow on the mat. Things at fixed heights have
 //! their clips in sizes, as the climbing frame's (`street`): each is fitted to a body of its share `s` of the reference

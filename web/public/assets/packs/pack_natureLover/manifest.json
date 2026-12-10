@@ -122,7 +122,7 @@
           "finish": "material.finish.matte"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "stem": {
           "finish": "material.finish.satin"
@@ -210,7 +210,7 @@
           "finish": "material.finish.matte"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "stem": {
           "finish": "material.finish.satin"
@@ -318,7 +318,7 @@
           "finish": "material.finish.matte"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "terra": {
           "finish": "material.finish.satin"
@@ -437,13 +437,13 @@
           "finish": "material.finish.satin"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "soil": {
           "finish": "material.finish.matte"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "stem": {
           "finish": "material.finish.satin"

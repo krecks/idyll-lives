@@ -15,7 +15,7 @@ use artkit::{fbox, fcyl, fextrude, torus};
 fn acoustic(fr: &GameFrame) -> Obj {
     let p = new_parts(|| {
         // a dreadnought: a 0.51 m body, 0.40 m across the lower bout, the neck meeting it at the 14th fret, a
-        // 0.645 m scale from the saddle to the nut, 1.05 m long (review M-hobbies-03: it was 1.29 m, the scale 0.97)
+        // 0.645 m scale from the saddle to the nut, 1.05 m long (it was 1.29 m, the scale 0.97)
         let (saddle, scale) = (0.222, 0.645);
         let nut = saddle + scale;
         let body = figure8((0.17, 0.2, 0.17), (0.38, 0.145, 0.13), 8, 1);

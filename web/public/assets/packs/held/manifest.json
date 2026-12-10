@@ -41,7 +41,7 @@
       "url": "../../models/held/prepBowl.glb",
       "materials": {
         "bowl": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "carrot": {
           "finish": "material.finish.satin"
@@ -74,10 +74,10 @@
           "finish": "material.finish.satin"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "iron_inside": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "leaf": {
           "finish": "material.finish.satin"
@@ -101,10 +101,10 @@
           "finish": "material.finish.matte"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "iron_inside": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "residue": {
           "finish": "material.finish.matte"
@@ -261,7 +261,7 @@
           "roughness": 0.3
         },
         "tray": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       }
     },
@@ -285,7 +285,7 @@
           "finish": "material.finish.satin"
         },
         "tray": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       }
     },
@@ -482,7 +482,7 @@
           "finish": "material.finish.matte"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       }
     },
@@ -533,7 +533,7 @@
           "finish": "material.finish.satin"
         },
         "mixing": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "spoon": {
           "finish": "material.finish.satin"
@@ -545,7 +545,7 @@
       "url": "../../models/held/iceCream.glb",
       "materials": {
         "bowl": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "china_well": {
           "finish": "material.finish.gloss"
@@ -572,7 +572,7 @@
       "url": "../../models/held/bowlDirty.glb",
       "materials": {
         "bowl": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "china_well": {
           "finish": "material.finish.gloss"
@@ -584,7 +584,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "strawberry": {
           "finish": "material.finish.satin"
@@ -747,7 +747,7 @@
           "finish": "material.finish.matte"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       }
     },
@@ -768,7 +768,7 @@
           "finish": "material.finish.matte"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       }
     },
@@ -783,10 +783,10 @@
           "finish": "material.finish.satin"
         },
         "mug": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "mug_band": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         }
       }
     },
@@ -846,7 +846,7 @@
       "url": "../../models/held/spoon.glb",
       "materials": {
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       }
     },
@@ -924,7 +924,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       }
     },
@@ -957,10 +957,10 @@
           "finish": "material.finish.satin"
         },
         "rubber": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         },
         "rubber_black": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         }
       }
     },
@@ -1110,13 +1110,13 @@
       "url": "../../models/held/secateurs.glb",
       "materials": {
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "pruner": {
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       }
     },
@@ -1134,7 +1134,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       }
     },
@@ -1351,7 +1351,7 @@
           "finish": "material.finish.matte"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       }
     },
@@ -1521,7 +1521,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       }
     },
@@ -1542,7 +1542,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       }
     },
@@ -1551,7 +1551,7 @@
       "url": "../../models/held/whisk.glb",
       "materials": {
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       }
     },
@@ -1665,7 +1665,7 @@
           "finish": "material.finish.matte"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       }
     },
@@ -1680,7 +1680,7 @@
           "finish": "material.finish.plastic"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       }
     }

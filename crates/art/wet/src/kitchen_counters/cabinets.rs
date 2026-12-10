@@ -278,7 +278,7 @@ pub fn wall_cabinet_glass() -> Vec<Obj> {
             );
         }
     });
-    join(&still, "body", Some((0, 0, 0).into()));
+    let body = join(&still, "body", Some((0, 0, 0).into()));
     let mut doors = Vec::new();
     for s in [-1, 1] {
         let cx = s as f64 * 0.24;
@@ -335,6 +335,7 @@ pub fn wall_cabinet_glass() -> Vec<Obj> {
             Some(f.at(s as f64 * 0.48, 1.81, WALL + 0.36)),
         ));
     }
+    join(&[body, doors[0]], "body", Some((0, 0, 0).into()));
     settle!(centre = false, floor = false);
     // only the right door, in front of the plates, swings open: each glazed door is two draws (frame, glass)
     swing!(

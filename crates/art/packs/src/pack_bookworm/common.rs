@@ -16,7 +16,7 @@ palette! { M:
     walnut = ("#8E6243", satin), // the lounge's wood, plain (the lounge's fabric takes its textured draw)
     back = ("#E8DCC6", matte), // the cases' backs
     brass = ("#C9A54A", metal),
-    iron = ("#3F4247", metal), // the fire grate, the hood and flue
+    iron = ("#3F4247", iron), // the fire grate, the hood and flue
     dark = ("#2F3236", satin), // castors, spectacles, the typewriter platen
     stone = ("#B9B0A2", satin), // the hearth stone
     fabric = ("#C9B48A", fabric), // the nook's seat cushion and throw
@@ -31,7 +31,7 @@ palette! { M:
     linen = ("#EDE3CF", satin), // the trolley's cloth
     shade = ("#E9D5A8", satin), // lamp shades
     lamp_amber = ("#D6A64A", satin),
-    porcelain = ("#F6F3EA", gloss),
+    porcelain = ("#F6F3EA", ceramic),
     glaze = ("#2F5D62", gloss), // the tea set's band, the biscuit tin
     cake = ("#C8964F", matte),
     icing = ("#F4E9D8", satin),
@@ -43,8 +43,8 @@ palette! { M:
     flame = ("#F28C28", gloss),
     flame_core = ("#FFC24A", gloss),
     ember = ("#3A2420", satin),
-    mug_a = ("#2F5D62", gloss),
-    mug_b = ("#D6A64A", gloss),
+    mug_a = ("#2F5D62", ceramic),
+    mug_b = ("#D6A64A", ceramic),
     // book spines: plain satin, so a wall of books costs no draw call of its own
     book_a = ("#7A2E2E", satin),
     book_b = ("#2F5D62", satin),

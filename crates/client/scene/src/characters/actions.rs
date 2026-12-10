@@ -711,7 +711,7 @@ impl HandProp {
     }
 }
 
-/// The props in hand, by what they are (`ACTIONS[tag].prop` picks one).
+/// The props in hand, by what they are (`action`'s `prop` picks one).
 pub static PROPS: LazyLock<BTreeMap<&'static str, HandProp>> = LazyLock::new(|| {
     use PropGrip::*;
     let bite = |key: &'static str| hp(key, Bite).at([0.0, 0.004, 0.04]).clips(&["eatFork"]);
@@ -780,7 +780,7 @@ pub static PROPS: LazyLock<BTreeMap<&'static str, HandProp>> = LazyLock::new(|| 
                 .at([0.0, 0.004, 0.0])
                 .clips(&["eatFork"]),
         ),
-        // A drink served at the table as a plate is (`SIPPED`): the glass itself to the lips, as a cup is.
+        // A drink served at the table as a plate is (`sipped`): the glass itself to the lips, as a cup is.
         (
             "smoothie",
             hp("item.smoothie", Level).at([-0.04, -0.06, 0.01]).sip(),
@@ -877,7 +877,7 @@ pub static PROPS: LazyLock<BTreeMap<&'static str, HandProp>> = LazyLock::new(|| 
         ),
         ("spatula", tool("tool.spatula", [87.0, 45.0, 69.0])),
         ("whisk", tool("tool.whisk", [178.0, 28.0, 118.0])),
-        // Bites of what is eaten by hand at the table (`BITES`), from the hand to the mouth as the fork is.
+        // Bites of what is eaten by hand at the table (`bite_of`), from the hand to the mouth as the fork is.
         ("biteSandwich", bite("tool.biteSandwich")),
         ("biteToast", bite("tool.biteToast")),
         ("bitePizza", bite("tool.bitePizza")),
@@ -902,7 +902,7 @@ fn prop(name: &str) -> &'static HandProp {
 pub fn prop_item(item: &str) -> bool {
     item == "babyBottle"
 }
-/// What a plate is eaten with at the table (`ACTIONS.eat`; content `items`): the rest by hand.
+/// What a plate is eaten with at the table (`action` `eat`; content `items`): the rest by hand.
 fn eaten_with(plate: &str) -> Option<&'static HandProp> {
     Some(match plate {
         "mealPlate" | "leftovers" | "pieSlice" | "cakeSlice" | "freshPlate" | "bbqPlate"
@@ -1022,7 +1022,7 @@ pub struct Manner {
 }
 
 /// Every manner's name, in `manner`'s order.
-pub const MANNERS: [&str; 50] = [
+pub const MANNERS: [&str; 51] = [
     "low",
     "high",
     "floor",
@@ -1073,6 +1073,7 @@ pub const MANNERS: [&str; 50] = [
     "board",
     "screen",
     "receiver",
+    "lap",
 ];
 
 /// Manner `how` for a resident `height` (m) tall; None for '' or a name that isn't one.
@@ -1271,6 +1272,12 @@ pub fn manner(how: &str, height: f64) -> Option<Manner> {
             ..m()
         },
         "receiver" => held("receiver"),
+        // Seated with the hands at work in the lap (knitting in a rocker, holding a game controller in a recliner),
+        // not stretched out onto a desk (`sitHands`).
+        "lap" => Manner {
+            sit: Some("sit"),
+            ..m()
+        },
         _ => return None,
     })
 }
@@ -1459,7 +1466,7 @@ fn own_action(tag: &str, height: f64, plate: &str, carried: bool) -> Option<Acti
     })
 }
 
-/// The prop drawn on a station's top while a Sim works there (by action tag; held.py models). Nothing for a bake: the
+/// The prop drawn on a station's top while a Sim works there (by action tag; the held models, crates/art/things/src/held). Nothing for a bake: the
 /// dish is in the oven. Stirred in the stew pot they then carry away (`item.mealPot`), not a frying pan.
 pub fn station_prop(tag: &str) -> Option<&'static str> {
     Some(match tag {

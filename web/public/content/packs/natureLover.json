@@ -61,7 +61,8 @@
           "autonomous": true,
           "effects": { "fun": 0.15, "hygiene": -0.08 },
           "tags": ["chores", "nature", "garden", "outdoors"],
-          "skills": { "perception": 0.08, "dexterity": 0.04 }
+          "skills": { "perception": 0.08, "dexterity": 0.04 },
+          "sound": "cloth"
         },
         {
           "id": "pickSnack",
@@ -73,7 +74,8 @@
           "pose": "stand",
           "autonomous": true,
           "effects": { "hunger": 0.3, "fun": 0.05 },
-          "tags": ["food", "nature", "garden", "outdoors"]
+          "tags": ["food", "nature", "garden", "outdoors"],
+          "sound": "cloth"
         }
       ]
     },
@@ -96,7 +98,8 @@
           "autonomous": true,
           "effects": { "fun": 0.15, "hygiene": -0.1 },
           "tags": ["training", "nature", "garden"],
-          "skills": { "dexterity": 0.22, "perception": 0.06 }
+          "skills": { "dexterity": 0.22, "perception": 0.06 },
+          "sound": "cloth"
         },
         {
           "id": "tieBouquet",
@@ -110,7 +113,8 @@
           "skills": { "creativity": 0.1, "dexterity": 0.05 },
           "skill": "dexterity",
           "feeling": "natureLover.greenThumb",
-          "feelingMinSkill": 4
+          "feelingMinSkill": 4,
+          "sound": "cloth"
         }
       ]
     },
@@ -138,7 +142,8 @@
           "skills": { "perception": 0.1 },
           "skill": "perception",
           "feeling": "natureLover.birdsong",
-          "feelingMinSkill": 3
+          "feelingMinSkill": 3,
+          "sound": "none"
         }
       ]
     },
@@ -161,7 +166,8 @@
           "pose": "lie",
           "autonomous": true,
           "effects": { "comfort": 0.7, "fun": 0.1 },
-          "tags": ["rest", "lounge", "nature", "outdoors"]
+          "tags": ["rest", "lounge", "nature", "outdoors"],
+          "sound": "cushion"
         },
         {
           "id": "doze",
@@ -172,7 +178,8 @@
           "autonomous": true,
           "effects": { "energy": 0.13, "comfort": 0.1 },
           "tags": ["rest", "nap", "outdoors"],
-          "feeling": "natureLover.freshAir"
+          "feeling": "natureLover.freshAir",
+          "sound": "cushion"
         }
       ]
     },
@@ -249,7 +256,8 @@
           "autonomous": true,
           "effects": { "comfort": 0.75, "fun": 0.3, "energy": 0.06 },
           "tags": ["lounge", "spa", "nature", "garden"],
-          "feeling": "natureLover.inBloom"
+          "feeling": "natureLover.inBloom",
+          "sound": "woodLatch"
         },
         {
           "id": "orchids",

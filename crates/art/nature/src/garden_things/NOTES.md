@@ -80,11 +80,11 @@ placed on many lots, so each aims at half its size-class target (objects.md, Bud
 
 `check-glb`: 9 models, 0 failed, no warnings. Khronos validator: 0 errors, 0 warnings on each file and far version.
 
-**In the game** (2026-10-16, headless, WebGPU and WebGL2): the gallery next to the old parts; the clips bench
+**In the game** (2026-10-16, headless, WebGPU): the gallery next to the old parts; the clips bench
 (`fish`, `surface`, `ripple`, `bird`, `sway`); in play, all nine bought in House 0's garden (`bathroom-check`), the
 dog house at all four facings, the planter box and the string lights recoloured, a resident feeding the fish (koi up),
 watching the fish (`surface` repeating, ripples ambient) and watching the birds (the blue tit on its perch), by day
-and at 22:00 (the lamp's panes and the bulbs lit). After the detail pass (2026-10-22): the gallery (WebGPU and WebGL2)
+and at 22:00 (the lamp's panes and the bulbs lit). After the detail pass (2026-10-22): the gallery (WebGPU)
 and the clips bench at 0, 0.5 s and open, no errors; not played in a house again.
 
 Built in Rust since 2026-11-18, proved against the last Blender build (`ref/blender`). Each model names its

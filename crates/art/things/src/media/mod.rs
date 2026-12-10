@@ -33,7 +33,7 @@ palette! { M:
     // shared
     screen = ("#16202B", gloss, glow("#8DB4E2")), // every flat screen, dark by day; an LCD's cool light at night
     black_metal = ("#2B2C2E", metal), // feet, pulls, brackets
-    steel = ("#C3C7CB", metal), // knobs, tonearm, ears
+    steel = ("#C3C7CB", brushed), // knobs, tonearm, ears
     grille = ("#2E3034", matte), // speaker cloth
     led = ("#5EC28B", gloss),
     // the television on its media unit (the old `tv_set`)
@@ -41,7 +41,7 @@ palette! { M:
     tv_oak = ("#CDB08A", wood), // its top board and doors; Trim
     tv_frame = ("#2A2C30", satin), // the set's casing and stand
     soundbar = ("#3A3D41", satin),
-    bowl = ("#F2F2F0", gloss),
+    bowl = ("#F2F2F0", ceramic),
     pebble = ("#E9E6E0", gloss),
     // the flat-screen TV on the wall
     wall_frame = ("#2A2C30", satin), // Body
@@ -106,7 +106,7 @@ palette! { M:
     firebox_line = ("#24272B", gloss), // the flutes on the firebox's back
     grille_dark = ("#1F2124", matte), // ribs on speaker cloth
     led_red = ("#D9483B", gloss),
-    steel_dark = ("#55595E", metal), // the amplifier's brushed face
+    steel_dark = ("#55595E", brushed), // the amplifier's brushed face
     glass_lens = ("#2E4A66", gloss),
 }
 

@@ -49,7 +49,7 @@ palette! { M:
     spoon = ("#CDB08A", satin),             // the corner counter's wooden spoons (plain: no draw call of their own)
     basket = ("#C9A979", satin),            // a basket
     metal = ("#2B2C2E", metal),             // a dark metal handle
-    porcelain = ("#F5F3EE", gloss),         // plates, a bowl, a jar
+    porcelain = ("#F5F3EE", ceramic),         // plates, a bowl, a jar
     cream = ("#EFE5D3", gloss),             // a cream jar
     rust = ("#B5653F", gloss),              // a terracotta pot
     teal = ("#4E7A7F", gloss),              // a teal pot
@@ -57,7 +57,7 @@ palette! { M:
     yellow = ("#F2C14E", satin),            // a lemon
     soil = ("#3B2E24", matte),              // the dark back of an open shelf
     oakd = ("#8A5A38", wood),               // a darker wood: the brackets under a wall shelf
-    steel = ("#B9BDC1", metal),             // a cooker hood, a bin: brushed stainless
+    steel = ("#B9BDC1", brushed),             // a cooker hood, a bin: brushed stainless
     trim = ("#3A3D41", satin),              // dark trim, keys and a hood's filter
     bulb = ("#FFF1CF", gloss),              // a strip light or a hood lamp
     copper = ("#B87333", metal),            // copper pans on the pot rail

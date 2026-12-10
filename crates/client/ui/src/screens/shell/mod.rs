@@ -44,6 +44,7 @@ pub enum Screen {
 pub enum Overlay {
     Load,
     Settings,
+    Controls,
     Credits,
 }
 
@@ -383,7 +384,7 @@ pub fn screen(b: &mut Build, s: &mut Shell) {
         }
     }
     if s.settings.show_fps && !s.perf.is_empty() {
-        over::perf(b, &s.perf);
+        over::perf(b, &s.perf, s.screen == Screen::Game);
     }
     over::toasts(b, s, now);
     match s.overlay {
@@ -401,6 +402,11 @@ pub fn screen(b: &mut Build, s: &mut Shell) {
             }
             if s.settings != before {
                 s.asks.push(Ask::Settings);
+            }
+        }
+        Some(Overlay::Controls) => {
+            if b.modal("Controls & shortcuts", 720.0, settings::shortcuts) {
+                s.overlay = None;
             }
         }
         Some(Overlay::Credits) if b.modal("Credits", 560.0, credits::credits) => s.overlay = None,

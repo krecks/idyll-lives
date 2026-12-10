@@ -21,7 +21,7 @@ palette! { M:
     rosemary = ("#4E7C52", satin),
     terracotta = ("#C46A43", matte),
     chalk = ("#F2EDE2", matte),      // chalk tags, towels
-    steel = ("#9EA3A8", metal),
+    steel = ("#9EA3A8", brushed),
     wicker = ("#C9A46E", satin),
     // the deli pantry
     cream = ("#EDE4D0", satin),      // the pantry's body; its main part
@@ -48,7 +48,7 @@ palette! { M:
     copper = ("#C27A4A", metal),
     chrome = ("#D0D3D6", chrome),
     black = ("#2B2C2E", gloss),
-    cup = ("#F6F3EA", gloss),
+    cup = ("#F6F3EA", ceramic),
     coffee = ("#5A3420", gloss),
     beans = ("#5A3A26", satin),
     dark = ("#3A3D41", satin),
@@ -69,7 +69,7 @@ palette! { M:
     brick_dark = ("#6E4535", matte),
     stone = ("#C9C1B4", satin),
     worktop = ("#E9E3D8", gloss, roughness(0.3)),
-    iron = ("#3E4146", metal),
+    iron = ("#3E4146", iron),
     log = ("#8B6B4E", satin),        // plain, not bark: the door, the peel and the fire take the draws
     mouth = ("#2B2220", matte),
     ember = ("#F28C28", gloss),
@@ -88,7 +88,7 @@ palette! { M:
     hob = ("#22262B", gloss),
     ring = ("#7E848B", gloss),       // the hob's printed rings, grey (red, the cook's ring at rest looked lit)
     heat = ("#D2402A", gloss),       // the hob's ring glowing hot under the pan while it cooks
-    plate = ("#F6F3EA", gloss),
+    plate = ("#F6F3EA", ceramic),
     // added with the detail pass
     crust = ("#D9A35A", matte),      // bread crusts, the pizza's rim
     log_end = ("#C4A27A", satin),    // the logs' cut ends

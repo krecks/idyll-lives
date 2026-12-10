@@ -329,7 +329,7 @@ mod tests {
 
     /// `tests/fixtures/tex/materials.json` is the first `materials.json` (but for the sky's URL, since the committed `.pcenv`,
     /// and the finishes added since: the trees' leaf cards, leather, the plain ones a thing is made of, velvet,
-    /// lacquer and cloth's sheen; `metallic` 0 on every textured surface).
+    /// lacquer and cloth's sheen; the floor coverings generated homes lay; `metallic` 0 on every textured surface).
     #[test]
     fn materials_bytes() {
         assert_eq!(
@@ -388,9 +388,9 @@ mod tests {
         assert_eq!(layered("clearcoat"), ["material.finish.lacquer"]);
     }
 
-    /// The base manifest's finishes are the ones the tool writes, as it writes them (never edited by hand).
+    /// The base manifest's finishes and floors are the ones the tool writes, as it writes them (never edited by hand).
     #[test]
-    fn the_manifest_has_these_finishes() {
+    fn the_manifest_has_these_finishes_and_floors() {
         let read = |text: &str| -> serde_json::Value { serde_json::from_str(text).unwrap() };
         let ours = read(&materials_json());
         let manifest = read(
@@ -402,7 +402,9 @@ mod tests {
                 .as_object()
                 .unwrap()
                 .iter()
-                .filter(|(k, _)| k.starts_with("material.finish."))
+                .filter(|(k, _)| {
+                    k.starts_with("material.finish.") || k.starts_with("material.floor")
+                })
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect()
         };

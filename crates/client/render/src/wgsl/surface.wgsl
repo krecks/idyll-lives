@@ -336,6 +336,9 @@ fn shade(in: VsOut, front: bool) -> vec4f {
     }
     s.gloss = 1.0 - rough + 0.0000001;
     s.ao = arm.r;
+#if LEAVES
+    s.rim = 0.28;
+#endif
 #if WIND
     // (No contact shading among leaves and twigs.)
     s.contact = 1.0;
@@ -358,6 +361,11 @@ fn shade(in: VsOut, front: bool) -> vec4f {
     var ly = layers_of(mat);
     let sun = frame.sun_colour.rgb * (sun_share * sun_shadow(s.world, s.ng) * cloud_shade(s.world));
     light_layered_from(&l, &ly, s, frame.sun_dir.xyz, sun);
+#if LEAVES
+    // Backlit foliage translucency: warm yellow-green sun transmission through thin leaves.
+    let back = pow(saturate(dot(-s.v, frame.sun_dir.xyz)), 3.0);
+    l.direct += sun * (back * 0.45) * vec3f(0.95, 1.15, 0.45);
+#endif
     let room = here >= 2u;
     // (What a see-through thing's opacity takes of its reflection: in a room the room's unit picture, before the room's
     // light.)

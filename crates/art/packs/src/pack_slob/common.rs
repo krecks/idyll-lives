@@ -36,7 +36,7 @@ palette! { M:
     lcd = ("#7FE0A0", gloss),
     window = ("#3A4652", gloss),
     dark = ("#2B2C2E", satin),
-    tyre = ("#3A3D41", satin),
+    tyre = ("#3A3D41", rubber),
     chrome = ("#D0D3D6", chrome),
     mirror = ("#DCE6EA", chrome),
     cardboard = ("#E9D8B4", matte),

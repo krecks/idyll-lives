@@ -74,7 +74,8 @@
           "autonomous": true,
           "effects": { "fun": 0.4, "energy": -0.12, "hygiene": -0.08 },
           "tags": ["fitness", "sport", "outdoors"],
-          "skills": { "endurance": 0.06, "dexterity": 0.04 }
+          "skills": { "endurance": 0.06, "dexterity": 0.04 },
+          "sound": "cushion"
         }
       ]
     },
@@ -181,7 +182,8 @@
           "autonomous": true,
           "effects": { "comfort": 0.85, "energy": 0.12, "fun": 0.1 },
           "tags": ["rest", "spa", "sport"],
-          "feeling": "energetic.recovered"
+          "feeling": "energetic.recovered",
+          "sound": "cloth"
         }
       ]
     }

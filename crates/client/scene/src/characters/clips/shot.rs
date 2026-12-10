@@ -241,7 +241,7 @@ fn shot_pose(fit: ShotFit) -> impl Fn(f64) -> PoseSpec {
     }
 }
 
-/// The basketball's radius (m; held.py `basketball`, its middle that far up from its origin).
+/// The basketball's radius (m; the held `basketball`, its middle that far up from its origin).
 pub const BALL_R: f64 = 0.1254;
 /// The rim (its height and how far out from the hoop's middle, m) of clip `clip`'s round, if it is one.
 pub fn rim_of(clip: &str) -> Option<Rim> {

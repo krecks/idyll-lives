@@ -18,7 +18,7 @@ palette! { M:
     oak_plain = ("#CDB08A", satin),  // the sectional's console (plain: the sofa takes the textured draw)
     brass = ("#B8925A", metal),
     chrome = ("#D0D3D6", chrome),
-    steel = ("#C9CCD0", metal),      // the dance floor's gantry, mic bases
+    steel = ("#C9CCD0", brushed),      // the dance floor's gantry, mic bases
     dark = ("#3A3D41", satin),       // speaker cones, the ring light's stand
     speaker = ("#E4E1DA", satin),    // speaker cabinets
     screen = ("#26305A", gloss, glow("#5A78D8"), screen()),   // the karaoke and laptop screens: lit while used
@@ -34,7 +34,7 @@ palette! { M:
     pot = ("#E9E6E0", satin),
     leaf = ("#5E8F4E", satin),       // plants plain, so no foliage draw
     lime = ("#9CCB4A", satin),
-    porcelain = ("#F5F3EE", gloss),
+    porcelain = ("#F5F3EE", ceramic),
     glassy = ("#DDEBEC", gloss),     // glasses, plain gloss (no see-through draw)
     beer = ("#E8B04A", gloss),
     laptop = ("#D9DADB", metal),

@@ -3429,7 +3429,8 @@
           "tags": [
             "rest",
             "sleep"
-          ]
+          ],
+          "sound": "cloth"
         },
         {
           "id": "nap",
@@ -3444,9 +3445,10 @@
           "tags": [
             "rest",
             "nap"
-          ]
+          ],
+          "sound": "cloth"
         },
-        {"id": "tryForBaby", "label": "Try for a baby", "anim": "nap", "minutes": 30, "pose": "lie", "partner": true, "conceive": true, "autonomous": false, "stages": ["youngAdult", "adult"], "effects": {"social": 0.05, "comfort": 0.1}, "tags": ["romantic", "intimate"]}
+        {"id": "tryForBaby", "label": "Try for a baby", "anim": "nap", "minutes": 30, "pose": "lie", "partner": true, "conceive": true, "autonomous": false, "stages": ["youngAdult", "adult"], "effects": {"social": 0.05, "comfort": 0.1}, "tags": ["romantic", "intimate"], "sound": "cloth"}
       ],
       "price": 750,
       "category": "bedroom",
@@ -3532,7 +3534,8 @@
           "tags": [
             "rest",
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "doze",
@@ -3631,7 +3634,8 @@
           "skills": {
             "intelligence": 0.12,
             "writing": 0.04
-          }
+          },
+          "sound": "woodLatch"
         },
         {
           "id": "study",
@@ -3649,7 +3653,8 @@
           "skills": {
             "intelligence": 0.22,
             "writing": 0.06
-          }
+          },
+          "sound": "woodLatch"
         },
         {
           "id": "homework",
@@ -3666,7 +3671,8 @@
           ],
           "skills": {
             "intelligence": 0.1
-          }
+          },
+          "sound": "woodLatch"
         }
       ],
       "price": 250,
@@ -3694,7 +3700,8 @@
           },
           "tags": [
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "read",
@@ -4031,7 +4038,8 @@
           "skills": {
             "strength": 0.25,
             "endurance": 0.05
-          }
+          },
+          "sound": "woodLatch"
         }
       ]
     },
@@ -4069,7 +4077,8 @@
           "skills": {
             "intelligence": 0.18,
             "perception": 0.06
-          }
+          },
+          "sound": "woodLatch"
         },
         {
           "id": "play",
@@ -4090,7 +4099,8 @@
           "skills": {
             "intelligence": 0.12,
             "perception": 0.04
-          }
+          },
+          "sound": "woodLatch"
         }
       ]
     },
@@ -4240,7 +4250,8 @@
           "skills": {
             "creativity": 0.22,
             "dexterity": 0.05
-          }
+          },
+          "sound": "none"
         }
       ]
     },
@@ -4352,7 +4363,8 @@
           "skills": {
             "perception": 0.22,
             "intelligence": 0.05
-          }
+          },
+          "sound": "woodLatch"
         }
       ]
     },
@@ -4477,10 +4489,10 @@
       "interactions": [
         {"id": "lie", "label": "Lie in the crib", "anim": "sleep", "minutes": 720, "pose": "lie", "baby": true, "autonomous": false,
          "effects": {"energy": 1.0, "comfort": 0.75}, "tags": ["rest"]},
-        {"id": "feed", "label": "Feed the baby", "anim": "cuddle", "holds": "babyBottle", "minutes": 15, "care": {"hunger": 0.8, "social": 0.1}, "tags": ["care"]},
-        {"id": "change", "label": "Change the baby", "anim": "change", "minutes": 10, "care": {"bladder": 1.0, "hygiene": 0.7}, "tags": ["care", "chores"], "atSlot": true},
-        {"id": "play", "label": "Play with the baby", "anim": "play", "minutes": 20, "effects": {"fun": 0.2, "social": 0.15}, "care": {"fun": 0.6, "social": 0.5}, "tags": ["care", "social"]},
-        {"id": "cuddle", "label": "Cuddle the baby", "anim": "cuddle", "minutes": 15, "effects": {"social": 0.1}, "care": {"comfort": 0.5, "social": 0.15}, "tags": ["care", "social"]}
+        {"id": "feed", "label": "Feed the baby", "anim": "cuddle", "holds": "babyBottle", "minutes": 15, "care": {"hunger": 0.8, "social": 0.1}, "tags": ["care"], "sound": "woodLatch"},
+        {"id": "change", "label": "Change the baby", "anim": "change", "minutes": 10, "care": {"bladder": 1.0, "hygiene": 0.7}, "tags": ["care", "chores"], "atSlot": true, "sound": "woodLatch"},
+        {"id": "play", "label": "Play with the baby", "anim": "play", "minutes": 20, "effects": {"fun": 0.2, "social": 0.15}, "care": {"fun": 0.6, "social": 0.5}, "tags": ["care", "social"], "sound": "none"},
+        {"id": "cuddle", "label": "Cuddle the baby", "anim": "cuddle", "minutes": 15, "effects": {"social": 0.1}, "care": {"comfort": 0.5, "social": 0.15}, "tags": ["care", "social"], "sound": "woodLatch"}
       ]
     },
     {

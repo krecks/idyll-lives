@@ -28,13 +28,13 @@
           "finish": "material.finish.fabric"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "stripe": {
           "finish": "material.finish.gloss"
         },
         "tyre": {
-          "finish": "material.finish.matte"
+          "finish": "material.finish.rubber"
         },
         "wafer": {
           "finish": "material.finish.matte"
@@ -97,10 +97,10 @@
           "finish": "material.finish.gloss"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "tyre": {
-          "finish": "material.finish.matte"
+          "finish": "material.finish.rubber"
         }
       },
       "motions": {
@@ -172,7 +172,7 @@
           "finish": "material.finish.gloss"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "tray": {
           "finish": "material.finish.satin"
@@ -231,7 +231,7 @@
           "finish": "material.finish.gloss"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "tray": {
           "finish": "material.finish.satin"
@@ -284,7 +284,7 @@
           "finish": "material.finish.matte"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "timber": {
           "finish": "material.finish.wood"

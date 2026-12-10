@@ -37,8 +37,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # On GitHub's runners, not the self-hosted one: pull requests run their own code there (ci.yml), and
-  # a build it kept, or a tool in its ~/.cargo/bin, could go into what is published.
   build:
     runs-on: ubuntu-26.04
     timeout-minutes: 45
@@ -151,9 +149,8 @@ jobs:
   # the newest CI run on the commit that passed, or else one still running, waited for. A run that
   # fails, or none at all, fails this and the deploy waits on it; the build above runs anyway.
   #
-  # On GitHub's runners: on the one self-hosted runner it would hold the machine while CI's jobs wait
-  # for it. It runs from the push, and CI's jobs take the runner one after another, so it waits up to
-  # three hours (the tag's CI alone took about 20 minutes on four GitHub runners).
+  # It runs from the push and waits for CI's run, up to three hours (the tag's CI takes about 20 minutes
+  # on four GitHub runners).
   ci:
     name: CI passed on this commit
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy)
@@ -201,7 +198,6 @@ jobs:
           echo "CI: ${state#completed } ($url)"
           if [ "$state" != "completed success" ]; then echo "::error::CI on $SHA: ${state#completed } ($url)"; exit 1; fi
 
-  # (Only GitHub's Pages calls: on GitHub's runners, not queued behind the self-hosted one.)
   deploy:
     needs: [build, ci]
     # Release tags publish; a run by hand only with deploy checked.

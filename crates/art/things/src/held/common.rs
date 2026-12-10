@@ -20,12 +20,12 @@ palette! { M:
     // dishes and pans
     china = ("#F1EEE6", gloss),
     china_well = ("#E4DFD4", gloss),
-    bowl = ("#E9E4D8", gloss),
+    bowl = ("#E9E4D8", ceramic),
     dish = ("#E6E0D2", gloss),
-    tray = ("#A9AEB4", metal),
-    iron = ("#3A3D42", metal),
-    iron_inside = ("#7C8188", metal),
-    steel = ("#C9CED4", metal),
+    tray = ("#A9AEB4", brushed),
+    iron = ("#3A3D42", iron),
+    iron_inside = ("#7C8188", brushed),
+    steel = ("#C9CED4", brushed),
     iron_shell = ("#EEF1F3", plastic), // the steam iron's shell and handle
     iron_trim = ("#3FA3B8", plastic),  // its water window and dial
     grip = ("#2B2D31", satin),
@@ -75,7 +75,7 @@ palette! { M:
     chocolate = ("#4A2C1C", satin),
     cupcake_case = ("#E58FA8", satin),
     icing = ("#F8E4EA", satin),
-    mixing = ("#D9DCD6", gloss),     // the mixing bowl's glaze
+    mixing = ("#D9DCD6", ceramic),     // the mixing bowl's glaze
     batter = ("#EBCB8C", satin),
     spoon = ("#C49A62", satin),      // a wooden spoon (plain, so the bowl stays one draw)
     // leftovers
@@ -87,7 +87,7 @@ palette! { M:
     crumb = ("#D9B98A", matte),
     melt = ("#D2A48E", satin),       // melted ice cream in the bowl, the three flavours run together
     smear_filling = ("#6E2A2E", matte),
-    // the quick foods (review M-held-01): ice cream, toast, a smoothie, noodles, takeout
+    // the quick foods : ice cream, toast, a smoothie, noodles, takeout
     vanilla = ("#F6EBC8", satin),
     strawberry = ("#F0A3B2", satin),
     choc_ice = ("#7A4E34", satin),
@@ -118,8 +118,8 @@ palette! { M:
     straw_stripe = ("#D9484A", satin),
     wire = ("#9EA4AA", metal),         // the noodle pail's wire handle
     // props in hand: what residents hold while they use a thing
-    mug = ("#E8E2D6", gloss),
-    mug_band = ("#4F7A9A", gloss),
+    mug = ("#E8E2D6", ceramic),
+    mug_band = ("#4F7A9A", ceramic),
     coffee = ("#4A2E1E", gloss),
     crema = ("#B88A5A", satin),
     juice = ("#F0A23A", satin),        // an orange drink, seen through the glass
@@ -144,11 +144,11 @@ palette! { M:
     cue_wrap = ("#141414", satin),
     pearl = ("#EDE6D6", gloss),
     cue_tip = ("#3E8EDE", matte),      // chalked
-    rubber = ("#C8322A", satin),       // a ping-pong bat's faces, red over black
-    rubber_black = ("#1E1E1E", satin),
+    rubber = ("#C8322A", rubber),       // a ping-pong bat's faces, red over black
+    rubber_black = ("#1E1E1E", rubber),
     blade = ("#C9A06A", satin),
     chrome = ("#D0D3D6", chrome),
-    // the food from town (review M-held-03)
+    // the food from town
     cup_paper = ("#F4F1EA", matte),
     cup_stripe = ("#E58FA8", matte),
     paddle = ("#D8BE8E", matte),       // a wooden ice cream spoon

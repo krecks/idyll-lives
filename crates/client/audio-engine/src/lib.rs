@@ -226,6 +226,18 @@ struct Limiter {
     gain: f32,
 }
 
+/// Smooth true-peak safety ceiling: identity below `0.92`, smoothly saturating towards `1.0` above it so fast
+/// transients during the limiter's attack never hard-clip past full scale.
+#[inline]
+fn soft_clip(x: f32) -> f32 {
+    let a = x.abs();
+    if a <= 0.92 {
+        x
+    } else {
+        x.signum() * (0.92 + 0.08 * ((a - 0.92) / 0.08).tanh())
+    }
+}
+
 impl Limiter {
     fn init(&mut self, rate: f32) {
         let (t, ratio, attack, release) = LIMIT;
@@ -255,8 +267,8 @@ impl Limiter {
             } else {
                 1.0
             };
-            left[i] *= g * self.makeup;
-            right[i] *= g * self.makeup;
+            left[i] = soft_clip(left[i] * g * self.makeup);
+            right[i] = soft_clip(right[i] * g * self.makeup);
         }
         self.envelope = env;
         self.gain = g;

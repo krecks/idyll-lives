@@ -19,7 +19,7 @@ use crate::parts::measure;
 use crate::py;
 use crate::scene::Obj;
 
-pub const SAMPLES: usize = 48;
+pub const SAMPLES: usize = 96;
 /// How dark a fully enclosed vertex goes: 1 - STRENGTH.
 pub const STRENGTH: f64 = 0.8;
 /// Rays start this far off the surface (m), so they don't hit their own face.
@@ -151,36 +151,78 @@ pub fn bake_ao(objs: &[Obj], reach: Option<f64>, ground: bool) {
                 None => continue,
             }
         };
-        let (points, normals, card) = o.read(|p| {
+        let (points, loops, cnorms, card) = o.read(|p| {
             (
                 p.mesh.verts.clone(),
-                crate::normals::vertex_normals(&p.mesh),
+                p.mesh.loops.clone(),
+                crate::normals::corner_normals(&p.mesh),
                 p.mesh.card_shade.clone(),
             )
         });
         let world = o.matrix_world();
         let plain = local || world.to_3x3() == M3::IDENTITY;
-        let ao: Vec<f32> = (0..points.len())
-            .map(|i| {
+        let quant = |n: V3| {
+            let n = n.normalized();
+            [
+                (n.x as f64 * 1000.0).round() as i32,
+                (n.y as f64 * 1000.0).round() as i32,
+                (n.z as f64 * 1000.0).round() as i32,
+            ]
+        };
+        let mut cache: std::collections::BTreeMap<(u32, [i32; 3]), f32> =
+            std::collections::BTreeMap::new();
+        let mut corner_ao = vec![1.0_f32; loops.len()];
+        let mut vert_sum = vec![0.0_f64; points.len()];
+        let mut vert_cnt = vec![0_u32; points.len()];
+        for (l, (&vi, &cn)) in loops.iter().zip(&cnorms).enumerate() {
+            let i = vi as usize;
+            let raw_n = if cn.dot(cn) > 1e-12 {
+                cn.normalized()
+            } else {
+                V3::Z
+            };
+            let key = (vi, quant(raw_n));
+            let val = if let Some(&cached) = cache.get(&key) {
+                cached
+            } else {
                 let (p, n) = if local || world.is_identity() {
-                    (points[i], normals[i].normalized())
+                    (points[i], raw_n)
                 } else if plain {
-                    (world * points[i], normals[i].normalized())
+                    (world * points[i], raw_n)
                 } else {
-                    (
-                        world * points[i],
-                        normal_through(&world.to_3x3(), normals[i]),
-                    )
+                    (world * points[i], normal_through(&world.to_3x3(), raw_n))
                 };
                 let mut s = seen(t, &dirs, p, n, i, reach, ground && !local);
                 if let Some(c) = card.as_ref().map(|c| c[i] as f64).filter(|&c| c > 0.0) {
                     // (what it sees, for the grey below to come out as its own shading)
                     s = 1.0 - (1.0 - c) / STRENGTH;
                 }
-                (py::round((1.0 - STRENGTH * (1.0 - s)) * LEVELS) as f64 / LEVELS) as f32
+                let q = (py::round((1.0 - STRENGTH * (1.0 - s)) * LEVELS) as f64 / LEVELS) as f32;
+                cache.insert(key, q);
+                q
+            };
+            corner_ao[l] = val;
+            vert_sum[i] += f64::from(val);
+            vert_cnt[i] += 1;
+        }
+        let ao: Vec<f32> = vert_sum
+            .iter()
+            .zip(&vert_cnt)
+            .enumerate()
+            .map(|(i, (&sum, &cnt))| {
+                if cnt > 0 {
+                    (py::round((sum / f64::from(cnt)) * LEVELS) as f64 / LEVELS) as f32
+                } else if let Some(c) = card.as_ref().map(|c| c[i] as f64).filter(|&c| c > 0.0) {
+                    c as f32
+                } else {
+                    1.0
+                }
             })
             .collect();
-        o.edit(|p| p.mesh.ao = Some(ao));
+        o.edit(|p| {
+            p.mesh.corner_ao = Some(corner_ao);
+            p.mesh.ao = Some(ao);
+        });
     }
 }
 

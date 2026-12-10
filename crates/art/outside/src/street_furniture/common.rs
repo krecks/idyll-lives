@@ -15,7 +15,7 @@ use artkit::{fsweep, palette};
 // differ from model to model (a red gloss post box, a cast-iron lamp, a stone fountain), so each model has a palette
 // of its own: `own`.
 palette! { SF:
-    iron = ("#2B302E", metal),        // cast iron: posts, frames, the lamp's lantern frame
+    iron = ("#2B302E", iron),        // cast iron: posts, frames, the lamp's lantern frame
     stone = ("#C9C2B4", matte),       // pale stone
     granite = ("#8E8C88", matte),     // plinths and slabs
     water = ("#6FA8C0", gloss),       // standing water: opaque, as the old parts'

@@ -6,9 +6,9 @@ Study until checked in play.
 
 Each is built where the game places it (`F`, game axes; `common::place`, which settles it without centring, and `centre` on its `Model`),
 so the baby, the sleepers and the sitters land where the game puts them: the crib's mattress at 0.56 m
-(`BEDS.crib`), the kids' bed's at 0.44 (`BEDS.kidsBed`), the car bed's at the default 0.5, the rocking horse's
-saddle at 0.56 (`SEATS.rockingHorse`), the desk chair's seat at 0.365 (`SEATS.kidsDesk`), the kids' chair's at 0.31
-and the bean bag's at 0.24 (content `seat`), the kids' table's top at 0.5 (`TOPS`).
+(furniture.json `beds.crib`), the kids' bed's at 0.44 (`beds.kidsBed`), the car bed's at the default 0.5, the rocking horse's
+saddle at 0.56 (`seats.rockingHorse`), the desk chair's seat at 0.365 (`seats.kidsDesk`), the kids' chair's at 0.31
+and the bean bag's at 0.24 (content `seat`), the kids' table's top at 0.5 (content `surface`).
 
 Flat things on a slope (the tent's door and flap, the flags, the chalk drawing, the painting, the picture books)
 are `slab`s: an outline on a face's frame (`plane`, `board`), a few millimetres thick.
@@ -23,7 +23,7 @@ creases move its vertices up and down only (`rumple`): `jitter` sideways moved i
 ## KD1: the crib, the beds and the high chair
 
 - **Crib** (2 × 1): an oblong cot, a 1.18 × 0.58 m mattress (a 60 × 120 cot's) running across the left of its tiles,
-  its back on the wall's face, and a 0.62 m changing chest on the right (2026-10-21, review M-kids-01: the cot was
+  its back on the wall's face, and a 0.62 m changing chest on the right (2026-10-21: the cot was
   0.80 m square). The baby lies along it (`beds.crib` `across`) at slot 0, its head to the left, the blanket folded
   at its feet; the carers reach in over the front rail, 0.25 m from the baby (`characters::actions::CUDDLE` `rail`). Two moving
   parts: the front rail (`side_down`, slides down 25 cm for feed, change and cuddle, `uses`) and the mobile over
@@ -33,14 +33,14 @@ creases move its vertices up and down only (`rumple`): `jitter` sideways moved i
   clear of the arms of a grown-up lifting the baby out over the front rail.
 - **Kids' bed** and **race car bed** (1 × 2): as the bedroom's beds (`crates/art/rooms/src/bedroom`; both the kit's `duvet!`, `duvet_flap!`, `turn_down!`), the duvet's top third folds back
   toward the foot while a resident sleeps or naps (`turn_down`), gathered to a fifth of its length half way over so
-  it rolls as cloth (2026-10-21). Both are in `BLANKET_BEDS`, so the game lays its
+  it rolls as cloth (2026-10-21). Both are in `blanket_beds()`, so the game lays its
   quilt over the sleeper. The car's body, wheels and spoiler are
   still.
-- **High chair**: its legs splay to 0.54 m each way at the floor, so it can't tip (2026-10-21, review M-kids-04:
+- **High chair**: its legs splay to 0.54 m each way at the floor, so it can't tip (until 2026-10-21:
   0.44 × 0.47 m); the seat stays at 0.61 m. Babies sit in it (*Sit in the high chair*, `sit`, put in by
   a carer). Its tray is a part of its own: `tray_out` slides it 16 cm forward along the arms in 0.5 s as the baby is
   put in, holds it there 1 s and slides it back in front of them; it slides out again for 1.2 s as they are taken
-  out (`out`) (2026-10-26, review I-kids-01). Its mat is a plain satin (`tray_mat`, the cushions' blue), not the
+  out (`out`) (2026-10-26). Its mat is a plain satin (`tray_mat`, the cushions' blue), not the
   cushions' fabric, so the tray is one draw: 3 in all (the body's plain and fabric, the tray).
 
 ## KD2: the toys
@@ -57,7 +57,7 @@ creases move its vertices up and down only (`rumple`): `jitter` sideways moved i
 | Giant teddy bear | `squish`: the bear squashes 10 % and bulges 6 % | `uses.hug` |
 | Kids' bean bag | `squash`: the bag flattens 15 % | `uses.flop` |
 
-The train table is 1.24 m long, centred on its 2 × 1 tiles (2026-10-21, review M-kids-02: it filled them, 1.8 m), the
+The train table is 1.24 m long, centred on its 2 × 1 tiles (2026-10-21: it filled them, 1.8 m), the
 town at its left. Its track is a circle (the old part's is an oval), so the train can `spin` round its middle.
 
 ## KD3: the kids' study and art
@@ -116,7 +116,7 @@ fifth of them.
 
 ```
 cargo art kids            # the twenty .glb, the pack, check-glb
-cargo art kids --preview  # previews/kids/<id>.png, <id>@<clip>.png
+cargo art kids --preview  # tools/art/previews/kids/<id>.png, <id>@<clip>.png
 ```
 
 ## The soft forms pass (2026-11-13)

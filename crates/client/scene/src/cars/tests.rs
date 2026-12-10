@@ -1390,3 +1390,34 @@ fn the_towns_cars_and_garages_are_the_streets() {
         );
     }
 }
+
+#[test]
+fn left_and_right_sides_are_mirrored_across_all_cars() {
+    for body in &CARS {
+        let m = mesh(|p| paint_car(p, body, "#808080", false, true, 1));
+        let pts: Vec<[f64; 3]> = m
+            .positions
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|&p| [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])])
+            .collect();
+        let min_y = if body.bed.is_some() {
+            body.cabin[4] + 0.02
+        } else {
+            f64::NEG_INFINITY
+        };
+        for &[x, y, z] in &pts {
+            if y < min_y {
+                continue;
+            }
+            assert!(
+                pts.iter().any(|&[ox, oy, oz]| (ox + x).abs() < 1e-3
+                    && (oy - y).abs() < 1e-3
+                    && (oz - z).abs() < 1e-3),
+                "{}: unmatched asymmetric vertex near ({x:.3}, {y:.3}, {z:.3})",
+                body.id,
+            );
+        }
+    }
+}

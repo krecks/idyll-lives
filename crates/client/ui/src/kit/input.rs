@@ -86,8 +86,8 @@ impl Ui {
                 }
             }
             Pointer::Move => {
-                if let Some((id, from, scroll)) = self.bar_drag {
-                    self.drag_bar(id, at[1] - from, scroll);
+                if let Some((id, axis, from, scroll)) = self.bar_drag {
+                    self.drag_bar(id, axis, at[axis] - from, scroll);
                     return true;
                 }
                 if let Some(press) = &mut self.press {
@@ -218,84 +218,128 @@ impl Ui {
         }
     }
 
-    /// The scroll area under the point and its bar's rectangle, when it has one.
-    fn bar_at(&self, at: [f32; 2]) -> Option<(NodeId, [f32; 4], f32)> {
+    /// The scroll area under the point and its bar's rectangle + axis (1 vertical, 0 horizontal), when it has one.
+    fn bar_at(&self, at: [f32; 2]) -> Option<(NodeId, usize, [f32; 4], f32)> {
         let node = self.tree.hit(at[0], at[1], sense::WHEEL)?;
-        let overflow = self.tree.overflow(node)[1];
-        let bar = paint::bar(
-            self.tree.rect(node)?,
-            overflow,
-            self.tree.element(node).scroll[1],
-        )?;
-        Some((node, bar, overflow))
+        let rect = self.tree.rect(node)?;
+        let overflow = self.tree.overflow(node);
+        let scroll = self.tree.element(node).scroll;
+        if let Some(bar) = paint::bar(rect, overflow[1], scroll[1]) {
+            return Some((node, 1, bar, overflow[1]));
+        }
+        paint::bar_x(rect, overflow[0], scroll[0]).map(|bar| (node, 0, bar, overflow[0]))
     }
 
     fn grab_bar(&mut self, at: [f32; 2]) -> bool {
-        let Some((node, bar, _)) = self.bar_at(at) else {
+        let Some((node, axis, bar, _)) = self.bar_at(at) else {
             return false;
         };
         // (A little wider than it is drawn, to be easy to take.)
-        let grip = [bar[0] - 4.0, bar[1], bar[2] + 8.0, bar[3]];
+        let grip = if axis == 1 {
+            [bar[0] - 4.0, bar[1], bar[2] + 8.0, bar[3]]
+        } else {
+            [bar[0], bar[1] - 4.0, bar[2], bar[3] + 8.0]
+        };
         if !inside(grip, at[0], at[1]) {
             return false;
         }
         let element = self.tree.element(node);
-        self.bar_drag = Some((element.id, at[1], element.scroll[1]));
+        self.bar_drag = Some((element.id, axis, at[axis], element.scroll[axis]));
         true
     }
 
     /// The held bar moved `by` pixels from where it was taken at scroll `from`.
-    fn drag_bar(&mut self, id: Id, by: f32, from: f32) {
+    fn drag_bar(&mut self, id: Id, axis: usize, by: f32, from: f32) {
         let Some(node) = self.kept.get(&id).map(|k| k.node) else {
             return;
         };
-        let (Some(rect), overflow) = (self.tree.rect(node), self.tree.overflow(node)[1]) else {
+        let (Some(rect), overflow) = (self.tree.rect(node), self.tree.overflow(node)[axis]) else {
             return;
         };
-        let Some(bar) = paint::bar(rect, overflow, 0.0) else {
+        let bar = if axis == 1 {
+            paint::bar(rect, overflow, 0.0)
+        } else {
+            paint::bar_x(rect, overflow, 0.0)
+        };
+        let Some(bar) = bar else {
             return;
         };
-        let track = rect[3] - 2.0 * (bar[1] - rect[1]) - bar[3];
+        let track = if axis == 1 {
+            rect[3] - 2.0 * (bar[1] - rect[1]) - bar[3]
+        } else {
+            rect[2] - 2.0 * (bar[0] - rect[0]) - bar[2]
+        };
         if track > 0.0 {
-            self.scroll_to(node, from + by * overflow / track);
+            self.scroll_to_axis(node, axis, from + by * overflow / track);
         }
     }
 
-    /// The scroll area `node` scrolled to `y` (kept inside its limits). Whether it moved.
-    pub(crate) fn scroll_to(&mut self, node: NodeId, y: f32) -> bool {
-        let limit = self.tree.overflow(node)[1];
-        let y = y.clamp(0.0, limit);
+    /// The scroll area `node` scrolled along `axis` (0 horizontal, 1 vertical) to `to`. Whether it moved.
+    pub(crate) fn scroll_to_axis(&mut self, node: NodeId, axis: usize, to: f32) -> bool {
+        let limit = self.tree.overflow(node)[axis];
+        let to = to.clamp(0.0, limit);
         let element = self.tree.element_mut(node);
-        if element.scroll[1] == y {
+        if element.scroll[axis] == to {
             return false;
         }
-        element.scroll[1] = y;
+        element.scroll[axis] = to;
         let id = element.id;
         let now = self.now;
         self.scrolled.retain(|(at, _)| *at != id);
         self.scrolled.push((id, now));
         self.replace = true;
         // (A virtual list builds other rows for another place.)
-        if self.kept.get(&id).is_some_and(|k| k.rows) {
+        if axis == 1 && self.kept.get(&id).is_some_and(|k| k.rows) {
             self.touch(Some(id));
         }
         true
     }
 
+    /// The scroll area `node` scrolled to `y` (kept inside its limits). Whether it moved.
+    pub(crate) fn scroll_to(&mut self, node: NodeId, y: f32) -> bool {
+        self.scroll_to_axis(node, 1, y)
+    }
+
     /// A wheel event at (`x`, `y`) CSS pixels: `dy` in the units of `mode` (`WheelEvent.deltaMode`). Whether the
     /// interface took it.
     pub fn wheel(&mut self, x: f32, y: f32, dy: f32, mode: u8) -> bool {
-        let at = [x / self.scale, y / self.scale];
+        self.wheel_xy(x, y, 0.0, dy, mode)
+    }
+
+    /// A two-axis wheel event at (`x`, `y`) CSS pixels (`dx`, `dy` in `mode` units). Horizontal-only scroll areas
+    /// accept vertical wheel deltas too so standard mice can scroll them.
+    pub fn wheel_xy(&mut self, x: f32, y: f32, dx: f32, dy: f32, mode: u8) -> bool {
+        let scale = self.scale;
+        let at = [x / scale, y / scale];
         let mut node = self.tree.hit(at[0], at[1], sense::WHEEL);
         let on_area = node.is_some();
         while let Some(area) = node {
-            let step = match mode {
-                0 => dy / self.scale,
-                1 => dy * LINE,
-                _ => dy * self.tree.rect(area).map_or(0.0, |r| r[3]),
+            let rect = self.tree.rect(area);
+            let step = |delta: f32, span: f32| match mode {
+                0 => delta / scale,
+                1 => delta * LINE,
+                _ => delta * span,
             };
-            let from = self.tree.element(area).scroll[1];
-            if self.scroll_to(area, from + step) {
+            let overflow = self.tree.overflow(area);
+            let mut moved = false;
+            if overflow[0] > 0.0 && overflow[1] <= 0.0 {
+                let delta = if dx.abs() > dy.abs() { dx } else { dy };
+                let from = self.tree.element(area).scroll[0];
+                moved =
+                    self.scroll_to_axis(area, 0, from + step(delta, rect.map_or(0.0, |r| r[2])));
+            } else {
+                if dy != 0.0 {
+                    let from = self.tree.element(area).scroll[1];
+                    moved |=
+                        self.scroll_to_axis(area, 1, from + step(dy, rect.map_or(0.0, |r| r[3])));
+                }
+                if dx != 0.0 && overflow[0] > 0.0 {
+                    let from = self.tree.element(area).scroll[0];
+                    moved |=
+                        self.scroll_to_axis(area, 0, from + step(dx, rect.map_or(0.0, |r| r[2])));
+                }
+            }
+            if moved {
                 break;
             }
             // (At its end: the area round it scrolls on.)
@@ -307,18 +351,20 @@ impl Ui {
 
     /// Scroll areas brought back inside their limits after a layout (their content shrank). Whether one moved.
     pub(crate) fn clamp_scrolls(&mut self) -> bool {
-        let over: Vec<(NodeId, f32)> = self
+        let over: Vec<(NodeId, [f32; 2])> = self
             .tree
             .placed()
-            .filter(|(_, e)| e.scroll[1] > 0.0)
-            .map(|(p, _)| (p.node, self.tree.overflow(p.node)[1]))
+            .filter(|(_, e)| e.scroll[0] > 0.0 || e.scroll[1] > 0.0)
+            .map(|(p, _)| (p.node, self.tree.overflow(p.node)))
             .collect();
         let mut moved = false;
         for (node, limit) in over {
             let element = self.tree.element_mut(node);
-            if element.scroll[1] > limit {
-                element.scroll[1] = limit;
-                moved = true;
+            for axis in [0, 1] {
+                if element.scroll[axis] > limit[axis] {
+                    element.scroll[axis] = limit[axis];
+                    moved = true;
+                }
             }
         }
         moved
@@ -338,20 +384,26 @@ impl Ui {
             let (Some(target), Some(window)) = (self.tree.rect(node), self.tree.rect(at)) else {
                 continue;
             };
-            let scroll = self.tree.element(at).scroll[1];
-            let (top, bottom) = (
-                target[1] - window[1],
-                target[1] + target[3] - window[1] - window[3],
-            );
-            let by = if top < 0.0 {
-                top
-            } else if bottom > 0.0 {
-                bottom.min(top)
-            } else {
-                0.0
-            };
-            if by != 0.0 && self.scroll_to(at, scroll + by) {
-                self.tree.place(self.now);
+            let overflow = self.tree.overflow(at);
+            for axis in [0, 1] {
+                if overflow[axis] <= 0.0 {
+                    continue;
+                }
+                let scroll = self.tree.element(at).scroll[axis];
+                let (start, end) = (
+                    target[axis] - window[axis],
+                    target[axis] + target[axis + 2] - window[axis] - window[axis + 2],
+                );
+                let by = if start < 0.0 {
+                    start
+                } else if end > 0.0 {
+                    end.min(start)
+                } else {
+                    0.0
+                };
+                if by != 0.0 && self.scroll_to_axis(at, axis, scroll + by) {
+                    self.tree.place(self.now);
+                }
             }
         }
     }

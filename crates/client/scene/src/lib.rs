@@ -60,4 +60,5 @@ pub mod town_camera;
 pub mod town_view;
 pub mod tune;
 pub mod water_flow;
+pub mod world_fx;
 pub mod zones;

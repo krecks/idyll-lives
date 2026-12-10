@@ -27,13 +27,13 @@ palette! { M:
     pouf_top = ("#F3E7CF", fabric),
     sage = ("#B9C7A8", fabric),
     heater = ("#5A2A24", satin),      // under the quilt
-    porcelain = ("#F2F2F0", gloss),
+    porcelain = ("#F2F2F0", ceramic),
     mandarin = ("#F28C28", gloss),
     biscuit = ("#E8C27A", satin),
     locker = ("#EEF2F0", satin),      // the delivery locker's cabinet
     door = ("#CFE7DC", satin),        // its doors
     accent = ("#F28C28", satin),      // its roof band; the plate's grips
-    steel = ("#8A9096", metal),
+    steel = ("#8A9096", brushed),
     bezel = ("#2B3440", satin),
     screen = ("#2E7DB8", gloss),
     screen_light = ("#3C8DBF", gloss),

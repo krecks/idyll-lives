@@ -180,3 +180,27 @@ fn a_sold_highest_id_is_not_reused_after_a_reload() {
     let c = buy(&mut loaded, "chair", 6, 2);
     assert!(c > b, "the sold chair's id stays retired ({c} after {b})");
 }
+
+#[test]
+fn ids_run_out_instead_of_wrapping_round() {
+    let mut w = world();
+    buy(&mut w, "chair", 2, 2);
+    let mut save: Value = serde_json::from_str(&w.save_json()).unwrap();
+    save["nextObjectId"] = (u32::MAX - 1).into();
+    let mut loaded = World::from_save_json(CONTENT, &save.to_string()).unwrap();
+    let funds = loaded.households[0].funds;
+    assert_eq!(
+        buy(&mut loaded, "chair", 4, 2),
+        u32::MAX - 1,
+        "the last id is handed out"
+    );
+    let count = loaded.objects.len();
+    let funds_after = loaded.households[0].funds;
+    assert!(funds_after < funds, "that one was paid for");
+    assert!(
+        common::try_buy(&mut loaded, "chair", 6, 2, 0).is_err(),
+        "no id is reused for the next one"
+    );
+    assert_eq!(loaded.objects.len(), count, "nothing placed");
+    assert_eq!(loaded.households[0].funds, funds_after, "nothing charged");
+}

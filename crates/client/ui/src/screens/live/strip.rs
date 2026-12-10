@@ -96,7 +96,7 @@ pub(super) fn strip(b: &mut Build, h: &mut Hud, v: &View) {
         } else {
             "strip"
         });
-    let r = b.with(section, |b| {
+    let r = b.scroll_x(section, |b| {
         if !g.people.occupied() {
             let r = card(b, "empty", false, false, 230.0, |b| {
                 b.with(
@@ -165,73 +165,94 @@ pub(super) fn strip(b: &mut Build, h: &mut Hud, v: &View) {
                 s.name
             );
             let place = where_(v, s, home);
-            let mut main = None;
-            card(b, ("sim", id as i64), active, away, 200.0, |b| {
-                let r = b.with(
-                    El::row()
-                        .key("main")
-                        .gap(10.0)
-                        .access(Kind::Button, &s.name)
-                        .class("main")
-                        .tip(&title)
-                        .sense(sense::CLICK | sense::HOVER | sense::FOCUS),
-                    |b| {
-                        face(b, v, s.id, &s.name, Some(need_ink(s.mood)), 38.0);
-                        b.with(El::column().min_w(0.0).max_w(150.0), |b| {
-                            b.add(
-                                El::text(
-                                    &s.name,
-                                    Style {
-                                        line: 1.25,
-                                        ..Style::new(13.0, 650)
-                                    },
-                                    TEXT_STRONG,
-                                )
-                                .cut()
-                                .access(Kind::Box, &s.name)
-                                .class("name"),
-                            );
-                            b.add(
-                                El::text(
-                                    &now,
-                                    Style {
-                                        line: 1.25,
-                                        ..Style::new(11.5, 400)
-                                    },
-                                    TEXT,
-                                )
-                                .cut()
-                                .access(Kind::Box, &now)
-                                .class("doing"),
-                            );
-                            b.add(
-                                El::text(
-                                    &place,
-                                    Style {
-                                        line: 1.25,
-                                        ..Style::new(11.5, 400)
-                                    },
-                                    TEXT_MUTED,
-                                )
-                                .cut()
-                                .access(Kind::Box, &place)
-                                .class("where"),
-                            );
-                        });
-                        if let Some((label, icon)) = need {
-                            b.with(
-                                El::new()
-                                    .size(24.0, 24.0)
-                                    .fixed()
-                                    .center()
-                                    .bg(faded(BAD, 0.14), 12.0)
-                                    .tip(&format!("{label} is low"))
-                                    .sense(sense::HOVER),
-                                |b| b.icon(icon, 14.0, BAD),
-                            );
-                        }
-                    },
-                );
+            if let Some(r) = card(b, ("sim", id as i64), active, away, 200.0, |b| {
+                let mut main = None;
+                let show_follow = away && s.away_until.is_none() && g.people.follow != Some(id);
+                b.with(El::row().gap(4.0).align(AlignItems::CENTER), |b| {
+                    let r = b.with(
+                        El::row()
+                            .key("main")
+                            .gap(10.0)
+                            .grow()
+                            .min_w(0.0)
+                            .access(Kind::Button, &s.name)
+                            .class("main")
+                            .tip(&title)
+                            .sense(sense::CLICK | sense::HOVER | sense::FOCUS),
+                        |b| {
+                            face(b, v, s.id, &s.name, Some(need_ink(s.mood)), 38.0);
+                            b.with(El::column().min_w(0.0).grow(), |b| {
+                                b.add(
+                                    El::text(
+                                        &s.name,
+                                        Style {
+                                            line: 1.25,
+                                            ..Style::new(13.0, 650)
+                                        },
+                                        TEXT_STRONG,
+                                    )
+                                    .cut()
+                                    .access(Kind::Box, &s.name)
+                                    .class("name"),
+                                );
+                                b.add(
+                                    El::text(
+                                        &now,
+                                        Style {
+                                            line: 1.25,
+                                            ..Style::new(11.5, 400)
+                                        },
+                                        TEXT,
+                                    )
+                                    .cut()
+                                    .access(Kind::Box, &now)
+                                    .class("doing"),
+                                );
+                                b.add(
+                                    El::text(
+                                        &place,
+                                        Style {
+                                            line: 1.25,
+                                            ..Style::new(11.5, 400)
+                                        },
+                                        TEXT_MUTED,
+                                    )
+                                    .cut()
+                                    .access(Kind::Box, &place)
+                                    .class("where"),
+                                );
+                            });
+                            if let Some((label, icon)) = need {
+                                b.with(
+                                    El::new()
+                                        .size(24.0, 24.0)
+                                        .fixed()
+                                        .center()
+                                        .bg(faded(BAD, 0.14), 12.0)
+                                        .tip(&format!("{label} is low"))
+                                        .sense(sense::HOVER),
+                                    |b| b.icon(icon, 14.0, BAD),
+                                );
+                            }
+                        },
+                    );
+                    main = Some(r);
+                    if show_follow
+                        && super::tool(
+                            b,
+                            "icon.ui.follow",
+                            "Follow",
+                            &format!("Follow {}", s.name),
+                            false,
+                            None,
+                            false,
+                            26.0,
+                        )
+                        .clicked
+                    {
+                        h.act(move |p| p.follow(Some(id)));
+                    }
+                });
                 timeline(b, h, v, s, 5.0, false);
                 if let Some(a) = action.filter(|a| a.active) {
                     b.with(
@@ -254,21 +275,8 @@ pub(super) fn strip(b: &mut Build, h: &mut Hud, v: &View) {
                         },
                     );
                 }
-                if away && s.away_until.is_none() && g.people.follow != Some(id) {
-                    let r = b.button(
-                        crate::kit::Button::new("Follow")
-                            .with_icon(b.ui.drawings.named("icon.ui.follow"))
-                            .tone(crate::kit::Tone::Ghost)
-                            .tip(&format!("Follow {}", s.name))
-                            .class("go"),
-                    );
-                    if r.clicked {
-                        h.act(move |p| p.follow(Some(id)));
-                    }
-                }
-                main = Some(r);
-            });
-            if let Some(r) = main {
+                main
+            }) {
                 if r.double {
                     h.act(move |p| p.follow(Some(id)));
                 } else if r.clicked {
@@ -338,8 +346,8 @@ fn card<R: Default>(
             .key(key)
             .gap(6.0)
             .pad_ltrb(8.0, 8.0, 10.0, 8.0)
-            .min_w(50.0)
-            // `flex: 0 1 200px` (230 the empty home's): every card one width, giving it up when short of room.
+            .min_w(168.0)
+            // `flex: 0 1 200px` (230 the empty home's): cards stay readable and scroll horizontally when many.
             .style(|st| st.flex_basis = Dimension::length(basis))
             .look(look)
             .opacity(if away { 0.82 } else { 1.0 })

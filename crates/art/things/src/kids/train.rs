@@ -14,7 +14,7 @@ use artkit::{fbox, fcone, fcyl, fextrude, fsphere, fsweep, revolve, torus};
 const RING_X: f64 = 0.26;
 const RING_Z: f64 = 0.02;
 const RING_R: f64 = 0.28;
-/// The table's length: a train table is 0.9-1.3 m (review M-kids-02: it was 1.8).
+/// The table's length: a train table is 0.9-1.3 m (it was 1.8).
 const TRAIN_W: f64 = 1.24;
 const TABLE_TOP: f64 = 0.44;
 

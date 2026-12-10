@@ -175,12 +175,14 @@
             "charity"
           ],
           "cost": 8,
-          "feeling": "kind.warmHeart"
+          "feeling": "kind.warmHeart",
+          "sound": "none"
         }
       ]
     },
     {
       "id": "kind.knittingRocker",
+      "how": { "tinker": "lap" },
       "name": "Gift-knitting rocker",
       "model": "model.kind.knittingRocker",
       "footprint": [
@@ -215,7 +217,8 @@
           },
           "skill": "dexterity",
           "feeling": "kind.handmadeGift",
-          "feelingMinSkill": 3
+          "feelingMinSkill": 3,
+          "sound": "cushion"
         },
         {
           "id": "rock",
@@ -230,7 +233,8 @@
           "tags": [
             "lounge",
             "cozy"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     },
@@ -314,7 +318,8 @@
           "skills": {
             "perception": 0.05
           },
-          "feeling": "kind.warmHeart"
+          "feeling": "kind.warmHeart",
+          "sound": "lidThud"
         },
         {
           "id": "watchBirds",
@@ -334,7 +339,8 @@
           ],
           "skills": {
             "perception": 0.08
-          }
+          },
+          "sound": "none"
         }
       ]
     },
@@ -368,7 +374,8 @@
             "lounge",
             "cozy"
           ],
-          "feeling": "kind.cozyTogether"
+          "feeling": "kind.cozyTogether",
+          "sound": "cushion"
         },
         {
           "id": "quiltNap",
@@ -386,7 +393,8 @@
             "rest",
             "nap",
             "cozy"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     }

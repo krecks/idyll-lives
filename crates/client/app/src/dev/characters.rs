@@ -7,7 +7,7 @@
 //! `closeup`, `build`, `cols`, `gap`, `hairColor`, `alpha`, `beta`, `radius`, `y`, `camera=game|near`, `ground=0`, `hd=1`,
 //! `skin`, `fov`, `manual` (the page stands after its first second: `__dev.advance(s)` steps it).
 //! `labels=0` leaves out the names (`labels.rs`: on each neck in a close-up, else at the feet).
-//! Not here: `renderer=webgl`, `look=classic`, the visemes sheet.
+//! Not here: `look=classic`, the visemes sheet.
 
 use super::query::Query;
 use client_base::household_types::{Appearance, FACE_CHANNELS, HAIR_STYLES, HairStyle};

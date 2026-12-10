@@ -486,3 +486,44 @@ fn an_activity_dragged_from_the_palette_is_added_where_it_is_dropped() {
         .expect("a block of the dragged activity");
     assert_eq!((created.days, created.start), (32.0, 600.0));
 }
+
+#[test]
+fn closing_with_overlapping_blocks_warns_before_discarding() {
+    let mut page = Page::new();
+    page.focus("Work out, Mon 06:30, 45 min");
+    for _ in 0..64 {
+        page.key("ArrowDown");
+    }
+    page.step(50.0);
+    // Attempting to close asks before discarding overlapping edits.
+    page.click("Close");
+    assert!(page.planner.open, "planner stays open on conflict");
+    page.node("Discard & close");
+    page.click("Keep editing");
+    assert!(page.planner.open);
+    page.click("Close");
+    page.click("Discard & close");
+    assert!(!page.planner.open);
+    assert!(page.sent().is_none());
+}
+
+#[test]
+fn copy_from_copies_another_residents_schedule() {
+    let mut page = Page::new();
+    page.click("Copy schedule from");
+    let ben_opt = page
+        .nodes()
+        .into_iter()
+        .find(|n| n.name == "Ben" && n.attrs.iter().any(|(k, v)| *k == "role" && v == "option"))
+        .expect("Ben option in copy menu");
+    let [x, y, w, h] = ben_opt.rect;
+    page.ui.pointer(Pointer::Move, x + w / 2.0, y + h / 2.0, -1);
+    page.ui.pointer(Pointer::Down, x + w / 2.0, y + h / 2.0, 0);
+    page.ui.pointer(Pointer::Up, x + w / 2.0, y + h / 2.0, 0);
+    page.step(50.0);
+    page.click("Replace");
+    page.step(400.0);
+    let sent = page.sent().expect("copied schedule sent");
+    let bens_len = page.sims[1].plan.as_ref().unwrap().routines.len();
+    assert_eq!(sent.len(), bens_len);
+}

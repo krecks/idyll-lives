@@ -62,7 +62,8 @@
           "pose": "sit",
           "autonomous": true,
           "effects": { "comfort": 0.55, "fun": 0.05 },
-          "tags": ["rest", "lounge", "cozy"]
+          "tags": ["rest", "lounge", "cozy"],
+          "sound": "cushion"
         },
         {
           "id": "snooze",
@@ -72,7 +73,8 @@
           "pose": "sit",
           "autonomous": true,
           "effects": { "energy": 0.12, "comfort": 0.13 },
-          "tags": ["rest", "nap"]
+          "tags": ["rest", "nap"],
+          "sound": "cushion"
         }
       ]
     },
@@ -95,7 +97,8 @@
           "pose": "stand",
           "autonomous": true,
           "effects": { "hunger": 0.25, "comfort": 0.05 },
-          "tags": ["food", "cozy"]
+          "tags": ["food", "cozy"],
+          "sound": "drawer"
         }
       ]
     },
@@ -118,7 +121,8 @@
           "autonomous": true,
           "effects": { "hygiene": 0.35 },
           "tags": ["hygiene", "cozy"],
-          "feeling": "slob.freshEnough"
+          "feeling": "slob.freshEnough",
+          "sound": "none"
         }
       ]
     },
@@ -164,7 +168,7 @@
     },
     {
       "id": "slob.gamingRecliner",
-      "how": { "drink": "can" },
+      "how": { "drink": "can", "play": "lap" },
       "name": "Command-couch gaming recliner",
       "model": "model.slob.gamingRecliner",
       "seat": { "height": 0.45, "forward": -0.02, "legs": "out", "recline": 22 },
@@ -196,7 +200,8 @@
           "pose": "sit",
           "autonomous": true,
           "effects": { "hunger": 0.12, "fun": 0.03 },
-          "tags": ["food", "cozy"]
+          "tags": ["food", "cozy"],
+          "sound": "woodLatch"
         }
       ]
     }

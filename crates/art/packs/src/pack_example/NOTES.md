@@ -38,9 +38,9 @@ The old part's step was buried in the tub's surround; there is none.
 | `model.whirlpoolTub` | 1.86 × 0.93 × 1.86 m | 7,352 (was 7,104) | 7,352 | Tub, Surround, Headrests |
 
 `check-glb`: 2 models, 0 failed; the two 4-draw warnings above. Khronos validator: 0 errors, 0 warnings each.
-Clips bench at rest, open and mid-loop on WebGPU and WebGL, coloured. In play (`wants-asking`, WebGPU): the stove in
+Clips bench at rest, open and mid-loop on WebGPU, coloured. In play (`wants-asking`, WebGPU): the stove in
 the living room cooked on (door down, then shut, flame on throughout); the tub in the yard soaked in (water up,
-bubbles, the resident sitting in the water). At night (`office-night`, WebGL): the stove in all four facings and
+bubbles, the resident sitting in the water). At night (`office-night`): the stove in all four facings and
 the tub in the yard.
 
 ## Detail pass (2026-10-22)
@@ -70,7 +70,7 @@ cargo art pack_example --preview  # tools/art/previews/pack_example/<id>.png, <i
 
 The game had no place for the cook's pan on the stove, so it stood at 0.9 m in the grates at the front edge, off the
 lit burner. It goes on the lit front middle burner's grate now, (0, 0) at 0.963, and the bowl the cook brought on the
-cold front right one, (0.5, 0.03) (`STATION_SPOTS`, `SET_DOWN_SPOTS`). The frying pan with the omelette on the back
+cold front right one, (0.5, 0.03) (`station_spots`, `set_down_spots` in `crates/client/scene/src/characters/actions.rs`). The frying pan with the omelette on the back
 right burner turned its handle out to the right along the back row: it reached across that front right burner. (No
 content `surface`: a stove's hob isn't a top things are put on, as the other cookers have none.)
 

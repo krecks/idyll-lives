@@ -14,7 +14,7 @@ nightstand's padded top at about 0.45, the recliner's seat top at 0.45 in the mi
 | `beanbag` | the whole bag (body, back, dimple, seam), origin on the floor at its back: `squash` settles it to 86 % high, 4 % wider and deeper, spreading forward and to the sides, its back staying on the wall's face (0.5 s) | `flop`, `snooze` |
 | `snackNightstand` | the top side drawer full of chip bags and a cookie: `drawer_open` slides it 16 cm out to the right (0.6 s) | `midnightSnack` |
 | `spritzStation` | the trigger spray bottle, hinged on its foot: `spritz` tips it 35° to the front (0.4 s). The round mirror hangs on a purple back board rising from the top and the green towel on a chrome bar under the top's front, so neither hangs on the air free of a wall (2026-10-21). | `spritz` |
-| `arcadeCabinet` | the joystick, its origin in the deck: `joystick` waggles it 18° each way, side to side, in 0.6 s (a loop). The marquee glows at night (`glow`) and the screen while it is played (`screen`; 2026-10-21, M-packs-07). | `chaseHighScore`, `quickRound` (`loops`) |
+| `arcadeCabinet` | the joystick, its origin in the deck: `joystick` waggles it 18° each way, side to side, in 0.6 s (a loop). The marquee glows at night (`glow`) and the screen while it is played (`screen`; 2026-10-21). | `chaseHighScore`, `quickRound` (`loops`) |
 | `gamingRecliner` | the tall back with its stripe and headrest and the seat with the footrest, one part hinged at the seat's back: `recline` tilts it 12° back as it rides 14 cm forward (1 s), a wall-hugger, its headrest staying off the wall; the cup holder with a soda on the right armrest: `cup_out` swings it 110° out (0.6 s) | `marathon`; `armrestSoda` |
 
 The arcade's joystick is the loop the table asks for (E1). The recliner's back reclines and the sitter rides
@@ -42,11 +42,11 @@ the recliner's leatherette. The nightstand's top, the cabinet's side panels and 
 colour parts where they fit.
 
 `check-glb`: 6 models, 0 failed, no warnings. Khronos validator: 0 errors, 0 warnings each. Clips bench: every
-clip at rest and open on WebGPU and WebGL (the joystick mid-waggle). In play (`wants-asking`, WebGPU, in the yard):
+clip at rest and open on WebGPU (the joystick mid-waggle). In play (`wants-asking`, WebGPU, in the yard):
 the beanbag (flop, seated), the recliner (marathon, seated), the nightstand (midnightSnack, seated on it, the
 drawer out), the cart (nuke) and the arcade (chaseHighScore) used by a resident; the arcade cabinet at all four
 facings, the cart, nightstand and spritz station turned; the recliner, beanbag, cart and nightstand bought
-coloured; the same at night (`office-night`, WebGL).
+coloured; the same at night (`office-night`).
 
 ## Detail pass (2026-10-22)
 
@@ -73,7 +73,7 @@ Same keys, sizes, parts, clips and paint; draws the same or fewer.
 
 ```
 cargo art pack_slob            # the six .glb, the pack, check-glb
-cargo art pack_slob --preview  # previews/pack_slob/<id>.png, <id>@<clip>.png
+cargo art pack_slob --preview  # tools/art/previews/pack_slob/<id>.png, <id>@<clip>.png
 ```
 
 ## The soft forms pass (2026-11-13)

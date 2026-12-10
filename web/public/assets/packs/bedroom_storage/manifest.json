@@ -19,7 +19,7 @@
           "finish": "material.finish.gloss"
         },
         "cream": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "oak": {
           "finish": "material.finish.wood"
@@ -56,7 +56,7 @@
           "finish": "material.finish.matte"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "oak": {
           "finish": "material.finish.wood"
@@ -170,7 +170,7 @@
           "finish": "material.finish.wood"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "shade": {
           "finish": "material.finish.fabric",
@@ -211,7 +211,7 @@
           "finish": "material.finish.satin"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         }
       },
       "motions": {
@@ -465,7 +465,7 @@
           "finish": "material.finish.wood"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "oak": {
           "finish": "material.finish.wood"

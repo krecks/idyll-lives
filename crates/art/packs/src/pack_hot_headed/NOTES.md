@@ -6,16 +6,16 @@ entries in `packs/pack_hotHeaded/manifest.json`, an override pack listed in the 
 
 Each is built where the game places it (`F`, game axes; `settle!(centre = false)` and `.centre(..)` on its `Model`).
 Seats stay where the renderer puts residents: the drum throne's top at 0.47 (default seat), the zafu pressed to 0.17, sat on cross-legged
-(`furniture.json` `hotHeaded.coolDownCushion`, a seat under 0.2 m: the floor clips), the plunge's bather at 0.35 in the middle of its tub (`SEATS`), the desk chair
+(`furniture.json` `hotHeaded.coolDownCushion`, a seat under 0.2 m: the floor clips), the plunge's bather at 0.1 on its tub's floor (`furniture.json` `seats`), the desk chair
 at 0.45 in the middle of its tile.
 
 | Model | Moving part and clip | Played by |
 |---|---|---|
 | `heavyBag` | the bag, straps, logo, chains and swivel, origin on the swivel under the boom: `swing` rocks it 8° back and forth (1.4 s, a loop) | `pound` (loop) |
-| `smashBin` | the crate's board lid, hinged on its back top edge: `lid_open` flips it up 80° (0.6 s), held open while plates are thrown in, shut when the use ends (2026-10-21: `hold` 1 s, every plate landing on the shut lid: I-packs-20) | `smash` |
+| `smashBin` | the crate's board lid, hinged on its back top edge: `lid_open` flips it up 80° (0.6 s), held open while plates are thrown in, shut when the use ends (2026-10-21: `hold` 1 s, every plate landing on the shut lid) | `smash` |
 | `thunderDrums` | the crash and the ride, each on its stand's tip: `cymbals` rocks them (9° and −6°, 0.8 s, a loop) | `drum` (loop) |
-| `coolDownCushion` | the zafu, origin on its underside: `sink_in` presses it from 0.18 to the 0.17 seat (0.6 s). A real zafu's size, 0.38 across and 10 cm high on the 8 cm zabuton (2026-10-21: a 0.45 m pouf, M-packs-12) | `countToTen`, `breathe` |
-| `grudgeJournal` | the drawer under the desk top, facing the writer: `drawer_open` slides it 17 cm out towards them (0.6 s). The top is at 0.745 (2026-10-21: 0.76, the journal on it at 0.77; M-packs-08) | `writeItOut` |
+| `coolDownCushion` | the zafu, origin on its underside: `sink_in` presses it from 0.18 to the 0.17 seat (0.6 s). A real zafu's size, 0.38 across and 10 cm high on the 8 cm zabuton (2026-10-21: a 0.45 m pouf) | `countToTen`, `breathe` |
+| `grudgeJournal` | the drawer under the desk top, facing the writer: `drawer_open` slides it 17 cm out towards them (0.6 s). The top is at 0.745 (2026-10-21: 0.76, the journal on it at 0.77) | `writeItOut` |
 | `coldPlunge` | the slatted cover, origin at its roller housing on the back rim: `cover_off` rolls it back into the housing (0.9 s) | `plunge` |
 
 Where the plan's table says "Loop (E1) … Until then U / static" (the bag, the drums), the loop itself is built.
@@ -49,11 +49,11 @@ The desk's lamp is a little lower than the old part's (1.02 m against 1.11 m), t
 than 2 %.
 
 `check-glb`: 6 models, 0 failed, no warnings (the crate's slats are unbevelled to keep it under 4,000 triangles).
-Khronos validator: 0 errors, 0 warnings each. Clips bench: every clip at rest and open on WebGPU and WebGL (the bag
+Khronos validator: 0 errors, 0 warnings each. Clips bench: every clip at rest and open on WebGPU (the bag
 from the side, the drawer from behind). In play (`wants-asking`, WebGPU): the drums played, the bag pounded, the
 plunge, the desk, the crate and the cushion used, each clip playing (the crate's lid shut again after its hold);
 all six turned to rot 2 in the yard, the plunge and drums to rot 0, 1 and 3; colours on the clips bench; at night
-(`office-night`, WebGL) in the house.
+(`office-night`) in the house.
 
 ## Detail pass (2026-10-22)
 
@@ -91,7 +91,7 @@ were the default two segments (108 triangles a board); one segment is enough at 
 
 ```
 cargo art pack_hotHeaded            # the six .glb, the pack, check-glb
-cargo art pack_hotHeaded --preview  # previews/pack_hotHeaded/<id>.png, <id>@<clip>.png
+cargo art pack_hotHeaded --preview  # tools/art/previews/pack_hotHeaded/<id>.png, <id>@<clip>.png
 ```
 
 ## The soft forms pass (2026-11-13)

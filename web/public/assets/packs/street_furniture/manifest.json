@@ -85,7 +85,7 @@
           "finish": "material.finish.matte"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "paper": {
           "finish": "material.finish.matte"
@@ -185,7 +185,7 @@
           "finish": "material.finish.matte"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "note_blue": {
           "finish": "material.finish.satin"
@@ -304,7 +304,7 @@
           "finish": "material.finish.matte"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         }
       },
       "paint": [

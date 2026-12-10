@@ -53,7 +53,7 @@ it costs no draw call. The bar cart's trays, bottles and wine glasses are `glass
 - **Bar cart**: the cocktail shaker is a part of its own, its origin at its foot, in the middle of the top tray's
   front edge, before the resident who mixes from the front tile. `shake` squashes it away in 0.2 s for `mix`, for as
   long as the drink is mixed, while the resident shakes the same shaker in both hands (`crates/art/things/src/held`'s `tool.shaker`,
-  `shake`; 2026-10-26, review I-kitchen-13: it lifted 10 cm and tipped 30° on its own).
+  `shake`; 2026-10-26: it lifted 10 cm and tipped 30° on its own).
 - **Storage doors:** the sideboard's four fluted doors, the buffet's five panelled doors and the china cabinet's two
   glazed doors are parts of their own, hinged on their outer edges. All three are `cupboard` stations (content
   `stations`): clean things are put away in the nearest cupboard or counter (cooking `putAwayAt`), and one door
@@ -132,15 +132,15 @@ The crockery in the sideboard's and buffet's cupboards is plain discs and cones 
 open bowl per stack: it shows only while the door is open.
 
 `check-glb`: 29 models, 0 failed; two warnings, the sideboard's and the china cabinet's 4 draw calls (as before).
-Khronos validator: 0 errors, 0 warnings each. Seen in the gallery (WebGPU and WebGL2) and the clips bench (WebGPU
-and WebGL2: the stools' swivel, the doors, the shaker) on 2026-10-22.
+Khronos validator: 0 errors, 0 warnings each. Seen in the gallery (WebGPU) and the clips bench (WebGPU:
+the stools' swivel, the doors, the shaker) on 2026-10-22.
 
 ## Rebuild
 
 ```
 cargo art dining            # the .glbs, the pack, check-glb
 cargo art dining --check    # rebuilt in memory, compared byte for byte with what is committed
-cargo art dining --preview  # previews/dining/<id>.png, <id>@<clip>.png
+cargo art dining --preview  # tools/art/previews/dining/<id>.png, <id>@<clip>.png
 ```
 
 ## The soft forms pass (2026-11-13)

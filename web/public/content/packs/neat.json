@@ -53,7 +53,8 @@
           "autonomous": true,
           "effects": { "hygiene": 0.075, "fun": 0.075, "comfort": 0.025 },
           "tags": ["chores", "cleaning"],
-          "skills": { "dexterity": 0.36 }
+          "skills": { "dexterity": 0.36 },
+          "sound": "lidThud"
         },
         {
           "id": "unload",
@@ -69,7 +70,8 @@
           "skills": { "dexterity": 0.36 },
           "skill": "dexterity",
           "feeling": "neat.freshLinens",
-          "feelingMinSkill": 4
+          "feelingMinSkill": 4,
+          "sound": "lidThud"
         },
         {
           "id": "fold",
@@ -130,7 +132,8 @@
           "effects": { "fun": 0.35, "comfort": 0.05 },
           "tags": ["chores", "entertainment"],
           "skills": { "perception": 0.08, "writing": 0.03 },
-          "feeling": "neat.orderly"
+          "feeling": "neat.orderly",
+          "sound": "drawer"
         },
         {
           "id": "ledger",
@@ -141,7 +144,8 @@
           "autonomous": true,
           "effects": { "fun": 0.05, "comfort": 0.1 },
           "tags": ["training"],
-          "skills": { "business": 0.2, "perception": 0.06 }
+          "skills": { "business": 0.2, "perception": 0.06 },
+          "sound": "drawer"
         }
       ]
     },
@@ -192,7 +196,8 @@
           "pose": "stand",
           "autonomous": true,
           "effects": { "comfort": 0.1, "fun": 0.05 },
-          "tags": ["chores", "cleaning"]
+          "tags": ["chores", "cleaning"],
+          "sound": "woodLatch"
         }
       ]
     }

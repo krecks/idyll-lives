@@ -12,6 +12,7 @@ use client_audio::feed::{Frame, Game, View, WorldView};
 use client_audio::lifecycle::{Ctx, Lifecycle};
 use client_audio::made::{Maker, Want, from_bytes};
 use client_audio::sfx::Sfx;
+use client_audio::soundtrack::{Mood, Soundtrack};
 use client_audio::voices::player::Clips;
 use client_audio::wire::Record;
 use client_audio::world::WorldSound;
@@ -93,12 +94,15 @@ pub struct Hub {
     life: Lifecycle,
     world: Option<WorldSound>,
     sfx: Sfx,
+    soundtrack: Soundtrack,
     clips: Clips,
     /// The wind's noise, for the gust the leaves are heard by.
     gust: Vec<u8>,
     seed: u32,
     /// When the world's sound was last given a frame (the shared clock, ms).
     frame_at: f64,
+    /// When `tick` last ran (the shared clock, ms): the soundtrack plays in menus, where the world gets no frames.
+    tick_at: f64,
     /// The thread's time in `tick` and in the world's `frame` (ms): a running mean and the most.
     spent: [[f64; 2]; 2],
 }
@@ -145,10 +149,12 @@ pub fn connect(
         life: Lifecycle::new(false),
         world: None,
         sfx: Sfx::default(),
+        soundtrack: Soundtrack::default(),
         clips: Clips::default(),
         gust: client_scene::nature::grass::gust_noise(),
         seed,
         frame_at: worker::now(),
+        tick_at: worker::now(),
         spent: [[0.0; 2]; 2],
     };
     HUB.with(|h| *h.borrow_mut() = Some(hub));
@@ -193,12 +199,21 @@ fn ctx_of(word: i32) -> Ctx {
 impl Hub {
     /// Each frame: the context's state as the shell wrote it, the volumes, what was made taken in, the records
     /// written, the clips that ran out.
-    pub fn tick(&mut self, settings: &Settings) {
+    pub fn tick(&mut self, settings: &Settings, mood: Mood) {
         let began = worker::now();
+        self.tick_at = began;
         let ctx = ctx_of(self.mixer.port.ring.word(CTX));
         self.life.state(ctx);
         self.life.drain();
         client_audio::lifecycle::apply(&mut self.life, &mut self.mixer, settings);
+        let diegetic = self.world.as_ref().is_some_and(WorldSound::music_playing);
+        self.soundtrack.update(
+            &mut self.mixer,
+            self.life.running(),
+            settings,
+            mood,
+            diegetic,
+        );
         self.mixer.pump();
         self.clips.tick(&mut self.mixer);
         self.took(0, worker::now() - began);
@@ -259,6 +274,9 @@ impl Hub {
         let (running, idle) = (self.life.running(), worker::now() - self.frame_at);
         if let Some(w) = &mut self.world {
             w.hush(&mut self.mixer, idle, running);
+        }
+        if worker::now() - self.tick_at >= client_audio::world::STALE_MS && running {
+            self.soundtrack.hush(&mut self.mixer);
         }
         self.mixer.pump();
     }

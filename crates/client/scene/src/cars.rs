@@ -775,8 +775,7 @@ fn body_of(p: &mut Painter, body: &CarBody, paint: &str, apart: bool, wheels: bo
         };
         if !apart {
             // (Glazed from the front as far as `sideGlass`: on the left side the quad runs back to front.) (Its
-            // B-pillar between the doors, where the glass runs past it: mirrored on the left, where the quad runs back
-            // to front, for a body with doors of its own; the family cars' as they always were, 4 cm off on that side.)
+            // B-pillar between the doors, where the glass runs past it: mirrored on the left so both sides match.)
             let (g0, g1) = if side > 0.0 {
                 (0.05, 0.95f64.min(side_glass))
             } else {
@@ -784,11 +783,7 @@ fn body_of(p: &mut Painter, body: &CarBody, paint: &str, apart: bool, wheels: bo
             };
             let split = (f1 + r0) / 2.0;
             let pillar = if side_glass > split {
-                Some(if side < 0.0 && body.doors.is_some() {
-                    1.0 - split
-                } else {
-                    split
-                })
+                Some(if side < 0.0 { 1.0 - split } else { split })
             } else {
                 None
             };
@@ -880,7 +875,7 @@ fn body_of(p: &mut Painter, body: &CarBody, paint: &str, apart: bool, wheels: bo
         p.poly(&q, facing_out(&q, [mid[0] / l, 1.0, mid[2] / l]));
     }
     p.poly(&roof, [0.0, 1.0, 0.0]);
-    // Wheels in dark arches, hubcaps.
+    // Wheels in dark arches, hubcaps with recessed centre caps.
     let r = body.wheel_r;
     for wz in [body.wheel_base / 2.0, -body.wheel_base / 2.0] {
         for side in [-1.0, 1.0] {
@@ -892,7 +887,7 @@ fn body_of(p: &mut Painter, body: &CarBody, paint: &str, apart: bool, wheels: bo
                 wz,
                 r + 0.07,
                 r + 0.07,
-                8,
+                12,
                 true,
                 0.0,
                 std::f64::consts::PI,
@@ -910,7 +905,7 @@ fn body_of(p: &mut Painter, body: &CarBody, paint: &str, apart: bool, wheels: bo
                 r,
                 TYRE_SHOULDER,
                 TYRE_SHOULDER,
-                12,
+                16,
                 'x',
             );
             p.paint("#B4B8BC", 0.3, 1.0).tube(
@@ -921,6 +916,17 @@ fn body_of(p: &mut Painter, body: &CarBody, paint: &str, apart: bool, wheels: bo
                 wz,
                 r * 0.6,
                 r * 0.5,
+                14,
+                true,
+            );
+            p.paint("#52565C", 0.35, 0.8).tube(
+                'x',
+                side * (hw + 0.02),
+                side * (hw + 0.023),
+                r,
+                wz,
+                r * 0.22,
+                r * 0.16,
                 10,
                 true,
             );
@@ -949,23 +955,23 @@ fn body_of(p: &mut Painter, body: &CarBody, paint: &str, apart: bool, wheels: bo
             0.0,
         );
     }
-    p.r#box(
-        -hw + 0.04,
+    paint_bumper(
+        p,
+        hw - 0.04,
         yl - 0.02,
+        yl + 0.16,
         zf - 0.12,
-        hw - 0.04,
-        yl + 0.16,
         zf + 0.04,
-        "",
+        true,
     );
-    p.r#box(
-        -hw + 0.04,
-        yl - 0.02,
-        zb - 0.04,
+    paint_bumper(
+        p,
         hw - 0.04,
+        yl - 0.02,
         yl + 0.16,
+        zb - 0.04,
         zb + 0.12,
-        "",
+        false,
     );
     let bright = body.chrome || age == 2;
     if bright {
@@ -1001,17 +1007,8 @@ fn body_of(p: &mut Painter, body: &CarBody, paint: &str, apart: bool, wheels: bo
     p.paint("#E9E6D8", 0.4, 0.0);
     p.r#box(-0.26, yl + 0.02, zf + 0.04, 0.26, yl + 0.13, zf + 0.06, "");
     p.r#box(-0.26, yl + 0.2, zb - 0.02, 0.26, yl + 0.31, zb, "");
-    p.paint(paint_in.0, paint_in.1, 0.0);
     for s in [-1.0f64, 1.0] {
-        p.r#box(
-            (s * hw).min(s * (hw + 0.12)),
-            yb + 0.04,
-            bf - 0.32,
-            (s * hw).max(s * (hw + 0.12)),
-            yb + 0.14,
-            bf - 0.2,
-            "",
-        );
+        paint_mirror(p, s, hw, yb, bf, paint_in);
     }
     // A chrome line under the side windows (bright trim, a new car).
     if bright && !apart {
@@ -1029,6 +1026,104 @@ fn body_of(p: &mut Painter, body: &CarBody, paint: &str, apart: bool, wheels: bo
         }
     }
     extras(p, body, zb, zf, yr, hr);
+}
+
+/// A bevelled 6-sided bumper bar with chamfered outer corners that wraps the nose (`front`) or tail.
+fn paint_bumper(p: &mut Painter, half_w: f64, y0: f64, y1: f64, z0: f64, z1: f64, front: bool) {
+    let x_out = half_w.max(0.2);
+    let x_in = (x_out - 0.08).max(0.1);
+    let (z_back, z_cham, z_tip) = if front {
+        (z0, z1 - 0.045, z1)
+    } else {
+        (z1, z0 + 0.045, z0)
+    };
+    let ring: [[f64; 2]; 6] = [
+        [-x_out, z_back],
+        [-x_out, z_cham],
+        [-x_in, z_tip],
+        [x_in, z_tip],
+        [x_out, z_cham],
+        [x_out, z_back],
+    ];
+    let mid = [0.0, (z_back + z_tip) * 0.5];
+    loft_ring(p, &ring, y0, y1, mid);
+}
+
+/// A prism over `ring` (x, z; any winding) from `y0` to `y1` with its edges eased like a box's: corners turning more than
+/// `PROFILE_TURN` are cut in two, and the caps sit `ease` in with a 45 degree strip down to the sides. `centre` is inside
+/// the ring, to face the sides away from it.
+fn loft_ring(p: &mut Painter, ring: &[[f64; 2]], y0: f64, y1: f64, centre: [f64; 2]) {
+    let e = p.geo.ease;
+    let n = ring.len();
+    let mut cut: Vec<[f64; 2]> = Vec::new();
+    for i in 0..n {
+        let (prev, at, next) = (ring[(i + n - 1) % n], ring[i], ring[(i + 1) % n]);
+        let dir = |a: [f64; 2], b: [f64; 2]| {
+            let l = or1(((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt());
+            [(b[0] - a[0]) / l, (b[1] - a[1]) / l]
+        };
+        let (a, b) = (dir(prev, at), dir(at, next));
+        if a[0] * b[0] + a[1] * b[1] > PROFILE_TURN {
+            cut.push(at);
+        } else {
+            cut.push([at[0] - a[0] * e, at[1] - a[1] * e]);
+            cut.push([at[0] + b[0] * e, at[1] + b[1] * e]);
+        }
+    }
+    let m = cut.len();
+    let inner = inset_profile(&cut, e * crate::house::slanted::area(&cut).signum());
+    let at = |r: &[[f64; 2]], y: f64| -> Vec<V3> { r.iter().map(|&[x, z]| [x, y, z]).collect() };
+    p.poly(&at(&inner, y1), [0.0, 1.0, 0.0]);
+    let bot: Vec<V3> = at(&inner, y0).into_iter().rev().collect();
+    p.poly(&bot, [0.0, -1.0, 0.0]);
+    // (Each pair of rings joined edge by edge: bottom chamfer, side, top chamfer; `up` tilts the chamfers.)
+    let rings = [
+        (&inner, y0, -1.0),
+        (&cut, y0 + e, 0.0),
+        (&cut, y1 - e, 0.0),
+        (&inner, y1, 1.0),
+    ];
+    for w in rings.windows(2) {
+        let ((ra, ya, ua), (rb, yb, ub)) = (w[0], w[1]);
+        let up = ua + ub;
+        for i in 0..m {
+            let j = (i + 1) % m;
+            let q = [
+                [ra[i][0], ya, ra[i][1]],
+                [ra[j][0], ya, ra[j][1]],
+                [rb[j][0], yb, rb[j][1]],
+                [rb[i][0], yb, rb[i][1]],
+            ];
+            let mx = (cut[i][0] + cut[j][0]) * 0.5 - centre[0];
+            let mz = (cut[i][1] + cut[j][1]) * 0.5 - centre[1];
+            let l = or1((mx * mx + mz * mz).sqrt());
+            p.poly(&q, facing_out(&q, [mx / l, up, mz / l]));
+        }
+    }
+}
+
+/// A swept aerodynamic side-view mirror mounted on a thin dark stalk at the front door shoulder.
+fn paint_mirror(p: &mut Painter, side: f64, hw: f64, yb: f64, bf: f64, paint_in: (&str, f64)) {
+    let x_in = side * (hw + 0.022);
+    let x_out = side * (hw + 0.13);
+    p.paint("#26282A", 0.55, 0.0).r#box(
+        (side * hw).min(x_in),
+        yb + 0.055,
+        bf - 0.28,
+        (side * hw).max(x_in),
+        yb + 0.095,
+        bf - 0.22,
+        "",
+    );
+    p.paint(paint_in.0, paint_in.1, 0.0);
+    let (y0, y1) = (yb + 0.04, yb + 0.135);
+    let ring: [[f64; 2]; 4] = [
+        [x_in, bf - 0.30],
+        [x_out, bf - 0.34],
+        [x_out, bf - 0.23],
+        [x_in, bf - 0.19],
+    ];
+    loft_ring(p, &ring, y0, y1, [(x_in + x_out) * 0.5, bf - 0.265]);
 }
 
 /// How far out its side profile `low` reaches at height `y`, at its nose (`end` 1: the most z) or its tail (-1: the least).

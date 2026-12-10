@@ -57,13 +57,14 @@ fn fs(in: VsOut) -> @location(0) vec4f {
         // (The colour itself: the scene drew it encoded for the screen, `fog.wgsl` `shown`.)
         return vec4f(clamp(scene, vec3f(0.0), vec3f(1.0)), 1.0);
     }
-    // The bloom is added before the image processing (0 by day).
+    // The bloom is added before the image processing.
     let bloomed = max(scene + textureSampleLevel(bloom_map, smp, in.uv, 0.0).rgb * post.bloom.x, vec3f(0.0));
     let shown = clamp(image_processing(bloomed, in.uv), vec3f(0.0), vec3f(1.0));
 #if TO_FXAA
-    // (The grade is the FXAA's, at its end.)
+    // (The grade and dither are FXAA's, at its end.)
     return vec4f(shown, 1.0);
 #else
-    return vec4f(night_grade(shown, post.tone.z), 1.0);
+    let graded = night_grade(shown, post.tone.z) + vec3f(screen_dither(in.clip.xy));
+    return vec4f(clamp(graded, vec3f(0.0), vec3f(1.0)), 1.0);
 #endif
 }

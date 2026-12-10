@@ -190,7 +190,7 @@ fn free(mesh: &Mesh) -> Vec<bool> {
 }
 
 /// No triangle of `mesh` (all of them triangles) is without area or all but flat.
-/// The gate's test of a file's faces (crates/tools/src/checkglb.rs, `flipped_faces`), on a mesh: how many faces of
+/// The gate's test of a file's faces (crates/tools/src/checkglb/clips.rs, `flipped_faces`), on a mesh: how many faces of
 /// 1 cm² and over have every corner's normal over 120 degrees off the way the face is wound (lit as if from
 /// behind), and how many corners of such faces have theirs over 100 degrees off it, which is what the kernel holds
 /// a far version to (`decimate::OPPOSED`).

@@ -31,3 +31,4 @@ pub mod storeys;
 pub mod testing;
 pub mod url;
 pub mod voices;
+pub mod weather;

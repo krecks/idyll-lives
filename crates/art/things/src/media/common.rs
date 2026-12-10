@@ -1,4 +1,4 @@
-//! What the media are built from: the helpers media.py shared between its models.
+//! What the media are built from: the helpers its models share.
 
 use super::{F, M};
 pub use crate::common::P;

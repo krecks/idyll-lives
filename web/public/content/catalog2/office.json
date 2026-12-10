@@ -247,7 +247,8 @@
           },
           "tags": [
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "write",
@@ -267,7 +268,8 @@
           "skills": {
             "writing": 0.2,
             "creativity": 0.04
-          }
+          },
+          "sound": "cushion"
         },
         {
           "id": "homework",
@@ -286,7 +288,8 @@
           "skills": {
             "intelligence": 0.1,
             "writing": 0.05
-          }
+          },
+          "sound": "cushion"
         }
       ]
     },
@@ -323,7 +326,8 @@
           },
           "tags": [
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "write",
@@ -343,7 +347,8 @@
           "skills": {
             "writing": 0.2,
             "creativity": 0.04
-          }
+          },
+          "sound": "cushion"
         },
         {
           "id": "homework",
@@ -362,7 +367,8 @@
           "skills": {
             "intelligence": 0.1,
             "writing": 0.05
-          }
+          },
+          "sound": "cushion"
         }
       ]
     },
@@ -394,7 +400,8 @@
           "skills": {
             "intelligence": 0.1,
             "business": 0.08
-          }
+          },
+          "sound": "none"
         }
       ]
     },

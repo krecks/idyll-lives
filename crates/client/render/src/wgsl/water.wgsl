@@ -22,8 +22,9 @@
 #include "lib/outdoor.wgsl"
 #include "cutaway.wgsl"
 
-/// The water's base colour (#2F6F86, decoded) and opacity, its gloss (1 - its roughness 0.12).
+/// The water's base colour (#2F6F86, decoded), shallow-water tint and opacity, its gloss (1 - its roughness 0.12).
 const COLOUR: vec3f = vec3f(0.024223, 0.160444, 0.242796);
+const SHALLOW_COLOUR: vec3f = vec3f(0.10, 0.38, 0.42);
 const OPACITY: f32 = 0.9;
 const GLOSS: f32 = 0.88;
 /// The two still layers' sizes (m a repeat) and drift (m/s along x, z), and how far their ripples tilt the water.
@@ -86,12 +87,13 @@ fn streak(uv: vec2f, step: vec2f) -> f32 {
     return (ripple(uv).a + ripple(uv - step).a + ripple(uv - step * 2.0).a) / 3.0;
 }
 
-/// What the water's maps make of a point: the slope tilting it, its tone, its foam and the foam's tone.
+/// What the water's maps make of a point: the slope tilting it, its tone, its foam, the foam's tone, and depth (m).
 struct Water {
     slope: vec2f,
     tone: f32,
     foam: f32,
     foam_tone: f32,
+    depth: f32,
 }
 
 fn water_at(p: vec2f) -> Water {
@@ -129,6 +131,7 @@ fn water_at(p: vec2f) -> Water {
     let foam_from = 1.0 - f.b * FOAM_REACH;
     out.foam = smoothstep(foam_from, foam_from + FOAM_EDGE, n) * smoothstep(0.0, 0.05, f.b) * FOAM_MOST;
     out.foam_tone = FOAM_SHADE.x + (FOAM_SHADE.y - FOAM_SHADE.x) * n;
+    out.depth = f.a * 3.0;
     return out;
 }
 
@@ -139,8 +142,15 @@ fn fs(v: VsOut) -> @location(0) vec4f {
     // (The ripples' slope tilts the normal: their height falls along it.)
     var s = surface_at(v.world, normalize(ng - vec3f(w.slope.x, 0.0, w.slope.y)));
     s.ng = ng;
-    s.albedo = mix(COLOUR * w.tone, FOAM * w.foam_tone, w.foam);
-    s.gloss = mix(GLOSS, FOAM_GLOSS, w.foam);
+    let absorb = 1.0 - exp(-w.depth * 1.45);
+    let base_water = mix(SHALLOW_COLOUR, COLOUR, absorb) * w.tone;
+    let shore_band = smoothstep(0.45, 0.04, w.depth) * smoothstep(0.0, 0.03, w.depth);
+    let lap = smoothstep(0.35, 0.85, 0.5 + 0.5 * sin(w.depth * 16.0 - frame.outdoor.water_clock.x * 2.1 + w.foam_tone * 6.0));
+    let shore_foam = shore_band * (0.35 + 0.55 * lap) * 0.65;
+    let total_foam = clamp(max(w.foam, shore_foam), 0.0, 0.92);
+    let shore_alpha = smoothstep(0.0, 0.25, w.depth);
+    s.albedo = mix(base_water, FOAM * w.foam_tone, total_foam);
+    s.gloss = mix(GLOSS, FOAM_GLOSS, total_foam);
     s.contact = contact_at(v.clip);
     var l = light_start(s);
     light_sun(&l, s, 1.0);
@@ -151,5 +161,5 @@ fn fs(v: VsOut) -> @location(0) vec4f {
     if (dug(v.world, FLAG_DIG_WHOLE)) {
         discard;
     }
-    return vec4f(light_end(l, s), mix(OPACITY, 1.0, w.foam * 0.9));
+    return vec4f(light_end(l, s), mix(OPACITY * shore_alpha, 1.0, total_foam * 0.9));
 }

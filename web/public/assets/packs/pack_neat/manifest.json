@@ -198,7 +198,7 @@
           "finish": "material.finish.gloss"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "teak": {
           "finish": "material.finish.satin"
@@ -336,7 +336,7 @@
           "finish": "material.finish.fabric"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "stem": {
           "finish": "material.finish.satin"

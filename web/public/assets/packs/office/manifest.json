@@ -45,7 +45,7 @@
       "url": "../../models/office/deskCorner.glb",
       "materials": {
         "aluminium": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "cactus": {
           "finish": "material.finish.satin"
@@ -75,7 +75,7 @@
           "finish": "material.finish.satin"
         },
         "mug": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "notebook": {
           "finish": "material.finish.matte"
@@ -156,7 +156,7 @@
           "finish": "material.finish.gloss"
         },
         "mug": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "pad": {
           "finish": "material.finish.matte"
@@ -291,7 +291,7 @@
           "finish": "material.finish.satin"
         },
         "mug": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "notebook": {
           "finish": "material.finish.matte"
@@ -394,7 +394,7 @@
           "finish": "material.finish.metal"
         },
         "mug": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "note3": {
           "finish": "material.finish.matte"
@@ -446,7 +446,7 @@
       "url": "../../models/office/deskLaptop.glb",
       "materials": {
         "aluminium": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "castor": {
           "finish": "material.finish.satin"
@@ -470,7 +470,7 @@
           "finish": "material.finish.satin"
         },
         "mug": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "notebook": {
           "finish": "material.finish.matte"
@@ -768,7 +768,7 @@
           "finish": "material.finish.matte"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -793,7 +793,7 @@
       "url": "../../models/office/whiteboard.glb",
       "materials": {
         "aluminium": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "board": {
           "finish": "material.finish.gloss"

@@ -124,6 +124,9 @@ fn quilt_texel(uv: vec2f) -> vec3f {
     let fws = array<f32, 2>(max(fwidth(across[0]), 1e-4), max(fwidth(across[1]), 1e-4));
     let half = STITCH * PX_M * 0.5;
     var c = vec3f(COVER / 255.0);
+    let weave_fade = 1.0 - smoothstep(0.35, 1.15, max(fws[0], fws[1]));
+    let cotton_weave = sin(x * 0.85) * sin(y * 0.85) * 0.025 * weave_fade;
+    c += vec3f(cotton_weave);
     for (var k = 0; k < 2; k++) {
         let d = across[k];
         let fw = fws[k];
@@ -159,6 +162,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     s.albedo = albedo;
     s.gloss = SHEEN_GLOSS;
     s.contact = contact_at(in.clip);
+    s.rim = 0.22;
     let here = room_here(s.world, s.n);
     var sun_share = 1.0;
     var l = light_room_sky(s, here, &sun_share);

@@ -22,7 +22,7 @@ use client_base::protocol_town::{RoadEnd, RoadKind, RoadPlan, WorldMeta};
 use client_base::protocol_world::WorldStructure;
 use client_base::road_kinds::{is_separated, kind_info};
 use client_worldgen::junctions::{
-    CornerPlan, JunctionCuts, JunctionPlan, KERB_RETURN, carriageway as kerb_to_kerb,
+    ArmPlan, CornerPlan, JunctionCuts, JunctionPlan, KERB_RETURN, carriageway as kerb_to_kerb,
     has_sidewalks, junctions_of, offset_meet, turned_back, turned_on,
 };
 use client_worldgen::roads_basics::SIDEWALK;
@@ -698,7 +698,18 @@ pub fn road_meshes(
             0.0
         };
         let median_cuts = if median != 0.0 {
-            junction_stretches(road, junctions, None)
+            let raw = junction_stretches(road, junctions, None);
+            let mut merged: Vec<[f64; 2]> = Vec::with_capacity(raw.len());
+            for [a, b] in raw {
+                if let Some(last) = merged.last_mut()
+                    && a - last[1] < 6.0
+                {
+                    last[1] = last[1].max(b);
+                } else {
+                    merged.push([a, b]);
+                }
+            }
+            merged
         } else {
             Vec::new()
         };
@@ -726,6 +737,7 @@ pub fn road_meshes(
                 frames[i].p[1] + frames[i].n[1] * off,
             ]
         };
+        let pad_arms = pad_arms_of(ri, junctions);
         for i in 0..frames.len().saturating_sub(1) {
             let (mx, mz) = (
                 (frames[i].p[0] + frames[i + 1].p[0]) / 2.0,
@@ -740,18 +752,17 @@ pub fn road_meshes(
                 0.0
             };
             if with_surface && lane == 0.0 {
-                surface.poly(
-                    &[
-                        pf(i, half, ROAD_Y),
-                        pf(i + 1, half, ROAD_Y),
-                        pf(i + 1, -half, ROAD_Y),
-                        pf(i, -half, ROAD_Y),
-                    ],
-                    up,
-                    None,
-                    None,
-                    None,
-                );
+                let raw = [
+                    pf(i, half, 0.0),
+                    pf(i + 1, half, 0.0),
+                    pf(i + 1, -half, 0.0),
+                    pf(i, -half, 0.0),
+                ];
+                let clear: [Option<f64>; 4] =
+                    std::array::from_fn(|k| pad_clearance(&pad_arms, raw[k][0], raw[k][2]));
+                if let Some(pts) = pad_dropped(&raw, &clear) {
+                    surface.poly(&pts, up, None, None, None);
+                }
             }
             if lane != 0.0 {
                 // Worn asphalt: rows 4 m along, toned across where wheels run and where they don't.
@@ -786,9 +797,11 @@ pub fn road_meshes(
                     .collect();
                 // (A road without kerbs is a country road: longer rows, no repairs.)
                 let kerbed = lane < half - 0.01;
-                // Where another road meets or crosses this one the wear across it fades into one even tone, the same on both roads.
+                // Where another road or junction pad meets or crosses this one the wear across it fades into one even tone, the same on both roads.
+                let pad_near = pad_clearance(&pad_arms, mx, mz);
                 let meets =
-                    index.on_road(mx, mz, (b.s - a.s) / 2.0 + half + JUNCTION_FADE, Some(ri));
+                    index.on_road(mx, mz, (b.s - a.s) / 2.0 + half + JUNCTION_FADE, Some(ri))
+                        || pad_near.is_some_and(|d| d <= (b.s - a.s) / 2.0 + JUNCTION_FADE);
                 let rows = f64::max(
                     1.0,
                     client_base::js::round(
@@ -803,9 +816,22 @@ pub fn road_meshes(
                     ),
                 ) as usize;
                 let k0 = client_base::js::round(a.s / 4.0);
-                let tone_at = |t: f64, off: f64| -> V3 {
+                let fade = |d: f64| -> f64 {
+                    if d <= 0.0 {
+                        1.0
+                    } else if d <= JUNCTION_FADE / 3.0 {
+                        0.7
+                    } else if d <= (JUNCTION_FADE * 2.0) / 3.0 {
+                        0.4
+                    } else if d <= JUNCTION_FADE {
+                        0.15
+                    } else {
+                        0.0
+                    }
+                };
+                let tone_at = |t: f64, off: f64, d_pad: Option<f64>| -> V3 {
                     let [x, _, z] = at(t, off, 0.0);
-                    let mut even = 0.0;
+                    let mut even = 0.0_f64;
                     if meets {
                         even = if index.on_road(x, z, 0.0, Some(ri)) {
                             1.0
@@ -818,6 +844,9 @@ pub fn road_meshes(
                         } else {
                             0.0
                         };
+                        if let Some(d_pad) = d_pad {
+                            even = even.max(fade(d_pad));
+                        }
                     }
                     let tone = band.tone(off);
                     tint1((tone + (lk.junction - tone) * even) * asphalt_vary(x, z))
@@ -831,8 +860,17 @@ pub fn road_meshes(
                             [t1, offs[o]],
                             [t0, offs[o]],
                         ];
-                        let pts: Vec<V3> = c.iter().map(|[t, off]| at(*t, *off, ROAD_Y)).collect();
-                        let tones: Vec<V3> = c.iter().map(|[t, off]| tone_at(*t, *off)).collect();
+                        let raw: Vec<V3> = c.iter().map(|[t, off]| at(*t, *off, 0.0)).collect();
+                        let clear: [Option<f64>; 4] =
+                            std::array::from_fn(|m| pad_clearance(&pad_arms, raw[m][0], raw[m][2]));
+                        let Some(pts) = pad_dropped(&raw, &clear) else {
+                            continue;
+                        };
+                        let tones: Vec<V3> = c
+                            .iter()
+                            .zip(clear)
+                            .map(|([t, off], d)| tone_at(*t, *off, d))
+                            .collect();
                         surface.poly(&pts, up, None, None, Some(&tones));
                     }
                     // A repair: a patch of newer asphalt, a hair over the road. (Frames a step apart on a land the town
@@ -1052,9 +1090,69 @@ pub fn road_meshes(
                 );
             }
         }
-        // Turning circles: road to the kerb, the sidewalk round it but where the lane comes in.
-        for [ex, ez, r] in &ends {
-            let (ex, ez, r) = (*ex, *ez, *r);
+        // Turning circles (`Dead`) and rounded join caps (a sidewalked road joining a country road without a junction).
+        let mut caps: Vec<(f64, f64, f64, Option<(Pt, Vec<(Pt, Pt, f64)>)>)> =
+            ends.iter().map(|&[ex, ez, r]| (ex, ez, r, None)).collect();
+        if walks && road.points.len() >= 2 && road.ends[0] != RoadEnd::Loop {
+            let r = half - SIDEWALK;
+            let last = frames.len() - 1;
+            for e in [0usize, 1] {
+                if road.ends[e] != RoadEnd::Join || r <= 0.0 {
+                    continue;
+                }
+                let (ep, prev) = if e == 0 {
+                    (frames[0].p, frames[1].p)
+                } else {
+                    (frames[last].p, frames[last - 1].p)
+                };
+                let (ex, ez) = (ep[0], ep[1]);
+                if junctions
+                    .iter()
+                    .any(|j| pmath::hypot(j.x - ex, j.z - ez) < road.width)
+                {
+                    continue;
+                }
+                let dx = ex - prev[0];
+                let dz = ez - prev[1];
+                let dl = pmath::hypot(dx, dz);
+                if dl <= 1e-6 {
+                    continue;
+                }
+                let out_dir = [dx / dl, dz / dl];
+                // In `walk_stops`, country roads are trimmed back to the kerb, so match their endpoint within `half + 6.0`
+                // and bridge `[ep, end_pt]` across the cap to clear the sidewalk where the country road exits.
+                let mut links: Vec<(Pt, Pt, f64)> = Vec::new();
+                let mut same_or_wider = false;
+                // (Every road with a finite `d` or an end within `half + 6.0` has a segment within `road.width + 6.0`.)
+                for oi in index.roads_near(ex, ez, road.width + 6.0) {
+                    let other = &roads[oi];
+                    if oi == ri || other.points.len() < 2 || other.kind == Some(RoadKind::Trail) {
+                        continue;
+                    }
+                    let d = index.distance(oi, ex, ez, Some(road.width + 6.0));
+                    if other.kind != Some(RoadKind::Country) {
+                        if d <= other.width / 2.0 + 0.5 && other.width >= road.width - 0.1 {
+                            same_or_wider = true;
+                        }
+                        continue;
+                    }
+                    let op0 = other.points[0];
+                    let op1 = other.points[other.points.len() - 1];
+                    let d0 = pmath::hypot(op0[0] - ex, op0[1] - ez);
+                    let d1 = pmath::hypot(op1[0] - ex, op1[1] - ez);
+                    let (end_pt, near_d) = if d0 <= d1 { (op0, d0) } else { (op1, d1) };
+                    if near_d <= half + 6.0 || d <= other.width / 2.0 + 0.5 {
+                        links.push((ep, end_pt, other.width / 2.0));
+                    }
+                }
+                if !links.is_empty() && !same_or_wider {
+                    caps.push((ex, ez, r, Some((out_dir, links))));
+                }
+            }
+        }
+        for (ex, ez, r, link) in caps {
+            let out_dir = link.as_ref().map(|(d, _)| *d);
+            let links = link.as_ref().map_or(&[][..], |(_, l)| &l[..]);
             if !near(ex, ez, r + SIDEWALK) {
                 continue;
             }
@@ -1086,11 +1184,36 @@ pub fn road_meshes(
             let lane_roads = [only];
             let lane_index = RoadIndex::new(&lane_roads);
             let in_lane = |x: f64, z: f64| lane_index.distance(0, x, z, None) < half;
+            let on_link = |x: f64, z: f64| -> bool {
+                if index.on_road(x, z, 0.0, Some(ri)) {
+                    return true;
+                }
+                links.iter().any(|&(a, b, hw)| {
+                    let (vx, vz) = (b[0] - a[0], b[1] - a[1]);
+                    let len2 = vx * vx + vz * vz;
+                    let t = if len2 > 1e-9 {
+                        (((x - a[0]) * vx + (z - a[1]) * vz) / len2).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    pmath::hypot(x - (a[0] + vx * t), z - (a[1] + vz * t)) < hw
+                })
+            };
             for k in 0..n {
                 let (a0, a1) = (
                     (k as f64 / n as f64) * std::f64::consts::PI * 2.0,
                     ((k + 1) as f64 / n as f64) * std::f64::consts::PI * 2.0,
                 );
+                let am = (a0 + a1) / 2.0;
+                if let Some(dir) = out_dir
+                    && pmath::cos(am) * dir[0] + pmath::sin(am) * dir[1] < 0.0
+                {
+                    continue;
+                }
+                let wx = ex + pmath::cos(am) * (r + SIDEWALK / 2.0);
+                let wz = ez + pmath::sin(am) * (r + SIDEWALK / 2.0);
+                let draw_walk =
+                    walks && !in_lane(wx, wz) && !(out_dir.is_some() && on_link(wx, wz));
                 // (Worn as the lane is: paler in the middle, where cars turn, dark round the kerb.)
                 if with_surface {
                     let turn: Option<[V3; 3]> = if worn.is_some_and(|f| f(ri) != 0.0) {
@@ -1102,11 +1225,16 @@ pub fn road_meshes(
                     } else {
                         None
                     };
+                    let surf_r = if out_dir.is_some() && !draw_walk {
+                        r
+                    } else {
+                        r + SIDEWALK
+                    };
                     surface.poly(
                         &[
                             [ex, ROAD_Y + ey, ez],
-                            at(a1, r + SIDEWALK, ROAD_Y),
-                            at(a0, r + SIDEWALK, ROAD_Y),
+                            at(a1, surf_r, ROAD_Y),
+                            at(a0, surf_r, ROAD_Y),
                         ],
                         up,
                         None,
@@ -1114,13 +1242,7 @@ pub fn road_meshes(
                         turn.as_ref().map(|t| &t[..]),
                     );
                 }
-                let am = (a0 + a1) / 2.0;
-                if !walks
-                    || in_lane(
-                        ex + pmath::cos(am) * (r + SIDEWALK / 2.0),
-                        ez + pmath::sin(am) * (r + SIDEWALK / 2.0),
-                    )
-                {
+                if !draw_walk {
                     continue;
                 }
                 let (edge, walk_in, kerb) = (r + SIDEWALK, r + KERB, r);
@@ -1180,7 +1302,7 @@ pub fn road_meshes(
         // (On a land the town follows, all of it at the junction's one height.)
         let jy = levels.map_or(0.0, |l| l.junction(j.x, j.z));
         if with_surface {
-            junction_pad(j, &mut surface, worn.is_some(), jy);
+            junction_pad(j, roads, &index, levels, &mut surface, worn.is_some(), jy);
         }
         if with_sidewalks {
             for c in &j.corners {
@@ -1431,20 +1553,95 @@ fn scale(v: Pt2, k: f64) -> Pt {
     [v[0] * k, v[1] * k]
 }
 
+/// Road `ri`'s junction pad arms, each with its junction's middle.
+fn pad_arms_of(ri: usize, junctions: &[JunctionPlan]) -> Vec<(f64, f64, &ArmPlan)> {
+    junctions
+        .iter()
+        .flat_map(|j| j.arms.iter().map(move |a| (j.x, j.z, a)))
+        .filter(|(_, _, a)| a.road as usize == ri)
+        .collect()
+}
+
+/// A road quad's corners (road surface, y still 0) lowered a hair where they are inside a pad arm (`clear`: their
+/// `pad_clearance`s), so the junction's pad shows over them; None if all four are inside (the pad covers it).
+fn pad_dropped(raw: &[V3], clear: &[Option<f64>; 4]) -> Option<Vec<V3>> {
+    if clear.iter().all(|&c| c == Some(0.0)) {
+        return None;
+    }
+    Some(
+        raw.iter()
+            .zip(clear)
+            .map(|(p, &c)| {
+                let y = if c == Some(0.0) {
+                    ROAD_Y - 0.003
+                } else {
+                    ROAD_Y
+                };
+                [p[0], p[1] + y, p[2]]
+            })
+            .collect(),
+    )
+}
+
+/// Distance outside the closest of a road's junction pad arms (`pad_arms_of`; 0.0 when inside the pad arm, None when far).
+fn pad_clearance(arms: &[(f64, f64, &ArmPlan)], x: f64, z: f64) -> Option<f64> {
+    let mut best: Option<f64> = None;
+    for &(jx, jz, a) in arms {
+        let (dx, dz) = (x - jx, z - jz);
+        let along = dx * a.dir[0] + dz * a.dir[1];
+        if along < -1.0 || along > a.reach + JUNCTION_FADE + 8.0 {
+            continue;
+        }
+        let perp = (dx * (-a.dir[1]) + dz * a.dir[0] - a.off).abs();
+        if perp > a.half + SIDEWALK + 1.0 {
+            continue;
+        }
+        let d = (along - a.reach).max(0.0);
+        best = Some(best.map_or(d, |b| b.min(d)));
+    }
+    best
+}
+
 /// A junction's pad, in the road's surface: its arms' carriageways out to their crosswalks (or past their corners), the kerb
 /// returns' arcs between them, fanned from its middle (each corner's arc seen whole from there).
-fn junction_pad(j: &JunctionPlan, surface: &mut Geo, toned: bool, jy: f64) {
-    let mut ring: Vec<Pt> = Vec::new();
+fn junction_pad(
+    j: &JunctionPlan,
+    roads: &[RoadPlan],
+    index: &RoadIndex,
+    levels: Option<&dyn RoadLevels>,
+    surface: &mut Geo,
+    toned: bool,
+    jy: f64,
+) {
+    let height_on = |k: usize, p: Pt| -> f64 {
+        let Some(l) = levels else {
+            return jy;
+        };
+        let Some(r) = roads.get(j.arms[k].road as usize) else {
+            return jy;
+        };
+        if r.points.len() < 2 {
+            return jy;
+        }
+        let s = index.along(j.arms[k].road as usize, p[0], p[1]);
+        l.road(r, s)
+    };
+    let mut ring: Vec<[f64; 3]> = Vec::new();
     let n = j.arms.len();
     for k in 0..n {
         let a = &j.arms[k];
+        let push_arm = |ring: &mut Vec<[f64; 3]>, p: Pt| {
+            ring.push([p[0], ROAD_Y + height_on(k, p), p[1]]);
+        };
         if let Some(before) = j.corners.iter().find(|c| c.b == k) {
-            ring.push(arm_point(j, k, before.tb, -a.half));
+            push_arm(&mut ring, arm_point(j, k, before.tb, -a.half));
         }
-        ring.push(arm_point(j, k, a.reach, -a.half));
-        ring.push(arm_point(j, k, a.reach, a.half));
+        push_arm(&mut ring, arm_point(j, k, a.reach, -a.half));
+        push_arm(&mut ring, arm_point(j, k, a.reach, a.half));
         if let Some(after) = j.corners.iter().find(|c| c.a == k) {
             let b = &j.arms[after.b];
+            let ya = height_on(k, arm_point(j, k, after.ta, a.half));
+            let yb = height_on(after.b, arm_point(j, after.b, after.tb, -b.half));
             let o = [j.x + after.o[0], j.z + after.o[1]];
             // (From the kerb of this arm round to the next's, its ends left to the arms.)
             let pts = arc(
@@ -1453,16 +1650,20 @@ fn junction_pad(j: &JunctionPlan, surface: &mut Geo, toned: bool, jy: f64) {
                 scale(turned_on(a.dir), -1.0),
                 scale(turned_back(b.dir), -1.0),
             );
-            ring.extend(&pts[..pts.len() - 1]);
+            let denom = (pts.len() - 1).max(1) as f64;
+            for (m, p) in pts[..pts.len() - 1].iter().enumerate() {
+                let t = m as f64 / denom;
+                let y = ya + (yb - ya) * t;
+                ring.push([p[0], ROAD_Y + y, p[1]]);
+            }
         }
     }
     if ring.len() < 3 {
         return;
     }
-    let y = ROAD_Y + jy;
-    let mut pts: Vec<V3> = vec![[j.x, y, j.z]];
-    pts.extend(ring.iter().map(|[x, z]| [*x, y, *z]));
-    pts.push([ring[0][0], y, ring[0][1]]);
+    let mut pts: Vec<V3> = vec![[j.x, ROAD_Y + jy, j.z]];
+    pts.extend(ring.iter().copied());
+    pts.push(ring[0]);
     // (Toned, it has the one even tone the worn roads fade to where they meet: `STREET_LOOK.junction`.)
     let tones: Option<Vec<V3>> = toned.then(|| {
         pts.iter()
@@ -1499,14 +1700,11 @@ fn junction_corner(
         scale(turned_on(a.dir), -1.0),
         scale(turned_back(b.dir), -1.0),
     );
-    let pa = arm_point(j, c.a, c.ta, a.half + SIDEWALK);
-    let pb = arm_point(j, c.b, c.tb, -(b.half + SIDEWALK));
-    let Some(q) = offset_meet(
-        a.dir,
-        a.off + a.half + SIDEWALK,
-        b.dir,
-        b.half - b.off + SIDEWALK,
-    ) else {
+    let da = if a.walks { SIDEWALK } else { KERB + KERB_EASE };
+    let db = if b.walks { SIDEWALK } else { KERB + KERB_EASE };
+    let pa = arm_point(j, c.a, c.ta, a.half + da);
+    let pb = arm_point(j, c.b, c.tb, -(b.half + db));
+    let Some(q) = offset_meet(a.dir, a.off + a.half + da, b.dir, b.half - b.off + db) else {
         return;
     };
     let qq = [j.x + q[0], j.z + q[1]];

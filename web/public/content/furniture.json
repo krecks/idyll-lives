@@ -903,7 +903,8 @@
           },
           "tags": [
             "food"
-          ]
+          ],
+          "sound": "woodLatch"
         }
       ]
     },
@@ -1041,7 +1042,8 @@
           },
           "tags": [
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "drink",
@@ -1057,7 +1059,8 @@
           "tags": [
             "food",
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     },
@@ -1374,7 +1377,8 @@
           "tags": [
             "rest",
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "doze",
@@ -1389,7 +1393,8 @@
           "tags": [
             "rest",
             "nap"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "sleep",
@@ -1436,7 +1441,8 @@
           "tags": [
             "rest",
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "doze",
@@ -1451,7 +1457,8 @@
           "tags": [
             "rest",
             "nap"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "sleep",
@@ -1500,7 +1507,8 @@
             "rest",
             "lounge"
           ],
-          "feeling": "home.atHome"
+          "feeling": "home.atHome",
+          "sound": "cushion"
         },
         {
           "id": "doze",
@@ -1515,7 +1523,8 @@
           "tags": [
             "rest",
             "nap"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "sleep",
@@ -1560,7 +1569,8 @@
           },
           "tags": [
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     },
@@ -1589,7 +1599,8 @@
           },
           "tags": [
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "read",
@@ -1607,7 +1618,8 @@
           "skills": {
             "intelligence": 0.08,
             "writing": 0.04
-          }
+          },
+          "sound": "cushion"
         }
       ]
     },
@@ -1683,7 +1695,8 @@
           },
           "tags": [
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     },
@@ -1720,7 +1733,8 @@
           "tags": [
             "entertainment",
             "reading"
-          ]
+          ],
+          "sound": "drawer"
         }
       ]
     },
@@ -2066,7 +2080,8 @@
           "skills": {
             "intelligence": 0.1,
             "writing": 0.04
-          }
+          },
+          "sound": "woodLatch"
         }
       ]
     },
@@ -2101,7 +2116,8 @@
           "skills": {
             "intelligence": 0.12,
             "writing": 0.04
-          }
+          },
+          "sound": "woodLatch"
         },
         {
           "id": "study",
@@ -2120,7 +2136,8 @@
           "skills": {
             "intelligence": 0.25,
             "writing": 0.06
-          }
+          },
+          "sound": "woodLatch"
         },
         {
           "id": "homework",
@@ -2137,7 +2154,8 @@
           ],
           "skills": {
             "intelligence": 0.1
-          }
+          },
+          "sound": "woodLatch"
         }
       ]
     },
@@ -2196,7 +2214,8 @@
           "tags": [
             "rest",
             "sleep"
-          ]
+          ],
+          "sound": "cloth"
         },
         {
           "id": "nap",
@@ -2211,7 +2230,8 @@
           "tags": [
             "rest",
             "nap"
-          ]
+          ],
+          "sound": "cloth"
         }
       ]
     },
@@ -2250,7 +2270,8 @@
           "tags": [
             "rest",
             "sleep"
-          ]
+          ],
+          "sound": "cloth"
         },
         {
           "id": "nap",
@@ -2265,7 +2286,8 @@
           "tags": [
             "rest",
             "nap"
-          ]
+          ],
+          "sound": "cloth"
         }
       ]
     },
@@ -2301,7 +2323,8 @@
             "rest",
             "sleep"
           ],
-          "leaves": "open"
+          "leaves": "open",
+          "sound": "cloth"
         },
         {
           "id": "nap",
@@ -2317,7 +2340,8 @@
             "rest",
             "nap"
           ],
-          "leaves": "open"
+          "leaves": "open",
+          "sound": "cloth"
         },
         {
           "id": "unfold",
@@ -2327,7 +2351,8 @@
           "pose": "stand",
           "autonomous": false,
           "when": "closed",
-          "leaves": "open"
+          "leaves": "open",
+          "sound": "cloth"
         },
         {
           "id": "foldAway",
@@ -2386,7 +2411,8 @@
             "rest",
             "sleep"
           ],
-          "feeling": "home.wellRested"
+          "feeling": "home.wellRested",
+          "sound": "cloth"
         },
         {
           "id": "nap",
@@ -2401,9 +2427,10 @@
           "tags": [
             "rest",
             "nap"
-          ]
+          ],
+          "sound": "cloth"
         },
-        {"id": "tryForBaby", "label": "Try for a baby", "anim": "nap", "minutes": 30, "pose": "lie", "partner": true, "conceive": true, "autonomous": false, "stages": ["youngAdult", "adult"], "effects": {"social": 0.05, "comfort": 0.1}, "tags": ["romantic", "intimate"]}
+        {"id": "tryForBaby", "label": "Try for a baby", "anim": "nap", "minutes": 30, "pose": "lie", "partner": true, "conceive": true, "autonomous": false, "stages": ["youngAdult", "adult"], "effects": {"social": 0.05, "comfort": 0.1}, "tags": ["romantic", "intimate"], "sound": "cloth"}
       ]
     },
     {
@@ -2565,7 +2592,8 @@
           "skills": {
             "charisma": 0.06
           },
-          "feeling": "home.dressedUp"
+          "feeling": "home.dressedUp",
+          "sound": "drawer"
         }
       ]
     },
@@ -2917,7 +2945,8 @@
           "tags": [
             "hygiene"
           ],
-          "autonomous": false
+          "autonomous": false,
+          "sound": "woodLatch"
         }
       ]
     },
@@ -2970,7 +2999,8 @@
           "tags": [
             "chores",
             "cleaning"
-          ]
+          ],
+          "sound": "lidThud"
         },
         {
           "id": "unload",
@@ -2986,7 +3016,8 @@
           "tags": [
             "chores",
             "cleaning"
-          ]
+          ],
+          "sound": "lidThud"
         }
       ]
     },
@@ -3022,7 +3053,8 @@
           "tags": [
             "chores",
             "cleaning"
-          ]
+          ],
+          "sound": "lidThud"
         },
         {
           "id": "unload",
@@ -3038,7 +3070,8 @@
           "tags": [
             "chores",
             "cleaning"
-          ]
+          ],
+          "sound": "lidThud"
         }
       ]
     },
@@ -3068,7 +3101,8 @@
           "tags": [
             "rest",
             "sleep"
-          ]
+          ],
+          "sound": "cloth"
         },
         {
           "id": "nap",
@@ -3083,7 +3117,8 @@
           "tags": [
             "rest",
             "nap"
-          ]
+          ],
+          "sound": "cloth"
         }
       ]
     },
@@ -3118,7 +3153,8 @@
           ],
           "skills": {
             "creativity": 0.04
-          }
+          },
+          "sound": "lidThud"
         }
       ]
     },
@@ -3150,7 +3186,8 @@
           "skills": {
             "creativity": 0.05,
             "dexterity": 0.04
-          }
+          },
+          "sound": "woodLatch"
         }
       ]
     },
@@ -3183,7 +3220,8 @@
           ],
           "skills": {
             "creativity": 0.12
-          }
+          },
+          "sound": "none"
         }
       ]
     },
@@ -3217,7 +3255,8 @@
           "skills": {
             "creativity": 0.06,
             "charisma": 0.03
-          }
+          },
+          "sound": "woodLatch"
         }
       ]
     },
@@ -3249,7 +3288,8 @@
           "tags": [
             "entertainment",
             "toys"
-          ]
+          ],
+          "sound": "none"
         }
       ]
     },
@@ -3299,7 +3339,8 @@
           "skills": {
             "intelligence": 0.1,
             "writing": 0.05
-          }
+          },
+          "sound": "drawer"
         },
         {
           "id": "drawing",
@@ -3317,7 +3358,8 @@
           ],
           "skills": {
             "creativity": 0.1
-          }
+          },
+          "sound": "drawer"
         }
       ]
     },
@@ -3347,7 +3389,8 @@
           "tags": [
             "toys",
             "cozy"
-          ]
+          ],
+          "sound": "cloth"
         }
       ]
     },
@@ -3394,7 +3437,8 @@
           "skills": {
             "writing": 0.2,
             "creativity": 0.04
-          }
+          },
+          "sound": "drawer"
         },
         {
           "id": "homework",
@@ -3412,7 +3456,8 @@
           "skills": {
             "intelligence": 0.1,
             "writing": 0.05
-          }
+          },
+          "sound": "drawer"
         }
       ]
     },
@@ -3627,7 +3672,8 @@
           },
           "tags": [
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "write",
@@ -4142,7 +4188,8 @@
           "skills": {
             "dexterity": 0.12,
             "endurance": 0.06
-          }
+          },
+          "sound": "cloth"
         }
       ]
     },
@@ -4189,7 +4236,8 @@
           "skills": {
             "strength": 0.2,
             "endurance": 0.04
-          }
+          },
+          "sound": "woodLatch"
         }
       ]
     },
@@ -4470,7 +4518,8 @@
           ],
           "skills": {
             "handiness": 0.04
-          }
+          },
+          "sound": "woodLatch"
         }
       ]
     },
@@ -5280,7 +5329,8 @@
           "tags": [
             "lounge",
             "outdoors"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "doze",
@@ -5296,7 +5346,8 @@
             "rest",
             "nap",
             "outdoors"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     },
@@ -5328,7 +5379,8 @@
           "tags": [
             "lounge",
             "outdoors"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "doze",
@@ -5344,7 +5396,8 @@
             "rest",
             "nap",
             "outdoors"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     },
@@ -5423,7 +5476,8 @@
           "tags": [
             "entertainment",
             "outdoors"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     },
@@ -5457,7 +5511,8 @@
           ],
           "skills": {
             "creativity": 0.06
-          }
+          },
+          "sound": "none"
         }
       ]
     },

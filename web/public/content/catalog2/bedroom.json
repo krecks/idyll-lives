@@ -30,7 +30,8 @@
           "tags": [
             "rest",
             "sleep"
-          ]
+          ],
+          "sound": "cloth"
         },
         {
           "id": "nap",
@@ -45,9 +46,10 @@
           "tags": [
             "rest",
             "nap"
-          ]
+          ],
+          "sound": "cloth"
         },
-        {"id": "tryForBaby", "label": "Try for a baby", "anim": "nap", "minutes": 30, "pose": "lie", "partner": true, "conceive": true, "autonomous": false, "stages": ["youngAdult", "adult"], "effects": {"social": 0.05, "comfort": 0.1}, "tags": ["romantic", "intimate"]}
+        {"id": "tryForBaby", "label": "Try for a baby", "anim": "nap", "minutes": 30, "pose": "lie", "partner": true, "conceive": true, "autonomous": false, "stages": ["youngAdult", "adult"], "effects": {"social": 0.05, "comfort": 0.1}, "tags": ["romantic", "intimate"], "sound": "cloth"}
       ]
     },
     {
@@ -79,7 +81,8 @@
           "tags": [
             "rest",
             "sleep"
-          ]
+          ],
+          "sound": "cloth"
         },
         {
           "id": "nap",
@@ -94,9 +97,10 @@
           "tags": [
             "rest",
             "nap"
-          ]
+          ],
+          "sound": "cloth"
         },
-        {"id": "tryForBaby", "label": "Try for a baby", "anim": "nap", "minutes": 30, "pose": "lie", "partner": true, "conceive": true, "autonomous": false, "stages": ["youngAdult", "adult"], "effects": {"social": 0.05, "comfort": 0.1}, "tags": ["romantic", "intimate"]}
+        {"id": "tryForBaby", "label": "Try for a baby", "anim": "nap", "minutes": 30, "pose": "lie", "partner": true, "conceive": true, "autonomous": false, "stages": ["youngAdult", "adult"], "effects": {"social": 0.05, "comfort": 0.1}, "tags": ["romantic", "intimate"], "sound": "cloth"}
       ]
     },
     {
@@ -129,7 +133,8 @@
             "rest",
             "sleep"
           ],
-          "feeling": "home.wellRested"
+          "feeling": "home.wellRested",
+          "sound": "cloth"
         },
         {
           "id": "nap",
@@ -144,9 +149,10 @@
           "tags": [
             "rest",
             "nap"
-          ]
+          ],
+          "sound": "cloth"
         },
-        {"id": "tryForBaby", "label": "Try for a baby", "anim": "nap", "minutes": 30, "pose": "lie", "partner": true, "conceive": true, "autonomous": false, "stages": ["youngAdult", "adult"], "effects": {"social": 0.05, "comfort": 0.1}, "tags": ["romantic", "intimate"]}
+        {"id": "tryForBaby", "label": "Try for a baby", "anim": "nap", "minutes": 30, "pose": "lie", "partner": true, "conceive": true, "autonomous": false, "stages": ["youngAdult", "adult"], "effects": {"social": 0.05, "comfort": 0.1}, "tags": ["romantic", "intimate"], "sound": "cloth"}
       ]
     },
     {
@@ -496,7 +502,8 @@
             "comfort": 0.1
           },
           "tags": [],
-          "autonomous": false
+          "autonomous": false,
+          "sound": "lidThud"
         }
       ]
     },
@@ -606,7 +613,8 @@
           "tags": [
             "chores"
           ],
-          "autonomous": false
+          "autonomous": false,
+          "sound": "lidThud"
         }
       ]
     },

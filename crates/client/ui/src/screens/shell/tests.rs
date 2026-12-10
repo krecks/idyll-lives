@@ -528,3 +528,30 @@ fn the_stream_pill_draws_how_much_is_in_as_a_bar_under_it() {
         "{fill:?} of {track:?}"
     );
 }
+
+#[test]
+fn pause_menu_opens_controls_and_perf_overlay_avoids_game_feed() {
+    let mut shell = Shell::new(DEFAULT_SETTINGS);
+    shell.screen = Screen::Game;
+    shell.pause = Some(Pause::Main);
+    shell.settings.show_fps = true;
+    shell.perf = vec![("Frame".into(), "60 fps".into())];
+    let mut page = Page::new(shell);
+    let perf = page
+        .ui
+        .tree
+        .placed()
+        .find(|(_, e)| {
+            e.access.as_ref().is_none()
+                && e.look.paint == crate::layout::Paint::Glass
+                && e.sense == 0
+        })
+        .map(|(p, _)| p.rect);
+    assert!(
+        perf.is_some_and(|r| r[0] < 100.0),
+        "in-game perf sits top-left: {perf:?}"
+    );
+    page.click("button", "Controls");
+    assert_eq!(page.shell.overlay, Some(Overlay::Controls));
+    assert!(page.find("dialog", "Controls & shortcuts").is_some());
+}

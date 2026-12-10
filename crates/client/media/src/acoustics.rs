@@ -2,6 +2,7 @@
 
 use crate::audio_kinds::room_size;
 use client_base::lens::{DEFAULT_ORBIT, RADIUS_LIMITS, town_blend};
+use client_base::render_types::WallMode;
 
 /// The camera's distance: full level up to `near` m; the least left at the play camera's farthest (`floor`)
 /// and in the full town view (`town`); the low-pass open (`open` Hz: over half any sample rate, the filter
@@ -110,6 +111,7 @@ pub struct Acoustics {
     counted: Option<u64>,
     view_room: u32,
     near: f64,
+    wall_scale: f64,
     /// The camera's distance (m).
     pub radius: f64,
 }
@@ -128,6 +130,7 @@ impl Acoustics {
             counted: None,
             view_room: 0,
             near: 0.0,
+            wall_scale: 1.0,
             radius: DISTANCE.near,
         }
     }
@@ -192,12 +195,21 @@ impl Acoustics {
         }
     }
 
+    /// Sets the wall display mode, scaling wall muffling accordingly.
+    pub fn set_walls(&mut self, walls: WallMode) {
+        self.wall_scale = match walls {
+            WallMode::Up => 1.0,
+            WallMode::Cutaway => 0.7,
+            WallMode::Down => 0.3,
+        };
+    }
+
     /// How muffled a sound made at a tile point is (0..1): in another room than the one in view, by how far the camera is in on it.
     pub fn muffle_at(&self, x: f64, z: f64) -> f64 {
         if self.room_at(x, z) == self.view_room {
             0.0
         } else {
-            self.near
+            self.near * self.wall_scale
         }
     }
 }
@@ -315,6 +327,13 @@ mod tests {
         // Looking at the garden from close: indoors is behind a wall, the garden is not.
         a.look(7.5, 3.5, 8.0);
         assert_eq!(a.muffle_at(7.2, 0.5), 0.0);
+        assert_eq!(a.muffle_at(4.0, 1.0), 1.0);
+        // Cutaway and Down wall modes ease wall muffling cleanly.
+        a.set_walls(WallMode::Cutaway);
+        assert!(close(a.muffle_at(4.0, 1.0), 0.7, 6));
+        a.set_walls(WallMode::Down);
+        assert!(close(a.muffle_at(4.0, 1.0), 0.3, 6));
+        a.set_walls(WallMode::Up);
         assert_eq!(a.muffle_at(4.0, 1.0), 1.0);
         assert_eq!(room_size(9.0), "small");
         assert_eq!(room_size(10.0), "medium");

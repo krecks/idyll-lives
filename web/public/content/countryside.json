@@ -20,7 +20,8 @@
           "minutes": 60,
           "effects": { "fun": 0.35, "comfort": 0.2 },
           "tags": ["nature", "outdoors"],
-          "skills": { "perception": 0.1 }
+          "skills": { "perception": 0.1 },
+          "sound": "none"
         },
         {
           "id": "feedFish",
@@ -29,7 +30,8 @@
           "minutes": 5,
           "effects": { "fun": 0.08 },
           "tags": ["nature", "outdoors"],
-          "cost": 2
+          "cost": 2,
+          "sound": "none"
         }
       ]
     },

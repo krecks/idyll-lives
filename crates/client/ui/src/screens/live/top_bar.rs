@@ -93,10 +93,12 @@ pub(super) fn top_bar(b: &mut Build, h: &mut Hud, v: &View) {
             modes(b, h, v);
         },
     );
-    // The middle: the clock, centred on the screen (it moves aside rather than slip under the sides).
+    // The middle: the clock, centred on the screen (it moves aside rather than slip under either side).
     let width = b.rect(b.id_of("clockzone")).map_or(260.0, |r| r[2]);
     let left_end = b.rect(b.id_of("left")).map_or(0.0, |r| r[0] + r[2]);
-    let x = ((canvas[0] - width) / 2.0).max(left_end + GAP);
+    let right_start = b.rect(b.id_of("right")).map_or(canvas[0] - EDGE, |r| r[0]);
+    let max_x = (right_start - GAP - width).max(left_end + GAP);
+    let x = ((canvas[0] - width) / 2.0).min(max_x).max(left_end + GAP);
     b.with(
         zone("clockzone").absolute(Some(x), Some(EDGE), None, None),
         |b| clock_zone(b, h, v),

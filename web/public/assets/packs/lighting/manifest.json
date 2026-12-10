@@ -18,7 +18,7 @@
           "glow": "#FFD9A0"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         }
       },
       "paint": [
@@ -41,7 +41,7 @@
           "glow": "#FFD9A0"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "panel": {
           "finish": "material.finish.satin",
@@ -91,10 +91,10 @@
           "glow": "#FFD9A0"
         },
         "industrial": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.enamel"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "liner": {
           "finish": "material.finish.satin",
@@ -150,7 +150,7 @@
           "glow": "#FFD9A0"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "white": {
           "finish": "material.finish.satin"
@@ -236,7 +236,7 @@
           "glow": "#FFD9A0"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "liner": {
           "finish": "material.finish.satin",
@@ -266,7 +266,7 @@
           "glow": "#FFD9A0"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "lens": {
           "finish": "material.finish.glass",
@@ -330,7 +330,7 @@
           "glow": "#FFD9A0"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "shade": {
           "finish": "material.finish.fabric",
@@ -432,7 +432,7 @@
           "glow": "#FFD9A0"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         }
       },
       "paint": [
@@ -462,7 +462,7 @@
           "glow": "#FFD9A0"
         },
         "ceramic": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "oak": {
           "finish": "material.finish.wood"
@@ -526,7 +526,7 @@
           "glow": "#FFD9A0"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "square_shade": {
           "finish": "material.finish.fabric",
@@ -591,7 +591,7 @@
           "glow": "#FFAA78"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         }
       },
       "paint": [
@@ -620,7 +620,7 @@
           "finish": "material.finish.glass"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         }
       },
       "paint": [

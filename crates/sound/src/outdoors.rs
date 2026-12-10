@@ -25,6 +25,7 @@ pub fn make(kind: &str, rate: f64) -> Option<Made> {
         "carTyres" => Made::Mono(car_tyres(rate)),
         "town" => Made::Stereo(town(rate)),
         "leaves" => Made::Stereo(leaves(rate)),
+        "rain" => Made::Stereo(rain(rate)),
         _ => return None,
     })
 }
@@ -170,6 +171,35 @@ pub fn leaves(rate: f64) -> Stereo {
     set_level(fold(out), RMS, 1.0)
 }
 
+/// Steady rain: a soft broadband shower bed layered with sparse crisp roof and leaf drops, each side its own.
+pub fn rain(rate: f64) -> Stereo {
+    let mut out = track(rate, 8.0, 1.0);
+    let n = out.left.len();
+    for c in 0..2 {
+        let mut r = Rng::new((0x5a17 + c * 977) as f64);
+        let swell = wander(&mut r, n, rate, 0.45);
+        let mut pink = Pink::new();
+        let mut mid_pink = Pink::new();
+        let mut wash = Biquad::with(rate, Filter::Bandpass, 1450.0, 0.45);
+        let mut body = Biquad::with(rate, Filter::Bandpass, 420.0, 0.5);
+        let mut patter = Biquad::with(rate, Filter::Bandpass, 3200.0, 0.9);
+        let prob = 48.0 / rate;
+        let ch = out.ch(c);
+        for (i, o) in ch.iter_mut().enumerate() {
+            let mod_g = 1.0 + 0.14 * tanh(swell[i] as f64);
+            let bed = wash.run(pink.next(&mut r)) * 1.15 + body.run(mid_pink.next(&mut r)) * 0.55;
+            let drop_imp = if r.next() < prob {
+                0.35 + 0.65 * r.next()
+            } else {
+                0.0
+            };
+            let drops = patter.run(drop_imp * 3.8);
+            *o = ((bed + drops) * mod_g) as f32;
+        }
+    }
+    set_level(fold(out), RMS, 1.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -193,6 +223,7 @@ mod tests {
         tyres: Vec<f32>,
         town: Stereo,
         leaves: Stereo,
+        rain: Stereo,
     }
 
     fn loops() -> &'static Loops {
@@ -202,6 +233,7 @@ mod tests {
             tyres: car_tyres(RATE),
             town: town(RATE),
             leaves: leaves(RATE),
+            rain: rain(RATE),
         })
     }
 
@@ -211,7 +243,7 @@ mod tests {
         assert_eq!(make("carEngine", RATE), Some(Made::Mono(l.engine.clone())));
         assert_eq!(leaves(RATE).right, l.leaves.right);
         assert!(matches!(make("town", RATE), Some(Made::Stereo(_))));
-        assert_eq!(make("rain", RATE), None);
+        assert_eq!(make("rain", RATE), Some(Made::Stereo(l.rain.clone())));
         for d in [
             &l.engine,
             &l.tyres,
@@ -219,6 +251,8 @@ mod tests {
             &l.town.right,
             &l.leaves.left,
             &l.leaves.right,
+            &l.rain.left,
+            &l.rain.right,
         ] {
             let (mut peak, mut sum) = (0.0f64, 0.0);
             for &v in d.iter() {
@@ -249,7 +283,7 @@ mod tests {
         assert!(brightness(&l.tyres, RATE) > 1500.0);
         assert!(brightness(&l.town.left, RATE) < 700.0);
         assert!(brightness(&l.leaves.left, RATE) > 3500.0);
-        for s in [&l.town, &l.leaves] {
+        for s in [&l.town, &l.leaves, &l.rain] {
             let (mut cross, mut own) = (0.0, 0.0);
             for (&a, &b) in s.left.iter().zip(&s.right) {
                 cross += a as f64 * b as f64;

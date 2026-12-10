@@ -134,7 +134,8 @@
           "effects": { "fun": 0.3, "comfort": 0.15 },
           "tags": ["creative", "cozy"],
           "skills": { "writing": 0.06 },
-          "feeling": "gloomy.unburdened"
+          "feeling": "gloomy.unburdened",
+          "sound": "none"
         },
         {
           "id": "poetry",
@@ -148,7 +149,8 @@
           "skills": { "writing": 0.22, "creativity": 0.06 },
           "skill": "writing",
           "feeling": "gloomy.catharsis",
-          "feelingMinSkill": 5
+          "feelingMinSkill": 5,
+          "sound": "none"
         }
       ]
     },
@@ -172,7 +174,8 @@
           "pose": "stand",
           "autonomous": true,
           "effects": { "comfort": 0.2, "fun": 0.2 },
-          "tags": ["lounge", "cozy"]
+          "tags": ["lounge", "cozy"],
+          "sound": "none"
         }
       ]
     },
@@ -194,7 +197,8 @@
           "pose": "sit",
           "autonomous": true,
           "effects": { "comfort": 0.7, "fun": 0.12 },
-          "tags": ["rest", "lounge", "cozy"]
+          "tags": ["rest", "lounge", "cozy"],
+          "sound": "cushion"
         },
         {
           "id": "doze",
@@ -205,7 +209,8 @@
           "autonomous": true,
           "whole": true,
           "effects": { "energy": 0.11, "comfort": 0.13 },
-          "tags": ["rest", "nap"]
+          "tags": ["rest", "nap"],
+          "sound": "cushion"
         }
       ]
     },

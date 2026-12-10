@@ -735,3 +735,10 @@ fn seed_thrown_on_the_lawn_brings_the_ground_birds_down_round_it_and_they_stay_b
     assert!(near(&birds) < most);
     birds.dispose();
 }
+
+#[test]
+fn a_flight_curve_runs_from_its_first_point_to_its_last() {
+    let p = [0.0, 1.0, 2.0, 1.0, 1.0, 2.0, 2.0, 1.0, 2.0, 3.0, 4.0, 5.0];
+    assert_eq!(flight::bezier(&p, 0.0), [0.0, 1.0, 2.0]);
+    assert_eq!(flight::bezier(&p, 1.0), [3.0, 4.0, 5.0]);
+}

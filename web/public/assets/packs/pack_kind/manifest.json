@@ -31,7 +31,7 @@
           "finish": "material.finish.matte"
         },
         "enamel": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.enamel"
         },
         "flour": {
           "finish": "material.finish.matte"
@@ -67,7 +67,7 @@
           "finish": "material.finish.gloss"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "sage_dark": {
           "finish": "material.finish.gloss"
@@ -242,7 +242,7 @@
           "finish": "material.finish.satin"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "pot": {
           "finish": "material.finish.satin"

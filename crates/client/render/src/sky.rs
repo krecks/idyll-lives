@@ -144,7 +144,7 @@ fn half(data: &[u8], w: u32, h: u32, bpp: u32) -> Vec<u8> {
 }
 
 /// The band's picture, RGBA8, `CLOUDS_W` × `CLOUDS_H` (rows from the top): the committed `clouds.png`'s pixels, made as
-/// `crates/tools` `tex clouds` makes them (`clouds.py`: six octaves of value noise wrapping round, faded out at the top
+/// `crates/tools` `tex clouds` makes them (six octaves of value noise wrapping round, faded out at the top
 /// and the foot; grey shade, alpha the cloud's density).
 pub fn clouds_rgba() -> Vec<u8> {
     let mut rng = Pcg64::new(7);
@@ -218,7 +218,7 @@ fn tile_noise(rng: &mut Pcg64, cells_x: usize, cells_y: usize) -> Vec<f64> {
     out
 }
 
-/// numpy's `default_rng(seed)` (PCG64 seeded through `SeedSequence`), only `random()`: the numbers `clouds.py` drew.
+/// numpy's `default_rng(seed)` (PCG64 seeded through `SeedSequence`), only `random()`: the numbers `tex clouds` draws.
 /// shortcut: a copy of the part of `crates/tools/src/pcg64.rs` the clouds need (client-render takes no tools
 /// dependency); one shared crate if a third user comes.
 struct Pcg64 {
