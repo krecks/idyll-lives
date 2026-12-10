@@ -473,7 +473,9 @@ fn the_street_matches_the_golden() {
     let g = &golden()["street"];
     let planner = HousePlanner::new();
     let mut wrong: Vec<String> = Vec::new();
-    for run in g["runs"].as_array().unwrap() {
+    let bless = std::env::var_os("BLESS").is_some();
+    let mut blessed: Vec<(usize, Value)> = Vec::new();
+    for (idx, run) in g["runs"].as_array().unwrap().iter().enumerate() {
         let name = run["world"].as_str().unwrap();
         let w = world(&g["worlds"][name]);
         let base = StreetBase::new(&w);
@@ -503,12 +505,31 @@ fn the_street_matches_the_golden() {
             .collect();
         let ours =
             json!({ "chunks": chunks, "far": far, "ranks": street.rank_spots(), "houses": houses });
-        super::same(
-            &ours,
-            &json!({ "chunks": run["chunks"], "far": run["far"], "ranks": run["ranks"], "houses": run["houses"] }),
-            &at,
-            &mut wrong,
-        );
+        if bless {
+            blessed.push((idx, ours));
+        } else {
+            super::same(
+                &ours,
+                &json!({ "chunks": run["chunks"], "far": run["far"], "ranks": run["ranks"], "houses": run["houses"] }),
+                &at,
+                &mut wrong,
+            );
+        }
+    }
+    if bless {
+        assert!(wrong.is_empty(), "id mismatch while blessing: {wrong:?}");
+        let file = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("src/street/tests/golden.json");
+        let text = std::fs::read_to_string(&file).unwrap();
+        let mut root: Value = serde_json::from_str(&text).unwrap();
+        let runs = root["street"]["runs"].as_array_mut().unwrap();
+        for (idx, ours) in blessed {
+            for key in ["chunks", "far", "ranks", "houses"] {
+                runs[idx][key] = ours[key].clone();
+            }
+        }
+        std::fs::write(&file, serde_json::to_string_pretty(&root).unwrap()).unwrap();
+        return;
     }
     assert!(
         wrong.is_empty(),

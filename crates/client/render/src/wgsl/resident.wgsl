@@ -109,7 +109,12 @@ const POLISH_MICRO: f32 = 0.55;
 /// The lips: how much of the lip's colour over the skin's, the shade under them, their gloss.
 const LIP_MIX: f32 = 0.9;
 const LIP_SHADE: f32 = 0.3;
-const LIP_MICRO: f32 = 0.25;
+const LIP_MICRO: f32 = 0.36;
+/// Cloth grazing sheen strength and dual-lobe hair highlight tuning.
+const CLOTH_SHEEN: f32 = 0.16;
+const HAIR_GAIN_2: f32 = 1.6;
+const HAIR_POWER_2: f32 = 14.0;
+const HAIR_SHIFT_2: f32 = -0.22;
 /// The baked occlusion (tone.w): down to (1 - AO_DARK) at most, AO_GAIN a unit; the body's deeper with age.
 const AO_DARK: f32 = 0.8;
 const AO_GAIN: f32 = 1.5;
@@ -122,8 +127,8 @@ const EDGE_REACH: f32 = 0.018;
 /// The eye's catchlight (linear, emissive), as bright as the light on the eye.
 const CATCHLIGHT: f32 = 0.85;
 /// Skin: how far its light wraps past the terminator, what came round's colour, its highlight's share, its saturation.
-const SKIN_WRAP: f32 = 0.3;
-const SKIN_SCATTER: vec3f = vec3f(1.0, 0.52, 0.4);
+const SKIN_WRAP: f32 = 0.35;
+const SKIN_SCATTER: vec3f = vec3f(1.0, 0.48, 0.36);
 const SKIN_SPECULAR: f32 = 0.55;
 const SKIN_SATURATION: f32 = 0.88;
 /// The white of the eye (linear), the upper lid's shade, the ball darker towards its corners.
@@ -159,6 +164,8 @@ const COAT_GLOSS: f32 = 0.97;
 /// middle) and what the lights add up (the skin's wrapped share and what of it came round the terminator; the clear
 /// coat's highlights).
 var<private> cloth: f32 = 0.0;
+var<private> is_fabric: f32 = 0.0;
+var<private> weave: f32 = 0.0;
 var<private> lip: f32 = 0.0;
 var<private> catchlight: f32 = 0.0;
 var<private> occ: f32 = 1.0;
@@ -181,19 +188,24 @@ fn own_diffuse(s: Surface, to: vec3f) -> f32 {
 #endif
 }
 
-/// A light's highlight: on hair a band across the strands where it lies across the half vector, else Blinn's (and
+/// A light's highlight: on hair dual Kajiya-Kay strand bands where it lies across the half vector, else GGX (and
 /// the eye's clear coat's beside it).
 fn own_shine(s: Surface, to: vec3f, h: vec3f, c: vec3f) -> f32 {
 #if HAIR
-    let strand = normalize(normalize(vec3f(0.0, 1.0001, 0.0) - s.n * s.n.y) + s.n * (HAIR_SHIFT * (lock - 0.5)));
+    let base_t = vec3f(0.0, 1.0001, 0.0) - s.n * s.n.y;
+    let strand = normalize(normalize(base_t) + s.n * (HAIR_SHIFT * (lock - 0.5)));
+    let strand2 = normalize(normalize(base_t) + s.n * (HAIR_SHIFT_2 * (lock - 0.5)));
     let across = dot(strand, h);
+    let across2 = dot(strand2, h);
     let lit = smoothstep(-0.1, 0.4, dot(s.n, to));
-    return HAIR_GAIN * pow(sqrt(max(1.0 - across * across, 0.0)), HAIR_POWER) * lit;
+    let l1 = HAIR_GAIN * pow(sqrt(max(1.0 - across * across, 0.0)), HAIR_POWER);
+    let l2 = HAIR_GAIN_2 * pow(sqrt(max(1.0 - across2 * across2, 0.0)), HAIR_POWER_2);
+    return (l1 + l2) * lit;
 #else
 #if EYE
-    coat_light += c * blinn(COAT_GLOSS, s.ng, h) * (0.04 + 0.96 * pow5(1.0 - saturate(dot(s.v, h))));
+    coat_light += c * ggx(COAT_GLOSS, s.ng, s.v, to, h) * (0.04 + 0.96 * pow5(1.0 - saturate(dot(s.v, h))));
 #endif
-    return blinn(s.gloss, s.n, h);
+    return ggx(s.gloss, s.n, s.v, to, h);
 #endif
 }
 
@@ -221,6 +233,17 @@ fn fabric(c: vec3f, h: vec2f) -> vec3f {
     let band = mix(c * 0.82, c * 1.4 + vec3f(0.006), dark);
     let stitch = mix(c * 0.6, c * 1.9 + vec3f(0.02), dark);
     return mix(mix(c, band, h.x), stitch, h.y);
+}
+
+/// Derivative-filtered procedural knit/twill micro-weave (~7 mm scale in surface coordinates).
+fn cloth_weave(p: vec2f) -> f32 {
+    let uv = p * 140.0;
+    let fw = max(fwidth(uv.x), fwidth(uv.y));
+    let fade = 1.0 - smoothstep(0.35, 1.15, fw);
+    let warp = sin(uv.x * 6.2831853);
+    let weft = sin(uv.y * 6.2831853);
+    let twill = sin((uv.x + uv.y) * 3.14159265);
+    return (0.55 * warp * weft + 0.45 * twill) * fade;
 }
 #endif
 
@@ -250,6 +273,8 @@ fn colour_of(in: VsOut, n: vec3f, v: vec3f, front: bool) -> vec3f {
     let bottom = smoothstep(-1.0, 1.0, g_bottom / max(fwidth(g_bottom), 1e-5));
     let shoe = smoothstep(-1.0, 1.0, g_shoe / max(fwidth(g_shoe), 1e-5));
     cloth = max(max(top, bottom), shoe);
+    is_fabric = max(top, bottom);
+    weave = cloth_weave(f.xy);
     // Fabric along the cuts; none on plain clothes (texel 4 r < 0: the towel, swimwear).
     let plain = select(1.0, 0.0, t4.x < -0.5);
     let hem_top = max(
@@ -280,8 +305,9 @@ fn colour_of(in: VsOut, n: vec3f, v: vec3f, front: bool) -> vec3f {
     let in_v = max(1.0 - smoothstep(neck_y - 0.008, neck_y, f.y), 1.0 - smoothstep(0.01, 0.014, f.z - c2));
     let shirt_mix = step(0.5, shirt_n)
         * max(step(3.5, shirt_n), (1.0 - smoothstep(0.1, 0.3, f.x)) * smoothstep(0.0, 0.01, f.y - t4.w) * in_v);
-    let c_top = fabric(mix(tx(in, 1u).rgb, shirt, shirt_mix), hem_top);
-    let c_bottom = fabric(tx(in, 2u).rgb, hem_bottom);
+    let w_mod = 1.0 + weave * 0.045 * plain;
+    let c_top = fabric(mix(tx(in, 1u).rgb, shirt, shirt_mix), hem_top) * w_mod;
+    let c_bottom = fabric(tx(in, 2u).rgb, hem_bottom) * w_mod;
     let c_shoe = fabric(tx(in, 6u).rgb, hem_shoe);
     let over = mix(mix(skin, c_bottom, bottom), c_top, top);
     let under = mix(mix(skin, c_top, top), c_bottom, bottom);
@@ -304,12 +330,15 @@ fn colour_of(in: VsOut, n: vec3f, v: vec3f, front: bool) -> vec3f {
     // tone): the garment's colour with its cuts' bands, its inside (the back faces) in the legs' shade.
     let t4 = tx(in, 4u);
     let plain = select(1.0, 0.0, t4.x < -0.5);
+    is_fabric = 1.0;
+    weave = cloth_weave(vec2f(t.x, f.w));
     let hem_cut = max(hem(t4.w - f.w, BAND_WAISTBAND), hem(f.w - tx(in, 5u).w, BAND_HEM)) * plain;
     let hem_tops = max(
         max(hem((a.w - t.x) * 0.55, BAND_CUFF), hem(f.w - tx(in, 1u).w, BAND_HEM)),
         max(hem(t.y - tx(in, 2u).w, BAND_RIB), hem(t.z - tx(in, 3u).w, BAND_BINDING)),
     ) * plain;
-    let c = select(fabric(tx(in, 2u).rgb, hem_cut), fabric(tx(in, 1u).rgb, hem_tops), f.z < 0.5);
+    let c = select(fabric(tx(in, 2u).rgb, hem_cut), fabric(tx(in, 1u).rgb, hem_tops), f.z < 0.5)
+        * (1.0 + weave * 0.045 * plain);
     return c * select(CUT_LINING, 1.0, front) * ao(AO_GAIN, t.w);
 #elif CLOTH
     // Shells: the top's, the bottom's or the shoes' colour (fields.z), a skirt's or a jacket's hem (fields.x: the
@@ -326,7 +355,9 @@ fn colour_of(in: VsOut, n: vec3f, v: vec3f, front: bool) -> vec3f {
         * mix(smoothstep(0.28 - bar_aa, 0.28 + bar_aa, abs(fract(bar) - 0.5)), 0.44, smoothstep(0.25, 0.5, bar_aa));
     let lace_colour = select(c * 0.45, mix(c, vec3f(0.85), 0.7), dot(c, vec3f(0.333)) < 0.3);
     let is_shoe = f.z > 1.5;
-    col = select(col, vec3f(0.8, 0.78, 0.74), is_shoe && abs(f.y - 4.0) < 0.5);
+    is_fabric = select(1.0, 0.0, is_shoe);
+    weave = cloth_weave(vec2f(f.x, f.w));
+    col = select(col * (1.0 + weave * 0.045), vec3f(0.8, 0.78, 0.74), is_shoe && abs(f.y - 4.0) < 0.5);
     col = mix(col, c * 0.3, select(0.0, 1.0 - smoothstep(-0.002, 0.0, f.x), is_shoe));
     return mix(col, lace_colour, select(0.0, lace, is_shoe)) * ao(AO_GAIN, t.w);
 #elif HAIR
@@ -386,10 +417,10 @@ fn colour_of(in: VsOut, n: vec3f, v: vec3f, front: bool) -> vec3f {
 /// The part's microsurface (1 - roughness).
 fn gloss_of(in: VsOut) -> f32 {
 #if BODY
-    return mix(mix(GLOSS_BODY, CLOTH_MICRO, cloth), LIP_MICRO, lip);
+    return clamp(mix(mix(GLOSS_BODY, CLOTH_MICRO + weave * 0.035 * is_fabric, cloth), LIP_MICRO, lip), 0.04, 0.92);
 #elif CLOTH
     let polish = step(1.5, in.fields.z) * step(4.5, in.fields.y) * step(in.fields.y, 5.5);
-    return mix(GLOSS_CLOTH, POLISH_MICRO, polish);
+    return clamp(mix(GLOSS_CLOTH, POLISH_MICRO, polish) + weave * 0.035 * is_fabric, 0.04, 0.92);
 #elif HAIR
     return min(GLOSS_HAIR, HAIR_MICRO);
 #elif BROW || LASH
@@ -471,6 +502,10 @@ fn shade(in: VsOut, front: bool) -> vec4f {
     l.reflection *= mix(1.0, occ, skin);
 #endif
     var pbr = light_pbr(l, s);
+#if BODY || CLOTH
+    let grazing = pow(1.0 - saturate(dot(s.n, s.v)), 4.0);
+    pbr += mix(s.albedo, vec3f(1.0), 0.35) * (l.ambient + l.fill + l.direct) * (CLOTH_SHEEN * grazing * is_fabric * occ);
+#endif
 #if EYE
     // The catchlight as bright as the light on the eye; the clear coat over the rest.
     s.emissive = vec3f(CATCHLIGHT * catchlight) * clamp(dot(l.fill + l.direct + l.ambient, LUM), 0.05, 1.0);
