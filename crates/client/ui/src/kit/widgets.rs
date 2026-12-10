@@ -981,22 +981,24 @@ impl Build<'_> {
                 .role("listbox")
                 .named(label);
             let closed = self.popup(list, anchor, super::Side::Below, Some(id), |b| {
-                for (i, words) in options.iter().enumerate() {
-                    let id = b.id_of(i);
-                    let (hovered, _) = b.held(id);
-                    let item = El::text(words, BODY, if i == *chosen { ACCENT } else { TEXT })
-                        .key(i)
-                        .h(34.0)
-                        .pad_ltrb(10.0, 7.0, 10.0, 0.0)
-                        .bg(if hovered { HAIRLINE } else { CLEAR }, 8.0)
-                        .access(Kind::Button, words)
-                        .role("option")
-                        .attr("aria-selected", (i == *chosen).to_string())
-                        .sense(FOCUSABLE);
-                    if b.add(item).clicked {
-                        picked = Some(i);
+                b.scroll(El::column().key("options").max_h(272.0).w_full(), |b| {
+                    for (i, words) in options.iter().enumerate() {
+                        let id = b.id_of(i);
+                        let (hovered, _) = b.held(id);
+                        let item = El::text(words, BODY, if i == *chosen { ACCENT } else { TEXT })
+                            .key(i)
+                            .h(34.0)
+                            .pad_ltrb(10.0, 7.0, 10.0, 0.0)
+                            .bg(if hovered { HAIRLINE } else { CLEAR }, 8.0)
+                            .access(Kind::Button, words)
+                            .role("option")
+                            .attr("aria-selected", (i == *chosen).to_string())
+                            .sense(FOCUSABLE);
+                        if b.add(item).clicked {
+                            picked = Some(i);
+                        }
                     }
-                }
+                });
             });
             if closed || picked.is_some() {
                 self.set_open(id, false);

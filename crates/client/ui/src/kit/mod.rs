@@ -184,8 +184,8 @@ pub struct Ui {
     pub(crate) press: Option<Press>,
     /// A press that began on the scene (a popup closes when it ends without a drag).
     world_press: Option<[f32; 2]>,
-    /// A scroll bar held: the area, the pointer's and the scroll's place when it went down.
-    bar_drag: Option<(Id, f32, f32)>,
+    /// A scroll bar held: the area, its axis (0 horizontal, 1 vertical), the pointer's and the scroll's place when it went down.
+    bar_drag: Option<(Id, usize, f32, f32)>,
     /// The scroll areas scrolled lately (element id, when): their bars show (`paint::BAR_SHOWN`).
     pub(crate) scrolled: Vec<(u64, f64)>,
     pub(crate) focus: Option<Id>,
@@ -660,26 +660,30 @@ impl Ui {
         ) else {
             return;
         };
-        // (Its size is known before the layout: one line and its padding.)
+        // (Multi-sentence tips wrap at a readable width instead of running across the whole screen.)
         let style = text::Style::new(12.0, 550);
-        let width = self
-            .text
-            .shape(&words, style, None, Flow::Line)
-            .width
-            .ceil()
-            + 16.0;
-        let height = 26.0;
         let [w, h] = self.size;
+        let max_content = (w - 32.0).clamp(120.0, 320.0);
+        let shaped = self
+            .text
+            .shape(&words, style, Some(max_content), Flow::Wrap);
+        let width = shaped.width.ceil() + 16.0;
+        let height = (shaped.height.ceil() + 10.0).max(26.0);
         let left =
             (anchor[0] + anchor[2] / 2.0 - width / 2.0).clamp(8.0, (w - width - 8.0).max(8.0));
         let below = anchor[1] + anchor[3] + 6.0;
         let top = if below + height > h {
-            anchor[1] - height - 6.0
+            (anchor[1] - height - 6.0).max(8.0)
         } else {
             below
         };
         let mut label = Label::new(&words, style, theme::TEXT_INVERSE);
-        label.align = 0.5;
+        label.flow = Flow::Wrap;
+        label.align = if shaped.height > style.size * 1.5 {
+            0.0
+        } else {
+            0.5
+        };
         self.tree.add(
             self.tips,
             Style {
@@ -697,8 +701,8 @@ impl Ui {
                 padding: Rect {
                     left: length(8.0),
                     right: length(8.0),
-                    top: length(4.0),
-                    bottom: length(4.0),
+                    top: length(5.0),
+                    bottom: length(5.0),
                 },
                 ..Style::default()
             },

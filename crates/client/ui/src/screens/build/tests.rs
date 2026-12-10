@@ -611,3 +611,104 @@ fn the_colour_studio_colours_the_thing_in_hand_on_done() {
     );
     assert!(page.rec.game.build.customising.is_none());
 }
+
+#[test]
+fn furnish_catalog_cache_updates_on_search_and_category_change() {
+    let mut page = Page::new();
+    page.rec.game.live.mode = GameMode::Build;
+    page.rec.game.build.build_tab = BuildTab::Furnish;
+    page.step(50.0);
+    // Rebuilding repeatedly keeps the cached catalog list consistent cleanly.
+    page.step(66.0);
+    let first_tab = page.content.buy_categories[0].label.clone();
+    page.click(&first_tab);
+    assert_eq!(
+        page.attr(&first_tab, "aria-selected").as_deref(),
+        Some("true")
+    );
+    // Applying a filter invalidates the cached item list cleanly.
+    let target = page
+        .content
+        .shop
+        .iter()
+        .find(|d| {
+            d.stairs != Some(true)
+                && d.category.as_deref() == Some(&page.content.buy_categories[0].id)
+        })
+        .unwrap()
+        .id
+        .clone();
+    page.rec.game.live.buy_filter = Some(BuyFilter {
+        label: "Filtered".into(),
+        activity: None,
+        skill: None,
+        defs: Some(std::collections::BTreeSet::from([target.clone()])),
+    });
+    page.ui.invalidate();
+    page.step(82.0);
+    let cached_ids: Vec<&str> = page
+        .build
+        .items_cache
+        .as_ref()
+        .expect("cache populated")
+        .1
+        .iter()
+        .map(|&i| page.content.shop[i].id.as_str())
+        .collect();
+    assert_eq!(cached_ids, vec![target.as_str()]);
+}
+
+#[test]
+fn furnish_catalog_sorts_filters_and_reports_unaffordable_clicks() {
+    let mut page = Page::new();
+    page.rec.game.live.mode = GameMode::Build;
+    page.rec.game.build.build_tab = BuildTab::Furnish;
+    page.rec.game.place.creative = false;
+    page.rec.game.people.funds = 250.0;
+    page.step(50.0);
+    page.step(66.0);
+    // Sort by price ascending.
+    page.click("Order");
+    assert_eq!(page.build.sort, SortOrder::PriceAsc);
+    let ids = page.build.items_cache.as_ref().unwrap().1.clone();
+    assert!(ids.windows(2).all(|w| {
+        let a = page.content.shop[w[0]].price.unwrap_or(0.0);
+        let b = page.content.shop[w[1]].price.unwrap_or(0.0);
+        a <= b
+    }));
+    // Toggle Affordable filter: every item shown costs <= $250.
+    page.click("Affordable");
+    assert!(page.build.only_affordable);
+    let affordable_ids = page.build.items_cache.as_ref().unwrap().1.clone();
+    assert!(
+        affordable_ids
+            .iter()
+            .all(|&i| page.content.shop[i].price.unwrap_or(0.0) <= 250.0)
+    );
+    // Turn Affordable off and sort price descending so pricey items appear on the first row.
+    page.click("Affordable");
+    page.click("Price ↑");
+    assert_eq!(page.build.sort, SortOrder::PriceDesc);
+    let ids = page.build.items_cache.as_ref().unwrap().1.clone();
+    let pricey = page.content.shop[ids[0]].name.clone();
+    let tile = page
+        .nodes()
+        .into_iter()
+        .find(|n| {
+            n.attrs
+                .iter()
+                .any(|(k, v)| *k == "aria-label" && v.starts_with(&format!("{pricey}, ")))
+        })
+        .expect("pricey tile");
+    let [x, y, w, h] = tile.rect;
+    page.ui.pointer(Pointer::Move, x + w / 2.0, y + h / 2.0, -1);
+    page.ui.pointer(Pointer::Down, x + w / 2.0, y + h / 2.0, 0);
+    page.ui.pointer(Pointer::Up, x + w / 2.0, y + h / 2.0, 0);
+    page.step(50.0);
+    assert!(
+        page.nodes()
+            .into_iter()
+            .any(|n| n.name.contains("more for")),
+        "unaffordable click shows shortfall feedback"
+    );
+}

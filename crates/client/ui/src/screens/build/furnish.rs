@@ -26,7 +26,13 @@ pub(super) fn hsl(h: f32, s: f32, l: f32) -> Color {
 }
 
 /// The categories the catalog shows: the content's, and "Other" for items whose category is not listed.
-fn categories(content: &Content) -> Vec<(String, String, Option<String>)> {
+fn categories(ui: &mut BuildUi, content: &Content) -> Rc<Vec<(String, String, Option<String>)>> {
+    let key = (content.shop.len(), content.buy_categories.len());
+    if let Some((cached_key, cached)) = &ui.categories_cache
+        && *cached_key == key
+    {
+        return cached.clone();
+    }
     let mut list: Vec<_> = content
         .buy_categories
         .iter()
@@ -39,13 +45,15 @@ fn categories(content: &Content) -> Vec<(String, String, Option<String>)> {
     if content.shop.iter().any(|o| !known(&o.category)) {
         list.push((OTHER.into(), "Other".into(), None));
     }
-    list
+    let out = Rc::new(list);
+    ui.categories_cache = Some((key, out.clone()));
+    out
 }
 
-fn category_of(content: &Content, def: &ObjectDef) -> String {
+fn category_of<'a>(content: &'a Content, def: &'a ObjectDef) -> &'a str {
     match &def.category {
-        Some(id) if content.buy_categories.iter().any(|c| &c.id == id) => id.clone(),
-        _ => OTHER.into(),
+        Some(id) if content.buy_categories.iter().any(|c| c.id == *id) => id.as_str(),
+        _ => OTHER,
     }
 }
 
@@ -74,6 +82,24 @@ pub(super) fn residents(g: &Game) -> Vec<Resident> {
         .collect()
 }
 
+fn residents_cached(ui: &mut BuildUi, g: &Game) -> Rc<Vec<Resident>> {
+    let mut iter = g.people.roster.iter().filter(|s| {
+        s.household >= 0.0
+            && g.people
+                .households
+                .get(s.household as usize)
+                .is_some_and(|h| h.player)
+    });
+    let unchanged = ui.residents_cache.iter().all(|c| {
+        iter.next()
+            .is_some_and(|s| c.name == s.name && c.traits == s.traits)
+    }) && iter.next().is_none();
+    if !unchanged {
+        ui.residents_cache = Rc::new(residents(g));
+    }
+    ui.residents_cache.clone()
+}
+
 /// How many of item `def` stand at home (on its lot; a flat's on its own storey): counted once for every item when the
 /// town's things change (the town has thousands; the catalog asks for each tile).
 fn owned(ui: &mut BuildUi, g: &Game, def: &str) -> usize {
@@ -92,13 +118,41 @@ fn owned(ui: &mut BuildUi, g: &Game, def: &str) -> usize {
     ui.owned.1.get(def).copied().unwrap_or(0)
 }
 
-/// The items the search, the wish and the category let through, in the category's group order.
-fn items<'a>(ui: &mut BuildUi, v: &'a View) -> Vec<&'a ObjectDef> {
+/// Indices into `v.content.shop` that the search, wish, filters and category let through, sorted as chosen.
+fn items(ui: &mut BuildUi, v: &View) -> Rc<Vec<usize>> {
     let content = v.content;
-    let filter = v.game.live.buy_filter.as_ref();
+    let g = v.game;
+    let only_affordable = ui.only_affordable && !g.place.creative;
+    let residents = if ui.only_loved {
+        Some(residents_cached(ui, g))
+    } else {
+        None
+    };
+    let key = ItemsKey {
+        shop_len: content.shop.len(),
+        category: ui.category.clone(),
+        query: ui.query.clone(),
+        filter: g.live.buy_filter.clone(),
+        sort: ui.sort,
+        only_affordable,
+        only_loved: ui.only_loved,
+        funds_key: only_affordable.then(|| g.people.funds.floor() as i64),
+        residents_key: residents.as_ref().map(|rs| {
+            rs.iter()
+                .map(|r| (r.name.clone(), r.traits.clone()))
+                .collect()
+        }),
+    };
+    if let Some((cached_key, cached)) = &ui.items_cache
+        && *cached_key == key
+    {
+        return cached.clone();
+    }
+    let filter = g.live.buy_filter.as_ref();
     let wanted = filter
         .and_then(|f| f.activity.as_deref())
         .and_then(|a| content.activity(a));
+    let skill = filter.and_then(|f| f.skill.as_ref()?.as_deref());
     let terms: Vec<String> = ui
         .query
         .trim()
@@ -106,17 +160,27 @@ fn items<'a>(ui: &mut BuildUi, v: &'a View) -> Vec<&'a ObjectDef> {
         .split_whitespace()
         .map(String::from)
         .collect();
-    let mut out: Vec<&ObjectDef> = Vec::new();
-    for def in &content.shop {
+    let mut out: Vec<usize> = Vec::new();
+    for (idx, def) in content.shop.iter().enumerate() {
         // (Stairs are built with the Construct tab's Stairs tool.)
         if def.stairs == Some(true) {
             continue;
         }
-        if let Some(act) = wanted {
-            let skill = filter.and_then(|f| f.skill.clone()).flatten();
-            if !content.offers(def, act, skill.as_deref()) {
-                continue;
-            }
+        if ui.category != ALL && category_of(content, def) != ui.category {
+            continue;
+        }
+        if only_affordable && !g.affords(def.price.unwrap_or(0.0)) {
+            continue;
+        }
+        if let Some(rs) = &residents
+            && lovers_of(content, def, rs).is_empty()
+        {
+            continue;
+        }
+        if let Some(act) = wanted
+            && !content.offers(def, act, skill)
+        {
+            continue;
         }
         if let Some(defs) = filter.and_then(|f| f.defs.as_ref())
             && !defs.contains(&def.id)
@@ -131,32 +195,52 @@ fn items<'a>(ui: &mut BuildUi, v: &'a View) -> Vec<&'a ObjectDef> {
                 continue;
             }
         }
-        out.push(def);
+        out.push(idx);
     }
-    if ui.category == ALL {
-        return out;
+    match ui.sort {
+        SortOrder::Default => {
+            if ui.category != ALL {
+                let groups = content
+                    .buy_categories
+                    .iter()
+                    .find(|c| c.id == ui.category)
+                    .map(|c| c.groups.as_deref().unwrap_or(&[]))
+                    .unwrap_or(&[]);
+                if !groups.is_empty() {
+                    let rank = |d: &ObjectDef| {
+                        groups
+                            .iter()
+                            .position(|g| Some(&g.id) == d.group.as_ref())
+                            .unwrap_or(groups.len())
+                    };
+                    // (A stable sort: content order within each group.)
+                    out.sort_by_key(|&i| rank(&content.shop[i]));
+                }
+            }
+        }
+        SortOrder::PriceAsc => {
+            out.sort_by(|&a, &b| {
+                let pa = content.shop[a].price.unwrap_or(0.0);
+                let pb = content.shop[b].price.unwrap_or(0.0);
+                pa.total_cmp(&pb)
+            });
+        }
+        SortOrder::PriceDesc => {
+            out.sort_by(|&a, &b| {
+                let pa = content.shop[a].price.unwrap_or(0.0);
+                let pb = content.shop[b].price.unwrap_or(0.0);
+                pb.total_cmp(&pa)
+            });
+        }
     }
-    let groups = content
-        .buy_categories
-        .iter()
-        .find(|c| c.id == ui.category)
-        .and_then(|c| c.groups.clone())
-        .unwrap_or_default();
-    let rank = |d: &ObjectDef| {
-        groups
-            .iter()
-            .position(|g| Some(&g.id) == d.group.as_ref())
-            .unwrap_or(groups.len())
-    };
-    out.retain(|d| category_of(content, d) == ui.category);
-    // (A stable sort: content order within each group.)
-    out.sort_by_key(|d| rank(d));
+    let out = Rc::new(out);
+    ui.items_cache = Some((key, out.clone()));
     out
 }
 
 pub(super) fn panel(b: &mut Build, ui: &mut BuildUi, v: &View) {
     const TIP: &str = "Make it home. Pick something to buy, then click on your lot to place it. Point at an item to see what it does for your household; a heart marks what suits someone's personality. Click something you own to move, recolour, upgrade or sell it.";
-    let cats = categories(v.content);
+    let cats = categories(ui, v.content);
     let list = items(ui, v);
     let rect = dock(
         b,
@@ -172,7 +256,7 @@ pub(super) fn panel(b: &mut Build, ui: &mut BuildUi, v: &View) {
     }
 }
 
-fn head(b: &mut Build, ui: &mut BuildUi, v: &View, list: &[&ObjectDef]) {
+fn head(b: &mut Build, ui: &mut BuildUi, v: &View, list: &[usize]) {
     if let Some(f) = &v.game.live.buy_filter {
         let el = El::row()
             .key("wish")
@@ -195,10 +279,50 @@ fn head(b: &mut Build, ui: &mut BuildUi, v: &View, list: &[&ObjectDef]) {
         }
     }
     b.add(El::spacer());
+    if !v.game.place.creative
+        && b.button(
+            Button::new("Affordable")
+                .small()
+                .tone(Tone::Ghost)
+                .on(ui.only_affordable)
+                .pressed(ui.only_affordable)
+                .tip("Show only items you can afford right now"),
+        )
+        .clicked
+    {
+        ui.only_affordable = !ui.only_affordable;
+        ui.hovered = None;
+    }
+    if b.button(
+        Button::new("Trait match")
+            .with_icon(b.ui.drawings.named("build.heart"))
+            .small()
+            .tone(Tone::Ghost)
+            .on(ui.only_loved)
+            .pressed(ui.only_loved)
+            .tip("Show items that suit a household member's personality"),
+    )
+    .clicked
+    {
+        ui.only_loved = !ui.only_loved;
+        ui.hovered = None;
+    }
+    if b.button(
+        Button::new(ui.sort.label())
+            .small()
+            .tone(Tone::Ghost)
+            .on(ui.sort != SortOrder::Default)
+            .tip("Cycle sort order: Default → Price low to high → Price high to low"),
+    )
+    .clicked
+    {
+        ui.sort = ui.sort.next();
+        ui.hovered = None;
+    }
     b.with(
         El::row()
             .key("search")
-            .w(240.0)
+            .w(220.0)
             .min_w(120.0)
             .align(AlignItems::CENTER),
         |b| {
@@ -214,8 +338,8 @@ fn head(b: &mut Build, ui: &mut BuildUi, v: &View, list: &[&ObjectDef]) {
                 b.ui.invalidate();
             }
             if typed.submitted {
-                if let [one] = list {
-                    let id = one.id.clone();
+                if let &[one] = list {
+                    let id = v.content.shop[one].id.clone();
                     ui.ask(move |h| h.start_placing(&id));
                 }
                 b.focus(None);
@@ -229,7 +353,7 @@ fn body(
     ui: &mut BuildUi,
     v: &View,
     cats: &[(String, String, Option<String>)],
-    list: &[&ObjectDef],
+    list: &[usize],
 ) {
     let col = El::column().key("body").gap(8.0).h(DOCK_BODY).w_full();
     b.with(col, |b| {
@@ -237,21 +361,25 @@ fn body(
         let row = El::row()
             .key("cats")
             .gap(3.0)
+            .h(28.0)
+            .w_full()
             .fixed()
-            .clip()
             .role("tablist")
             .named("Furniture category");
-        b.with(row, |b| {
-            let all = [(
-                ALL.to_string(),
-                "Everything".to_string(),
-                Some("icon.ui.buy".to_string()),
-            )];
-            for (id, label, icon) in all.iter().chain(cats) {
-                let active = ui.category == *id;
+        b.scroll_x(row, |b| {
+            let all = [(ALL, "Everything", Some("icon.ui.buy"))];
+            let entries = all
+                .iter()
+                .map(|&(id, label, icon)| (id, label, icon))
+                .chain(
+                    cats.iter()
+                        .map(|(id, label, icon)| (id.as_str(), label.as_str(), icon.as_deref())),
+                );
+            for (id, label, icon) in entries {
+                let active = ui.category == id;
                 let h = hue(cats, id);
                 let el = El::row()
-                    .key(id.as_str())
+                    .key(id)
                     .gap(5.0)
                     .h(28.0)
                     .pad_ltrb(3.0, 0.0, 7.0, 0.0)
@@ -260,7 +388,7 @@ fn body(
                     .bg(if active { ACCENT_SOFT } else { CLEAR }, RADIUS_PILL)
                     .access(Kind::Button, label)
                     .role("tab")
-                    .attr("aria-selected", active.to_string())
+                    .attr("aria-selected", if active { "true" } else { "false" })
                     .tip(label)
                     .sense(FOCUSABLE);
                 let r = b.with(el, |b| {
@@ -272,7 +400,7 @@ fn body(
                     b.with(
                         El::row().size(20.0, 20.0).center().fixed().bg(fill, 6.0),
                         |b| {
-                            b.icon(icon.as_deref().unwrap_or("icon.ui.buy"), 14.0, ink);
+                            b.icon(icon.unwrap_or("icon.ui.buy"), 14.0, ink);
                         },
                     );
                     b.add(El::text(
@@ -283,7 +411,7 @@ fn body(
                 });
                 if r.clicked && !active {
                     ui.play("tab");
-                    ui.category = id.clone();
+                    ui.category = id.to_string();
                     ui.hovered = None;
                 }
             }
@@ -298,7 +426,7 @@ fn grid(
     ui: &mut BuildUi,
     v: &View,
     cats: &[(String, String, Option<String>)],
-    list: &[&ObjectDef],
+    list: &[usize],
 ) {
     let g = v.game;
     let id = b.id_of(("items", ui.category.as_str()));
@@ -315,25 +443,30 @@ fn grid(
             .pad_xy(4.0, 12.0)
             .align(AlignItems::CENTER);
         b.with(el, |b| {
-            let filtered = !ui.query.trim().is_empty() || g.live.buy_filter.is_some();
+            let filtered = !ui.query.trim().is_empty()
+                || g.live.buy_filter.is_some()
+                || ui.only_affordable
+                || ui.only_loved;
             if !filtered {
                 b.add(El::text("Nothing here yet.", SMALL, TEXT_MUTED));
                 return;
             }
             b.add(El::text("Nothing matches.", SMALL, TEXT_MUTED));
-            let label = if g.live.buy_filter.is_some() {
+            let label = if g.live.buy_filter.is_some() || ui.only_affordable || ui.only_loved {
                 "Clear filters"
             } else {
                 "Clear search"
             };
             if b.button(Button::new(label).tone(Tone::Ghost)).clicked {
                 ui.query.clear();
+                ui.only_affordable = false;
+                ui.only_loved = false;
                 ui.ask(|h| h.game_mut().live.buy_filter = None);
             }
         });
         return;
     }
-    let residents = residents(g);
+    let residents = residents_cached(ui, g);
     let mut hovered = None;
     let el = El::column()
         .key(("items", ui.category.as_str()))
@@ -341,13 +474,14 @@ fn grid(
         .pad_ltrb(2.0, 2.0, 4.0, 2.0);
     let response = b.rows(el, rows, TILE + GAP, |b, r| {
         b.with(El::row().key("row").gap(GAP).h(TILE), |b| {
-            for def in list.iter().skip(r * cols).take(cols) {
+            for &idx in list.iter().skip(r * cols).take(cols) {
+                let def = &v.content.shop[idx];
                 let t = tile(
                     b,
                     ui,
                     v,
                     def,
-                    hue(cats, &category_of(v.content, def)),
+                    hue(cats, category_of(v.content, def)),
                     tile_w,
                     &residents,
                 );
@@ -550,6 +684,10 @@ fn tile(
             ui.ask(move |h| h.start_placing(&id));
         } else {
             ui.play("error");
+            ui.cant_afford = Some((
+                format!("Need {} more for {}", cash(v, short), def.name),
+                b.now() + 1800.0,
+            ));
         }
     }
     r
@@ -677,7 +815,7 @@ fn hover_card(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, at: [f
     } else {
         (price - g.people.funds).max(0.0)
     };
-    let lovers = lovers_of(v.content, def, &residents(g));
+    let lovers = lovers_of(v.content, def, &residents_cached(ui, g));
     let count = owned(ui, g, &def.id);
     let collection = collection_of(v.content, def);
     let bills = v

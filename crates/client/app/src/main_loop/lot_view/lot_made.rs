@@ -236,7 +236,7 @@ impl LotView {
     }
 
     /// The lamps' state for the new lot's lights.
-    fn lamp_state(&mut self, placed: LotLamps, now: f64) {
+    pub(super) fn lamp_state(&mut self, placed: LotLamps, now: f64) {
         let mut levels = Levels::new(lamps::night_exposure());
         levels.set_dimmed(placed.dimmed.clone());
         if let Some(off) = &self.lamps_off {

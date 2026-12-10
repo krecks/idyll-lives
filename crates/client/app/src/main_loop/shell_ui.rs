@@ -118,10 +118,11 @@ pub fn input(ui: &mut Ui, event: &Input) -> bool {
         Input::Wheel {
             x,
             y,
+            dx,
             dy,
             delta_mode,
             ..
-        } => ui.wheel(*x as f32, *y as f32, *dy as f32, *delta_mode),
+        } => ui.wheel_xy(*x as f32, *y as f32, *dx as f32, *dy as f32, *delta_mode),
         Input::Key {
             down: true,
             key,

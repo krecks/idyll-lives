@@ -40,6 +40,7 @@ pub struct MapState {
     picked: Option<f64>,
     target: Option<[f64; 2]>,
     wide: bool,
+    pub(super) query: String,
     /// A drag under way: the view's middle as it began.
     drag_from: Option<[f64; 2]>,
     dots: Vec<Dot>,
@@ -318,8 +319,13 @@ pub(super) fn town(b: &mut Build, h: &mut Hud, v: &View) {
     };
     let frame_w = panel_w - 28.0;
     // (As wide as there is room for, no taller than 70 % of the window, nor than leaves room above the strip.)
+    let reserve = if m.query.trim().is_empty() {
+        235.0
+    } else {
+        355.0
+    };
     let room = (canvas[1] * 0.7)
-        .min(canvas[1] - super::TOP - EDGE - below - 190.0)
+        .min(canvas[1] - super::TOP - EDGE - below - reserve)
         .max(120.0);
     let frame_h = (frame_w * (full_d / full_w) as f32).min(room);
     let frame_w = frame_w.min(frame_h * (full_w / full_d) as f32);
@@ -436,11 +442,99 @@ pub(super) fn town(b: &mut Build, h: &mut Hud, v: &View) {
                         h.map.wide = !wide;
                     }
                 }
+                if let Some(hl) = home_lot
+                    && let Some(hp) = plot_info(&v.lots(), Some(hl))
+                    && b.button(
+                        Button::new("My home")
+                            .with_icon(b.ui.drawings.named("icon.ui.home"))
+                            .tip("Center map on your home")
+                            .class("btn small"),
+                    )
+                    .clicked
+                {
+                    let center = [hp.x + hp.w / 2.0, hp.z + hp.d / 2.0];
+                    h.map.picked = Some(hl);
+                    h.map.target = Some(center);
+                    h.map.mid = Some(center);
+                    h.map.zoom = h.map.zoom.max(3.0);
+                }
                 if tool(b, "icon.ui.close", "Close", "", false, None, false, 28.0).clicked {
                     h.act(|p| p.game_mut().live.town_open = false);
                 }
             },
         );
+        b.with(El::row().key("search").gap(6.0).w_full(), |b| {
+            b.with(El::new().grow(), |b| {
+                let typed = b.field(
+                    crate::kit::Field::new("Search town")
+                        .kind("search")
+                        .placeholder("Search households, lots, places…"),
+                    &mut h.map.query,
+                );
+                if typed.cancelled && !h.map.query.is_empty() {
+                    h.map.query.clear();
+                }
+            });
+            if !h.map.query.is_empty()
+                && b.button(Button::new("Clear").tone(crate::kit::Tone::Ghost).small())
+                    .clicked
+            {
+                h.map.query.clear();
+            }
+        });
+        let query = h.map.query.trim().to_lowercase();
+        if !query.is_empty() {
+            let matches: Vec<_> = g
+                .place
+                .plots
+                .iter()
+                .filter_map(|p| {
+                    let title = lot_title(p, &households, Some("Empty"));
+                    let sub = if p.public || title == "Empty" {
+                        p.name.clone()
+                    } else {
+                        format!("{title} · {}", p.name)
+                    };
+                    let hay = format!("{title} {}", p.name).to_lowercase();
+                    hay.contains(&query).then_some((
+                        p.id,
+                        title,
+                        sub,
+                        [p.x + p.w / 2.0, p.z + p.d / 2.0],
+                    ))
+                })
+                .collect();
+            b.scroll(
+                El::column().key("matches").gap(4.0).max_h(120.0).w_full(),
+                |b| {
+                    if matches.is_empty() {
+                        super::muted(b, "No matching lots or places.", 12.0);
+                    }
+                    for (id, title, sub, center) in &matches {
+                        let on = picked_lot == Some(*id);
+                        let r = b.with(
+                            El::row()
+                                .key(("match", *id as i64))
+                                .gap(8.0)
+                                .pad_xy(8.0, 5.0)
+                                .bg(if on { ACCENT_SOFT } else { SURFACE }, RADIUS_SM)
+                                .access(Kind::Button, title)
+                                .sense(sense::CLICK | sense::HOVER | sense::FOCUS),
+                            |b| {
+                                b.add(El::text(title, Style::new(12.5, 650), TEXT_STRONG));
+                                super::muted(b, sub, 11.5);
+                            },
+                        );
+                        if r.clicked {
+                            h.map.picked = Some(*id);
+                            h.map.target = Some(*center);
+                            h.map.mid = Some(*center);
+                            h.map.zoom = h.map.zoom.max(3.0);
+                        }
+                    }
+                },
+            );
+        }
         // The map: its land, the lots to pick, the dots, the names, the rings.
         let frame = El::new()
             .key("frame")

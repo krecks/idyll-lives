@@ -796,7 +796,9 @@ fn map_array(gpu: &Gpu, size: u32, layers: u32, label: &str) -> (wgpu::Texture, 
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: wgpu::TextureFormat::Bc7RgbaUnorm,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_DST
+            | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     });
     for level in 0..levels(size) {
@@ -996,8 +998,17 @@ fn page_clear(exposure: f64) -> [f64; 3] {
 struct MapParts {
     layout: wgpu::BindGroupLayout,
     /// The map arrays, by size class (`MAP_SIZES`).
+    big_tex: wgpu::Texture,
+    small_tex: wgpu::Texture,
     big: wgpu::TextureView,
     small: wgpu::TextureView,
+    /// Map name -> packed layer id (`idx | [0, SMALL][class]`, 0 for fallback white).
+    layers: HashMap<String, u32>,
+    /// Non-zero layers currently uploaded in `[big, small]`.
+    used: [u32; 2],
+    /// Allocated layer counts in `[big, small]` (including layer 0 white).
+    cap: [u32; 2],
+    white: wgpu::TextureView,
     smp: wgpu::Sampler,
     lamp_maps: wgpu::TextureView,
     cmp: wgpu::Sampler,
@@ -1225,6 +1236,9 @@ pub struct Lot {
     pub post: Post,
     data_layout: wgpu::BindGroupLayout,
     map_parts: MapParts,
+    /// CPU mirror of `own[0]` (`MaterialRow`s) and its allocated capacity in rows.
+    surface_rows: Vec<MaterialRow>,
+    surface_cap: usize,
     /// The trees' cards' pictures (`plants::bake` writes them; four layers a card of `Scene::cards`).
     pub(crate) cards: wgpu::Texture,
     groups: Groups,
@@ -1357,6 +1371,81 @@ fn remove_parts(core: &mut Core, region: u32, added: Added) -> bool {
     casts
 }
 
+fn scene_mirrors(scene: &Scene) -> (Vec<usize>, Vec<(bool, [f64; 16])>) {
+    let mirror_of: Vec<usize> = (scene.placed.iter().enumerate())
+        .flat_map(|(i, p)| {
+            (scene.mirrors.iter()).filter_map(move |(t, _)| (*t == p.template).then_some(i))
+        })
+        .collect();
+    let faces: Vec<(bool, [f64; 16])> = scene
+        .placed
+        .iter()
+        .flat_map(|p| {
+            let mut m = [0.0f64; 16];
+            for (r, row) in p.rows.iter().enumerate() {
+                for (c, x) in row.iter().enumerate() {
+                    m[c * 4 + r] = f64::from(*x);
+                }
+            }
+            m[15] = 1.0;
+            scene
+                .mirrors
+                .iter()
+                .filter(move |(t, _)| *t == p.template)
+                .map(move |(_, f)| {
+                    let mut world = [0.0; 16];
+                    client_scene::math::multiply(&f.matrix, &m, &mut world);
+                    (f.round, world)
+                })
+        })
+        .collect();
+    (mirror_of, faces)
+}
+
+fn scene_radius(
+    core: &Core,
+    meshes: &[Vec<(u32, Kind)>],
+    placed: &[Placed],
+    centre: [f32; 3],
+    reach: f32,
+) -> f32 {
+    let mut radius = reach;
+    for p in placed {
+        let row = InstanceRow::new(p.rows, 0, 0);
+        for &(mesh, _) in &meshes[p.template] {
+            let s = core.meshes.row(mesh).sphere;
+            let pt = row.point([s[0], s[1], s[2]]);
+            let d = (0..3)
+                .map(|k| (pt[k] - centre[k]).powi(2))
+                .sum::<f32>()
+                .sqrt();
+            radius = radius.max(d + s[3] * row.scale2().sqrt());
+        }
+    }
+    radius
+}
+
+/// `added` must stay aligned with `core`'s `region`; returns `None` when `meshes` is full and cleans up what was added.
+fn add_template_meshes(core: &mut Core, gpu: &Gpu, parts: &[Part]) -> Option<Vec<(u32, Kind)>> {
+    let mut ids = Vec::with_capacity(parts.len());
+    for part in parts.iter().filter(|p| !p.indices.is_empty()) {
+        let Some(id) = core
+            .meshes
+            .add(gpu, None, &part.vertices, &part.indices, false, true)
+        else {
+            for (mesh, _) in ids {
+                core.meshes.remove(mesh, None);
+            }
+            return None;
+        };
+        if !part.cuts.is_empty() {
+            core.meshes.set_cuts(gpu, id, &part.cuts);
+        }
+        ids.push((id, part.kind));
+    }
+    Some(ids)
+}
+
 impl Lot {
     /// The lot of `scene` on `gpu`, drawn with the session's `set` (best made: `Set::ready`), its maps from `maps` (a
     /// name `Scene::maps` gives and its file, shared: the owner may keep a file read for the next lot). `centre`, `reach`: the sphere the lot is in; `sun`: the sun's map,
@@ -1426,19 +1515,7 @@ impl Lot {
             meshes.push(ids);
         }
         // The region's sphere holds every member (the ground reaches past the lot).
-        let mut radius = reach;
-        for p in &scene.placed {
-            let row = InstanceRow::new(p.rows, 0, 0);
-            for &(mesh, _) in &meshes[p.template] {
-                let s = core.meshes.row(mesh).sphere;
-                let p = row.point([s[0], s[1], s[2]]);
-                let d = (0..3)
-                    .map(|k| (p[k] - centre[k]).powi(2))
-                    .sum::<f32>()
-                    .sqrt();
-                radius = radius.max(d + s[3] * row.scale2().sqrt());
-            }
-        }
+        let radius = scene_radius(&core, &meshes, &scene.placed, centre, reach);
         let region = core
             .draws
             .add_region([centre[0], centre[1], centre[2], radius]);
@@ -1460,7 +1537,7 @@ impl Lot {
         // The maps: an array a size class, layer 0 white; each slot's maps at their layers (`SMALL`: in the small one).
         let mut missing = Vec::new();
         let mut names: [Vec<&String>; 2] = [Vec::new(), Vec::new()];
-        let mut layers: HashMap<&String, u32> = HashMap::new();
+        let mut layers: HashMap<String, u32> = HashMap::new();
         for name in scene
             .surfaces
             .iter()
@@ -1484,13 +1561,15 @@ impl Lot {
                     0
                 }
             };
-            layers.insert(name, layer);
+            layers.insert(name.clone(), layer);
         }
-        let [(big, big_view), (small, small_view)] = [0, 1].map(|class| {
+        let used = [names[0].len() as u32, names[1].len() as u32];
+        let cap = [used[0] + 1, used[1] + 1];
+        let [(big_tex, big), (small_tex, small)] = [0, 1].map(|class| {
             let label = ["lot maps 1024", "lot maps 512"][class];
-            map_array(gpu, MAP_SIZES[class], names[class].len() as u32 + 1, label)
+            map_array(gpu, MAP_SIZES[class], cap[class], label)
         });
-        for (texture, names) in [&big, &small].into_iter().zip(&names) {
+        for (texture, names) in [&big_tex, &small_tex].into_iter().zip(&names) {
             for (at, name) in names.iter().enumerate() {
                 let file = &maps
                     .iter()
@@ -1502,13 +1581,13 @@ impl Lot {
             }
         }
         let layer = |name: &Option<String>| name.as_ref().map_or(0, |n| layers[n]);
-        let mut rows: Vec<MaterialRow> = scene
+        let mut material_rows: Vec<MaterialRow> = scene
             .surfaces
             .iter()
             .map(|s| MaterialRow::of(s, layer(&s.albedo), layer(&s.normal), layer(&s.arm)))
             .collect();
         for (k, &(slot, uv)) in scene.cards.iter().enumerate() {
-            let row = &mut rows[usize::from(slot)];
+            let row = &mut material_rows[usize::from(slot)];
             (row.uv, row.layers[0]) = (uv, (k * crate::plants::cards::BANDS) as u32);
         }
         let (cards, card_view, card_smp, card_bytes) =
@@ -1518,7 +1597,7 @@ impl Lot {
                 let per_layer: u64 = (0..levels(MAP_SIZES[class]))
                     .map(|l| u64::from(blocks(MAP_SIZES[class], l)).pow(2) * 16)
                     .sum();
-                per_layer * (names[class].len() as u64 + 1)
+                per_layer * u64::from(cap[class])
             })
             .sum::<u64>()
             + card_bytes;
@@ -1533,9 +1612,24 @@ impl Lot {
             gpu.queue.write_buffer(&buffer, 0, bytes);
             buffer
         };
+        let mat_cap = material_rows.len().max(1);
+        let surface_bytes = (mat_cap * size_of::<MaterialRow>()) as u64;
+        let own0 = {
+            let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("lot materials"),
+                size: surface_bytes.max(64).next_multiple_of(16),
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            gpu.queue
+                .write_buffer(&buffer, 0, bytemuck::cast_slice(&material_rows));
+            buffer
+        };
+        let surface_cap =
+            (surface_bytes.max(64).next_multiple_of(16) as usize) / size_of::<MaterialRow>();
         // (Every room the open sky's without lamps until `set_lamps`; an empty arena: no residents yet.)
         let own = [
-            storage("lot materials", bytemuck::cast_slice(&rows)),
+            own0,
             storage(
                 "lot rooms",
                 bytemuck::cast_slice(&room_rows(&Default::default())),
@@ -1612,20 +1706,6 @@ impl Lot {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        let map_parts = MapParts {
-            sky_view: sky.create_view(&Default::default()),
-            sky,
-            layout: layouts.scene[2].clone(),
-            big: big_view,
-            small: small_view,
-            smp,
-            lamp_maps,
-            cmp,
-            room_mask,
-            clouds: crate::sky::cloud_map(gpu),
-            cards: card_view,
-            card_smp,
-        };
         // (No contact shading: a white texel.)
         let white = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("no contact"),
@@ -1655,16 +1735,32 @@ impl Lot {
                 depth_or_array_layers: 1,
             },
         );
+        let white_view = white.create_view(&Default::default());
+        let map_parts = MapParts {
+            sky_view: sky.create_view(&Default::default()),
+            sky,
+            layout: layouts.scene[2].clone(),
+            big_tex,
+            small_tex,
+            big,
+            small,
+            layers,
+            used,
+            cap,
+            white: white_view.clone(),
+            smp,
+            lamp_maps,
+            cmp,
+            room_mask,
+            clouds: crate::sky::cloud_map(gpu),
+            cards: card_view,
+            card_smp,
+        };
         let groups = Groups {
             frame: group(gpu, &layouts.scene[0], &[frame_buffer.as_entire_binding()]),
             maps: map_parts.group(gpu, sun.view(), None, post.contact_map()),
             caster_maps: map_parts.group(gpu, &no_sun, None, post.contact_map()),
-            mirror_maps: map_parts.group(
-                gpu,
-                sun.view(),
-                None,
-                &white.create_view(&Default::default()),
-            ),
+            mirror_maps: map_parts.group(gpu, sun.view(), None, &white_view),
             lamps: Vec::new(),
             data: None,
         };
@@ -1692,33 +1788,7 @@ impl Lot {
             }),
         ];
         // The glasses: each face of a copy's template, in the world; and the placement each is of.
-        let mirror_of: Vec<usize> = (scene.placed.iter().enumerate())
-            .flat_map(|(i, p)| {
-                (scene.mirrors.iter()).filter_map(move |(t, _)| (*t == p.template).then_some(i))
-            })
-            .collect();
-        let faces: Vec<(bool, [f64; 16])> = scene
-            .placed
-            .iter()
-            .flat_map(|p| {
-                let mut m = [0.0f64; 16];
-                for (r, row) in p.rows.iter().enumerate() {
-                    for (c, x) in row.iter().enumerate() {
-                        m[c * 4 + r] = f64::from(*x);
-                    }
-                }
-                m[15] = 1.0;
-                scene
-                    .mirrors
-                    .iter()
-                    .filter(move |(t, _)| *t == p.template)
-                    .map(move |(_, f)| {
-                        let mut world = [0.0; 16];
-                        client_scene::math::multiply(&f.matrix, &m, &mut world);
-                        (f.round, world)
-                    })
-            })
-            .collect();
+        let (mirror_of, faces) = scene_mirrors(scene);
         let mirrors = Mirrors::new(gpu, layouts, set, key, &faces, scene.mirror_quality);
         let (geometry, rest) = core.bytes();
         let house_preview = pipelines::find("house_preview", Pass::Main).map(|r| set.render(r));
@@ -1753,6 +1823,8 @@ impl Lot {
             post,
             data_layout: layouts.scene[1].clone(),
             map_parts,
+            surface_rows: material_rows,
+            surface_cap,
             cards,
             groups,
             own,
@@ -1876,6 +1948,9 @@ impl Lot {
     /// Placement `placement` out of sight (or shown again) as its instances' own `HIDDEN`: a veil over it still
     /// hides it (a thing ridden off: `Contents::hide_ridden`).
     pub fn set_placement_hidden(&mut self, placement: usize, hidden: bool) {
+        for (glass, _) in (self.mirror_of.iter().enumerate()).filter(|(_, p)| **p == placement) {
+            self.mirrors.set_hidden(glass, hidden);
+        }
         for &id in &self.placed[placement] {
             self.core.instances.set_hidden(id, hidden);
         }
@@ -1884,6 +1959,306 @@ impl Lot {
     }
 
     /// A new copy of `scene`'s template `template` at `m` with `flags`; its placement.
+    /// Uploads any needed maps in `surfaces`, growing the map array textures when needed.
+    /// When `preserve` is false (studio model swap), existing layers are cleared without copying.
+    fn ensure_maps(
+        &mut self,
+        gpu: &Gpu,
+        surfaces: &[Surface],
+        find_map: &dyn Fn(&str) -> Option<std::rc::Rc<crate::assets::ktx2::Ktx2>>,
+        preserve: bool,
+    ) {
+        if !preserve {
+            self.map_parts.layers.clear();
+            self.map_parts.used = [0, 0];
+            self.missing.clear();
+        }
+        let mut to_add: [Vec<std::rc::Rc<crate::assets::ktx2::Ktx2>>; 2] = [Vec::new(), Vec::new()];
+        for name in surfaces
+            .iter()
+            .flat_map(|s| [&s.albedo, &s.normal, &s.arm])
+            .flatten()
+        {
+            if self.map_parts.layers.contains_key(name.as_str()) {
+                continue;
+            }
+            let fits = find_map(name).and_then(|f| size_class(&f).map(|c| (c, f)));
+            match fits {
+                Some((class, file)) => {
+                    let next = self.map_parts.used[class] + to_add[class].len() as u32 + 1;
+                    let layer = next | [0, SMALL][class];
+                    self.map_parts.layers.insert(name.clone(), layer);
+                    to_add[class].push(file);
+                }
+                None => {
+                    self.missing.push(name.clone());
+                    self.map_parts.layers.insert(name.clone(), 0);
+                }
+            }
+        }
+        let mut rebound = false;
+        let mut encoder = None::<wgpu::CommandEncoder>;
+        for class in 0..2 {
+            let needed = self.map_parts.used[class] + to_add[class].len() as u32 + 1;
+            if needed > self.map_parts.cap[class] {
+                let new_cap = if preserve {
+                    (needed * 2).max(16)
+                } else {
+                    needed.max(16)
+                };
+                let size = MAP_SIZES[class];
+                let label = ["lot maps 1024", "lot maps 512"][class];
+                let (new_tex, new_view) = map_array(gpu, size, new_cap, label);
+                let old_used = self.map_parts.used[class];
+                if preserve && old_used > 0 {
+                    let old_tex = if class == 0 {
+                        &self.map_parts.big_tex
+                    } else {
+                        &self.map_parts.small_tex
+                    };
+                    let enc = encoder.get_or_insert_with(|| {
+                        gpu.device.create_command_encoder(&Default::default())
+                    });
+                    for level in 0..levels(size) {
+                        let b = blocks(size, level) * 4;
+                        enc.copy_texture_to_texture(
+                            wgpu::TexelCopyTextureInfo {
+                                texture: old_tex,
+                                mip_level: level,
+                                origin: wgpu::Origin3d { x: 0, y: 0, z: 1 },
+                                aspect: wgpu::TextureAspect::All,
+                            },
+                            wgpu::TexelCopyTextureInfo {
+                                texture: &new_tex,
+                                mip_level: level,
+                                origin: wgpu::Origin3d { x: 0, y: 0, z: 1 },
+                                aspect: wgpu::TextureAspect::All,
+                            },
+                            wgpu::Extent3d {
+                                width: b,
+                                height: b,
+                                depth_or_array_layers: old_used,
+                            },
+                        );
+                    }
+                }
+                if class == 0 {
+                    self.map_parts.big_tex = new_tex;
+                    self.map_parts.big = new_view;
+                } else {
+                    self.map_parts.small_tex = new_tex;
+                    self.map_parts.small = new_view;
+                }
+                self.map_parts.cap[class] = new_cap;
+                rebound = true;
+            }
+            let tex = if class == 0 {
+                &self.map_parts.big_tex
+            } else {
+                &self.map_parts.small_tex
+            };
+            let base = self.map_parts.used[class];
+            for (i, file) in to_add[class].iter().enumerate() {
+                let put = put_map(gpu, tex, base + i as u32 + 1, file);
+                debug_assert!(put, "map fits its array");
+            }
+            self.map_parts.used[class] = base + to_add[class].len() as u32;
+        }
+        if let Some(enc) = encoder {
+            gpu.queue.submit([enc.finish()]);
+        }
+        if rebound {
+            let lamp = self.lamp.as_ref().map(LampShadow::view);
+            self.groups.maps =
+                self.map_parts
+                    .group(gpu, self.sun.view(), lamp, self.post.contact_map());
+            self.groups.caster_maps =
+                self.map_parts
+                    .group(gpu, &self.no_sun, None, self.post.contact_map());
+            self.groups.mirror_maps =
+                self.map_parts
+                    .group(gpu, self.sun.view(), None, &self.map_parts.white);
+            self.core.cull.generation += 1;
+            self.rerecord();
+        }
+    }
+
+    fn write_surfaces(&mut self, gpu: &Gpu, start_row: usize) {
+        if self.surface_rows.len() > self.surface_cap {
+            let new_cap = (self.surface_rows.len() * 2).max(64);
+            let bytes = (new_cap * size_of::<MaterialRow>()) as u64;
+            let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("lot materials"),
+                size: bytes.max(64).next_multiple_of(16),
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            gpu.queue
+                .write_buffer(&buffer, 0, bytemuck::cast_slice(&self.surface_rows));
+            self.own[0] = buffer;
+            self.surface_cap =
+                (bytes.max(64).next_multiple_of(16) as usize) / size_of::<MaterialRow>();
+            self.groups.data = None;
+            self.side_data = None;
+            self.rerecord();
+        } else if start_row < self.surface_rows.len() {
+            gpu.queue.write_buffer(
+                &self.own[0],
+                (start_row * size_of::<MaterialRow>()) as u64,
+                bytemuck::cast_slice(&self.surface_rows[start_row..]),
+            );
+        }
+    }
+
+    /// Appends new surfaces and any unseen BC7 maps into the lot, returning the first assigned material slot.
+    pub fn push_surfaces(
+        &mut self,
+        gpu: &Gpu,
+        surfaces: &[Surface],
+        find_map: &dyn Fn(&str) -> Option<std::rc::Rc<crate::assets::ktx2::Ktx2>>,
+    ) -> u16 {
+        let base = self.surface_rows.len() as u16;
+        if surfaces.is_empty() {
+            return base;
+        }
+        self.ensure_maps(gpu, surfaces, find_map, true);
+        let start = self.surface_rows.len();
+        for s in surfaces {
+            let layer = |name: &Option<String>| {
+                name.as_ref()
+                    .and_then(|n| self.map_parts.layers.get(n).copied())
+                    .unwrap_or(0)
+            };
+            self.surface_rows.push(MaterialRow::of(
+                s,
+                layer(&s.albedo),
+                layer(&s.normal),
+                layer(&s.arm),
+            ));
+        }
+        self.write_surfaces(gpu, start);
+        self.drawn = None;
+        base
+    }
+
+    /// Adds a batch of templates into the lot's mesh pool atomically, returning their assigned indices.
+    pub fn add_templates(
+        &mut self,
+        gpu: &Gpu,
+        templates: &[Vec<Part>],
+    ) -> Result<Vec<usize>, String> {
+        let mut added = Vec::with_capacity(templates.len());
+        for parts in templates {
+            match add_template_meshes(&mut self.core, gpu, parts) {
+                Some(ids) => added.push(ids),
+                None => {
+                    for rollback in added {
+                        for (mesh, _) in rollback {
+                            self.core.meshes.remove(mesh, None);
+                        }
+                    }
+                    return Err("the mesh buffers are full".into());
+                }
+            }
+        }
+        let base = self.meshes.len();
+        let indices = (base..base + added.len()).collect();
+        self.meshes.extend(added);
+        self.drawn = None;
+        Ok(indices)
+    }
+
+    /// Replaces the single model in a studio lot (`ItemStudio`) without recreating pipelines, `Post`, `Core`, or `Sky`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn replace_studio(
+        &mut self,
+        gpu: &Gpu,
+        layouts: &Layouts,
+        set: &Set,
+        scene: &Scene,
+        maps: &[(String, std::rc::Rc<crate::assets::ktx2::Ktx2>)],
+        centre: [f32; 3],
+        reach: f32,
+    ) -> Result<(), String> {
+        let mut meshes = Vec::with_capacity(scene.templates.len());
+        // Add new meshes before removing or remove old first? Removing old first returns space to free lists.
+        for ids in self.placed.drain(..) {
+            for id in ids {
+                self.core.draws.unplace(self.region, id);
+                self.core.instances.remove(id);
+            }
+        }
+        for old in self.meshes.drain(..) {
+            for (mesh, _) in old {
+                self.core.meshes.remove(mesh, None);
+            }
+        }
+        for parts in &scene.templates {
+            match add_template_meshes(&mut self.core, gpu, parts) {
+                Some(ids) => meshes.push(ids),
+                None => {
+                    for rollback in meshes {
+                        for (mesh, _) in rollback {
+                            self.core.meshes.remove(mesh, None);
+                        }
+                    }
+                    return Err("the mesh buffers are full".into());
+                }
+            }
+        }
+        let radius = scene_radius(&self.core, &meshes, &scene.placed, centre, reach);
+        self.core
+            .draws
+            .set_sphere(self.region, [centre[0], centre[1], centre[2], radius]);
+        let placed = scene
+            .placed
+            .iter()
+            .map(|p| {
+                place(
+                    &mut self.core,
+                    self.region,
+                    &meshes[p.template],
+                    p.rows,
+                    p.flags,
+                    (p.colour, p.extra),
+                )
+            })
+            .collect();
+        self.meshes = meshes;
+        self.placed = placed;
+
+        self.ensure_maps(
+            gpu,
+            &scene.surfaces,
+            &|name| maps.iter().find(|(k, _)| k == name).map(|(_, f)| f.clone()),
+            false,
+        );
+        self.surface_rows.clear();
+        for s in &scene.surfaces {
+            let layer = |name: &Option<String>| {
+                name.as_ref()
+                    .and_then(|n| self.map_parts.layers.get(n).copied())
+                    .unwrap_or(0)
+            };
+            self.surface_rows.push(MaterialRow::of(
+                s,
+                layer(&s.albedo),
+                layer(&s.normal),
+                layer(&s.arm),
+            ));
+        }
+        self.write_surfaces(gpu, 0);
+
+        if !scene.mirrors.is_empty() || !self.mirror_of.is_empty() {
+            let (mirror_of, faces) = scene_mirrors(scene);
+            self.mirror_of = mirror_of;
+            self.mirrors = Mirrors::new(gpu, layouts, set, self.key, &faces, scene.mirror_quality);
+        }
+        self.drawn = None;
+        Ok(())
+    }
+
+    /// What a template's placement draws (mirrors, meshes). Use `add_placement` for another copy of it.
     pub fn add_placement(&mut self, template: usize, m: &[f32; 16], flags: u32) -> usize {
         let ids = place(
             &mut self.core,
@@ -2020,7 +2395,7 @@ impl Lot {
     /// above the one in view), or as it was told again: neither drawn nor casting meanwhile.
     pub fn set_veiled(&mut self, placement: usize, veiled: bool) {
         for (glass, _) in (self.mirror_of.iter().enumerate()).filter(|(_, p)| **p == placement) {
-            self.mirrors.set_hidden(glass, veiled);
+            self.mirrors.set_veiled(glass, veiled);
         }
         for &id in self.placed.get(placement).into_iter().flatten() {
             let flags = self.core.instances.get(id).flags;

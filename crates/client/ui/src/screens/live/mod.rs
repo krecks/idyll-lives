@@ -231,8 +231,10 @@ pub struct Hud {
     /// The place pill's words and when it is next looked up.
     place: String,
     place_at: f64,
-    /// The resident's panel's tab, the journal's filter (milestones only).
+    /// The resident's panel's tab, people filter, phone filter, the journal's filter (milestones only).
     sim_tab: &'static str,
+    people_query: String,
+    phone_query: String,
     journal_milestones: bool,
     /// The phone tab's action under the pointer (action, contact).
     phone_hover: Option<(usize, f64)>,
@@ -261,6 +263,8 @@ impl Default for Hud {
             place: String::new(),
             place_at: f64::NEG_INFINITY,
             sim_tab: "Now",
+            people_query: String::new(),
+            phone_query: String::new(),
             journal_milestones: false,
             phone_hover: None,
             chat: Vec::new(),

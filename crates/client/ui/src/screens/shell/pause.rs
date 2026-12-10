@@ -131,9 +131,19 @@ fn main(b: &mut Build, s: &mut Shell) {
         }
         entries.push((r, true));
         let r = b.menu_item(MenuItem {
+            label: "Controls",
+            icon: icon(b, "icon.ui.info"),
+            index: 4,
+            ..MenuItem::default()
+        });
+        if r.clicked {
+            s.overlay = Some(Overlay::Controls);
+        }
+        entries.push((r, true));
+        let r = b.menu_item(MenuItem {
             label: "Quit to main menu",
             variant: 2,
-            index: 4,
+            index: 5,
             ..MenuItem::default()
         });
         if r.clicked {

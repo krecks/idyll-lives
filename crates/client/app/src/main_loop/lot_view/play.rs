@@ -117,7 +117,7 @@ pub struct Play {
     pub walls: WallMode,
     pub storey: f64,
     selected: Option<f64>,
-    held: Option<f64>,
+    pub(super) held: Option<f64>,
     /// A glide under way lands on this resident.
     glide: Option<f64>,
     /// The town's stream was told quiet once.
@@ -139,7 +139,7 @@ pub struct Play {
     /// Build mode's previews as last shown (`BuildPreview::rev`), and a thing moved, kept hidden where it stood until
     /// the next world (its id, and the worlds taken in by then).
     build_rev: u64,
-    kept: Option<(f64, u32)>,
+    pub(super) kept: Option<(f64, u32)>,
     /// Build mode's previews put on the lot: how many times, the mean and the most (ms).
     shows: (u32, f64, f64),
     /// The residents' voices.
@@ -976,7 +976,8 @@ impl LotView {
                 self.build.play(effects);
             }
         }
-        self.build.hold(lot, g.held.or(g.kept.map(|k| k.0)));
+        self.build
+            .hold(lot, self.contents.as_mut(), g.held.or(g.kept.map(|k| k.0)));
     }
 
     /// What the session asked for, performed in order.

@@ -21,6 +21,23 @@ use std::rc::Rc;
 
 use super::jobs::ROAM_SLICE_MS;
 
+/// Whether two resident rosters draw identically (`SimCount`, `Sim`, `SimLook`).
+fn same_sims(a: &Rc<Vec<SimInfo>>, b: &Rc<Vec<SimInfo>>) -> bool {
+    if Rc::ptr_eq(a, b) {
+        return true;
+    }
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b.iter()).all(|(sa, sb)| {
+        sa.id == sb.id
+            && sa.gender == sb.gender
+            && sa.stage == sb.stage
+            && sa.name == sb.name
+            && sa.appearance == sb.appearance
+    })
+}
+
 /// Whether two placements draw the same: everything a thing is drawn from but its open state and growth (drawn
 /// without a build: `Step::Patch`). Wear, quality and what it is worth do not change the model.
 pub fn same_object(a: &ObjectPlacement, b: &ObjectPlacement) -> bool {
@@ -345,7 +362,7 @@ impl<W> Builds<W> {
                 }
             }
         }
-        if !sims || Rc::ptr_eq(&built.sims, &world.sims) {
+        if !sims || same_sims(&built.sims, &world.sims) {
             return None;
         }
         if built.sims.len() != world.sims.len() {
@@ -489,6 +506,20 @@ impl<W> Builds<W> {
     /// `seen` put on screen without a build (New game's stage's edited town taken on in place): built now.
     pub fn adopt(&mut self, seen: Seen) {
         self.built = Some(seen);
+    }
+
+    /// Whether `seen` keeps the currently built resident rosters identical.
+    pub fn sims_unchanged(&self, seen: &Seen) -> bool {
+        self.built
+            .as_ref()
+            .is_some_and(|b| same_sims(&b.sims, &seen.sims))
+    }
+
+    /// Adopts `seen` after patching placed objects directly onto the existing `Lot` and clears any pending build.
+    pub fn finish_object_patch(&mut self, seen: Seen) {
+        self.built = Some(seen);
+        self.next = None;
+        self.counts.patched += 1;
     }
 
     /// The session ended (`clear`): nothing is built, nothing waits.
@@ -939,5 +970,25 @@ mod tests {
         assert_eq!(b.built().map(|s| s.lot_version), Some(7.0));
         assert_eq!(b.view(), Some(&there));
         assert!(!b.busy());
+    }
+
+    #[test]
+    fn object_patch_adoption_clears_pending_build_and_advances_seen() {
+        let fridge = thing(1, json!({}));
+        let w = world(vec![fridge.clone()]);
+        let mut b = Builds::default();
+        built(&mut b, &w);
+        // Buying or moving objects waits for ObjectCount / Object; adopting it clears pending work.
+        let bought = world(vec![fridge.clone(), thing(2, json!({ "def": "stove" }))]);
+        assert_eq!(
+            b.place(2, bought.clone(), Some(VIEW), &NOW),
+            Step::Wait(Some(Why::ObjectCount))
+        );
+        assert!(b.sims_unchanged(&bought));
+        b.finish_object_patch(bought.clone());
+        assert!(!b.busy());
+        assert_eq!(b.built().map(|s| s.objects.len()), Some(2));
+        assert!(b.start().is_none());
+        assert_eq!(b.counts.patched, 1);
     }
 }

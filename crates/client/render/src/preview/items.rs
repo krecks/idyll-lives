@@ -28,9 +28,8 @@ use std::rc::Rc;
 
 /// Picture size in pixels (cards show ~80 CSS px).
 pub const THUMB_PX: u32 = 192;
-/// The catalog's atlas: 10 × 10 cells of 192 px (14.7 MB): more than the dock's grid builds at once (13 tiles a
-/// row, 6 rows with those just out of view).
-pub const THUMB_COLS: u32 = 10;
+/// The catalog's atlas: 14 × 14 cells of 192 px (2688 × 2688): avoids LRU evictions across Furnish categories.
+pub const THUMB_COLS: u32 = 14;
 /// Three-quarter view from the front, a little to the side and above (radians).
 const YAW: f64 = -0.62;
 const PITCH: f64 = 0.5;
@@ -417,13 +416,24 @@ impl ItemStudio {
         let mut m = [0.0; 16];
         (m[0], m[5], m[10], m[15]) = (1.0, 1.0, 1.0, 1.0);
         scene.place(template, &m, flags::SHOWN);
+        let reach = (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt() / 2.0 + 1.0;
+        let centre = [0, 1, 2].map(|k| ((lo[k] + hi[k]) / 2.0) as f32);
+        let corners = box_corners(lo, hi);
+        let ground = [lo[0], hi[0], lo[2], hi[2]];
+        if let Some(m) = &mut self.model
+            && m.lot
+                .replace_studio(gpu, layouts, set, &scene, maps, centre, reach as f32)
+                .is_ok()
+        {
+            m.corners = corners;
+            m.ground = ground;
+            return Ok(());
+        }
         if let Some(old) = self.model.take() {
             let (sun, _, picture) = old.lot.into_parts();
             self.keep = Some((sun, Some(picture)));
         }
         let (sun, picture) = self.keep.take().ok_or("no sun's map")?;
-        let reach = (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt() / 2.0 + 1.0;
-        let centre = [0, 1, 2].map(|k| ((lo[k] + hi[k]) / 2.0) as f32);
         let mut lot = Lot::new(gpu, layouts, set, &scene, maps, centre, reach as f32, sun)?;
         if let Some(sky) = &self.sky {
             lot.set_sky(gpu, sky);
@@ -439,8 +449,8 @@ impl ItemStudio {
         lot.wind = 0.0;
         self.model = Some(Model {
             lot,
-            corners: box_corners(lo, hi),
-            ground: [lo[0], hi[0], lo[2], hi[2]],
+            corners,
+            ground,
         });
         Ok(())
     }
@@ -624,7 +634,6 @@ impl ItemWork {
         );
         let cell = self.atlas.take(&key);
         self.atlas.copy(&mut frame.encoder, cell);
-        frame.flush();
         self.queue.drawn(Some(cell));
         self.drawn += 1;
         self.worst = self.worst.max((frame.gpu.hooks.now)() - t0);

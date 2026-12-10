@@ -961,3 +961,88 @@ fn a_button_enabled_again_is_drawn_whole() {
     frame(&mut ui, 1000.0, false);
     assert_eq!(opacity(&ui), Some(1.0));
 }
+
+#[test]
+fn long_select_dropdowns_and_horizontal_bars_scroll_and_tips_wrap() {
+    let mut ui = Ui::new(text());
+    let mut picked = 0usize;
+    let options: Vec<String> = (1..=15).map(|i| format!("Option {i}")).collect();
+    let refs: Vec<&str> = options.iter().map(String::as_str).collect();
+    let long_tip = "This is a much longer tooltip explaining multiple things about a button so it wraps instead of stretching across the entire screen.";
+    let mut now = 0.0;
+    let mut step = |ui: &mut Ui, dt: f64| {
+        now += dt;
+        ui.invalidate();
+        ui.frame(now, CANVAS, clock, &mut |b| {
+            b.with(El::column().w(240.0).gap(8.0).pad(12.0), |b| {
+                b.select("Long", &refs, &mut picked);
+                b.button(Button::new("Hint").tip(long_tip));
+                b.scroll_x(El::row().key("xbar").w_full().h(30.0).gap(8.0), |b| {
+                    for i in 0..10 {
+                        b.add(El::new().key(i).w(60.0).h(24.0).fixed());
+                    }
+                });
+            });
+        });
+    };
+    step(&mut ui, 0.0);
+    // Open the select popup and scroll down to reach the bottom options.
+    let sel = ui
+        .tree
+        .nodes(ui.scale())
+        .into_iter()
+        .find(|n| n.name == "Long")
+        .unwrap();
+    let [sx, sy, sw, sh] = sel.rect;
+    ui.pointer(Pointer::Move, sx + sw / 2.0, sy + sh / 2.0, -1);
+    ui.pointer(Pointer::Down, sx + sw / 2.0, sy + sh / 2.0, 0);
+    ui.pointer(Pointer::Up, sx + sw / 2.0, sy + sh / 2.0, 0);
+    step(&mut ui, 200.0);
+    let list = ui
+        .tree
+        .nodes(ui.scale())
+        .into_iter()
+        .find(|n| n.attrs.iter().any(|(k, v)| *k == "role" && v == "listbox"))
+        .expect("listbox open");
+    let [lx, ly, lw, lh] = list.rect;
+    assert!(ui.wheel(lx + lw / 2.0, ly + lh / 2.0, 400.0, 0));
+    step(&mut ui, 50.0);
+    let opt15 = ui
+        .tree
+        .nodes(ui.scale())
+        .into_iter()
+        .find(|n| n.name == "Option 15")
+        .expect("Option 15");
+    assert!(
+        opt15.rect[1] + opt15.rect[3] <= ly + lh + 2.0,
+        "Option 15 scrolled into listbox view: {:?} vs {:?}",
+        opt15.rect,
+        list.rect
+    );
+    // Close popup.
+    ui.key("Escape", false);
+    step(&mut ui, 200.0);
+    // Horizontal scroll container scrolls with vertical wheel too.
+    assert!(ui.wheel(100.0, 96.0, 120.0, 0));
+    step(&mut ui, 50.0);
+    assert!(!ui.scrolled.is_empty(), "horizontal wheel scrolled");
+    // Hover "Hint" long enough for tooltip and verify it wraps inside 340px width and > 26px height.
+    let hint = ui
+        .tree
+        .nodes(ui.scale())
+        .into_iter()
+        .find(|n| n.name == "Hint")
+        .unwrap();
+    let [hx, hy, hw, hh] = hint.rect;
+    ui.pointer(Pointer::Move, hx + hw / 2.0, hy + hh / 2.0, -1);
+    step(&mut ui, 600.0);
+    assert!(ui.tip_shown());
+    let tip_rect = ui
+        .tree
+        .placed()
+        .last()
+        .map(|(p, _)| p.rect)
+        .expect("tooltip placed");
+    assert!(tip_rect[2] <= 340.0, "tooltip wrapped: {tip_rect:?}");
+    assert!(tip_rect[3] > 28.0, "tooltip multi-line: {tip_rect:?}");
+}

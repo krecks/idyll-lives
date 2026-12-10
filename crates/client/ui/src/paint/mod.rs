@@ -54,10 +54,11 @@ const MASK_COST: u32 = 8;
 pub const BAR: f32 = 6.0;
 const BAR_EDGE: f32 = 3.0;
 const BAR_COLOR: Color = rgb(0x1d2230, 0.28);
-/// A scroll bar shows this long after its area last scrolled, the last `BAR_FADE` of it fading (ms): Chrome's overlay
-/// bars, which show while scrolling and none at rest.
+/// A scroll bar shows this long after its area last scrolled, the last `BAR_FADE` of it fading (ms); at rest
+/// a subtle thumb (`BAR_REST`) stays visible whenever content overflows.
 pub const BAR_SHOWN: f64 = 1000.0;
 const BAR_FADE: f64 = 200.0;
+const BAR_REST: f32 = 0.35;
 
 /// Quads that share a clip window (left, top, width, height in canvas pixels; None: the canvas) and an image
 /// (0: none).
@@ -383,17 +384,46 @@ fn snapped([x, y, w, h]: [f32; 4], scale: f32) -> [f32; 4] {
     ]
 }
 
-/// Where a scroll area's bar is (interface pixels): the box, how far its content overflows, how far it is
-/// scrolled. None when nothing overflows.
-pub fn bar(rect: [f32; 4], overflow: f32, scroll: f32) -> Option<[f32; 4]> {
-    let [x, y, w, h] = rect;
-    if overflow <= 0.0 || h <= 2.0 * BAR_EDGE {
+fn bar_axis(
+    origin: f32,
+    span: f32,
+    cross_end: f32,
+    overflow: f32,
+    scroll: f32,
+    vertical: bool,
+) -> Option<[f32; 4]> {
+    if overflow <= 0.0 || span <= 2.0 * BAR_EDGE {
         return None;
     }
-    let track = h - 2.0 * BAR_EDGE;
-    let length = (track * h / (h + overflow)).max(24.0).min(track);
+    let track = span - 2.0 * BAR_EDGE;
+    let length = (track * span / (span + overflow)).max(24.0).min(track);
     let at = (track - length) * (scroll / overflow).clamp(0.0, 1.0);
-    Some([x + w - BAR - BAR_EDGE, y + BAR_EDGE + at, BAR, length])
+    Some(if vertical {
+        [
+            cross_end - BAR - BAR_EDGE,
+            origin + BAR_EDGE + at,
+            BAR,
+            length,
+        ]
+    } else {
+        [
+            origin + BAR_EDGE + at,
+            cross_end - BAR - BAR_EDGE,
+            length,
+            BAR,
+        ]
+    })
+}
+
+/// Where a scroll area's vertical bar is (interface pixels): the box, how far its content overflows, how far it is
+/// scrolled. None when nothing overflows.
+pub fn bar(rect: [f32; 4], overflow: f32, scroll: f32) -> Option<[f32; 4]> {
+    bar_axis(rect[1], rect[3], rect[0] + rect[2], overflow, scroll, true)
+}
+
+/// Where a scroll area's horizontal bar is (interface pixels): None when nothing overflows horizontally.
+pub fn bar_x(rect: [f32; 4], overflow: f32, scroll: f32) -> Option<[f32; 4]> {
+    bar_axis(rect[0], rect[2], rect[1] + rect[3], overflow, scroll, false)
 }
 
 fn build(list: &mut List, tree: &Tree, scene: &mut Scene) {
@@ -501,17 +531,22 @@ fn build(list: &mut List, tree: &Tree, scene: &mut Scene) {
             ),
             Paint::Ghost => ghost_lines(list, &scene.drawings.ghost, color, scale),
         }
-        let shown = scene.bars.iter().find(|(id, _)| *id == element.id);
-        if let Some((_, ago)) = shown.filter(|_| element.clip && element.sense & sense::WHEEL != 0)
-        {
-            let overflow = tree.overflow(placed.node)[1];
-            if let Some(bar) = bar(at, overflow, element.scroll[1]) {
-                bars.push((
-                    placed.end,
-                    window(clipped(at, placed.clip)),
-                    snapped(bar, scale),
-                    ((BAR_SHOWN - ago) / BAR_FADE).clamp(0.0, 1.0) as f32,
-                ));
+        if element.clip && element.sense & sense::WHEEL != 0 {
+            let shown = scene.bars.iter().find(|(id, _)| *id == element.id);
+            let alpha = match shown {
+                Some((_, ago)) => ((BAR_SHOWN - ago) / BAR_FADE).clamp(0.0, 1.0) as f32,
+                None => BAR_REST,
+            };
+            let overflow = tree.overflow(placed.node);
+            let clip_box = window(clipped(at, placed.clip));
+            for b_rect in [
+                bar(at, overflow[1], element.scroll[1]),
+                bar_x(at, overflow[0], element.scroll[0]),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                bars.push((placed.end, clip_box, snapped(b_rect, scale), alpha));
             }
         }
         if scene.ring.is_some_and(|(node, _)| node == placed.node) {

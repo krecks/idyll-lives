@@ -30,10 +30,10 @@ use crate::text::Style;
 use client_base::assets_types::PaintSlot;
 use client_base::content_index::Content;
 use client_base::protocol_build::PartColors;
-use client_logic::buy_catalog::{ItemSummary, summarize};
+use client_logic::buy_catalog::{ItemSummary, Resident, summarize};
 use client_logic::format::money;
 use client_logic::game_controls::GameControls;
-use client_logic::game_state::{BuildTab, Game, GameMode, MoneyFloats};
+use client_logic::game_state::{BuildTab, BuyFilter, Game, GameMode, MoneyFloats};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -113,10 +113,57 @@ struct Studio {
     part: Option<String>,
 }
 
+/// How the Furnish catalog orders its items.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum SortOrder {
+    #[default]
+    Default,
+    PriceAsc,
+    PriceDesc,
+}
+
+impl SortOrder {
+    fn next(self) -> SortOrder {
+        match self {
+            SortOrder::Default => SortOrder::PriceAsc,
+            SortOrder::PriceAsc => SortOrder::PriceDesc,
+            SortOrder::PriceDesc => SortOrder::Default,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            SortOrder::Default => "Order",
+            SortOrder::PriceAsc => "Price ↑",
+            SortOrder::PriceDesc => "Price ↓",
+        }
+    }
+}
+
+/// Key for the cached filtered/sorted Furnish catalog list (`BuildUi::items_cache`).
+#[derive(Clone, PartialEq)]
+struct ItemsKey {
+    shop_len: usize,
+    category: String,
+    query: String,
+    filter: Option<BuyFilter>,
+    sort: SortOrder,
+    only_affordable: bool,
+    only_loved: bool,
+    funds_key: Option<i64>,
+    residents_key: Option<Vec<(String, Vec<String>)>>,
+}
+
+type CategoryList = Rc<Vec<(String, String, Option<String>)>>;
+
 /// Build mode's screen state between frames.
 pub struct BuildUi {
     category: String,
     query: String,
+    sort: SortOrder,
+    only_affordable: bool,
+    only_loved: bool,
+    cant_afford: Option<(String, f64)>,
     /// The Land tab's "Reset the land" asked (its yes and no shown).
     land_confirming: bool,
     /// The tile pointed at, and where it is along the dock (0..1) for its hover card.
@@ -144,6 +191,12 @@ pub struct BuildUi {
     on_canvas: bool,
     /// How many of each item stand at home, counted at the place group's generation.
     owned: (Option<u64>, HashMap<String, usize>),
+    /// Cached catalog category tabs, keyed by `(shop.len(), buy_categories.len())`.
+    categories_cache: Option<((usize, usize), CategoryList)>,
+    /// Cached filtered and sorted indices into `Content::shop`.
+    items_cache: Option<(ItemsKey, Rc<Vec<usize>>)>,
+    /// Cached household residents for quick catalog builds.
+    residents_cache: Rc<Vec<Resident>>,
 }
 
 impl Default for BuildUi {
@@ -151,6 +204,10 @@ impl Default for BuildUi {
         BuildUi {
             category: String::new(),
             query: String::new(),
+            sort: SortOrder::Default,
+            only_affordable: false,
+            only_loved: false,
+            cant_afford: None,
             land_confirming: false,
             hovered: None,
             over: false,
@@ -169,6 +226,9 @@ impl Default for BuildUi {
             dock_rect: None,
             on_canvas: false,
             owned: (None, HashMap::new()),
+            categories_cache: None,
+            items_cache: None,
+            residents_cache: Rc::new(Vec::new()),
         }
     }
 }
@@ -190,7 +250,10 @@ impl BuildUi {
 
     /// Whether something waits to be done or is still moving (another frame is wanted).
     pub fn pending(&self, now: f64) -> bool {
-        !self.asks.is_empty() || !self.floats.shown.is_empty() || now < self.refused.1
+        !self.asks.is_empty()
+            || !self.floats.shown.is_empty()
+            || now < self.refused.1
+            || self.cant_afford.as_ref().is_some_and(|(_, u)| now < *u)
     }
 
     /// The first-use tips dismissed since last asked (for the settings' `tipsSeen`).
@@ -343,6 +406,26 @@ pub fn build_mode(b: &mut Build, ui: &mut BuildUi, v: &View, now: f64) {
     studio::panel(b, ui, v);
     if on_canvas && g.build.customising.is_none() {
         tag(b, ui, v, pointer, now);
+    }
+    if let Some((words, until)) = ui.cant_afford.clone() {
+        if now < until {
+            if let Some(dock) = ui.dock_rect {
+                let canvas = b.canvas();
+                let el = El::text(&words, Style::new(12.5, 650), TEXT_INVERSE)
+                    .key("cant-afford")
+                    .pad_xy(14.0, 7.0)
+                    .absolute(Some(dock[0]), None, None, Some(canvas[1] - dock[1] + 8.0))
+                    .bg(BAD, RADIUS_PILL)
+                    .shadow(SHADOW_SM)
+                    .access(Kind::Box, &words)
+                    .role("status")
+                    .through()
+                    .enter(Move::RISE.over(FAST));
+                b.add(el);
+            }
+        } else {
+            ui.cant_afford = None;
+        }
     }
     floats(b, ui, v, now);
 }

@@ -141,6 +141,15 @@ const PRESETS: [Preset; 4] = [
 const SEND_MS: f64 = 300.0;
 const SYNC_MS: f64 = 400.0;
 
+#[derive(Clone, Debug, PartialEq)]
+enum PendingReplace {
+    Preset(usize),
+    Copy {
+        label: String,
+        routines: Vec<RoutineIn>,
+    },
+}
+
 #[derive(Default)]
 pub struct Planner {
     pub open: bool,
@@ -158,7 +167,8 @@ pub struct Planner {
     grid: grid::Memo,
     start_text: String,
     start_focus: bool,
-    preset: Option<usize>,
+    replace: Option<PendingReplace>,
+    confirm_discard: bool,
     /// A household block just skipped or taken back: (resident, block, skipped, until when it is shown as asked).
     skips: Vec<(f64, f64, bool, f64)>,
     form: goals::Form,
@@ -184,6 +194,8 @@ impl Planner {
         self.for_ = whose;
         self.local = None;
         self.selected = None;
+        self.replace = None;
+        self.confirm_discard = false;
     }
 
     /// What the screen asked for since the last call.
@@ -242,11 +254,14 @@ impl Planner {
         self.local = None;
         self.sync_at = None;
         self.selected = None;
+        self.replace = None;
+        self.confirm_discard = false;
         self.for_ = whom;
     }
 
     pub fn close(&mut self, now: f64) {
         self.send(now);
+        self.confirm_discard = false;
         self.open = false;
         self.out.push(Cmd::Close);
     }
@@ -257,8 +272,19 @@ impl Planner {
             return;
         }
         self.timers(b.now());
+        let bad = self
+            .local
+            .as_deref()
+            .is_some_and(|l| !conflicts(l).is_empty());
+        if !bad {
+            self.confirm_discard = false;
+        }
         if b.modal("Planner", 1180.0, |b| self.body(b, d)) {
-            self.close(b.now());
+            if bad {
+                self.confirm_discard = true;
+            } else {
+                self.close(b.now());
+            }
         }
     }
 
@@ -310,6 +336,38 @@ impl Planner {
         let mut out = Vec::new();
 
         b.with(El::column().key("planner").gap(12.0).w_full(), |b| {
+            if self.confirm_discard && bad {
+                let ask = El::row()
+                    .key("discard")
+                    .gap(8.0)
+                    .pad_xy(12.0, 8.0)
+                    .w_full()
+                    .bg(crate::paint::faded(BAD, 0.12), RADIUS_SM)
+                    .role("alertdialog")
+                    .named("Discard overlapping changes?");
+                b.with(ask, |b| {
+                    b.add(
+                        El::text(
+                            "Overlapping blocks won't be saved. Discard your changes?",
+                            BODY,
+                            BAD,
+                        )
+                        .wrapped()
+                        .grow(),
+                    );
+                    if b.button(Button::new("Keep editing")).clicked {
+                        self.confirm_discard = false;
+                    }
+                    if b.button(Button::new("Discard & close").tone(Tone::DangerSolid))
+                        .clicked
+                    {
+                        self.local = None;
+                        self.send_at = None;
+                        self.sync_at = None;
+                        self.close(now);
+                    }
+                });
+            }
             b.with(El::row().key("who").gap(6.0).wrap().role("group").named("Whose plan"), |b| {
                 // (Pills with a face, `.who button`: the household's house, each resident's portrait.)
                 let pill = |b: &mut Build, key: Option<f64>, name: &str, face: &dyn Fn(&mut Build)| {
@@ -539,6 +597,51 @@ impl Planner {
                     }
                 }
                 b.add(El::spacer());
+                let mut sources: Vec<(String, Vec<RoutineIn>)> = Vec::new();
+                if self.who.is_some() && !d.household.is_empty() {
+                    sources.push((
+                        "Everyone".to_string(),
+                        d.household.iter().map(as_input).collect(),
+                    ));
+                }
+                for s in d.sims {
+                    if Some(s.id) == self.who {
+                        continue;
+                    }
+                    let list: Vec<RoutineIn> = s
+                        .plan
+                        .as_ref()
+                        .map(|p| p.routines.iter().map(as_input).collect())
+                        .unwrap_or_default();
+                    if !list.is_empty() {
+                        sources.push((s.name.clone(), list));
+                    }
+                }
+                if !sources.is_empty() {
+                    let mut copy_names = vec!["Copy from…".to_string()];
+                    copy_names.extend(sources.iter().map(|s| s.0.clone()));
+                    let refs: Vec<&str> = copy_names.iter().map(String::as_str).collect();
+                    let mut chosen = 0;
+                    if b.select("Copy schedule from", &refs, &mut chosen) && chosen > 0 {
+                        let (label, list) = sources[chosen - 1].clone();
+                        let copied: Vec<RoutineIn> = list
+                            .into_iter()
+                            .map(|mut r| {
+                                r.id = None;
+                                r
+                            })
+                            .collect();
+                        if routines.is_empty() {
+                            self.selected = None;
+                            self.change(copied, b.now());
+                        } else {
+                            self.replace = Some(PendingReplace::Copy {
+                                label,
+                                routines: copied,
+                            });
+                        }
+                    }
+                }
                 let mut names = vec!["Presets…"];
                 names.extend(PRESETS.iter().map(|p| p.0));
                 let mut chosen = 0;
@@ -546,14 +649,21 @@ impl Planner {
                     if routines.is_empty() {
                         self.apply_preset(chosen - 1, d, b.now());
                     } else {
-                        self.preset = Some(chosen - 1);
+                        self.replace = Some(PendingReplace::Preset(chosen - 1));
                     }
                 }
             },
         );
         // Replacing a week asks first (in the planner: a glass dialog over this glass dialog would hide it).
-        if let Some(p) = self.preset {
-            let words = format!("Replace this week with \"{}\"?", PRESETS[p].0);
+        if let Some(pending) = self.replace.clone() {
+            let words = match &pending {
+                PendingReplace::Preset(p) => {
+                    format!("Replace this week with \"{}\"?", PRESETS[*p].0)
+                }
+                PendingReplace::Copy { label, .. } => {
+                    format!("Replace this week with {label}'s schedule?")
+                }
+            };
             let ask = El::row()
                 .key("ask")
                 .gap(8.0)
@@ -565,13 +675,19 @@ impl Planner {
             b.with(ask, |b| {
                 b.add(El::text(&words, BODY, TEXT).cut().grow());
                 if b.button(Button::new("Cancel")).clicked {
-                    self.preset = None;
+                    self.replace = None;
                 }
                 if b.button(Button::new("Replace").tone(Tone::DangerSolid))
                     .clicked
                 {
-                    self.preset = None;
-                    self.apply_preset(p, d, b.now());
+                    self.replace = None;
+                    match pending {
+                        PendingReplace::Preset(p) => self.apply_preset(p, d, b.now()),
+                        PendingReplace::Copy { routines: list, .. } => {
+                            self.selected = None;
+                            self.change(list, b.now());
+                        }
+                    }
                 }
             });
         }

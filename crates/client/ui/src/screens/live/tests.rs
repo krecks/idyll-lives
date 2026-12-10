@@ -229,3 +229,77 @@ fn the_hud_shows_in_the_mirror() {
         .expect(".hud-root.quiet");
     assert!(!nodes.iter().any(|n| n.parent == root.id));
 }
+
+#[test]
+fn town_map_filters_and_centers_on_home() {
+    let content = content();
+    let mut game = story_game();
+    game.people.home = 0.0;
+    let mut plots = Vec::new();
+    for i in 0..=5 {
+        plots.push(client_base::protocol_town::PlotInfo {
+            id: i as f64,
+            name: if i == 3 {
+                "3 Mill Lane".into()
+            } else if i == 5 {
+                "5 Oak Road".into()
+            } else {
+                format!("{i} Lane")
+            },
+            x: (i * 25) as f64,
+            z: 10.0,
+            w: 20.0,
+            d: 20.0,
+            public: false,
+            entry: None,
+            house: None,
+            roof: None,
+            storeys: None,
+            hours: None,
+            kind: None,
+        });
+    }
+    game.place.plots = Rc::new(plots);
+    game.live.town_open = true;
+    let (town_hud, town_map, settings) = (
+        TownHud::default(),
+        TownMap::default(),
+        client_base::settings::DEFAULT_SETTINGS,
+    );
+    let none = |_: f64, _: f64, _: f64| None;
+    let nobody = |_: f64| None;
+    let flat = |_: f64, _: f64| 0.0;
+    let picture = Picture {
+        target: [0.0, 0.0],
+        radius: 30.0,
+        blend: 0.0,
+        project: &none,
+        spot: &nobody,
+        ground: &flat,
+        portrait: &|_| None,
+        scale: 1.0,
+        canvas: [1280.0, 800.0],
+    };
+    let mut ui = Ui::new(crate::text::tests::text());
+    let mut hud = Hud::default();
+    hud.map.query = "Ruiz".into();
+    let canvas = Canvas {
+        width: 1280.0,
+        height: 800.0,
+        ratio: 1.0,
+    };
+    let view = View {
+        game: &game,
+        content: &content,
+        town_hud: &town_hud,
+        town_map: &town_map,
+        settings: &settings,
+        picture: &picture,
+        filters: [true; 5],
+    };
+    ui.invalidate();
+    ui.frame(0.0, canvas, || 0.0, &mut |b| super::hud(b, &mut hud, &view));
+    let nodes = ui.tree.nodes(1.0);
+    assert!(nodes.iter().any(|n| n.name == "The Ruizs"));
+    assert!(nodes.iter().any(|n| n.name == "My home"));
+}

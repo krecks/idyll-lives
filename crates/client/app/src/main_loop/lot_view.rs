@@ -1554,13 +1554,24 @@ async fn build(
     }
     let reach = ((w * w + d * d).sqrt() / 2.0 + WALL_HEIGHT) as f32;
     let lamps = lot_lamps(&world, plot, 0.0, &content, &view.closed);
-    // What Build mode picks: each thing shown, its first copy's placement.
+    // What Build mode picks: each thing shown, its body and moving-part placements and templates.
     let mut things = Vec::new();
     for p in &contents.objects.placed {
         let Some(placement) = contents.placement_of(p.pop.matrices, p.pop.index) else {
             continue;
         };
-        let template = scene.placed[placement].template;
+        let templates = contents.templates_of(placement);
+        let templates = if templates.is_empty() {
+            vec![scene.placed[placement].template]
+        } else {
+            templates.to_vec()
+        };
+        let placements = contents.body_placements(p.id);
+        let placements = if placements.is_empty() {
+            vec![placement]
+        } else {
+            placements.to_vec()
+        };
         let matrix = contents
             .objects
             .motion
@@ -1570,8 +1581,8 @@ async fn build(
         things.push(build_mode::Thing {
             id: p.id,
             model: contents.objects.groups[p.group].model.clone(),
-            placement,
-            template,
+            placements,
+            templates,
             rect: [p.min_x, p.min_z, p.max_x - p.min_x, p.max_z - p.min_z],
             storey: contents.storey_of(p.id).unwrap_or(0.0),
             down: contents.down(p.id),

@@ -4,21 +4,25 @@
 #[cfg(feature = "dev")]
 use super::dev_page;
 use super::{
-    Loading, LotView, NEIGHBOURS_EVERY_MS, build, gallery, home, house, opening_alpha, overview,
-    patch, play, plot_view, residents, seen_of, street, town_centre,
+    Loading, LotView, MAPS_READ, NEIGHBOURS_EVERY_MS, build, build_mode, gallery, home, house,
+    lot_lamps, opening_alpha, overview, patch, play, plot_view, residents, seen_of, street,
+    town_centre,
 };
+use client_base::assets_types::MaterialEntry;
 use client_base::lens::{DEFAULT_ORBIT, LENS};
+use client_base::protocol_build::ObjectPlacement;
 use client_base::protocol_town::WorldSize;
 use client_base::render_types::{CameraPose, ViewRect};
 use client_base::snapshot_layout::SnapshotLayout;
 use client_base::storeys::{storey_of_row, storey_row};
-use client_game::bridge::{Delivery, FrameState, SimBridge, Status};
+use client_game::bridge::{Delivery, FrameState, SimBridge, Status, World};
 use client_render::contents::PlotView;
 use client_render::frame::Renderer;
 use client_render::ground::paths::Painter;
 use client_render::world::jobs::{Running, Turns};
-use client_render::world::ladder::{Now, Step, Work};
+use client_render::world::ladder::{Now, Step, Why, Work};
 use client_scene::focus::{PanWorld, StreamCamera, pan_bounds};
+use client_scene::model_entry::ModelEntryX;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -142,7 +146,7 @@ impl LotView {
         self.take_items(&delivery);
         let relot = self.relay_step(&delivery, renderer);
         let more = bridge.alive() && self.lot.is_none();
-        self.take_world(delivery, relot, renderer);
+        self.take_world(delivery, relot, now, renderer);
         self.take_loaded(l, renderer);
         self.start_build(now, renderer, layers);
         self.pace_build();
@@ -628,7 +632,7 @@ impl LotView {
     }
 
     /// A world from the simulation (or the stage's draft) patched in, taken on in place or queued for its build.
-    fn take_world(&mut self, delivery: Delivery, relot: bool, renderer: &mut Renderer) {
+    fn take_world(&mut self, delivery: Delivery, relot: bool, now: f64, renderer: &mut Renderer) {
         // A world from the simulation (they come only for the newest view; the first after `set_view` has the
         // plot's meshes): patched into what is on screen (a door opened, a crop grew: no build), or it waits
         // for its build (`world::ladder`).
@@ -714,16 +718,28 @@ impl LotView {
             } else if is_draft {
                 // (A draft that cannot be taken on in place is not built: the game's town comes soon.)
                 (self.drafted, take) = (false, false);
-            } else if let Step::Patch(things) = {
+            } else {
                 // (One that could not be taken on in place is built whole.)
                 if asked {
                     self.builds.clear();
                 }
-                self.builds.place(world.clone(), seen_of(&world), view, &is)
-            } && patch(&mut self.contents, &self.content, &self.view, &things)
-            {
-                self.patched_things += things.len() as u32;
-                renderer.gate.scene_changed();
+                let step = self.builds.place(world.clone(), seen_of(&world), view, &is);
+                match step {
+                    Step::Patch(things)
+                        if patch(&mut self.contents, &self.content, &self.view, &things) =>
+                    {
+                        self.patched_things += things.len() as u32;
+                        renderer.gate.scene_changed();
+                    }
+                    Step::Wait(Some(Why::ObjectCount | Why::Object { .. }))
+                        if self.try_patch_objects(&world, now, renderer) =>
+                    {
+                        self.builds.finish_object_patch(seen_of(&world));
+                        self.patched_things += 1;
+                        renderer.gate.scene_changed();
+                    }
+                    _ => {}
+                }
             }
             if take {
                 if !is_draft {
@@ -732,6 +748,126 @@ impl LotView {
                 self.world = Some(world);
             }
         }
+    }
+
+    /// Attempts to apply non-structural object edits (buy/move/sell/rotate/recolor) directly onto the existing `Lot`.
+    fn try_patch_objects(&mut self, world: &Rc<World>, now: f64, renderer: &mut Renderer) -> bool {
+        if self.builds.building() || self.whole {
+            return false;
+        }
+        let seen = seen_of(world);
+        if !self.builds.sims_unchanged(&seen) {
+            return false;
+        }
+        let (
+            Some(lot),
+            Some(contents),
+            Some(view),
+            Some(content),
+            Some(assets),
+            Some(base_scene),
+            Some(built),
+        ) = (
+            self.lot.as_mut(),
+            self.contents.as_mut(),
+            self.view.as_ref(),
+            self.content.as_ref(),
+            self.assets.as_ref(),
+            self.build.made_scene(),
+            self.builds.built(),
+        )
+        else {
+            return false;
+        };
+        if !same_stairs(&built.objects, &world.objects, view.plot, content) {
+            return false;
+        }
+        let lot_world = client_scene::objects::LotWorld {
+            width: world.width,
+            depth: world.depth,
+            storey_depth: world.storey_depth,
+            rooms: &world.rooms,
+            walls: &world.walls,
+            objects: &world.objects,
+        };
+        let entry = |key: &str| -> Option<Rc<ModelEntryX>> {
+            serde_json::from_value(assets.entries.get(key)?.clone()).ok()
+        };
+        let material = |key: &str| -> Option<MaterialEntry> {
+            serde_json::from_value(assets.entries.get(key)?.clone()).ok()
+        };
+        let has_map_asset = |name: &str| assets.maps.contains_key(name);
+        let find_map = |name: &str| MAPS_READ.with_borrow(|r| r.get(name).cloned());
+
+        let Some(patched) = contents.patch_objects(
+            &renderer.gpu,
+            lot,
+            &lot_world,
+            &built.objects,
+            base_scene,
+            content,
+            &entry,
+            &assets.files.borrow(),
+            &material,
+            &find_map,
+            &has_map_asset,
+            view,
+            renderer.quality.settings.ambient_range,
+        ) else {
+            return false;
+        };
+        let things: Vec<build_mode::Thing> = contents
+            .objects
+            .placed
+            .iter()
+            .filter_map(|p| {
+                let placement = contents.placement_of(p.pop.matrices, p.pop.index)?;
+                let templates = contents.templates_of(placement);
+                if templates.is_empty() {
+                    return None;
+                }
+                let placements = contents.body_placements(p.id);
+                let placements = if placements.is_empty() {
+                    vec![placement]
+                } else {
+                    placements.to_vec()
+                };
+                let matrix = contents
+                    .objects
+                    .motion
+                    .hooks
+                    .row(p.pop.matrices, p.pop.index)
+                    .map(f64::from);
+                Some(build_mode::Thing {
+                    id: p.id,
+                    model: contents.objects.groups[p.group].model.clone(),
+                    placements,
+                    templates: templates.to_vec(),
+                    rect: [p.min_x, p.min_z, p.max_x - p.min_x, p.max_z - p.min_z],
+                    storey: contents.storey_of(p.id).unwrap_or(0.0),
+                    down: contents.down(p.id),
+                    y0: p.y0,
+                    bottom: p.bottom,
+                    height: p.height,
+                    matrix,
+                })
+            })
+            .collect();
+        self.build.patch_things(lot, world.clone(), things, patched);
+        let held = self
+            .game
+            .as_ref()
+            .and_then(|g| g.held.or(g.kept.map(|k| k.0)));
+        self.build.hold(lot, Some(contents), held);
+
+        let next_lamps = lot_lamps(world, view.plot, 0.0, content, &view.closed);
+        let lamps_changed = self.lamps.as_ref().is_none_or(|state| {
+            state.placed.lights != next_lamps.lights || state.placed.dimmed != next_lamps.dimmed
+        });
+        if lamps_changed {
+            self.lamp_state(next_lamps, now);
+        }
+        true
     }
 
     /// The content and manifests kept, an ended build closed, the residents built again once due.
@@ -906,6 +1042,43 @@ impl LotView {
             self.pacing.stop.set(true);
         }
     }
+}
+
+/// Whether stairs on the viewed plot stayed identical between `a` and `b` (ignoring id shifts).
+fn same_stairs(
+    a: &[Rc<ObjectPlacement>],
+    b: &[Rc<ObjectPlacement>],
+    plot: [f64; 4],
+    content: &client_base::content_index::Content,
+) -> bool {
+    let collect = |list: &[Rc<ObjectPlacement>]| {
+        let mut out: Vec<_> = list
+            .iter()
+            .filter(|o| {
+                o.x >= plot[0]
+                    && o.x < plot[0] + plot[2]
+                    && content.object(&o.def).and_then(|d| d.stairs) == Some(true)
+            })
+            .map(|o| {
+                (
+                    o.def.clone(),
+                    o.x.to_bits(),
+                    o.z.to_bits(),
+                    o.w.to_bits(),
+                    o.d.to_bits(),
+                    o.rot.to_bits(),
+                    o.turn.map(f64::to_bits),
+                    o.offset.map(|p| [p[0].to_bits(), p[1].to_bits()]),
+                    o.size.map(|p| [p[0].to_bits(), p[1].to_bits()]),
+                    o.tall.map(f64::to_bits),
+                    o.colors.clone(),
+                )
+            })
+            .collect();
+        out.sort_by(|x, y| x.0.cmp(&y.0).then(x.1.cmp(&y.1)).then(x.2.cmp(&y.2)));
+        out
+    };
+    collect(a) == collect(b)
 }
 
 /// The residents on the move in the snapshot: x, z, where their way goes and their index, five numbers each.

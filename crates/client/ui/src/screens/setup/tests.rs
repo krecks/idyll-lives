@@ -835,3 +835,19 @@ fn step_five_asks_first_when_there_are_fewer_beds_than_sleepers() {
     assert_eq!(page.asks(), vec![Ask::MoveIn]);
     assert!(!page.setup.home.asking_beds);
 }
+
+#[test]
+fn creation_look_tab_toggles_face_groups() {
+    let mut setup = creator();
+    setup.creator.as_mut().unwrap().view.tab = 1;
+    let mut page = Page::new(setup);
+    // Only the first face group is open initially.
+    assert!(page.nodes().iter().any(|n| n.name == "Jaw"));
+    assert!(!page.nodes().iter().any(|n| n.name == "Cheekbones"));
+    let cheeks = page.named("Cheeks");
+    page.click(&cheeks);
+    assert!(page.nodes().iter().any(|n| n.name == "Cheekbones"));
+    let all = page.named("All");
+    page.click(&all);
+    assert!(page.nodes().iter().any(|n| n.name == "Lips"));
+}
