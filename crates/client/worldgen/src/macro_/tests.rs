@@ -358,3 +358,16 @@ fn settled_worlds_match_the_goldens() {
     }
     c.done();
 }
+
+#[test]
+fn a_taken_road_name_gives_way_to_the_next_street_word() {
+    let mut names = vec!["Mill Road".to_string()];
+    assert_eq!(
+        village::unique_name(&mut names, "Mill Road", "Mill Lane"),
+        "Mill Lane"
+    );
+    assert_eq!(
+        village::unique_name(&mut names, "Mill Road", "Mill Lane"),
+        "Mill Way"
+    );
+}
