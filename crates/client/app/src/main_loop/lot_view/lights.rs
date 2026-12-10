@@ -1,7 +1,8 @@
 //! The frame's light: the hour's minute, the lamps' levels and their shadows.
 
 use super::{LotGlows, LotView, Storeys, light_storey};
-use client_base::storeys::{StoreyLayout, storey_row};
+use client_base::lens::WALL_HEIGHT;
+use client_base::storeys::{StoreyLayout, object_centre, storey_of_row, storey_row, storey_shown};
 use client_render::contents::PlotView;
 use client_render::frame::Renderer;
 use client_render::lamps;
@@ -9,7 +10,10 @@ use client_render::lot::{Camera, Light};
 use client_render::policy::lamp_shadows::ShadowLamp;
 use client_scene::environment::{Lighting, lighting_at};
 use client_scene::look::LOOK;
+use client_scene::world_fx::{WorldEmitter, WorldEmitterKind};
 use std::rc::Rc;
+
+const MAX_WORLD_EMITTERS: usize = 32;
 impl LotView {
     /// The minute the frame is lit at: the bench's or the menus' hour at once, else the clock's in steps.
     pub(super) fn light_minute(&mut self, hour: Option<f64>, now: f64, renderer: &Renderer) -> f64 {
@@ -150,6 +154,170 @@ impl LotView {
             ) {
                 lot.lamps_changed();
                 renderer.gate.scene_changed();
+            }
+        }
+    }
+
+    /// Feed active living-world particle emitters (fires, fountains, resident cooking/bath/wash, dusk/day motes).
+    pub(super) fn world_fx_frame(&mut self, camera: &Camera, light: &Light) {
+        let fx = &mut self.build.interact.fx;
+        fx.emitters.clear();
+        fx.world_focus = None;
+        if self.still
+            || self.stage.is_some()
+            || self.gallery.is_some()
+            || self.whole
+            || self.reduced_motion
+        {
+            fx.world.clear();
+            return;
+        }
+        let mut lit = Lighting::default();
+        lighting_at(light.minute, &LOOK, &mut lit);
+        fx.world_night = lit.night;
+        if self.view.as_ref().is_none_or(|v| v.storey >= 0.0) {
+            fx.world_focus = Some([
+                f64::from(camera.target[0]),
+                f64::from(camera.target[1]).max(0.0),
+                f64::from(camera.target[2]),
+            ]);
+        }
+
+        if let Some(state) = &self.lamps {
+            for l in &state.order {
+                if fx.emitters.len() >= MAX_WORLD_EMITTERS {
+                    break;
+                }
+                if l.flicker <= 0.0 || l.lamp.is_none() {
+                    continue;
+                }
+                let on = state.levels.lamp_on(l.lamp);
+                if on <= 0.05 {
+                    continue;
+                }
+                fx.emitters.push(WorldEmitter::new(
+                    WorldEmitterKind::Embers,
+                    l.x,
+                    l.y,
+                    l.z,
+                    0.28,
+                    7.0 * on,
+                ));
+                if l.room == 0 && fx.emitters.len() < MAX_WORLD_EMITTERS {
+                    fx.emitters.push(WorldEmitter::new(
+                        WorldEmitterKind::Smoke,
+                        l.x,
+                        l.y + 0.18,
+                        l.z,
+                        0.34,
+                        3.5 * on,
+                    ));
+                }
+            }
+        }
+
+        if let (Some(world), Some(view)) = (&self.world, &self.view) {
+            let [px, pz, pw, pd] = view.plot;
+            for o in world.objects.iter() {
+                if fx.emitters.len() >= MAX_WORLD_EMITTERS {
+                    break;
+                }
+                if !o.def.contains("fountain") {
+                    continue;
+                }
+                let s = storey_of_row(&view.layout, o.z);
+                if !storey_shown(s, view.storey) {
+                    continue;
+                }
+                let (ox, oz) = object_centre(o.x, o.z, o.w, o.d, o.offset);
+                let local_z = oz - storey_row(&view.layout, s);
+                if ox >= px && ox <= px + pw && local_z >= pz && local_z <= pz + pd {
+                    fx.emitters.push(WorldEmitter::new(
+                        WorldEmitterKind::Splash,
+                        ox,
+                        s * WALL_HEIGHT + 0.85,
+                        local_z,
+                        0.45,
+                        7.0,
+                    ));
+                }
+            }
+        }
+
+        if let (Some(game), Some(life)) = (&self.game, &self.life) {
+            let rows = game.snap.rows.borrow();
+            let layout = &game.snap.layout;
+            let count = rows
+                .get(layout.header.sim_count as usize)
+                .copied()
+                .unwrap_or(0.0)
+                .max(0.0) as usize;
+            let stride = layout.sim_stride.max(1.0) as usize;
+            let header = layout.header_len.max(0.0) as usize;
+            let max_rows = rows.len().saturating_sub(header) / stride;
+            for i in 0..count.min(max_rows) {
+                if fx.emitters.len() >= MAX_WORLD_EMITTERS {
+                    break;
+                }
+                let base = header + i * stride;
+                if rows
+                    .get(base + layout.sim.away as usize)
+                    .copied()
+                    .unwrap_or(0.0)
+                    > 0.5
+                {
+                    continue;
+                }
+                let act_raw = rows
+                    .get(base + layout.sim.action as usize)
+                    .copied()
+                    .unwrap_or(-1.0);
+                if act_raw < 0.0 {
+                    continue;
+                }
+                let Some(act) = layout.actions.get(act_raw as usize) else {
+                    continue;
+                };
+                let Some([hx, hy, hz]) = life.head(i) else {
+                    continue;
+                };
+                let emitter = if act.contains("cook")
+                    || act.contains("grill")
+                    || act.contains("bake")
+                    || act.contains("fry")
+                {
+                    Some(WorldEmitter::new(
+                        WorldEmitterKind::Steam,
+                        hx,
+                        (hy - 0.55).max(0.2),
+                        hz,
+                        0.35,
+                        5.5,
+                    ))
+                } else if act.contains("shower") || act.contains("bath") {
+                    Some(WorldEmitter::new(
+                        WorldEmitterKind::Steam,
+                        hx,
+                        (hy - 0.2).max(0.4),
+                        hz,
+                        0.45,
+                        6.5,
+                    ))
+                } else if act.contains("wash") || act.contains("dishes") || act.contains("rinse") {
+                    Some(WorldEmitter::new(
+                        WorldEmitterKind::Splash,
+                        hx,
+                        (hy - 0.65).max(0.2),
+                        hz,
+                        0.28,
+                        5.0,
+                    ))
+                } else {
+                    None
+                };
+                if let Some(e) = emitter {
+                    fx.emitters.push(e);
+                }
             }
         }
     }

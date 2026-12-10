@@ -3565,6 +3565,7 @@ impl LotView {
             (now, dt),
             (stream_slice, upload),
         );
+        self.world_fx_frame(&camera, &light);
         let lot = self.lot.as_mut().expect("made");
         // Build mode's overlays move (the thing in hand, effects): frames keep coming.
         let animating = self.build.frame(

@@ -106,8 +106,51 @@ fn vs(@builtin(vertex_index) vertex: u32) -> VsOut {
     return out;
 }
 
+/// Deterministic 3D grid starfield hash (avoids polar pinching at zenith).
+fn star_hash(p: vec3f) -> vec4f {
+    var q = fract(p * vec3f(0.1031, 0.1030, 0.0973));
+    q += dot(q, q.yxz + 33.33);
+    let r = fract((q.xxy + q.yxx) * q.zyx);
+    let w = fract((q.x + q.y) * q.z + 0.417);
+    return vec4f(r, w);
+}
+
 @fragment
 fn fs(v: VsOut) -> @location(0) vec4f {
-    return vec4f(shown(min(dome_colour(normalize(v.at)), vec3f(1.0))), 1.0);
+    let d = normalize(v.at);
+    var col = min(dome_colour(d), vec3f(1.0));
+    let sun_dir = normalize(frame.outdoor.sun.xyz);
+    let sd = dot(d, sun_dir);
+    let day = saturate(frame.sky.w);
+    let night = saturate(1.0 - day);
+    if (day > 0.02 && d.y > -0.02) {
+        let disc = smoothstep(0.99935, 0.99972, sd);
+        let corona = pow(max(sd, 0.0), 380.0) * 0.35;
+        let vis = smoothstep(-0.02, 0.04, d.y);
+        let sun_tint = mix(vec3f(1.0, 0.72, 0.42), vec3f(1.0, 0.98, 0.92), smoothstep(0.05, 0.35, sun_dir.y));
+        col += sun_tint * ((disc * 1.6 + corona) * day * vis);
+    }
+    if (night > 0.05 && d.y > 0.02) {
+        let up = smoothstep(0.02, 0.12, d.y);
+        let moon_disc = smoothstep(0.99945, 0.99978, sd);
+        let moon_halo = pow(max(sd, 0.0), 140.0) * 0.22;
+        let m_shade = 0.88 + 0.12 * sin(d.x * 260.0 + d.z * 190.0);
+        col += vec3f(0.84, 0.90, 1.0) * ((moon_disc * 1.2 * m_shade + moon_halo) * night * up);
+        let sky_up = smoothstep(0.06, 0.30, d.y) * smoothstep(0.985, 0.92, sd);
+        if (sky_up > 0.001) {
+            let cell = floor(d * 170.0);
+            let h = star_hash(cell);
+            if (h.w > 0.945) {
+                let local = fract(d * 170.0) - (0.25 + 0.5 * h.xyz);
+                let dist = length(local);
+                let point = smoothstep(0.24, 0.03, dist);
+                let twinkle = 0.72 + 0.28 * sin(frame.eye.w * (1.5 + 3.0 * h.x) + h.y * 62.83);
+                let mag = pow((h.w - 0.945) / 0.055, 1.4);
+                let star_col = mix(vec3f(0.82, 0.89, 1.0), vec3f(1.0, 0.92, 0.78), h.z);
+                col += star_col * (point * twinkle * mag * 0.95 * night * night * sky_up);
+            }
+        }
+    }
+    return vec4f(shown(col), 1.0);
 }
 #endif

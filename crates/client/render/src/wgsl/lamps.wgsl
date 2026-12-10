@@ -74,6 +74,14 @@ fn light_lamps(l: ptr<function, Light>, s: Surface, here: u32) {
             continue;
         }
         let d = normalize(to);
-        light_from(l, s, d, lamp.colour.rgb * (fall * lamp_spot(lamp.dir.xyz, lamp.cone.x, lamp.cone.y, -d) * lamp_shadow(lamp, s, d)));
+        var lamp_col = lamp.colour.rgb;
+        if (lamp.dir.w > 0.0) {
+            let t = frame.eye.w;
+            let ph = lamp.dir.w;
+            let wave = 0.075 * sin(t * 7.3 + ph) + 0.045 * sin(t * 13.7 + ph * 1.9) + 0.025 * sin(t * 23.1 + ph * 3.1);
+            let flick = 1.0 + wave;
+            lamp_col *= vec3f(flick, flick * (1.0 + wave * 0.25), flick * (1.0 + wave * 0.55));
+        }
+        light_from(l, s, d, lamp_col * (fall * lamp_spot(lamp.dir.xyz, lamp.cone.x, lamp.cone.y, -d) * lamp_shadow(lamp, s, d)));
     }
 }

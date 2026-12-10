@@ -447,6 +447,7 @@ fn shade(in: VsOut, front: bool) -> vec4f {
     s.albedo = albedo;
     s.gloss = gloss_of(in);
     s.contact = contact_at(in.clip);
+    s.rim = 0.35;
     let skin = 1.0 - cloth;
 #if BODY
     s.saturation = mix(s.saturation, SKIN_SATURATION, skin);

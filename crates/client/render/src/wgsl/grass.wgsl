@@ -40,6 +40,7 @@ fn blade_shown(world: vec3f, normal: vec3f, albedo: vec3f) -> vec3f {
     var s = surface_at(world, normal);
     s.albedo = albedo;
     s.gloss = 0.0;
+    s.rim = 0.22;
     let mode = u32(frame.look.z) & 3u;
     if (mode == 1u) {
         return shown(base_colour(s));
@@ -55,11 +56,13 @@ fn blade_shown(world: vec3f, normal: vec3f, albedo: vec3f) -> vec3f {
     l.specular = vec3f(0.0);
     l.reflection = vec3f(0.0);
     light_sun(&l, s, 1.0);
+    let back = pow(saturate(dot(-s.v, frame.sun_dir.xyz)), 3.0);
+    l.direct += frame.sun_colour.rgb * (sun_shadow(s.world, s.ng) * cloud_shade(s.world) * back * 0.30) * vec3f(1.0, 1.15, 0.45);
     let falling = s.albedo * light_falling(l, s);
     let pbr = falling + s.albedo * l.ambient;
     var colour = pbr;
     if (frame.look.x > 0.5) {
-        colour = soft_look(pbr, falling, base_colour(s), dot(s.n, s.v), s.saturation);
+        colour = soft_look(pbr, falling, base_colour(s), dot(s.n, s.v), s.saturation, s.rim);
     }
     return shown(fogged(colour, s.world));
 }

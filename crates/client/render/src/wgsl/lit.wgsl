@@ -39,8 +39,9 @@ struct Surface {
     ao: f32,
     contact: f32,
     emissive: vec3f,
-    /// The soft look's saturation (1.15; skin has its own).
+    /// The soft look's saturation (1.15; skin has its own) and grazing rim weight (subtle on flat surfaces, stronger on residents and leaves).
     saturation: f32,
+    rim: f32,
 }
 
 struct Light {
@@ -70,6 +71,7 @@ fn surface_at(world: vec3f, normal: vec3f) -> Surface {
     s.contact = 1.0;
     s.emissive = vec3f(0.0);
     s.saturation = 1.15;
+    s.rim = 0.10;
     return s;
 }
 
@@ -198,6 +200,14 @@ fn sky_read(uv: vec2f, level: f32, shiny: bool) -> vec3f {
     return c * c;
 }
 
+/// Gentle time-of-day chromatic shift for the prefiltered noon sky IBL, keeping midday neutral white.
+fn sky_ibl_tint() -> vec3f {
+    let lum = max(dot(frame.sky.rgb, LUM), 1e-3);
+    let chroma = frame.sky.rgb / lum;
+    let shift = clamp(chroma / vec3f(0.76, 0.96, 1.28), vec3f(0.6), vec3f(1.5));
+    return mix(vec3f(1.0), shift, 0.45);
+}
+
 /// What the sky shows along `dir` to a surface of `gloss`, at the environment's strength: on the pre-filtered sky, the
 /// shiny levels by the pixel's footprint (`sky_shiny`), the rough ones by the gloss.
 fn reflected_sky(dir: vec3f, gloss: f32) -> vec3f {
@@ -217,7 +227,7 @@ fn reflected_sky(dir: vec3f, gloss: f32) -> vec3f {
     if (level > il) {
         c = mix(near, sky_read(uv, il + 1.0, false), level - il);
     }
-    return c * frame.ground.w;
+    return c * frame.ground.w * sky_ibl_tint();
 }
 
 /// A 3 × 3 filter of a depth map (four linear compare reads): the lit share at `uv`, depth `z`.
@@ -267,6 +277,22 @@ fn blinn(gloss: f32, n: vec3f, h: vec3f) -> f32 {
     return pow(max(dot(h, n), 0.0), power) * (power + 2.0) / 8.0;
 }
 
+/// GGX microfacet specular (NDF times Smith height-correlated visibility, scaled to the look's `SPECULAR_UNITS`).
+fn ggx(gloss: f32, n: vec3f, v: vec3f, l: vec3f, h: vec3f) -> f32 {
+    let r = clamp(1.0 - gloss, 0.04, 1.0);
+    let a = r * r;
+    let a2 = a * a;
+    let nh = max(dot(n, h), 0.0);
+    let nl = max(dot(n, l), 1e-4);
+    let nv = max(dot(n, v), 1e-4);
+    let denom = nh * nh * (a2 - 1.0) + 1.0;
+    let d = a2 / (SKY_PI * denom * denom);
+    let gv = nl * sqrt(nv * nv * (1.0 - a2) + a2);
+    let gl = nv * sqrt(nl * nl * (1.0 - a2) + a2);
+    let vis = 0.5 / max(gv + gl, 1e-4);
+    return d * vis * SKY_PI;
+}
+
 /// The light before any light source: the sky's fill and ambient, and its reflection.
 fn light_start(s: Surface) -> Light {
     var l: Light;
@@ -306,7 +332,7 @@ fn light_add(l: ptr<function, Light>, s: Surface, to: vec3f, colour: vec3f, high
 #if OWN_LIGHT
     let shine = own_shine(s, to, h, c);
 #else
-    let shine = blinn(s.gloss, s.n, h);
+    let shine = ggx(s.gloss, s.n, s.v, to, h);
 #endif
     (*l).specular += c * (highlights * shine) * (spec + (1.0 - spec) * pow5(1.0 - saturate(dot(s.v, h))));
 }
@@ -369,7 +395,7 @@ fn light_look(pbr: vec3f, l: Light, s: Surface) -> vec3f {
     }
     var colour = pbr;
     if (frame.look.x > 0.5) {
-        colour = soft_look(pbr, diffuse_colour(s) * light_falling(l, s), base_colour(s), dot(s.n, s.v), s.saturation);
+        colour = soft_look(pbr, diffuse_colour(s) * light_falling(l, s), base_colour(s), dot(s.n, s.v), s.saturation, s.rim);
     }
     return shown(fogged(colour + s.emissive, s.world));
 }

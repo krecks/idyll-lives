@@ -218,6 +218,30 @@ pub struct Water {
     gpu: Option<OnGpu>,
 }
 
+/// Pack normalized water depth (0..3 m -> 0..255) into flow map alpha so `water.wgsl`
+/// can render shoreline depth absorption and gentle shallow-water foam.
+fn fill_depth(land: &HeightField, rect: &SampleRect, into: &mut [u8], border: usize) {
+    let cols = land.cols as usize;
+    let rows = land.rows as usize;
+    let across = cols + 2 * border;
+    let j0 = (rect.j0.floor().max(0.0) as usize).min(rows);
+    let j1 = (rect.j1.ceil().max(0.0) as usize).min(rows);
+    let i0 = (rect.i0.floor().max(0.0) as usize).min(cols);
+    let i1 = (rect.i1.ceil().max(0.0) as usize).min(cols);
+    for j in j0..j1 {
+        for i in i0..i1 {
+            let k = j * cols + i;
+            let depth_m = if land.wl[k] > land.h[k] {
+                (f32::from(land.wl[k]) - f32::from(land.h[k])) / 100.0
+            } else {
+                0.0
+            };
+            let t = ((j + border) * across + i + border) * 4;
+            into[t + 3] = ((depth_m / 3.0).clamp(0.0, 1.0) * 255.0).round() as u8;
+        }
+    }
+}
+
 impl Water {
     /// The water of `layout`'s land in the ground's tiles (`frame`), heights relative to `datum`: the flow worked out
     /// whole, the sheet, every tile's ponds.
@@ -297,6 +321,7 @@ impl Water {
         self.measure(land, &whole);
         self.resize(land.cols as u32, land.rows as u32);
         flow_texels(&flow, &whole, &mut self.texels, BORDER);
+        fill_depth(land, &whole, &mut self.texels, BORDER);
         self.flow = Some(flow);
     }
 
@@ -316,6 +341,7 @@ impl Water {
         let reach = flow_reach(land, &rect);
         let flow = water_flow(land, self.course.as_ref(), Some(reach), self.flow.take());
         flow_texels(&flow, &reach, &mut self.texels, BORDER);
+        fill_depth(land, &reach, &mut self.texels, BORDER);
         self.flow = Some(flow);
         self.field = Some(land.clone());
         let rows = (
@@ -847,5 +873,38 @@ mod tests {
             inside += (b(RIPPLE_SIZE / 2, j) - b(RIPPLE_SIZE / 2 + 1, j)).abs();
         }
         assert!(seam < inside * 1.5, "seam {seam}, inside {inside}");
+    }
+
+    #[test]
+    fn water_depth_packs_shoreline_to_deep_in_alpha() {
+        let mut land = HeightField {
+            cols: 3.0,
+            rows: 1.0,
+            h: vec![1000, 950, 500],
+            wl: vec![900, 1000, 1000],
+            cover: vec![],
+            flow: None,
+            seeded: String::new(),
+            edited: false,
+        };
+        let mut texels = vec![0u8; 5 * 3 * 4];
+        let rect = SampleRect {
+            i0: 0.0,
+            j0: 0.0,
+            i1: 3.0,
+            j1: 1.0,
+        };
+        fill_depth(&land, &rect, &mut texels, BORDER);
+        let alpha = |buf: &[u8], i: usize| buf[(BORDER * 5 + i + BORDER) * 4 + 3];
+        assert_eq!(alpha(&texels, 0), 0); // dry
+        assert!(
+            (40..=45).contains(&alpha(&texels, 1)),
+            "0.5 m / 3.0 m -> ~43, got {}",
+            alpha(&texels, 1)
+        );
+        assert_eq!(alpha(&texels, 2), 255); // >= 3.0 m deep
+        land.wl[0] = i16::MIN;
+        fill_depth(&land, &rect, &mut texels, BORDER);
+        assert_eq!(alpha(&texels, 0), 0);
     }
 }

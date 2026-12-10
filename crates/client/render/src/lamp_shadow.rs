@@ -482,6 +482,8 @@ mod tests {
             always: false,
             dir: None,
             casts: true,
+            colour: [1.0, 0.55, 0.2],
+            flicker: 0.0,
         };
         let rooms = vec![3u16; 64];
         let mask = LampRooms::mark((8, 8), &rooms, &[], [0, 0, 8, 8], 0, &[0]);

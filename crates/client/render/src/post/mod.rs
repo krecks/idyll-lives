@@ -18,9 +18,11 @@ use client_scene::environment::Lighting;
 use client_scene::look::Look;
 
 /// Bloom on the lights: what is brighter once exposed than `WHITE` glows; `INTENSITY` of the blurred bright part is
-/// added at full night; at most `LEVELS` halvings.
+/// added at full night (and a subtle higher-threshold sunlight sheen by day); at most `LEVELS` halvings.
 pub const BLOOM_WHITE: f64 = 1.6;
+pub const BLOOM_WHITE_DAY: f64 = 2.15;
 pub const BLOOM_INTENSITY: f64 = 0.3;
+pub const BLOOM_DAY_SHARE: f64 = 0.28;
 pub const BLOOM_LEVELS: u32 = 16;
 
 /// Contact shading: reach (m), strength, power, samples, least horizon angle (degrees).
@@ -124,6 +126,26 @@ pub fn bloom(exposure: f64, glow: f64) -> [f32; 4] {
     let threshold = BLOOM_WHITE / exposure.max(1e-4);
     [
         (BLOOM_INTENSITY * glow.clamp(0.0, 1.0)) as f32,
+        threshold as f32,
+        (threshold * 0.5) as f32,
+        0.0,
+    ]
+}
+
+/// Time-of-day bloom: strong at night / underground, gentle high-threshold highlight glow by day.
+pub fn bloom_for_time(exposure: f64, night: f64, underground: bool, on: bool) -> [f32; 4] {
+    if !on {
+        return [0.0; 4];
+    }
+    if underground {
+        return bloom(exposure, 1.0);
+    }
+    let n = night.clamp(0.0, 1.0);
+    let white = BLOOM_WHITE_DAY + (BLOOM_WHITE - BLOOM_WHITE_DAY) * n;
+    let strength = BLOOM_INTENSITY * (BLOOM_DAY_SHARE + (1.0 - BLOOM_DAY_SHARE) * n);
+    let threshold = white / exposure.max(1e-4);
+    [
+        strength as f32,
         threshold as f32,
         (threshold * 0.5) as f32,
         0.0,
@@ -522,16 +544,16 @@ impl Post {
             b.vignette2 = [1.0, 1.0, 1.0, 0.0];
             (b.curve_neutral, b.curve_positive, b.curve_negative) = ([1.0; 4], [0.0; 4], [0.0; 4]);
         }
-        b.bloom = bloom(
-            f64::from(b.tone[0]),
-            if !self.on.bloom {
-                0.0
-            } else if self.underground {
-                1.0
-            } else {
-                lit.night
-            },
-        );
+        b.bloom = if page.is_some() {
+            [0.0; 4]
+        } else {
+            bloom_for_time(
+                f64::from(b.tone[0]),
+                lit.night,
+                self.underground,
+                self.on.bloom,
+            )
+        };
         frame.write(&self.buffer, 0, bytemuck::bytes_of(&self.block));
         if let Some(c) = self.targets.as_ref().and_then(|t| t.contact.as_ref()) {
             let mut block = AoBlock::new(c.half.0, c.half.1, near, far);
@@ -1199,5 +1221,14 @@ mod tests {
             worst < 0.01,
             "level 0 within 1 % of the CPU's: worst {worst}"
         );
+    }
+
+    #[test]
+    fn daytime_bloom_keeps_high_threshold_and_gentle_sheen() {
+        let day = bloom_for_time(1.0, 0.0, false, true);
+        let night = bloom_for_time(1.0, 1.0, false, true);
+        assert!(day[0] > 0.0 && day[0] < night[0]);
+        assert!(day[1] > night[1]);
+        assert_eq!(bloom_for_time(1.0, 1.0, false, false), [0.0; 4]);
     }
 }

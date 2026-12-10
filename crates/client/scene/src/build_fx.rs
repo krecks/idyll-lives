@@ -470,6 +470,12 @@ impl ParticleSim {
         self.count > 0 || self.queued > 0
     }
 
+    pub fn clear(&mut self) {
+        self.count = 0;
+        self.queued = 0;
+        self.bursts = Bursts::new();
+    }
+
     /// One step (a frame): the living particles move on (those whose life is over go), then those queued are made.
     /// `data` then has them as drawn. `ratio`: the animation ratio (`animation_ratio`).
     pub fn step(&mut self, ratio: f64, rng: &mut dyn FnMut() -> f64) {
