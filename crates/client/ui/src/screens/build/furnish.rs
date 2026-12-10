@@ -128,6 +128,26 @@ fn items(ui: &mut BuildUi, v: &View) -> Rc<Vec<usize>> {
     } else {
         None
     };
+    let funds_key = only_affordable.then(|| g.people.funds.floor() as i64);
+    // (Compared in place: the key's copies are made only on a miss.)
+    if let Some((k, cached)) = &ui.items_cache
+        && k.shop_len == content.shop.len()
+        && k.category == ui.category
+        && k.query == ui.query
+        && k.filter == g.live.buy_filter
+        && k.sort == ui.sort
+        && k.only_affordable == only_affordable
+        && k.only_loved == ui.only_loved
+        && k.funds_key == funds_key
+        && match (&k.residents, &residents) {
+            // (`residents_cached` swaps its Rc exactly when the residents change.)
+            (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        }
+    {
+        return cached.clone();
+    }
     let key = ItemsKey {
         shop_len: content.shop.len(),
         category: ui.category.clone(),
@@ -136,18 +156,9 @@ fn items(ui: &mut BuildUi, v: &View) -> Rc<Vec<usize>> {
         sort: ui.sort,
         only_affordable,
         only_loved: ui.only_loved,
-        funds_key: only_affordable.then(|| g.people.funds.floor() as i64),
-        residents_key: residents.as_ref().map(|rs| {
-            rs.iter()
-                .map(|r| (r.name.clone(), r.traits.clone()))
-                .collect()
-        }),
+        funds_key,
+        residents: residents.clone(),
     };
-    if let Some((cached_key, cached)) = &ui.items_cache
-        && *cached_key == key
-    {
-        return cached.clone();
-    }
     let filter = g.live.buy_filter.as_ref();
     let wanted = filter
         .and_then(|f| f.activity.as_deref())
