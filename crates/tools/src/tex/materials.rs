@@ -374,7 +374,7 @@ pub fn materials() -> J {
     // (colour #FFFFFF) are tinted by the game per house/room; roughness multiplies the arm map's roughness.
     // None of the textured surfaces is metal: `metallic` 0 (it multiplies the arm map's blue, made 0 but
     // never quite 0 out of lossy storage, where it would read as metal).
-    let house = [
+    let mut house = vec![
         (
             "material.wall.siding",
             surf(
@@ -493,6 +493,43 @@ pub fn materials() -> J {
             ),
         ),
     ];
+    // The other floor coverings generated homes lay (`client_worldgen::floorings`), after carpet as the manifest
+    // has them: laminate keeps its maps' own roughness and normals; the rest are at roughness 1.
+    #[allow(clippy::approx_constant)] // (the manifest's four-place 0.7071, not 1 / sqrt 2)
+    let floors = [
+        ("material.floor.parquet", "floor_parquet", 0.6667, 0.8),
+        ("material.floor.checker", "floor_checker", 0.5556, 1.0),
+        ("material.floor.hex", "floor_hex", 0.6667, 1.0),
+        ("material.floor.terrazzo", "floor_terrazzo", 0.5, 1.0),
+        ("material.floor.marble", "floor_marble", 0.4167, 1.0),
+        ("material.floor.cork", "floor_cork", 0.8333, 1.0),
+        ("material.floor.lino", "floor_lino", 0.5, 1.0),
+        ("material.floor.concrete", "floor_concrete", 0.4167, 1.0),
+        ("material.floor.pavers", "floor_pavers", 0.7071, 1.0),
+        ("material.floor.encaustic", "floor_encaustic", 0.7353, 1.0),
+        ("material.floor.sisal", "floor_sisal", 1.0, 1.0),
+    ]
+    .map(|(key, tex, uv, normal)| {
+        let normal = if normal == 1.0 { i(1) } else { f(normal) };
+        let kw = [
+            ("roughness", i(1)),
+            ("metallic", i(0)),
+            ("normalStrength", normal),
+        ];
+        (key, surf("#FFFFFF", tex, uv, &kw))
+    });
+    let laminate = (
+        "material.floor.laminate",
+        surf("#FFFFFF", "floor_laminate", 0.55, &[("metallic", i(0))]),
+    );
+    let after_carpet = 1 + house
+        .iter()
+        .position(|(k, _)| *k == "material.floor.carpet")
+        .expect("carpet is a house surface");
+    house.splice(
+        after_carpet..after_carpet,
+        std::iter::once(laminate).chain(floors),
+    );
     for (k, v) in house {
         e.set(k, v);
     }
