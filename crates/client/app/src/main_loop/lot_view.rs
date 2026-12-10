@@ -912,6 +912,68 @@ fn town_centre(world: &World) -> [f64; 3] {
     [x, 0.0, z]
 }
 
+/// `assets`' model entries parsed once per key (a lot asks for each several times).
+pub(super) fn memo_entry(assets: &Assets) -> impl Fn(&str) -> Option<Rc<ModelEntryX>> + '_ {
+    let entries: RefCell<HashMap<String, Option<Rc<ModelEntryX>>>> = RefCell::default();
+    move |key: &str| {
+        entries
+            .borrow_mut()
+            .entry(key.to_string())
+            .or_insert_with(|| {
+                let e = assets.entries.get(key)?;
+                serde_json::from_value(e.clone()).ok().map(Rc::new)
+            })
+            .clone()
+    }
+}
+
+/// What Build mode picks: each thing shown, its body and moving-part placements and templates. A body without
+/// templates takes `fallback(placement)`'s, or is left out with none.
+pub(super) fn things_of(
+    contents: &Contents,
+    fallback: impl Fn(usize) -> Option<usize>,
+) -> Vec<build_mode::Thing> {
+    contents
+        .objects
+        .placed
+        .iter()
+        .filter_map(|p| {
+            let placement = contents.placement_of(p.pop.matrices, p.pop.index)?;
+            let templates = contents.templates_of(placement);
+            let templates = if templates.is_empty() {
+                vec![fallback(placement)?]
+            } else {
+                templates.to_vec()
+            };
+            let placements = contents.body_placements(p.id);
+            let placements = if placements.is_empty() {
+                vec![placement]
+            } else {
+                placements.to_vec()
+            };
+            let matrix = contents
+                .objects
+                .motion
+                .hooks
+                .row(p.pop.matrices, p.pop.index)
+                .map(f64::from);
+            Some(build_mode::Thing {
+                id: p.id,
+                model: contents.objects.groups[p.group].model.clone(),
+                placements,
+                templates,
+                rect: [p.min_x, p.min_z, p.max_x - p.min_x, p.max_z - p.min_z],
+                storey: contents.storey_of(p.id).unwrap_or(0.0),
+                down: contents.down(p.id),
+                y0: p.y0,
+                bottom: p.bottom,
+                height: p.height,
+                matrix,
+            })
+        })
+        .collect()
+}
+
 /// What the lot's things read of `world`.
 fn lot_world(world: &World) -> LotWorld<'_> {
     LotWorld {
@@ -1239,17 +1301,7 @@ async fn build(
     };
 
     // The things, their contact shadows and props, the items' models (`client_render::contents`).
-    let entries: RefCell<HashMap<String, Option<Rc<ModelEntryX>>>> = RefCell::default();
-    let entry = |key: &str| -> Option<Rc<ModelEntryX>> {
-        entries
-            .borrow_mut()
-            .entry(key.to_string())
-            .or_insert_with(|| {
-                let e = assets.entries.get(key)?;
-                serde_json::from_value(e.clone()).ok().map(Rc::new)
-            })
-            .clone()
-    };
+    let entry = memo_entry(&assets);
     let lot = lot_world(&world);
     let items = items.as_deref().map_or(&[][..], |i| &i[..]);
     // The town's bikes and e-scooters (the street leaves them out).
@@ -1311,43 +1363,7 @@ async fn build(
     let reach = ((w * w + d * d).sqrt() / 2.0 + WALL_HEIGHT) as f32;
     let lamps = lot_lamps(&world, plot, 0.0, &content, &view.closed);
     // What Build mode picks: each thing shown, its body and moving-part placements and templates.
-    let mut things = Vec::new();
-    for p in &contents.objects.placed {
-        let Some(placement) = contents.placement_of(p.pop.matrices, p.pop.index) else {
-            continue;
-        };
-        let templates = contents.templates_of(placement);
-        let templates = if templates.is_empty() {
-            vec![scene.placed[placement].template]
-        } else {
-            templates.to_vec()
-        };
-        let placements = contents.body_placements(p.id);
-        let placements = if placements.is_empty() {
-            vec![placement]
-        } else {
-            placements.to_vec()
-        };
-        let matrix = contents
-            .objects
-            .motion
-            .hooks
-            .row(p.pop.matrices, p.pop.index)
-            .map(f64::from);
-        things.push(build_mode::Thing {
-            id: p.id,
-            model: contents.objects.groups[p.group].model.clone(),
-            placements,
-            templates,
-            rect: [p.min_x, p.min_z, p.max_x - p.min_x, p.max_z - p.min_z],
-            storey: contents.storey_of(p.id).unwrap_or(0.0),
-            down: contents.down(p.id),
-            y0: p.y0,
-            bottom: p.bottom,
-            height: p.height,
-            matrix,
-        });
-    }
+    let things = things_of(&contents, |placement| Some(scene.placed[placement].template));
     turns.resumed();
     if let Some((land, _)) = &land {
         let part = match grass_asked {
