@@ -58,25 +58,7 @@ fn screen_dither(px: vec2f) -> f32 {
 
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4f {
-#if TO_FXAA
     let scene = textureSample(source, smp, in.uv).rgb;
-#else
-    let tex_size = vec2f(textureDimensions(source));
-    let upscaling = fwidth(in.uv.x) * tex_size.x < 0.95;
-    var scene = textureSample(source, smp, in.uv).rgb;
-    if (upscaling && post.tone.w <= 0.5) {
-        let uv_step = 1.0 / tex_size;
-        let n = textureSampleLevel(source, smp, in.uv + vec2f(0.0, -uv_step.y), 0.0).rgb;
-        let s = textureSampleLevel(source, smp, in.uv + vec2f(0.0, uv_step.y), 0.0).rgb;
-        let w = textureSampleLevel(source, smp, in.uv + vec2f(-uv_step.x, 0.0), 0.0).rgb;
-        let e = textureSampleLevel(source, smp, in.uv + vec2f(uv_step.x, 0.0), 0.0).rgb;
-        let mn = min(scene, min(min(n, s), min(w, e)));
-        let mx = max(scene, max(max(n, s), max(w, e)));
-        let amp = sqrt(clamp(min(mn, 2.0 - mx) / max(mx, vec3f(1e-4)), vec3f(0.0), vec3f(1.0)));
-        let weight = amp * -0.18;
-        scene = clamp((scene + (n + s + w + e) * weight) / (vec3f(1.0) + 4.0 * weight), mn, mx);
-    }
-#endif
     if (post.tone.w > 0.5) {
         // (The colour itself: the scene drew it encoded for the screen, `fog.wgsl` `shown`.)
         return vec4f(clamp(scene, vec3f(0.0), vec3f(1.0)), 1.0);

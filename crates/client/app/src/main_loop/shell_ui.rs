@@ -70,6 +70,8 @@ const FIRST_IMAGE: u32 = 16;
 const PLAYING_MS: f64 = 5000.0;
 /// The menu stands this long before the latest save's game is prepared behind it.
 const PREPARE_AFTER_MS: f64 = host::PREPARE_AFTER_MS;
+/// How long the loading screen waits for the whole town to settle before taking the menu still (ms).
+const STILL_SETTLE_MAX_MS: f64 = 20_000.0;
 
 fn param<'a>(url: &'a str, key: &str) -> Option<&'a str> {
     let (_, query) = url.split_once('?')?;
@@ -655,8 +657,9 @@ pub struct ShellUi {
     setup: Option<super::setup::NewGame>,
     /// The renderer's picture size and the pixel ratio as last framed (New game's stage draws with them).
     render_ratio: ((u32, u32), f64),
-    /// A New game's town whose picture the main menu is to show (its name), and the picture being taken.
-    still_wanted: Option<String>,
+    /// A New game's town whose picture the main menu is to show (its name and when `shown()` first came), and
+    /// the picture being taken.
+    still_wanted: Option<(String, Option<f64>)>,
     still_taking: bool,
     /// A New game's stretches as they end (ms from New game or Move in): told on the console once it is up.
     new_marks: Vec<(&'static str, f64)>,
@@ -1897,8 +1900,10 @@ impl ShellUi {
                         && lot.is_none()
                         && self.shell.screen == Screen::Loading
                     {
-                        self.still_wanted = Some(town);
-                        *lot = Some(self.new_lot_view(made, sim));
+                        self.still_wanted = Some((town, None));
+                        let mut view = self.new_lot_view(made, sim);
+                        view.prepare_still();
+                        *lot = Some(view);
                     }
                 }
                 Done::StageLot(key, made) => {
@@ -2237,27 +2242,38 @@ impl ShellUi {
                     self.new_marks.push(("first picture", now));
                 }
                 if l.shown()
-                    && let Some(name) = self.still_wanted.take()
-                    && let Some(picture) =
-                        l.begin_still(renderer, (size.width, size.height), size.pixel_ratio, now)
+                    && let Some((_, first)) = &mut self.still_wanted
                 {
-                    self.still_taking = true;
-                    let url = self.url.clone();
-                    self.errand(async move {
-                        let taken = JsFuture::from(picture)
-                            .await
-                            .ok()
-                            .and_then(|u| u.as_string());
-                        if let Some(bytes) = match taken {
-                            Some(u) => client_web::fetch::fetch_bytes(&u).await.ok(),
-                            None => None,
-                        } {
-                            persist::keep_still(&url, &bytes, "image/jpeg", &name).await;
+                    let first = *first.get_or_insert(now);
+                    if !l.busy() || now - first >= STILL_SETTLE_MAX_MS {
+                        let (name, _) = self.still_wanted.take().expect("checked");
+                        if let Some(picture) = l.begin_still(
+                            renderer,
+                            (size.width, size.height),
+                            size.pixel_ratio,
+                            now,
+                        ) {
+                            self.still_taking = true;
+                            let url = self.url.clone();
+                            self.errand(async move {
+                                let taken = JsFuture::from(picture)
+                                    .await
+                                    .ok()
+                                    .and_then(|u| u.as_string());
+                                if let Some(bytes) = match taken {
+                                    Some(u) => client_web::fetch::fetch_bytes(&u).await.ok(),
+                                    None => None,
+                                } {
+                                    persist::keep_still(&url, &bytes, "image/jpeg", &name).await;
+                                }
+                                Done::StillKept
+                            });
+                        } else {
+                            l.end_still();
                         }
-                        Done::StillKept
-                    });
+                    }
                 }
-                if l.shown() && !self.still_taking {
+                if l.shown() && self.still_wanted.is_none() && !self.still_taking {
                     self.since_shown += 1;
                     // (A couple of frames of the lot under the screen before it goes: nothing seen half-built.)
                     if self.since_shown > 2 {

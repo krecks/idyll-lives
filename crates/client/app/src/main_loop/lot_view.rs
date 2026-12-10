@@ -3045,6 +3045,13 @@ impl LotView {
         self.loading.borrow().bridge.as_ref().map(f)
     }
 
+    /// Starts this view in the menu's still mode so the initial build plans and loads the whole town
+    /// and settles behind the loading screen before `begin_still` takes the picture.
+    pub fn prepare_still(&mut self) {
+        self.still = true;
+        self.settling = true;
+    }
+
     /// The main menu's picture of this game's town (`menuScene.keepStill(false)`): from the next frame the town
     /// is drawn as the menus show it (the menu's shot, the whole town dressed, no one about, golden hour) and a picture
     /// `still_size` of the screen (`screen` CSS px, `ratio`) is taken: a promise of its JPEG data URL, or of null. None
@@ -3067,6 +3074,7 @@ impl LotView {
         );
         self.menus = Some(overview::rig_on(world, LENS.fov, shot));
         self.still = true;
+        self.settling = true;
         let size = client_game::menu::still_size(screen, ratio);
         Some(self.save_picture.request_sized(renderer, size, now))
     }
@@ -3075,6 +3083,7 @@ impl LotView {
     pub fn end_still(&mut self) {
         if std::mem::take(&mut self.still) {
             self.menus = None;
+            self.settling = false;
             self.light.again();
         }
     }
@@ -3971,9 +3980,20 @@ impl LotView {
         let town = held.is_some_and(|v| v["cam"] == "town") || self.still || self.stage.is_some();
         let f = match (town, &self.world) {
             (true, Some(world)) => {
-                let menus = self
-                    .menus
-                    .get_or_insert_with(|| overview::rig(world, LENS.fov));
+                let menus = self.menus.get_or_insert_with(|| {
+                    if self.still {
+                        let look = client_game::menu::TownLook::of_world(world);
+                        let shot = client_game::menu::base_shot(
+                            &client_game::menu::Shot::Menu,
+                            &look,
+                            (fw, fh),
+                            0.0,
+                        );
+                        overview::rig_on(world, LENS.fov, shot)
+                    } else {
+                        overview::rig(world, LENS.fov)
+                    }
+                });
                 menus.on = true;
                 let rig = &mut menus.rig;
                 rig.set_viewport(fw, fh);

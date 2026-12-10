@@ -548,3 +548,30 @@ fn an_avenues_14_m_arms_its_pad_reaches_across_them_a_kerb_return_at_each_corner
         assert!(covered(&pad, j.x - west.walk_from, j.z + across));
     }
 }
+
+#[test]
+fn an_avenue_joining_a_country_road_caps_its_sidewalks_round_the_shoulders() {
+    let raw = vec![
+        plan(
+            line(0.0, 50.0, 50.0, 50.0, 50),
+            14.0,
+            ["out", "join"],
+            Some("avenue"),
+            None,
+        ),
+        plan(
+            line(50.0, 50.0, 100.0, 50.0, 10),
+            7.0,
+            ["join", "out"],
+            Some("country"),
+            None,
+        ),
+    ];
+    let stops = walk_stops(&raw);
+    let walk = meshes(&stops, Parts::Sidewalks, &[], false).walk;
+    let slabs = flat(&walk, WALK_Y);
+    // Curved sidewalk shoulders wrap past x = 50 on both sides without blocking the 7 m country road.
+    assert!(covered(&slabs, 52.0, 55.9));
+    assert!(covered(&slabs, 52.0, 44.1));
+    assert!(!covered(&slabs, 56.3, 50.0));
+}

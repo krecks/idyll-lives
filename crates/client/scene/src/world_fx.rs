@@ -352,7 +352,7 @@ impl WorldFx {
         &mut self,
         dt_ms: f64,
         emitters: &[WorldEmitter],
-        night: f64,
+        _night: f64,
         rain: f64,
         outdoor_focus: Option<[f64; 3]>,
         reduced_motion: bool,
@@ -370,35 +370,6 @@ impl WorldFx {
         }
         if let Some([fx, fy, fz]) = outdoor_focus {
             self.queue_rain(fx, fy, fz, rain, dt_s);
-            if rain <= 0.15 {
-                if night > 0.35 {
-                    let weight = ((night - 0.35) / 0.65).clamp(0.0, 1.0);
-                    self.queue_emitter(
-                        WorldEmitter::new(
-                            WorldEmitterKind::Fireflies,
-                            fx,
-                            fy + 0.35,
-                            fz,
-                            10.0,
-                            4.5 * weight,
-                        ),
-                        dt_s,
-                    );
-                } else if night < 0.45 {
-                    let weight = ((0.45 - night) / 0.45).clamp(0.0, 1.0);
-                    self.queue_emitter(
-                        WorldEmitter::new(
-                            WorldEmitterKind::Pollen,
-                            fx,
-                            fy + 0.5,
-                            fz,
-                            11.0,
-                            3.5 * weight,
-                        ),
-                        dt_s,
-                    );
-                }
-            }
         }
         let ratio = animation_ratio(dt_ms);
         for sim in [
@@ -452,7 +423,7 @@ mod tests {
         }
         assert!(fx.embers.count > 0);
         assert!(fx.steam.count > 0);
-        assert!(fx.pollen.count > 0);
+        assert_eq!(fx.pollen.count, 0);
         assert_eq!(fx.fireflies.count, 0);
 
         fx.step(

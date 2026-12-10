@@ -188,7 +188,7 @@ fn own_diffuse(s: Surface, to: vec3f) -> f32 {
 #endif
 }
 
-/// A light's highlight: on hair dual Kajiya-Kay strand bands where it lies across the half vector, else GGX (and
+/// A light's highlight: on hair dual Kajiya-Kay strand bands where it lies across the half vector, else Blinn (and
 /// the eye's clear coat's beside it).
 fn own_shine(s: Surface, to: vec3f, h: vec3f, c: vec3f) -> f32 {
 #if HAIR
@@ -203,9 +203,9 @@ fn own_shine(s: Surface, to: vec3f, h: vec3f, c: vec3f) -> f32 {
     return (l1 + l2) * lit;
 #else
 #if EYE
-    coat_light += c * ggx(COAT_GLOSS, s.ng, s.v, to, h) * (0.04 + 0.96 * pow5(1.0 - saturate(dot(s.v, h))));
+    coat_light += c * blinn(COAT_GLOSS, s.ng, h) * (0.04 + 0.96 * pow5(1.0 - saturate(dot(s.v, h))));
 #endif
-    return ggx(s.gloss, s.n, s.v, to, h);
+    return blinn(s.gloss, s.n, h);
 #endif
 }
 

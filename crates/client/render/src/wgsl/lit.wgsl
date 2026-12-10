@@ -277,22 +277,6 @@ fn blinn(gloss: f32, n: vec3f, h: vec3f) -> f32 {
     return pow(max(dot(h, n), 0.0), power) * (power + 2.0) / 8.0;
 }
 
-/// GGX microfacet specular (NDF times Smith height-correlated visibility, scaled to the look's `SPECULAR_UNITS`).
-fn ggx(gloss: f32, n: vec3f, v: vec3f, l: vec3f, h: vec3f) -> f32 {
-    let r = clamp(1.0 - gloss, 0.04, 1.0);
-    let a = r * r;
-    let a2 = a * a;
-    let nh = max(dot(n, h), 0.0);
-    let nl = max(dot(n, l), 1e-4);
-    let nv = max(dot(n, v), 1e-4);
-    let denom = nh * nh * (a2 - 1.0) + 1.0;
-    let d = a2 / (SKY_PI * denom * denom);
-    let gv = nl * sqrt(nv * nv * (1.0 - a2) + a2);
-    let gl = nv * sqrt(nl * nl * (1.0 - a2) + a2);
-    let vis = 0.5 / max(gv + gl, 1e-4);
-    return d * vis * SKY_PI;
-}
-
 /// The light before any light source: the sky's fill and ambient, and its reflection.
 fn light_start(s: Surface) -> Light {
     var l: Light;
@@ -327,12 +311,16 @@ fn light_add(l: ptr<function, Light>, s: Surface, to: vec3f, colour: vec3f, high
     let c = colour * max(dot(s.n, to), 0.0);
 #endif
     (*l).direct += c;
-    let h = normalize(to + s.v);
+    let hv = to + s.v;
+    if (dot(hv, hv) <= 1e-8) {
+        return;
+    }
+    let h = normalize(hv);
     let spec = specularity(s);
 #if OWN_LIGHT
     let shine = own_shine(s, to, h, c);
 #else
-    let shine = ggx(s.gloss, s.n, s.v, to, h);
+    let shine = blinn(s.gloss, s.n, h);
 #endif
     (*l).specular += c * (highlights * shine) * (spec + (1.0 - spec) * pow5(1.0 - saturate(dot(s.v, h))));
 }

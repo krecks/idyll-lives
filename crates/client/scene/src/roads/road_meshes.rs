@@ -1052,9 +1052,67 @@ pub fn road_meshes(
                 );
             }
         }
-        // Turning circles: road to the kerb, the sidewalk round it but where the lane comes in.
-        for [ex, ez, r] in &ends {
-            let (ex, ez, r) = (*ex, *ez, *r);
+        // Turning circles (`Dead`) and rounded join caps (a sidewalked road joining a country road without a junction).
+        let mut caps: Vec<(f64, f64, f64, Option<Pt>, Vec<(Pt, Pt, f64)>)> = ends
+            .iter()
+            .map(|&[ex, ez, r]| (ex, ez, r, None, Vec::new()))
+            .collect();
+        if walks && road.points.len() >= 2 && road.ends[0] != RoadEnd::Loop {
+            let r = half - SIDEWALK;
+            let last = frames.len() - 1;
+            for e in [0usize, 1] {
+                if road.ends[e] != RoadEnd::Join || r <= 0.0 {
+                    continue;
+                }
+                let (ep, prev) = if e == 0 {
+                    (frames[0].p, frames[1].p)
+                } else {
+                    (frames[last].p, frames[last - 1].p)
+                };
+                let (ex, ez) = (ep[0], ep[1]);
+                if junctions
+                    .iter()
+                    .any(|j| pmath::hypot(j.x - ex, j.z - ez) < road.width)
+                {
+                    continue;
+                }
+                let dx = ex - prev[0];
+                let dz = ez - prev[1];
+                let dl = pmath::hypot(dx, dz);
+                if dl <= 1e-6 {
+                    continue;
+                }
+                let out_dir = [dx / dl, dz / dl];
+                // In `walk_stops`, country roads are trimmed back to the kerb, so match their endpoint within `half + 6.0`
+                // and bridge `[ep, end_pt]` across the cap to clear the sidewalk where the country road exits.
+                let mut links: Vec<(Pt, Pt, f64)> = Vec::new();
+                let mut same_or_wider = false;
+                for (oi, other) in roads.iter().enumerate() {
+                    if oi == ri || other.points.len() < 2 || other.kind == Some(RoadKind::Trail) {
+                        continue;
+                    }
+                    let d = index.distance(oi, ex, ez, Some(road.width + 6.0));
+                    if other.kind != Some(RoadKind::Country) {
+                        if d <= other.width / 2.0 + 0.5 && other.width >= road.width - 0.1 {
+                            same_or_wider = true;
+                        }
+                        continue;
+                    }
+                    let op0 = other.points[0];
+                    let op1 = other.points[other.points.len() - 1];
+                    let d0 = pmath::hypot(op0[0] - ex, op0[1] - ez);
+                    let d1 = pmath::hypot(op1[0] - ex, op1[1] - ez);
+                    let (end_pt, near_d) = if d0 <= d1 { (op0, d0) } else { (op1, d1) };
+                    if near_d <= half + 6.0 || d <= other.width / 2.0 + 0.5 {
+                        links.push((ep, end_pt, other.width / 2.0));
+                    }
+                }
+                if !links.is_empty() && !same_or_wider {
+                    caps.push((ex, ez, r, Some(out_dir), links));
+                }
+            }
+        }
+        for (ex, ez, r, out_dir, links) in caps {
             if !near(ex, ez, r + SIDEWALK) {
                 continue;
             }
@@ -1086,11 +1144,36 @@ pub fn road_meshes(
             let lane_roads = [only];
             let lane_index = RoadIndex::new(&lane_roads);
             let in_lane = |x: f64, z: f64| lane_index.distance(0, x, z, None) < half;
+            let on_link = |x: f64, z: f64| -> bool {
+                if index.on_road(x, z, 0.0, Some(ri)) {
+                    return true;
+                }
+                links.iter().any(|&(a, b, hw)| {
+                    let (vx, vz) = (b[0] - a[0], b[1] - a[1]);
+                    let len2 = vx * vx + vz * vz;
+                    let t = if len2 > 1e-9 {
+                        (((x - a[0]) * vx + (z - a[1]) * vz) / len2).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    pmath::hypot(x - (a[0] + vx * t), z - (a[1] + vz * t)) < hw
+                })
+            };
             for k in 0..n {
                 let (a0, a1) = (
                     (k as f64 / n as f64) * std::f64::consts::PI * 2.0,
                     ((k + 1) as f64 / n as f64) * std::f64::consts::PI * 2.0,
                 );
+                let am = (a0 + a1) / 2.0;
+                if let Some(dir) = out_dir
+                    && pmath::cos(am) * dir[0] + pmath::sin(am) * dir[1] < 0.0
+                {
+                    continue;
+                }
+                let wx = ex + pmath::cos(am) * (r + SIDEWALK / 2.0);
+                let wz = ez + pmath::sin(am) * (r + SIDEWALK / 2.0);
+                let draw_walk =
+                    walks && !in_lane(wx, wz) && !(out_dir.is_some() && on_link(wx, wz));
                 // (Worn as the lane is: paler in the middle, where cars turn, dark round the kerb.)
                 if with_surface {
                     let turn: Option<[V3; 3]> = if worn.is_some_and(|f| f(ri) != 0.0) {
@@ -1102,11 +1185,16 @@ pub fn road_meshes(
                     } else {
                         None
                     };
+                    let surf_r = if out_dir.is_some() && !draw_walk {
+                        r
+                    } else {
+                        r + SIDEWALK
+                    };
                     surface.poly(
                         &[
                             [ex, ROAD_Y + ey, ez],
-                            at(a1, r + SIDEWALK, ROAD_Y),
-                            at(a0, r + SIDEWALK, ROAD_Y),
+                            at(a1, surf_r, ROAD_Y),
+                            at(a0, surf_r, ROAD_Y),
                         ],
                         up,
                         None,
@@ -1114,13 +1202,7 @@ pub fn road_meshes(
                         turn.as_ref().map(|t| &t[..]),
                     );
                 }
-                let am = (a0 + a1) / 2.0;
-                if !walks
-                    || in_lane(
-                        ex + pmath::cos(am) * (r + SIDEWALK / 2.0),
-                        ez + pmath::sin(am) * (r + SIDEWALK / 2.0),
-                    )
-                {
+                if !draw_walk {
                     continue;
                 }
                 let (edge, walk_in, kerb) = (r + SIDEWALK, r + KERB, r);

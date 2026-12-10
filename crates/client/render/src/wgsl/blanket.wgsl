@@ -89,7 +89,7 @@ fn own_shine(s: Surface, to: vec3f, h: vec3f, c: vec3f) -> f32 {
     let nv = max(dot(s.n, s.v), 0.000001);
     let nl = max(dot(s.n, to), 0.000001);
     sheen_light += c * d / (4.0 * (nl + nv - nl * nv));
-    return ggx(s.gloss, s.n, s.v, to, h);
+    return blinn(s.gloss, s.n, h);
 }
 
 /// The sheen's reflection: the sky along the normal, by the sheen's share at this n·v.
