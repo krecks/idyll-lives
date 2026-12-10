@@ -56,6 +56,7 @@ rustup toolchain install       # in the repo: the pinned toolchain, as CI does
 cargo install wasm-bindgen-cli --version 0.2.130
 cargo fetch-voice && cargo fetch-llm   # the voice and language models (not in git)
 cargo client-loader --dev     # the client's wasm into web/.rs (--dev: no fat LTO, no wasm-opt; drop it for release)
+cargo assets                  # the compressed copies of the models and textures (again after new art; without them maps draw white)
 cargo serve                   # http://localhost:5173/, with the isolation headers and the /__debug endpoints
 ```
 
