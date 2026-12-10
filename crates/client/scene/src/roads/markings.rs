@@ -187,11 +187,32 @@ pub fn junction_stretches(
         if near.dist > most {
             continue;
         }
-        let mut reach = 0.0_f64;
+        let (_, t) = Walk::new(&road.points, ls).at(near.s);
+        let (mut back, mut fwd, mut cross) = (0.0_f64, 0.0_f64, 0.0_f64);
         for a in &j.arms {
-            reach = reach.max(a.reach).max(a.stop.min(a.room));
+            let arm_extent = if a.lit {
+                a.reach.max(a.stop.min(a.room))
+            } else {
+                a.reach
+            };
+            let dot = a.dir[0] * t[0] + a.dir[1] * t[1];
+            if dot > 0.5 {
+                fwd = fwd.max(arm_extent);
+            } else if dot < -0.5 {
+                back = back.max(arm_extent);
+            } else {
+                let sin = (1.0 - dot * dot).max(0.0).sqrt();
+                cross = cross.max(
+                    a.half
+                        .max(dot.abs() * arm_extent + sin * a.half)
+                        .min(arm_extent),
+                );
+            }
         }
-        out.push([near.s - reach - 0.3, near.s + reach + 0.3]);
+        out.push([
+            near.s - back.max(cross) - 0.3,
+            near.s + fwd.max(cross) + 0.3,
+        ]);
     }
     out.sort_by(|a, b| a[0].partial_cmp(&b[0]).unwrap_or(std::cmp::Ordering::Equal));
     out

@@ -13,6 +13,17 @@ impl<'a> BuiltSurface<'a> {
         }
     }
 
+    /// Whether grid sample `k` lies directly under a ground road (not on a bridge or overpass).
+    pub fn under_road(&self, k: usize) -> bool {
+        if self.kind.get(k).copied() == Some(1) {
+            return true;
+        }
+        let x = (k % self.cols) as f64 * LAND_CELL;
+        let z = (k / self.cols) as f64 * LAND_CELL;
+        self.road_at(x, z)
+            .is_some_and(|(r, s)| !self.draped(r) && !self.on_deck(r, s))
+    }
+
     /// Lot `plot`'s pad (m).
     pub fn pad_y(&self, plot: usize) -> f64 {
         self.pads.get(plot).copied().unwrap_or(0.0)

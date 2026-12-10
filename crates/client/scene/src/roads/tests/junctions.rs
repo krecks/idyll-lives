@@ -575,3 +575,47 @@ fn an_avenue_joining_a_country_road_caps_its_sidewalks_round_the_shoulders() {
     assert!(covered(&slabs, 52.0, 44.1));
     assert!(!covered(&slabs, 56.3, 50.0));
 }
+
+#[test]
+fn a_country_t_arm_stops_at_its_corners_and_tapers_without_overlapping_pad_triangles() {
+    let country = country_roads();
+    let stops = walk_stops(&country);
+    let plans = plans_of(&stops);
+    let j = &plans[0];
+    let country_arm = j.arms.iter().find(|a| !a.walks).unwrap();
+    let corner = &j.corners[0];
+    let max_tb = j.corners.iter().map(|c| c.tb).fold(0.0_f64, f64::max);
+    assert!(!country_arm.crosswalk);
+    assert!(
+        country_arm.reach <= max_tb + 0.55,
+        "country arm reach {} protrudes past corner {}",
+        country_arm.reach,
+        max_tb
+    );
+    // Its corner shoulder tapers inside SIDEWALK past the country arm's edge instead of sticking out SIDEWALK wide.
+    let m = meshes(&stops, Parts::Both, &plans, false);
+    let walks = flat(&m.walk, WALK_Y);
+    assert!(!covered(
+        &walks,
+        50.0 + 3.5 + SIDEWALK - 0.1,
+        corner.tb + 50.0 - 0.1
+    ));
+    // Road and junction pad never emit coplanar overlapping triangles inside the junction core at ROAD_Y.
+    // Sample inside a pad fan triangle on the street arm (away from the fan apex (50, 50) where all fan tris meet).
+    let pad = flat(&m.surface, ROAD_Y);
+    let hits = pad
+        .iter()
+        .filter(|[a, b, c]| {
+            let s = |p: [f64; 2], q: [f64; 2]| {
+                (q[0] - p[0]) * (50.0 - p[1]) - (q[1] - p[1]) * (52.0 - p[0])
+            };
+            let (d0, d1, d2) = (s(*a, *b), s(*b, *c), s(*c, *a));
+            (d0 >= -1e-9 && d1 >= -1e-9 && d2 >= -1e-9)
+                || (d0 <= -1e-9 && d1 <= -1e-9 && d2 <= -1e-9)
+        })
+        .count();
+    assert_eq!(
+        hits, 1,
+        "expected only junction_pad at (52, 50), got {hits}"
+    );
+}

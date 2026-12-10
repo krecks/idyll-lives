@@ -430,6 +430,173 @@ impl<'a> BuiltSurface<'a> {
             }
         }
         self.deep = deep;
+        self.clamp_under_roads();
+    }
+
+    /// Ensures the interpolated terrain across `2 m` grid quads never protrudes above any ground road's
+    /// carriageway, edge, or junction corner flare (around curves, steep slopes, or adjoining lot pads).
+    fn clamp_under_roads(&mut self) {
+        const ROAD_HEADROOM: f64 = 0.004;
+        const CORNER_REACH: f64 = 2.0;
+        let (cols, rows) = (self.cols, self.rows);
+        if cols < 2 || rows < 2 {
+            return;
+        }
+        let c = LAND_CELL;
+        let land_at_buf = |conformed: &[f32], x: f64, z: f64| -> f64 {
+            let fx = jmin(cols as f64 - 1.0, jmax(0.0, x / c));
+            let fz = jmin(rows as f64 - 1.0, jmax(0.0, z / c));
+            let i = jmin(fx.floor(), jmax(0.0, cols as f64 - 2.0));
+            let j = jmin(fz.floor(), jmax(0.0, rows as f64 - 2.0));
+            let (tx, tz) = (fx - i, fz - j);
+            let (i1, j1) = (
+                jmin(i + 1.0, cols as f64 - 1.0),
+                jmin(j + 1.0, rows as f64 - 1.0),
+            );
+            let at = |jj: f64, ii: f64| conformed[(jj * cols as f64 + ii) as usize] as f64;
+            let top = at(j, i) * (1.0 - tx) + at(j, i1) * tx;
+            let bottom = at(j1, i) * (1.0 - tx) + at(j1, i1) * tx;
+            top * (1.0 - tz) + bottom * tz
+        };
+        let lower_at = |conformed: &mut [f32],
+                        held: &mut [f32],
+                        kind: &[u8],
+                        land: &Land,
+                        x: f64,
+                        z: f64,
+                        ry: f64| {
+            let max_y = ry + ROAD_HEADROOM;
+            if land_at_buf(conformed, x, z) <= max_y {
+                return;
+            }
+            let fx = jmin(cols as f64 - 1.0, jmax(0.0, x / c));
+            let fz = jmin(rows as f64 - 1.0, jmax(0.0, z / c));
+            let i0 = jmin(fx.floor(), jmax(0.0, cols as f64 - 2.0)) as usize;
+            let j0 = jmin(fz.floor(), jmax(0.0, rows as f64 - 2.0)) as usize;
+            let corners = [
+                j0 * cols + i0,
+                j0 * cols + i0 + 1,
+                (j0 + 1) * cols + i0,
+                (j0 + 1) * cols + i0 + 1,
+            ];
+            let ceil = (max_y - 1e-4) as f32;
+            for k in corners {
+                if kind[k] != 1 && !wet(land, k) && conformed[k] > ceil {
+                    if (kind[k] == 0 || kind[k] == BESIDE) && held[k].is_nan() {
+                        held[k] = conformed[k];
+                    }
+                    conformed[k] = ceil;
+                }
+            }
+            if land_at_buf(conformed, x, z) > max_y {
+                for k in corners {
+                    if !wet(land, k) && conformed[k] > ceil {
+                        conformed[k] = ceil;
+                    }
+                }
+            }
+        };
+        for (road, r) in self.roads.iter().enumerate() {
+            if self.draped(road) || r.points.len() < 2 {
+                continue;
+            }
+            let ls = &self.lens[road];
+            let total = *ls.last().unwrap_or(&0.0);
+            let half = r.width / 2.0;
+            if half <= 0.1 {
+                continue;
+            }
+            let margin = if carriageway(r) < r.width - 0.01 {
+                0.25
+            } else {
+                0.05
+            };
+            let edge = jmax(0.0, half - margin);
+            let inner = jmax(0.0, carriageway(r) / 2.0 - 0.05);
+            let offs: [f64; 5] = if inner < edge - 0.1 {
+                [-edge, -inner, 0.0, inner, edge]
+            } else {
+                [-edge, -edge * 0.5, 0.0, edge * 0.5, edge]
+            };
+            let raised = &self.raised[road];
+            let mut s = 0.0;
+            while s <= total {
+                if !within(raised, s) {
+                    let at = point_at(&r.points, s, ls);
+                    let ry = profile_y(&self.profiles[road], s);
+                    for &o in &offs {
+                        let x = at.p[0] - at.t[1] * o;
+                        let z = at.p[1] + at.t[0] * o;
+                        lower_at(
+                            &mut self.conformed,
+                            &mut self.held,
+                            &self.kind,
+                            &self.land,
+                            x,
+                            z,
+                            ry,
+                        );
+                    }
+                }
+                if s >= total {
+                    break;
+                }
+                s = jmin(total, s + 0.5);
+            }
+        }
+        // Also guard junction corner fillets (`KERB_RETURN` flares outside individual road widths).
+        let nodes_snap: Vec<(f64, f64, f64, Vec<usize>)> = self
+            .nodes
+            .iter()
+            .filter_map(|n| {
+                let mut roads_at: Vec<usize> = Vec::new();
+                for a in &n.atts {
+                    if self.draped(a.road) || within(&self.raised[a.road], a.s) {
+                        return None;
+                    }
+                    if !roads_at.contains(&a.road) {
+                        roads_at.push(a.road);
+                    }
+                }
+                (roads_at.len() >= 2).then_some((n.x, n.z, n.y, roads_at))
+            })
+            .collect();
+        for (nx, nz, ny, roads_at) in nodes_snap {
+            let max_r = roads_at
+                .iter()
+                .map(|&ri| self.roads[ri].width / 2.0 + CORNER_REACH + 1.0)
+                .fold(0.0_f64, jmax);
+            let mut dz = -max_r;
+            while dz <= max_r {
+                let mut dx = -max_r;
+                while dx <= max_r {
+                    let (x, z) = (nx + dx, nz + dz);
+                    let mut near_arms = 0;
+                    for &ri in &roads_at {
+                        let limit = self.roads[ri].width / 2.0 + CORNER_REACH;
+                        if self.index.distance(ri, x, z, Some(limit + 0.1)) <= limit {
+                            near_arms += 1;
+                            if near_arms >= 2 {
+                                break;
+                            }
+                        }
+                    }
+                    if near_arms >= 2 {
+                        lower_at(
+                            &mut self.conformed,
+                            &mut self.held,
+                            &self.kind,
+                            &self.land,
+                            x,
+                            z,
+                            ny,
+                        );
+                    }
+                    dx += 0.5;
+                }
+                dz += 0.5;
+            }
+        }
     }
 }
 

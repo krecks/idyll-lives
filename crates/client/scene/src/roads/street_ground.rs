@@ -217,7 +217,10 @@ pub fn lots_filled(surface: &BuiltSurface, count: usize) -> Vec<f32> {
         while (j as f64) <= j1 {
             let mut i = i0;
             while (i as f64) <= i1 {
-                owner[j * cols + i] = n as i32;
+                let k = j * cols + i;
+                if !surface.under_road(k) {
+                    owner[k] = n as i32;
+                }
                 i += 1;
             }
             j += 1;
@@ -246,6 +249,9 @@ pub fn lots_filled(surface: &BuiltSurface, count: usize) -> Vec<f32> {
             continue;
         }
         let pad = surface.pad_y(owner[k] as usize);
+        if f64::from(conformed[k]) < pad - 1e-3 {
+            continue;
+        }
         let mut beside = false;
         around(k, &mut |q| {
             beside = beside

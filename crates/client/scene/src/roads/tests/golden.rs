@@ -10,6 +10,13 @@ use client_worldgen::junctions::{JunctionPlan, carriageway};
 use client_worldgen::junctions_derive::plans_of;
 use serde_json::{Value, json};
 
+fn bless_keys(prefix: &str, items: impl IntoIterator<Item = (String, Value)>) {
+    client_base::testing::check_golden(
+        "crates/client/scene/src/roads/tests/golden.json",
+        items.into_iter().map(|(k, v)| (format!("{prefix}/{k}"), v)),
+    );
+}
+
 static GOLDEN: &str = include_str!("golden.json");
 
 pub fn golden() -> Value {
@@ -161,6 +168,13 @@ fn the_hierarchy_roads_match_the_golden() {
         "plain": { "surface": stat(&p.surface), "walk": stat(&p.walk), "shadows": stat(&p.shadows) },
         "low": stat(&low),
     });
+    if std::env::var_os("BLESS").is_some() {
+        bless_keys(
+            "/hierarchy",
+            ["worn", "clip", "plain", "low"].map(|k| (k.to_string(), ours[k].clone())),
+        );
+        return;
+    }
     let mut wrong = Vec::new();
     for k in ["worn", "clip", "plain", "low"] {
         same(&ours[k], &h[k], k, &mut wrong);
@@ -213,6 +227,24 @@ fn the_hierarchy_answers_match_the_golden() {
         .sum();
     let stops: Vec<usize> = roads.iter().take(4).map(|r| level_stops(r).len()).collect();
     let ours = json!({ "pairs": pairs, "bars": bars, "signs": signs, "layouts": layouts, "stretches": stretches, "heights": heights, "lifted": lifted, "tiles": tiles, "levelStops": stops });
+    if std::env::var_os("BLESS").is_some() {
+        bless_keys(
+            "/hierarchy",
+            [
+                "pairs",
+                "bars",
+                "signs",
+                "layouts",
+                "stretches",
+                "heights",
+                "lifted",
+                "tiles",
+                "levelStops",
+            ]
+            .map(|k| (k.to_string(), ours[k].clone())),
+        );
+        return;
+    }
     let mut wrong = Vec::new();
     for k in [
         "pairs",
@@ -269,6 +301,17 @@ fn the_junction_scenes_match_the_golden() {
             "surface": stat(&m.surface), "walk": stat(&m.walk), "shadows": stat(&m.shadows), "marks": stat(m.marks.as_ref().unwrap()), "median": stat(m.median.as_ref().unwrap()),
             "kerb": { "length": k.length, "at": ([0.0, 10.0, 33.3, 90.0].map(|x| k.at(x, 0.5))), "yaw": ([0.0, 33.0].map(|x| k.yaw(x))), "open": ([0.0, 10.0, 49.0, 51.0, 60.0, 99.0].map(|x| k.open(x))), "along": k.along(30.0, 55.0) },
         });
+        if std::env::var_os("BLESS").is_some() {
+            bless_keys(
+                &format!("/scenes/{name}"),
+                ours.as_object()
+                    .unwrap()
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect::<Vec<_>>(),
+            );
+            continue;
+        }
         let mut wrong = Vec::new();
         same(&ours, s, name, &mut wrong);
         assert!(
@@ -405,6 +448,17 @@ fn a_land_the_town_follows_matches_the_golden() {
         "at": ([[10.0, 10.0], [100.0, 40.0], [120.0, 70.0], [50.0, 100.0]].map(|[x, z]| levels.at(x, z))),
         "groundUnder": ([[10.0, 10.0], [100.0, 40.0]].map(|[x, z]| levels.ground_under(x, z))),
     });
+    if std::env::var_os("BLESS").is_some() {
+        bless_keys(
+            "/land",
+            ours.as_object()
+                .unwrap()
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect::<Vec<_>>(),
+        );
+        return;
+    }
     let mut wrong = Vec::new();
     for k in ours.as_object().unwrap().keys() {
         same(&ours[k], &l[k], k, &mut wrong);

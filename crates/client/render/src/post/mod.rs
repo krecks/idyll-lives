@@ -24,11 +24,11 @@ pub const BLOOM_INTENSITY: f64 = 0.3;
 pub const BLOOM_LEVELS: u32 = 16;
 
 /// Contact shading: reach (m), strength, power, samples, least horizon angle (degrees).
-pub const CONTACT_RADIUS: f64 = 0.5;
-pub const CONTACT_INTENSITY: f64 = 1.5;
+pub const CONTACT_RADIUS: f64 = 0.22;
+pub const CONTACT_INTENSITY: f64 = 0.65;
 pub const CONTACT_POWER: f64 = 1.0;
 pub const CONTACT_SAMPLES: u32 = 16;
-pub const CONTACT_MIN_ANGLE: f64 = 25.0;
+pub const CONTACT_MIN_ANGLE: f64 = 32.0;
 
 /// The colour itself is shown: no image processing.
 fn plain(diag: Diag) -> bool {
@@ -691,9 +691,9 @@ mod tests {
     /// Goldens of the contact shading's block and the bloom's levels.
     const GOLDEN_COS: f64 = -0.6127105210341951;
     const GOLDEN_SIN: f64 = -0.7903074195615306;
-    const GOLDEN_MIN_SIN2: f64 = 0.17860619515673035;
-    const GOLDEN_INTENSITY: f64 = 0.05889375000000001;
-    const GOLDEN_PROJECTION: f64 = 135.0;
+    const GOLDEN_MIN_SIN2: f64 = 0.2808144266053751;
+    const GOLDEN_INTENSITY: f64 = 0.011229075;
+    const GOLDEN_PROJECTION: f64 = 59.4;
 
     #[test]
     fn blocks_match_the_goldens() {
@@ -863,19 +863,34 @@ mod tests {
                 let (u, v) = snap(px * b.a[0], py * b.a[1]);
                 let l = lin(u, v);
                 let o = pos(u, v, -l);
-                let (ux, vx) = snap(u + b.a[0], v);
-                let (uy, vy) = snap(u, v + b.a[1]);
-                let (dx, dy) = (
-                    sub(pos(ux, vx, -lin(ux, vx)), o),
-                    sub(pos(uy, vy, -lin(uy, vy)), o),
-                );
+                let (step_u, step_v) = (1.0 / w as f32, 1.0 / h as f32);
+                let (ur, vr) = snap(u + step_u, v);
+                let (ul, vl) = snap(u - step_u, v);
+                let (ud, vd) = snap(u, v + step_v);
+                let (uu, vu) = snap(u, v - step_v);
+                let (lr, ll, ld, lu) = (lin(ur, vr), lin(ul, vl), lin(ud, vd), lin(uu, vu));
+                let dx = if (lr - l).abs() < (l - ll).abs() {
+                    sub(pos(ur, vr, -lr), o)
+                } else {
+                    sub(o, pos(ul, vl, -ll))
+                };
+                let dy = if (ld - l).abs() < (l - lu).abs() {
+                    sub(pos(ud, vd, -ld), o)
+                } else {
+                    sub(o, pos(uu, vu, -lu))
+                };
                 let c = [
                     dx[1] * dy[2] - dx[2] * dy[1],
                     dx[2] * dy[0] - dx[0] * dy[2],
                     dx[0] * dy[1] - dx[1] * dy[0],
                 ];
-                let len = dot(c, c).sqrt();
-                let n = c.map(|k| k / len);
+                let len2 = dot(c, c);
+                let n = if len2 > 1e-12 {
+                    let len = len2.sqrt();
+                    c.map(|k| k / len)
+                } else {
+                    [0.0, 0.0, 1.0]
+                };
                 #[allow(clippy::excessive_precision)] // (the shader's literals)
                 let m = [0.067_110_56f32, 0.005_837_15, 52.982_918_9];
                 let noise = (m[2] * (px * m[0] + py * m[1]).fract()).fract();
@@ -1199,5 +1214,33 @@ mod tests {
             worst < 0.01,
             "level 0 within 1 % of the CPU's: worst {worst}"
         );
+    }
+
+    #[test]
+    fn contact_keeps_a_flat_wall_clean_around_foreground_fixtures() {
+        let (w, h, near, far) = (128usize, 128usize, 0.3f32, 400.0f32);
+        let rev_z = |lin: f32| near * (far - lin) / (lin * (far - near));
+        let mut depth = vec![rev_z(2.4); w * h];
+        // A foreground shower bar / pipe 0.45 m in front of a flat back wall (beyond CONTACT_RADIUS = 0.22 m):
+        // min-depth-diff normals must stay perpendicular to the wall so no dark edge halo forms around the bar.
+        for y in 20..108 {
+            for x in 60..66 {
+                depth[y * w + x] = rev_z(1.95);
+            }
+        }
+        let shade = cpu_contact(&depth, w, h, near, far);
+        let hw = w / 2;
+        for y in 12..54 {
+            for x in 12..54 {
+                if (27..35).contains(&x) {
+                    continue;
+                }
+                let s = shade[y * hw + x];
+                assert!(
+                    s >= 0.99,
+                    "unexpected dark halo {s} on flat wall at ({x}, {y}) next to foreground fixture"
+                );
+            }
+        }
     }
 }

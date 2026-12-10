@@ -142,6 +142,8 @@ pub fn plan_junctions(list: &[Junction], roads: &[RoadPlan]) -> Vec<JunctionPlan
                     1
                 };
                 let median = r.map_or(0.0, |r| kind_info(r.kind).median);
+                let crosswalk = a.crosswalk.unwrap_or(walks);
+                let reach = if crosswalk { a.walk_to } else { a.walk_from };
                 ArmPlan {
                     road: a.road,
                     dir,
@@ -151,9 +153,9 @@ pub fn plan_junctions(list: &[Junction], roads: &[RoadPlan]) -> Vec<JunctionPlan
                     walk_from: a.walk_from,
                     walk_to: a.walk_to,
                     stop: a.stop,
-                    crosswalk: a.crosswalk.unwrap_or(walks),
+                    crosswalk,
                     lit: a.light.is_some(),
-                    reach: a.walk_to.min(room),
+                    reach: reach.min(room),
                     room,
                     flow,
                     median,

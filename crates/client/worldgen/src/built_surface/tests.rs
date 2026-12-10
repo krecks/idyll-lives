@@ -1254,3 +1254,55 @@ fn profile_child_samples_a_line_every_profile_step_and_reads_heights_along_it() 
     assert!(close(profile::profile_y(&p, 5.0), 2.5, 6));
     assert_eq!(profile::profile_y(&p, 99.0), 5.0);
 }
+
+#[test]
+fn curved_narrow_roads_and_adjoining_raised_plots_stay_above_graded_land() {
+    let curve: Vec<[f64; 2]> = (0..=24)
+        .map(|k| {
+            let a = (k as f64 / 24.0) * std::f64::consts::FRAC_PI_2;
+            [30.0 + a.cos() * 24.0, 30.0 + a.sin() * 24.0]
+        })
+        .collect();
+    let mut r = line(
+        [0.0, 0.0],
+        [10.0, 0.0],
+        3.3,
+        RoadKind::Lane,
+        [RoadEnd::Out, RoadEnd::Out],
+        None,
+    );
+    r.points = curve.clone();
+    let roads = vec![r];
+    let mut land = blank_land(96.0, 96.0, "follow");
+    let cols = land.cols as usize;
+    for j in 0..land.rows as usize {
+        for i in 0..cols {
+            let (x, z) = (i as f64 * LAND_CELL, j as f64 * LAND_CELL);
+            land.h[j * cols + i] = js::round((10.0 + 0.08 * x + 0.04 * z) * 100.0) as i16;
+        }
+    }
+    let w = SurfaceWorld {
+        plots: vec![[52.0, 28.0, 16.0, 16.0]],
+        roads: &roads,
+        paths: &[],
+        facing: None,
+        slope: Some(0.4),
+        junctions: &[],
+    };
+    let surface = built_surface_of(&w, land);
+    let ls = lengths(&curve);
+    let mut s = 0.0;
+    while s <= *ls.last().unwrap() {
+        let at = point_at(&curve, s, &ls);
+        let ry = surface.road_y(0, s);
+        for off in [-1.55, 0.0, 1.55] {
+            let (x, z) = (at.p[0] - at.t[1] * off, at.p[1] + at.t[0] * off);
+            let lh = surface.land_at(x, z);
+            assert!(
+                lh <= ry + 0.005,
+                "terrain {lh} pokes above road {ry} at ({x:.2}, {z:.2}) s={s:.2}"
+            );
+        }
+        s += 0.5;
+    }
+}

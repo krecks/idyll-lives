@@ -129,7 +129,7 @@ fn contact_at(position: vec4f) -> f32 {
     let w = linear * max(vec4f(0.0), 1.0 - off * off);
     let total = w.x + w.y + w.z + w.w;
     if (total < 1e-3) {
-        return dot(shade, linear);
+        return 1.0;
     }
     return dot(shade, w) / total;
 }
@@ -368,7 +368,7 @@ fn light_pbr(l: Light, s: Surface) -> vec3f {
     // The reflection is occluded twice: whole, its weight (a) with its colour, and the look gives the contact back to
     // the colour alone. (Measured on the village: roofs, road and lawn were 1 to 3.5 of 255 lighter without it.)
     return diffuse * light_falling(l, s) + diffuse * l.ambient * (s.ao * s.contact)
-        + l.specular * (frame.look.y * shine) + l.reflection * (shine * s.ao * s.contact);
+        + l.specular * (frame.look.y * shine) + l.reflection * (shine * s.ao);
 }
 
 /// `pbr` as shown: PBR or the soft ramp, then the emission and the haze; or what `frame.look.z` asks for instead
