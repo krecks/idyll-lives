@@ -235,13 +235,13 @@ impl Kit<'_> {
     }
 }
 
-/// Soft, low noise: wind and a distant street.
-fn bed(rate: f64) -> Vec<f32> {
-    let mut r = Rng::new(2.0);
-    let d = raw(rate, 4.0, |d| {
+/// A looping brown-noise bed: each sample adds `step` of a random draw to a leaky sum (divided by `leak`).
+fn brown_loop(rate: f64, seed: f64, step: f64, leak: f64) -> Vec<f32> {
+    let mut r = Rng::new(seed);
+    raw(rate, 4.0, |d| {
         let mut b = 0.0;
         for v in d.iter_mut() {
-            b = (b + 0.02 * (r.next() * 2.0 - 1.0)) / 1.02;
+            b = (b + step * (r.next() * 2.0 - 1.0)) / leak;
             *v = b as f32;
         }
         // Ease the loop's seam.
@@ -251,26 +251,18 @@ fn bed(rate: f64) -> Vec<f32> {
             let x = i as f64 / n as f64;
             d[len - n + i] = (d[len - n + i] as f64 * (1.0 - x) + d[i] as f64 * x) as f32;
         }
-    });
+    })
+}
+
+/// Soft, low noise: wind and a distant street.
+fn bed(rate: f64) -> Vec<f32> {
+    let d = brown_loop(rate, 2.0, 0.02, 1.02);
     node_filter(&d, rate, Filter::Lowpass, 650.0, 0.5, true)
 }
 
 /// Cozy indoor room tone: warm, soft filtered air/wood resonance with no sub-rumble.
 fn room_tone(rate: f64) -> Vec<f32> {
-    let mut r = Rng::new(11.0);
-    let d = raw(rate, 4.0, |d| {
-        let mut b = 0.0;
-        for v in d.iter_mut() {
-            b = (b + 0.028 * (r.next() * 2.0 - 1.0)) / 1.025;
-            *v = b as f32;
-        }
-        let len = d.len();
-        let n = 2000.min(len >> 2);
-        for i in 0..n {
-            let x = i as f64 / n as f64;
-            d[len - n + i] = (d[len - n + i] as f64 * (1.0 - x) + d[i] as f64 * x) as f32;
-        }
-    });
+    let d = brown_loop(rate, 11.0, 0.028, 1.025);
     let low = node_filter(&d, rate, Filter::Lowpass, 280.0, 0.5, true);
     node_filter(&low, rate, Filter::Highpass, 45.0, 0.7, true)
 }
