@@ -413,19 +413,17 @@ impl Mirrors {
     /// storey above the one in view), or back: it takes no reflection and is not drawn meanwhile. The reflections are
     /// given out again with the next frame.
     pub fn set_hidden(&mut self, i: usize, hidden: bool) {
-        if let Some(item) = self.items.get_mut(i) {
-            let was = item.out();
-            item.hidden = hidden;
-            if item.out() != was {
-                self.light = None;
-            }
-        }
+        self.set_flag(i, |item| item.hidden = hidden);
     }
 
     pub fn set_veiled(&mut self, i: usize, veiled: bool) {
+        self.set_flag(i, |item| item.veiled = veiled);
+    }
+
+    fn set_flag(&mut self, i: usize, set: impl FnOnce(&mut Item)) {
         if let Some(item) = self.items.get_mut(i) {
             let was = item.out();
-            item.veiled = veiled;
+            set(item);
             if item.out() != was {
                 self.light = None;
             }

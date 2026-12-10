@@ -134,7 +134,7 @@ impl Lot {
             lighting_at(light.minute, &LOOK, &mut lit);
             if self.weather.overcast > 0.001 {
                 let oc = self.weather.overcast;
-                let lerp = |a: f64, b: f64, t: f64| a + (b - a) * t;
+                use client_base::noise::lerp;
                 lit.sun_intensity *= 1.0 - 0.58 * oc;
                 let st = 0.30 * oc;
                 lit.sun_color.r = lerp(lit.sun_color.r, 0.86, st);

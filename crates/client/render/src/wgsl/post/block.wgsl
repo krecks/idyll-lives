@@ -47,3 +47,9 @@ fn night_grade(c: vec3f, amount: f32) -> vec3f {
     let moon = mix(vec3f(l), c, 0.18) * post.night_tint.rgb;
     return mix(c, mix(moon, c, keep), amount);
 }
+
+/// Interleaved Gradient Noise sub-LSB dither to break 8-bit sky and gradient banding.
+fn screen_dither(px: vec2f) -> f32 {
+    let ign = fract(52.9829189 * fract(dot(px, vec2f(0.06711056, 0.00583715))));
+    return (ign - 0.5) / 255.0;
+}
