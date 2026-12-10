@@ -1,10 +1,11 @@
 //! Textures to KTX2 (Basis Universal, through `basisu_c_sys`: the encoder's own C API), and back to
 //! pixels for the check.
 //!
-//! What a texture is decides how it is encoded (`Role`, from its file name): a colour map, a normal map
-//! or packed data (an `arm` map: occlusion, roughness, metal). All three are ETC1S with a mip chain made
-//! by the encoder, wrapping at the edges as the game's textures tile. The GPU keeps them block-compressed
-//! (BC7, ETC2 or ASTC, whatever it has), 4 to 8 times less memory than RGBA.
+//! What a texture is decides how it is encoded (`Role`, from its file name): a colour map (`ETC1S`, sRGB),
+//! a normal map (`UASTC 4x4`, linear) or packed data (`UASTC 4x4`, linear `arm` map: occlusion, roughness, metal).
+//! Normal and ARM maps use UASTC so independent data channels never cross-bleed under shared endpoints; all
+//! three include a wrap-filtered mip chain made by the encoder. The GPU keeps them block-compressed (BC7 via
+//! `gpu_ready`, 4 times less memory than RGBA).
 
 use basisu_c_sys::extra::types::Extent3d;
 use basisu_c_sys::extra::{
@@ -43,12 +44,21 @@ impl Role {
         }
     }
 
-    /// ETC1S's quality (1 to 255, the encoder's own scale) for this kind of texture.
+    /// Encoder format for this role: compact ETC1S for albedo colour, high-precision UASTC 4x4 for
+    /// linear normal and ARM data maps.
+    fn format(self) -> BasisTextureFormat {
+        match self {
+            Role::Color => BasisTextureFormat::Etc1s,
+            Role::Normal | Role::Data => BasisTextureFormat::UastcLdr4x4,
+        }
+    }
+
+    /// Role-specific encoding quality (`ETC1S` raw 1..=255 for Colour; unified 1..=100 for UASTC).
     fn quality(self) -> u64 {
         match self {
             Role::Color => 160,
-            Role::Normal => 224,
-            Role::Data => 128,
+            Role::Normal => 95,
+            Role::Data => 90,
         }
     }
 
@@ -62,11 +72,18 @@ impl Role {
 /// The settings a role is encoded with, as text: part of a cached copy's key, so a change here encodes
 /// its textures again.
 pub fn settings(role: Role) -> String {
-    format!(
-        "etc1s q{} srgb={} mips=wrap ktx2 jpeg=turbo",
-        role.quality(),
-        role.srgb()
-    )
+    match role {
+        Role::Color => format!(
+            "etc1s q{} srgb={} mips=wrap ktx2 jpeg=turbo",
+            role.quality(),
+            role.srgb()
+        ),
+        Role::Normal | Role::Data => format!(
+            "uastc4x4 q{} e2 zstd srgb={} mips=wrap ktx2 jpeg=turbo",
+            role.quality(),
+            role.srgb()
+        ),
+    }
 }
 
 /// An image file's pixels as RGBA: (width, height, pixels). A baseline JPEG is read as libjpeg-turbo reads it,
@@ -105,21 +122,38 @@ pub fn encode(bytes: &[u8], role: Role) -> Result<Vec<u8>, String> {
             },
         })
         .map_err(|e| format!("the encoder refused the image: {e}"))?;
-    // The quality in the flags' low byte, the encoder's own scale (`quality_level` -1: not the unified one).
     // (Not the encoder's own threads: the tool encodes as many files at once as it has cores.)
-    let mut flags =
-        common::BU_COMP_FLAGS_KTX2_OUTPUT | common::BU_COMP_FLAGS_GEN_MIPS_WRAP | role.quality();
-    if role.srgb() {
-        flags |= common::BU_COMP_FLAGS_SRGB;
-    }
+    let mut flags = common::BU_COMP_FLAGS_KTX2_OUTPUT | common::BU_COMP_FLAGS_GEN_MIPS_WRAP;
+    let params = match role.format() {
+        BasisTextureFormat::Etc1s => {
+            flags |= role.quality();
+            if role.srgb() {
+                flags |= common::BU_COMP_FLAGS_SRGB;
+            }
+            BasisuEncoderParams {
+                basis_tex_format: BasisTextureFormat::Etc1s,
+                quality_level: -1,
+                effort_level: -1,
+                flags_and_quality: flags,
+                low_level_uastc_rdo_or_dct_quality: 0.0,
+            }
+        }
+        format => {
+            flags |= common::BU_COMP_FLAGS_KTX2_UASTC_ZSTD;
+            if role.srgb() {
+                flags |= common::BU_COMP_FLAGS_SRGB;
+            }
+            BasisuEncoderParams {
+                basis_tex_format: format,
+                quality_level: role.quality() as i32,
+                effort_level: 2,
+                flags_and_quality: flags,
+                low_level_uastc_rdo_or_dct_quality: 0.0,
+            }
+        }
+    };
     encoder
-        .compress(BasisuEncoderParams {
-            basis_tex_format: BasisTextureFormat::Etc1s,
-            quality_level: -1,
-            effort_level: -1,
-            flags_and_quality: flags,
-            low_level_uastc_rdo_or_dct_quality: 0.0,
-        })
+        .compress(params)
         .map_err(|e| format!("the encoder failed: {e}"))
 }
 
@@ -332,6 +366,40 @@ mod tests {
                     .unwrap()
                     .len(),
                 raw
+            );
+        }
+    }
+
+    #[test]
+    fn normal_and_arm_use_uastc_and_transcode_to_bc7_without_bleed() {
+        let mut img = image::RgbaImage::new(64, 64);
+        for (x, y, p) in img.enumerate_pixels_mut() {
+            // Uncorrelated channels: R = smooth AO ramp, G = checkerboard roughness, B = flat 0.
+            let ao = (x * 4) as u8;
+            let rough = if ((x / 4 + y / 4) & 1) == 0 { 60 } else { 210 };
+            *p = image::Rgba([ao, rough, 0, 255]);
+        }
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgba8(img.clone())
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        for role in [Role::Normal, Role::Data] {
+            assert!(settings(role).starts_with("uastc4x4 "));
+            let ktx2 = encode(&png, role).unwrap();
+            let levels = levels(&ktx2).unwrap();
+            assert_eq!(levels.len(), 7);
+            assert!(
+                psnr(&levels[0].2, img.as_raw()) > 34.0,
+                "{:?} PSNR {:.1} dB",
+                role,
+                psnr(&levels[0].2, img.as_raw())
+            );
+            let gpu = gpu_ready(&ktx2).unwrap();
+            assert_eq!(&gpu[..12], b"\xABKTX 20\xBB\r\n\x1A\n");
+            let word = |at: usize| u32::from_le_bytes(gpu[at..at + 4].try_into().unwrap());
+            assert_eq!(
+                (word(12), word(20), word(24), word(40), word(44)),
+                (145, 64, 64, 7, 2)
             );
         }
     }

@@ -10,60 +10,8 @@ use crate::tex::pil::Img;
 use serde_json::Value;
 use std::sync::OnceLock;
 
-/// The breaks the sets have today: (rule, set or material, what is wrong). Findings, not fixes: the textures
-/// are the art streams' to change.
-const KNOWN: &[(&str, &str, &str)] = &[
-    (
-        "albedo",
-        "bark",
-        "fissures painted near black: 13 % of texels under sRGB 30, the darkest 1 % at 16 (the shade is the AO's)",
-    ),
-    (
-        "neutral",
-        "floor_tile",
-        "travertine cream, a mean cast of 18 levels: blue and green tiles come out grey",
-    ),
-    (
-        "roughness",
-        "material.roof",
-        "mean 0.57: shingles, asphalt (mineral granules) or weathered wood, are 0.7 and up",
-    ),
-    (
-        "normal steep",
-        "material.wall.stone",
-        "18 % of texels over 45°: the deep joints between thin stones",
-    ),
-    (
-        "normal steep",
-        "material.finish.foliage",
-        "18 % of texels over 45°: the leaves' edges as generated",
-    ),
-    (
-        "normal flat",
-        "material.trim",
-        "steepest 1 % at 1.49° at strength 0.6: the painted wood's relief is at its storage's rounding",
-    ),
-    (
-        "ao open",
-        "road_asphalt",
-        "most open 1 % at 0.84 (`ao_base` 0.8)",
-    ),
-    (
-        "ao open",
-        "sidewalk",
-        "most open 1 % at 0.85 (`ao_base` 0.82)",
-    ),
-    (
-        "density",
-        "material.road",
-        "arm 102 px/m: a 512 px arm map over the 5 m tile",
-    ),
-    (
-        "density",
-        "material.sidewalk",
-        "albedo 183 px/m, normal 183 px/m, arm 183 px/m: 512 px maps over the 2.8 m tile of 1.4 m slabs",
-    ),
-];
+/// Known exceptions to the PBR standard (empty when all sets pass).
+const KNOWN: &[(&str, &str, &str)] = &[];
 
 /// A set's committed maps.
 pub struct Maps {

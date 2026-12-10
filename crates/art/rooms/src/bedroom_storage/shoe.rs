@@ -1,6 +1,7 @@
 //! BR4: the shoe rack — three slatted shelves between four legs.
 
 use super::common::M;
+use artkit::parts::join_all;
 use artkit::place::GameFrame;
 use artkit::scene::{Obj, meshes};
 use artkit::{fbox, settle};
@@ -38,6 +39,7 @@ pub fn shoe_rack() -> Vec<Obj> {
         }
     }
     fbox!(f, "top", w, 0.020, d, (0, 0.55, 0), M.oak, bevel = 0.004);
+    join_all("body");
     settle!();
     meshes()
 }

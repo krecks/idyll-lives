@@ -29,7 +29,7 @@ palette! { M:
     body = ("#F3F3F1", gloss),       // white cabinet and doors; the main part the player colours (`paint`)
     trim = ("#B9BCBF", satin),       // plinth and badge
     seal = ("#3A3D41", satin),       // the gap between the doors
-    gasket = ("#C9CDD0", satin),     // the doors' rubber seals, pale grey as on a white fridge
+    gasket = ("#C9CDD0", rubber),     // the doors' rubber seals, pale grey as on a white fridge
     chrome = ("#D0D3D6", chrome),    // bar handles
     liner = ("#DCE0E3", matte),      // inside walls
     shelf = ("#E9ECEE", gloss),      // shelves, divider, tub
@@ -43,17 +43,17 @@ palette! { M:
     peas = ("#6FA96F", satin),       // frozen peas
     drawer = ("#D3E4EC", gloss),     // the upright freezer's clear plastic drawers, pale blue
     white_liner = ("#F4F6F7", matte), // the upright freezer's white inside
-    porcelain = ("#F6F6F4", gloss),  // sink basins and the farmhouse apron
+    porcelain = ("#F6F6F4", ceramic),  // sink basins and the farmhouse apron
     pot = ("#B5653F", satin),        // a terracotta herb pot
     stone = ("#DCDDDA", gloss),      // sink worktops
     wood = ("#B98A5A", wood),        // the farmhouse worktop
     board = ("#B98A5A", satin),      // the mini fridge's chopping board (plain: no draw call of its own)
-    metal = ("#8E9196", metal),      // basin interiors
+    metal = ("#8E9196", brushed),      // basin interiors
     dark = ("#2F3236", satin),       // drains
     plant = ("#5C8A4A", satin),      // a potted herb on the counter
     water = ("#9EC9DD", gloss),      // the stream from the tap
     // the rest of the fridge family (K1)
-    steel = ("#C3C7CB", metal),      // a stainless French-door fridge
+    steel = ("#C3C7CB", brushed),      // a stainless French-door fridge
     panel = ("#EDEBE6", satin),      // built-in cabinet fronts and the wine fridge's body
     mint = ("#BFE0D2", gloss),       // a retro fridge's rounded body
     mint2 = ("#A9CFC0", gloss),      // its trim (the plinth and the door seam)

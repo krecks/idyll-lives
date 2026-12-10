@@ -10,8 +10,8 @@ palette! { M:
     roof = ("#C8402F", gloss),         // the slide's roof
     tread = ("#C9A06A", wood),         // the slide's deck and ladder rungs
     rail = ("#C3C7CB", metal),         // galvanised rails, handles and poles
-    steel = ("#5C6168", metal),        // axles, brackets, hubs, base plates
-    rubber = ("#2A2C2E", matte),       // bumpers, grips, the ball's seams
+    steel = ("#5C6168", brushed),        // axles, brackets, hubs, base plates
+    rubber = ("#2A2C2E", rubber),       // bumpers, grips, the ball's seams
     plank = ("#F2C14E", gloss),        // the seesaw's plank
     seat = ("#D9483B", gloss),         // the seesaw's seats
     horse = ("#D9483B", gloss),        // the spring rider's horse

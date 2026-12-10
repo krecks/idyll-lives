@@ -64,10 +64,10 @@ palette! { M:
     book_cream = ("#EFE5D3", satin),
     clay = ("#C98F6B", matte),
     // ornaments
-    ceramic = ("#E3DDD2", satin),
+    ceramic = ("#E3DDD2", ceramic),
     twig = ("#8E6E52", satin),
     plume = ("#D9C7A7", foliage),
-    porcelain = ("#F4F4F0", gloss),
+    porcelain = ("#F4F4F0", ceramic),
     blue = ("#2E4E8E", gloss),
     stone = ("#E7E3DC", matte),
     vase_blue = ("#3E6E9A", gloss),

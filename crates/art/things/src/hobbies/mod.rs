@@ -72,7 +72,7 @@ palette! { M:
     lcd = ("#7FB8A8", gloss),
     // the guitars and the ukulele
     stand = ("#2B2C2E", metal), // the instrument stands
-    rubber = ("#1A1B1D", satin), // their pads and feet
+    rubber = ("#1A1B1D", rubber), // their pads and feet
     uke = ("#C08A52", wood), // the ukulele's body and neck
     uke_top = ("#D9A86C", wood), // its soundboard
     fretboard = ("#3B2A20", satin),
@@ -130,7 +130,7 @@ palette! { M:
     board_light = ("#EADBB8", matte),
     ring_red = ("#C23B2E", matte),
     ring_green = ("#2F7A4A", matte),
-    steel = ("#C9CBCC", metal), // dart barrels
+    steel = ("#C9CBCC", brushed), // dart barrels
     arcade = ("#1E1F22", satin), // the arcade cabinet
     art = ("#2D3E8C", gloss), // its side art
     art_stripe = ("#F2C14E", gloss),
@@ -154,7 +154,7 @@ palette! { M:
     palette = ("#D2B48A", satin),
     jar = ("#7E9AA8", satin),
     bench_top = ("#C9A579", wood), // the workbench's butcher-block top
-    bench_steel = ("#8A9298", metal), // its tool board and the vice's pads
+    bench_steel = ("#8A9298", brushed), // its tool board and the vice's pads
     bench_frame = ("#A87B50", wood), // its posts, rails and shelves
     pegboard = ("#C9B08A", matte), // its tool board (hardboard)
     label = ("#EFEDE6", matte),
@@ -201,7 +201,7 @@ palette! { M:
     photo_warm = ("#E9B98A", gloss),
     tape_blue = ("#9DC6CF", matte),
     tape_gold = ("#D6A64A", matte),
-    cup = ("#4E7A7F", gloss),
+    cup = ("#4E7A7F", ceramic),
 }
 
 // The seated hobbies' parts wait while the resident sits down (the `sitDown` clip, about 1 s), so

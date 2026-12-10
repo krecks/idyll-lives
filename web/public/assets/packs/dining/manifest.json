@@ -25,7 +25,7 @@
           "finish": "material.finish.wood"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "runner": {
           "finish": "material.finish.fabric"
@@ -74,7 +74,7 @@
           "finish": "material.finish.metal"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "seat_sage": {
           "finish": "material.finish.fabric"
@@ -133,7 +133,7 @@
           "finish": "material.finish.chrome"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "seat_grey": {
           "finish": "material.finish.satin"
@@ -182,7 +182,7 @@
           "finish": "material.finish.wood"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "runner": {
           "finish": "material.finish.fabric"
@@ -480,7 +480,7 @@
       "url": "../../models/dining/stoolBarHigh.glb",
       "materials": {
         "cap": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         },
         "leather": {
           "finish": "material.finish.leather"
@@ -645,10 +645,10 @@
       "url": "../../models/dining/chairFolding.glb",
       "materials": {
         "cap": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         },
         "frame_steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "seat_teal": {
           "finish": "material.finish.satin"
@@ -729,10 +729,10 @@
           "finish": "material.finish.satin"
         },
         "plate_blue": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "top_sideboard": {
           "finish": "material.finish.wood"
@@ -773,10 +773,10 @@
           "finish": "material.finish.wood"
         },
         "plate_blue": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "top_oak": {
           "finish": "material.finish.wood"
@@ -820,13 +820,13 @@
           "finish": "material.finish.glass"
         },
         "plate_blue": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "plinth": {
           "finish": "material.finish.satin"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "top_china": {
           "finish": "material.finish.satin"
@@ -882,7 +882,7 @@
           "finish": "material.finish.satin"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "shaker": {
           "finish": "material.finish.chrome"

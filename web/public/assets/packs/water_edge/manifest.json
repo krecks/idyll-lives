@@ -126,7 +126,7 @@
       "url": "../../models/water_edge/bench.glb",
       "materials": {
         "bench_iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "bench_wood": {
           "finish": "material.finish.wood"

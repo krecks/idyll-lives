@@ -11,7 +11,7 @@ use artkit::{fbox, fcyl, fsweep, revolve, settle};
 
 own_palette! { POLE:
     body = ("#C9A04A", metal, roughness(0.16)),   // the polished brass pole
-    mat = ("#2E2F33", matte),         // the rubber landing mat
+    mat = ("#2E2F33", rubber),         // the rubber landing mat
 }
 
 own_palette! { HOSE:

@@ -27,7 +27,7 @@ palette! { M:
     case = ("#2A2C30", satin),          // the jewellery box
     // the wall mirror
     wall_frame = ("#2B2C2E", metal),    // frame and ledge (the colour part)
-    cup = ("#9DC6CF", gloss),
+    cup = ("#9DC6CF", ceramic),
     brush = ("#F2F1EE", gloss),
     bristle = ("#DDEFF2", matte),       // the toothbrush's bristles
     paste = ("#E9E6EF", gloss),         // a tube of toothpaste

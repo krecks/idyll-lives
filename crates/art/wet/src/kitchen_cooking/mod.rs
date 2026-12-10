@@ -17,28 +17,28 @@ mod cookers;
 mod ovens;
 
 palette! { M:
-    enamel = ("#F4F3EF", gloss),     // a white cooker body; the main part the player colours (`paint`)
-    enamel2 = ("#EFE5D3", gloss),    // a cream range cooker
+    enamel = ("#F4F3EF", enamel),     // a white cooker body; the main part the player colours (`paint`)
+    enamel2 = ("#EFE5D3", enamel),    // a cream range cooker
     cab = ("#EDEBE6", satin),        // cabinet fronts (the oven tower, the hob counter)
     worktop = ("#E8E6E1", gloss, roughness(0.3)), // a counter worktop
     dark = ("#2B2C2E", satin),       // oven fronts, plinths and control strips
     hob = ("#1B1E22", gloss),        // a ceramic/induction hob and an oven window (opaque, glossy black)
     glass = ("#1D2228", glass),      // the microwave's see-through window
-    plate = ("#E9EAEC", gloss),      // the microwave's turntable plate; plates in a dishwasher
+    plate = ("#E9EAEC", ceramic),      // the microwave's turntable plate; plates in a dishwasher
     chrome = ("#D0D3D6", chrome),    // handles and knobs
     grate = ("#22252A", satin),      // burner heads and grates
     flame = ("#3E7CC2", gloss),      // a gas flame ring (gloss, not emissive)
     heat = ("#D2402A", gloss),       // a ceramic ring glowing hot (gloss red, so it reads by day)
     charcoal = ("#33363A", satin),   // the microwave's body
     display = ("#5EC28B", gloss),    // the microwave's display
-    tray = ("#8E9196", metal),       // an oven tray and racks
+    tray = ("#8E9196", brushed),       // an oven tray and racks
     pot = ("#6E7377", metal),        // a stock pot
     pan = ("#4A4E52", satin),        // burner caps, a pot's knob
-    steel = ("#C9CBCC", metal),      // a stainless appliance front
+    steel = ("#C9CBCC", brushed),      // a stainless appliance front
     toaster = ("#C05B4D", gloss),    // a toaster's body
     jug = ("#DCE6EA", gloss),        // a blender's jug (opaque, so it costs no extra draw call)
     bean = ("#5A3A26", gloss),       // a coffee machine's bean hopper
-    cup = ("#F2F1EE", gloss),        // a cup
+    cup = ("#F2F1EE", ceramic),        // a cup
     coffee = ("#9A6B3F", gloss),     // the stream of coffee
     fruit = ("#E0A33E", gloss),      // a piece of fruit in the bowl
     bread = ("#D29A55", satin),      // toast's crust

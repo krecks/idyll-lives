@@ -65,8 +65,8 @@ pub fn perches(entry: &J) -> Vec<[f64; 3]> {
 /// and their textures, each read once.
 pub struct Textures {
     assets: String,
-    /// finish key: (texture, the alpha it is cut at, for a cut-out one)
-    finishes: BTreeMap<String, (String, Option<f32>)>,
+    /// finish key: (texture, cutout alpha if cut-out, uvScale)
+    finishes: BTreeMap<String, (String, Option<f32>, f32)>,
     loaded: BTreeMap<String, Texture>,
 }
 
@@ -79,7 +79,11 @@ impl Textures {
                     && key.starts_with("material.finish.")
                 {
                     let cut = e.get("cutout").and_then(J::num).map(|c| c.f() as f32);
-                    finishes.insert(key.clone(), (texture.to_string(), cut));
+                    let uv_scale = e
+                        .get("uvScale")
+                        .and_then(J::num)
+                        .map_or(1.0, |u| u.f() as f32);
+                    finishes.insert(key.clone(), (texture.to_string(), cut, uv_scale));
                 }
             }
         }
@@ -109,18 +113,13 @@ impl Textures {
         Ok(&self.loaded[texture])
     }
 
-    /// What a model's `materials` ((material, finish key) each) are drawn with: the cut-out ones' textures, the
-    /// other textured ones' tints.
+    /// What a model's `materials` ((material, finish key) each) are drawn with: cut-out textures and
+    /// tiling textures for textured finishes.
     pub fn maps(&mut self, materials: &[(String, String)]) -> Result<Maps, String> {
         let mut out = Maps::default();
         let mut at: BTreeMap<String, usize> = BTreeMap::new();
         for (name, finish) in materials {
-            let Some((texture, cut)) = self.finishes.get(finish).cloned() else {
-                continue;
-            };
-            let Some(cut) = cut else {
-                out.tints
-                    .insert(name.clone(), average(self.load(&texture)?));
+            let Some((texture, cut, uv_scale)) = self.finishes.get(finish).cloned() else {
                 continue;
             };
             let index = match at.get(&texture) {
@@ -131,25 +130,14 @@ impl Textures {
                     out.textures.len() - 1
                 }
             };
-            out.cutouts.insert(name.clone(), (index, cut));
+            if let Some(cut) = cut {
+                out.cutouts.insert(name.clone(), (index, cut));
+            } else {
+                out.mapped.insert(name.clone(), (index, uv_scale));
+            }
         }
         Ok(out)
     }
-}
-
-/// A texture's average colour, linear RGB.
-fn average(t: &Texture) -> [f32; 3] {
-    let lut: Vec<f64> = (0..256)
-        .map(|i| artkit::raster::linear([i as u8, 0, 0])[0] as f64)
-        .collect();
-    let mut sum = [0.0f64; 3];
-    for p in t.rgba.as_chunks::<4>().0 {
-        for k in 0..3 {
-            sum[k] += lut[p[k] as usize];
-        }
-    }
-    let n = (t.rgba.len() / 4).max(1) as f64;
-    sum.map(|s| (s / n) as f32)
 }
 
 /// A model to draw: its key (for the log), the path its pictures are named after (the folder and the name, which

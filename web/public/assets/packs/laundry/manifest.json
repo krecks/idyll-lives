@@ -13,7 +13,7 @@
           "finish": "material.finish.satin"
         },
         "door": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "drum": {
           "finish": "material.finish.satin"

@@ -16,7 +16,7 @@
           "finish": "material.finish.gloss"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "tread": {
           "finish": "material.finish.wood"
@@ -55,7 +55,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "timber": {
           "finish": "material.finish.wood"
@@ -91,13 +91,13 @@
           "finish": "material.finish.metal"
         },
         "rubber": {
-          "finish": "material.finish.matte"
+          "finish": "material.finish.rubber"
         },
         "seat": {
           "finish": "material.finish.gloss"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -139,7 +139,7 @@
           "finish": "material.finish.matte"
         },
         "rubber": {
-          "finish": "material.finish.matte"
+          "finish": "material.finish.rubber"
         },
         "saddle": {
           "finish": "material.finish.gloss"
@@ -148,7 +148,7 @@
           "finish": "material.finish.metal"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -187,10 +187,10 @@
           "finish": "material.finish.metal"
         },
         "rubber": {
-          "finish": "material.finish.matte"
+          "finish": "material.finish.rubber"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -238,10 +238,10 @@
           "finish": "material.finish.gloss"
         },
         "rubber": {
-          "finish": "material.finish.matte"
+          "finish": "material.finish.rubber"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -286,10 +286,10 @@
           "finish": "material.finish.gloss"
         },
         "rubber": {
-          "finish": "material.finish.matte"
+          "finish": "material.finish.rubber"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "table_top": {
           "finish": "material.finish.satin"

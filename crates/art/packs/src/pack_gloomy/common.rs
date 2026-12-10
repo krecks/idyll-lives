@@ -57,7 +57,7 @@ palette! { M:
     throw = ("#A7A9B4", fabric),
     pillow_a = ("#5E6F8C", satin),
     pillow_b = ("#C9B37E", satin),
-    mug = ("#E8E4EC", gloss),
+    mug = ("#E8E4EC", ceramic),
     stone = ("#BDB7AD", satin), // the soaking tub; its main part
     moon = ("#E4E1EA", gloss),
     ledge = ("#5A4A4E", wood), // the tub's candle ledge

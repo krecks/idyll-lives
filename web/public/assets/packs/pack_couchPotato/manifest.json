@@ -209,7 +209,7 @@
           "finish": "material.finish.gloss"
         },
         "bowl": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "can_a": {
           "finish": "material.finish.gloss"

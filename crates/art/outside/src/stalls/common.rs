@@ -61,8 +61,8 @@ palette! { M:
     slate = ("#2A2C30", matte), // the chalk board
     chalk = ("#E8E6E0", matte),
     // shared
-    steel = ("#C3C7CB", metal), // tops, frames, push bars, poles
-    tyre = ("#26282A", matte),
+    steel = ("#C3C7CB", brushed), // tops, frames, push bars, poles
+    tyre = ("#26282A", rubber),
 }
 
 /// A wheel at game (x, z), its axle along the depth: a rounded rubber tyre, a steel rim, spokes and a domed hub.

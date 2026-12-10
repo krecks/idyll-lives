@@ -257,7 +257,7 @@ pub fn china_cabinet() -> Vec<Obj> {
             );
         }
     });
-    join(&still, "body", Some((0, 0, 0).into()));
+    let body = join(&still, "body", Some((0, 0, 0).into()));
     let zf = z_hutch + 0.18;
     let glazing = |x0: f64, x1: f64, y0: f64, y1: f64, zf: f64| {
         let xm = (x0 + x1) / 2.0;
@@ -322,6 +322,7 @@ pub fn china_cabinet() -> Vec<Obj> {
             0.045,
         ));
     }
+    join(&[body, glazed_doors[1]], "body", Some((0, 0, 0).into()));
     settle(&meshes()); // where the game places it, against the wall (its Model's centre)
     // the left glazed door (hinged on its left) swings open onto the plates while clean things are put away
     swing!(

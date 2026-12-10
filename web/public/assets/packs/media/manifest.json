@@ -10,7 +10,7 @@
           "finish": "material.finish.metal"
         },
         "bowl": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "grille": {
           "finish": "material.finish.matte"
@@ -41,7 +41,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "tv_cabinet": {
           "finish": "material.finish.wood"
@@ -88,7 +88,7 @@
           "glow": "#8DB4E2"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "wall_bar": {
           "finish": "material.finish.satin"
@@ -129,7 +129,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -184,7 +184,7 @@
           "glow": "#8DB4E2"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -245,7 +245,7 @@
           "finish": "material.finish.matte"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "tower": {
           "finish": "material.finish.satin"
@@ -312,10 +312,10 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "steel_dark": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "stereo_dark": {
           "finish": "material.finish.satin"
@@ -489,7 +489,7 @@
           "finish": "material.finish.matte"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "surround": {
           "finish": "material.finish.satin"

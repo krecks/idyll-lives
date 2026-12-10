@@ -14,7 +14,7 @@ palette! { M:
     oak = ("#CDB08A", satin),
     teak = ("#B07A4A", satin),       // the shower bench, plain
     chrome = ("#D0D3D6", chrome),
-    steel = ("#9EA3A8", metal),
+    steel = ("#9EA3A8", brushed),
     brass = ("#C9A24A", metal),
     dark = ("#3A4250", satin),
     screen = ("#2E3A46", gloss),

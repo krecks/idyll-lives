@@ -58,7 +58,7 @@
           "finish": "material.finish.satin"
         },
         "tyre": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         }
       },
       "motions": {
@@ -176,7 +176,7 @@
           "finish": "material.finish.matte"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "pane": {
           "finish": "material.finish.gloss"
@@ -334,7 +334,7 @@
           "finish": "material.finish.metal"
         },
         "tyre": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         }
       },
       "paint": [
@@ -440,7 +440,7 @@
           "finish": "material.finish.matte"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         }
       },
       "paint": [
@@ -477,7 +477,7 @@
           "finish": "material.finish.satin"
         },
         "tyre": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         }
       },
       "paint": [
@@ -517,7 +517,7 @@
           "finish": "material.finish.satin"
         },
         "tyre": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         }
       },
       "paint": [
@@ -557,7 +557,7 @@
           "finish": "material.finish.gloss"
         },
         "tyre": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         }
       },
       "paint": [
@@ -585,7 +585,7 @@
           "finish": "material.finish.satin"
         },
         "tyre": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         }
       },
       "paint": [
@@ -616,7 +616,7 @@
           "finish": "material.finish.satin"
         },
         "tyre": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         }
       },
       "paint": [
@@ -650,7 +650,7 @@
           "finish": "material.finish.satin"
         },
         "tyre": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         }
       },
       "paint": [
@@ -690,7 +690,7 @@
           "finish": "material.finish.gloss"
         },
         "tyre": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         }
       },
       "paint": [
@@ -721,7 +721,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -765,10 +765,10 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "tyre": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         }
       },
       "paint": [
@@ -812,10 +812,10 @@
           "finish": "material.finish.plastic"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "tyre": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         }
       },
       "paint": [

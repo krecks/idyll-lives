@@ -64,7 +64,7 @@
           "finish": "material.finish.satin"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "sunny": {
           "finish": "material.finish.satin"
@@ -142,7 +142,7 @@
           "finish": "material.finish.satin"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "pot": {
           "finish": "material.finish.satin"
@@ -214,7 +214,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "sunny": {
           "finish": "material.finish.satin"
@@ -269,7 +269,7 @@
           "finish": "material.finish.satin"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "pot": {
           "finish": "material.finish.satin"
@@ -337,7 +337,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "tile_a": {
           "finish": "material.finish.gloss",

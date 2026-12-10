@@ -19,13 +19,13 @@ mod props;
 mod signs;
 
 palette! { M:
-    iron = ("#2B302E", metal), // the bench's cast-iron ends
+    iron = ("#2B302E", iron), // the bench's cast-iron ends
     wood = ("#9A6B45", wood), // its slats
     concrete = ("#9A958C", matte), // the planter and the tub
     soil = ("#4A3526", matte),
     trunk = ("#6B4F3A", satin), // the planter's tree: plain, so the planter stays two draws
     stake = ("#8A6A48", satin), // its stakes, plain too
-    tie = ("#2B2C2E", satin), // the rubber tie round the trunk and stakes
+    tie = ("#2B2C2E", rubber), // the rubber tie round the trunk and stakes
     leaf = ("#5E8F4E", foliage),
     leaf_light = ("#6E9C58", foliage),
     leaf_dark = ("#527F45", foliage),

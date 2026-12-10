@@ -46,7 +46,7 @@ pub(super) fn roof(n: &Noise, size: usize) -> Surface {
         l -= 0.05 * smoothstep(0.75, 1.0, fy);
         l -= 0.2 * split;
         l = lerp(0.18, l, side);
-        let rough = 0.56 + 0.1 * grain.abs() + 0.08 * (1.0 - side);
+        let rough = 0.78 + 0.10 * grain.abs() + 0.08 * (1.0 - side);
         Px {
             h,
             c: grey(l),

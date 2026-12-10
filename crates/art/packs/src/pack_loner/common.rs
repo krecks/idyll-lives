@@ -22,8 +22,8 @@ palette! { M:
     headrest = ("#D8CCB4", satin),
     seatpad = ("#7E93A3", satin),    // the radio chair's slate pad
     chrome = ("#D0D3D6", chrome),
-    steel = ("#C9CDD1", metal),      // the hatch door, the magnifier ring
-    iron = ("#7E8389", metal),       // the sauna heater
+    steel = ("#C9CDD1", brushed),      // the hatch door, the magnifier ring
+    iron = ("#7E8389", iron),       // the sauna heater
     copper = ("#B87333", metal),
     dark = ("#3A3D41", satin),       // knobs, headphones, the lamp foot, the hatch's recess
     rig_face = ("#C9C3B0", satin),   // the receiver's front plate
@@ -37,7 +37,7 @@ palette! { M:
     trunk = ("#6E5340", satin),      // the bonsai's trunk, plain (its leaves take the textured draw)
     leaf = ("#4F7F3E", foliage),
     sack = ("#C9B48C", matte),
-    porcelain = ("#F2F2F0", gloss),
+    porcelain = ("#F2F2F0", ceramic),
     lens = ("#DCE6EA", gloss),       // the magnifier's lens, plain (no glass draw)
     stones = ("#8C8A85", matte),
     glass = ("#DCE6E8", glass),      // the sauna's door

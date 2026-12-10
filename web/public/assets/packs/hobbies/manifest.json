@@ -73,7 +73,7 @@
           "finish": "material.finish.matte"
         },
         "rubber": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         },
         "stand": {
           "finish": "material.finish.metal"
@@ -149,7 +149,7 @@
           "finish": "material.finish.gloss"
         },
         "rubber": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         },
         "stand": {
           "finish": "material.finish.metal"
@@ -209,7 +209,7 @@
           "finish": "material.finish.gloss"
         },
         "rubber": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         },
         "sheet": {
           "finish": "material.finish.matte"
@@ -300,7 +300,7 @@
           "finish": "material.finish.wood"
         },
         "rubber": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         },
         "spruce": {
           "finish": "material.finish.gloss"
@@ -546,7 +546,7 @@
           "finish": "material.finish.matte"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -761,7 +761,7 @@
           "finish": "material.finish.wood"
         },
         "bench_steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "bench_top": {
           "finish": "material.finish.wood"
@@ -1100,7 +1100,7 @@
           "finish": "material.finish.wood"
         },
         "cup": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "label": {
           "finish": "material.finish.matte"

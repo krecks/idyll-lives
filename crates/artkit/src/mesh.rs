@@ -48,6 +48,8 @@ pub struct Mesh {
     pub card_shade: Option<Vec<f32>>,
     /// The baked shading at each vertex, 0..1, once baked.
     pub ao: Option<Vec<f32>>,
+    /// The baked shading at each corner (loop), 0..1, separating sharp edges so crevices do not bleed.
+    pub corner_ao: Option<Vec<f32>>,
     pub mats: Vec<Mat>,
 }
 

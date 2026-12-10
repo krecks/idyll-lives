@@ -446,7 +446,7 @@ pub fn sideboard() -> Vec<Obj> {
             );
         }
     });
-    join(&still, "body", Some((0, 0, 0).into()));
+    let body = join(&still, "body", Some((0, 0, 0).into()));
     let mut doors = Vec::new();
     let flutes = |x0: f64, x1: f64, y0: f64, y1: f64, zf: f64| {
         // half-round reeds standing proud of the door, stopped short of its top and bottom
@@ -499,6 +499,11 @@ pub fn sideboard() -> Vec<Obj> {
             0.0,
         ));
     }
+    join(
+        &[body, doors[0], doors[2], doors[3]],
+        "body",
+        Some((0, 0, 0).into()),
+    );
     settle(&meshes()); // where the game places it, against the wall (its Model's centre)
     // the second door (hinged on its right) swings open while clean things are put away; one door only, as
     // each costs draws of its own
@@ -608,7 +613,7 @@ pub fn buffet() -> Vec<Obj> {
             );
         }
     });
-    join(&still, "body", Some((0, 0, 0).into()));
+    let body = join(&still, "body", Some((0, 0, 0).into()));
     let panel = |x0: f64, x1: f64, y0: f64, y1: f64, zf: f64, left: bool| {
         // a raised field: a bevelled panel on the door's face, a fillet round it
         fextrude!(
@@ -658,6 +663,11 @@ pub fn buffet() -> Vec<Obj> {
             )
         })
         .collect();
+    join(
+        &[body, parts[0], parts[1], parts[3], parts[4]],
+        "body",
+        Some((0, 0, 0).into()),
+    );
     settle(&meshes()); // where the game places it, against the wall (its Model's centre)
     // the wide middle door (hinged on its left) swings open while clean things are put away
     swing!(

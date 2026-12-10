@@ -286,7 +286,7 @@
       "url": "../../models/decor/vaseTall.glb",
       "materials": {
         "ceramic": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.ceramic"
         },
         "plume": {
           "finish": "material.finish.foliage"
@@ -310,7 +310,7 @@
           "finish": "material.finish.gloss"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         }
       },
       "paint": [

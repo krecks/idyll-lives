@@ -28,31 +28,31 @@ pub(super) fn floor_tile(n: &Noise, size: usize) -> Surface {
         let warp = fbm_free(&nc, lx * 4.0, ly * 4.0, 3) * 0.04;
         let bands = fbm_free(&nc.layer(1), lx * 2.0, (ly + warp) * 30.0, 4);
         let clouds = fbm_free(&nc.layer(2), lx * 5.0, ly * 5.0, 4);
-        let base = mix(rgb(230, 222, 214), rgb(214, 204, 194), r(4));
+        let base = mix(rgb(224, 222, 220), rgb(208, 206, 204), r(4));
         let mut c = mul(
             base,
             1.0 + 0.06 * bands + 0.10 * clouds + (r(5) - 0.5) * 0.10,
         );
         // Grey cloudy shading, stronger on some tiles.
         let shade = smoothstep(0.0, 0.25, clouds + (r(9) - 0.5) * 0.25);
-        c = mix(c, rgb(176, 170, 164), shade * 0.35);
+        c = mix(c, rgb(172, 171, 170), shade * 0.35);
         let vein = 1.0 - smoothstep(0.0, 0.012, (bands - 0.08).abs());
-        c = mix(c, rgb(196, 184, 170), vein * 0.12);
+        c = mix(c, rgb(190, 188, 185), vein * 0.12);
         // Travertine holes: few, irregular, elongated along the bedding.
         let pore_n = fbm_free(&np, lx * 22.0, (ly + warp) * 70.0, 4) + clouds * 0.2;
         let pore = smoothstep(0.2, 0.26, pore_n);
-        // Rust-red blotches and specks in clusters on some tiles.
+        // Subtle neutral mineral specks in clusters on some tiles so coloured coverings keep their hue.
         let cluster = smoothstep(0.04, 0.18, fbm_free(&np.layer(5), lx * 6.0, ly * 6.0, 3))
             * if r(8) < 0.6 { 1.0 } else { 0.0 };
         let blot = smoothstep(0.05, 0.16, fbm_free(&np.layer(7), lx * 40.0, ly * 40.0, 3));
         let (sp, st) = grains(&np.layer(6), u, v, 300, 0.45, 0.5, 53);
-        let rust = mix(rgb(156, 96, 76), rgb(120, 80, 66), st);
+        let rust = mix(rgb(142, 136, 132), rgb(116, 112, 108), st);
         c = mix(c, rust, (sp * 0.8 + blot * 0.6).min(1.0) * cluster);
         let halo = smoothstep(0.12, 0.22, pore_n);
-        c = mix(c, rgb(186, 150, 124), halo * 0.3);
-        c = mix(c, rgb(120, 104, 90), pore * 0.8);
+        c = mix(c, rgb(174, 170, 166), halo * 0.3);
+        c = mix(c, rgb(116, 114, 110), pore * 0.8);
         let (dot, _) = grains(&np.layer(8), u, v, 240, 0.025, 0.3, 59);
-        c = mix(c, rgb(130, 112, 100), dot * 0.6);
+        c = mix(c, rgb(126, 124, 120), dot * 0.6);
         c = mul(
             c,
             1.0 + 0.05 * fbm(&np.layer(9), u, v, 450, 450, 1)
@@ -66,7 +66,7 @@ pub(super) fn floor_tile(n: &Noise, size: usize) -> Surface {
             face,
         );
         let grout = mul(
-            rgb(150, 144, 134),
+            rgb(148, 146, 144),
             1.0 + 0.3 * fbm(&np.layer(4), u, v, 200, 200, 2),
         );
         let col = mix(grout, c, face);

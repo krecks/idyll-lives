@@ -182,6 +182,7 @@
     },
     {
       "id": "kind.knittingRocker",
+      "how": { "tinker": "lap" },
       "name": "Gift-knitting rocker",
       "model": "model.kind.knittingRocker",
       "footprint": [

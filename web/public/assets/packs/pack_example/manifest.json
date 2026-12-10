@@ -7,7 +7,7 @@
       "url": "../../models/pack_example/chefStove.glb",
       "materials": {
         "body": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "cap": {
           "finish": "material.finish.metal"
@@ -31,7 +31,7 @@
           "finish": "material.finish.gloss"
         },
         "grate": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.iron"
         },
         "grout": {
           "finish": "material.finish.matte"

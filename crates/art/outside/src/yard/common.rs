@@ -24,7 +24,7 @@ palette! { M:
     // the bike rack
     rack = ("#5C6168", metal),           // galvanised hoops and the stand
     bike = ("#3E8EDE", gloss),           // the bike's frame
-    tyre = ("#2A2C30", satin),
+    tyre = ("#2A2C30", rubber),
     rim = ("#C9CBCC", chrome),           // rims, hubs, bars, the chain ring
     saddle = ("#3A3530", satin),
     // the city bike, the kids' bike and the e-scooter (with the rack's tyre, rim and saddle): all plain, one draw
@@ -63,7 +63,7 @@ palette! { M:
     roof = ("#5A4A3E", matte),           // roofing felt
     trim = ("#F2F0EA", satin),           // corner boards, barge boards, the door and window frames
     shed_door = ("#6F8B7E", satin),      // the painted door
-    iron = ("#2B2C2E", metal),           // hinges, latch, the log store's rack
+    iron = ("#2B2C2E", iron),           // hinges, latch, the log store's rack
     pane = ("#3A4A52", gloss),           // the window, dark from outside (opaque)
     inside = ("#4A4038", matte),         // the shed's inside, in shadow
     plinth = ("#6E6A64", matte),
@@ -121,7 +121,7 @@ palette! { M:
     // the letterbox: all plain, a draw a part (the box, its door, the post waiting)
     mailbox = ("#2C4A3A", satin),        // the box and its door, dark green; the main part
     mail_post = ("#7E6248", satin),      // its post (stained timber)
-    steel = ("#B4BABF", metal),          // the letterbox's mounting plate, the reel's axle, the mower's stubs
+    steel = ("#B4BABF", brushed),          // the letterbox's mounting plate, the reel's axle, the mower's stubs
     letter = ("#F4F1E8", matte),         // the post inside
     letter_kraft = ("#D6BE95", matte),
     // the hose reel: all plain, one draw

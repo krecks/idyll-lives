@@ -26,7 +26,7 @@ mod rest;
 palette! { M:
     body = ("#F4F4F2", gloss),       // a machine's cabinet; the main part the player colours
     panel = ("#E6E6E3", gloss),      // its control strip
-    door = ("#C9CBCC", metal),       // the washer's door ring, handle and knob: brushed metal
+    door = ("#C9CBCC", brushed),       // the washer's door ring, handle and knob: brushed metal
     door_dryer = ("#9AA4AB", metal), // the dryer's, and its vents
     glass = ("#BFD3DA", glass),      // the door's window (see-through: its own draw call)
     dark = ("#3A3D41", satin),       // plinths, displays, the door seal

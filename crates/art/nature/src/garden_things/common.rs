@@ -30,7 +30,7 @@ palette! { SPEC:
     // the planter box
     box_trim = ("#7A5A40", wood),
     soil = ("#4A3A2C", matte),
-    bracket = ("#3A3D41", metal), // the planter box's steel corner brackets and screws
+    bracket = ("#3A3D41", brushed), // the planter box's steel corner brackets and screws
     leaf = ("#4F8A3E", foliage),
     leaf_dark = ("#3B7034", foliage),
     leaf_light = ("#6FAA52", foliage),
@@ -44,7 +44,7 @@ palette! { SPEC:
     post = ("#8E6E52", wood),
     roof = ("#C0473A", satin),
     dark = ("#2B2C2E", matte), // openings: the birdhouse's hole, the kennel's door
-    iron = ("#2A2C30", metal), // the shepherd's hook, the lamp post
+    iron = ("#2A2C30", iron), // the shepherd's hook, the lamp post
     feeder = ("#2F5A4E", satin), // the feeders' caps and trays
     feeder_glass = ("#DCE6EA", glass),
     seed = ("#C9A979", matte),

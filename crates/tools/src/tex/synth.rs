@@ -385,10 +385,11 @@ const fn set(
     set_ao(name, albedo, normal, grey, relief, 1.0)
 }
 
-const fn set_ao(
+const fn set_sizes(
     name: &'static str,
     albedo: usize,
     normal: usize,
+    arm: usize,
     grey: Option<(f64, f64, f32)>,
     relief: f64,
     ao_base: f64,
@@ -397,11 +398,22 @@ const fn set_ao(
         name,
         albedo,
         normal,
-        arm: 512,
+        arm,
         grey,
         relief,
         ao_base,
     }
+}
+
+const fn set_ao(
+    name: &'static str,
+    albedo: usize,
+    normal: usize,
+    grey: Option<(f64, f64, f32)>,
+    relief: f64,
+    ao_base: f64,
+) -> Set {
+    set_sizes(name, albedo, normal, 512, grey, relief, ao_base)
 }
 
 pub const SETS: [Set; 35] = [
@@ -413,15 +425,15 @@ pub const SETS: [Set; 35] = [
     set("floor_laminate", 1024, 1024, None, 0.0012),
     set("floor_tile", 1024, 1024, None, 0.0006),
     set("floor_wood", 1024, 1024, None, 0.0014),
-    set("foliage", 512, 512, Some((0.58, 1.10, 0.0)), 0.012),
+    set("foliage", 512, 512, Some((0.58, 1.10, 0.0)), 0.0055),
     set("grass", 1024, 1024, Some((0.75, 0.55, 0.0)), 0.0040),
     set("grass_lush", 1024, 1024, Some((0.70, 0.70, 24.0)), 0.005),
-    set("painted_wood", 512, 512, Some((0.75, 1.0, 0.0)), 0.0007),
+    set("painted_wood", 512, 512, Some((0.75, 1.0, 0.0)), 0.0018),
     set("path_hexpaving", 1024, 1024, None, 0.0014),
     set("path_concrete", 1024, 1024, None, 0.0012),
     set("path_flagstone", 1024, 1024, None, 0.006),
     set("path_gravel", 1024, 1024, None, 0.003),
-    set_ao("road_asphalt", 1024, 1024, None, 0.0026, 0.8),
+    set_sizes("road_asphalt", 1024, 1024, 1024, None, 0.0026, 0.94),
     set_ao(
         "roof_shingles",
         1024,
@@ -431,7 +443,7 @@ pub const SETS: [Set; 35] = [
         0.845,
     ),
     set("siding_wood", 1024, 1024, Some((0.68, 1.0, 0.0)), 0.016),
-    set("stone_foundation", 1024, 1024, None, 0.0104),
+    set("stone_foundation", 1024, 1024, None, 0.0048),
     set("wall_plaster", 1024, 512, Some((0.80, 1.0, 0.0)), 0.0034),
     set("wallpaper", 1024, 512, Some((0.75, 1.0, 0.0)), 0.0015),
     set("wood_oak", 512, 512, Some((0.80, 0.60, 0.0)), 0.0003),
@@ -446,7 +458,15 @@ pub const SETS: [Set; 35] = [
     set("floor_pavers", 1024, 512, None, 0.0028),
     set("floor_encaustic", 1024, 512, None, 0.0008),
     set("floor_sisal", 512, 512, None, 0.0018),
-    set_ao("sidewalk", 512, 512, Some((0.73, 1.0, 0.0)), 0.003, 0.82),
+    set_sizes(
+        "sidewalk",
+        1024,
+        1024,
+        1024,
+        Some((0.73, 1.0, 0.0)),
+        0.003,
+        0.94,
+    ),
 ];
 
 /// `cargo tex synth [set...]`.

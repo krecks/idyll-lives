@@ -96,7 +96,7 @@
           "finish": "material.finish.gloss"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -133,7 +133,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "tramp_frame": {
           "finish": "material.finish.metal"

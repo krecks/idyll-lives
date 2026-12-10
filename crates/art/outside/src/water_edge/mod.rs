@@ -32,7 +32,7 @@ palette! { M:
     timber = ("#7A5A3E", wood),       // its skids and floor
     brass = ("#C9A54A", metal),       // its knob and the bench's plaque
     bench_wood = ("#9A6B45", wood),   // the bench's slats
-    bench_iron = ("#2B302E", metal),  // its cast-iron ends
+    bench_iron = ("#2B302E", iron),  // its cast-iron ends
 }
 
 const F: artkit::place::GameFrame = artkit::place::GameFrame::new(0.0);

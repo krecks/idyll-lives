@@ -44,14 +44,14 @@ palette! { M:
     coin = ("#C9A54A", metal),
     // the bar
     mahogany = ("#5A3220", wood),     // its carcass, panels and top; the main part the player colours
-    handle = ("#F2EEE3", gloss),      // the pumps' ceramic handles
+    handle = ("#F2EEE3", ceramic),      // the pumps' ceramic handles
     clip1 = ("#2E5470", gloss), clip2 = ("#B8322B", gloss), clip3 = ("#D6A64A", gloss),   // pump clips
     beer = ("#B8741E", gloss),        // a pint (opaque: glass would cost a draw call)
     froth = ("#F4EBD6", matte),
     towel = ("#3E5470", matte),       // the bar runner, beer mats
     // the pupil's desk
     pine = ("#C9A26B", wood),         // its desk and seat; the main part the player colours
-    iron = ("#2B302E", metal),        // its cast-iron frame; the vault door's wheel
+    iron = ("#2B302E", iron),        // its cast-iron frame; the vault door's wheel
     ink = ("#1E2A4A", gloss),
     // the pew and the altar
     pew_oak = ("#7A5234", wood),      // the pew; the lectern
@@ -62,7 +62,7 @@ palette! { M:
     flame = ("#FFC85A", gloss, glow("#FFC070")),
     // the waiting bench
     shell = ("#3F8C8C", satin),       // its moulded seats; the main part the player colours
-    steel = ("#9EA3A8", metal),       // its beam and legs
+    steel = ("#9EA3A8", brushed),       // its beam and legs
     mag1 = ("#3E5470", gloss), mag2 = ("#D9483B", gloss), mag3 = ("#D6A64A", gloss), mag4 = ("#9DAF8C", gloss),
     // the couch
     vinyl = ("#7FA7B8", satin),       // its wipe-clean pad; the main part the player colours
@@ -91,7 +91,7 @@ palette! { M:
     // the luggage trolley
     carpet = ("#8C1F28", fabric),     // its deck; with the brass, its colours
     case1 = ("#3E5470", satin), case2 = ("#C98F6B", satin),
-    rubber = ("#1E1F22", satin),
+    rubber = ("#1E1F22", rubber),
     // the vault door
     vault = ("#8E959B", metal),       // its door and frame; the main part the player colours
     vault_dark = ("#5C6168", metal),

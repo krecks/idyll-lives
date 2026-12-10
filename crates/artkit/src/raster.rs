@@ -116,6 +116,12 @@ pub struct Surface {
     pub cutout: Option<f32>,
     /// Seen from behind too (its normals turned to the viewer), where the game draws it so.
     pub two_sided: bool,
+    /// PBR roughness in 0..1 (1 = matte, 0 = mirror-smooth) for specular highlights when `Lit`.
+    pub roughness: f32,
+    /// PBR metalness in 0..1 (0 = dielectric, 1 = bare metal) when `Lit`.
+    pub metallic: f32,
+    /// UV multiplier when sampling `texture`.
+    pub uv_scale: f32,
 }
 
 impl Default for Surface {
@@ -125,6 +131,9 @@ impl Default for Surface {
             texture: None,
             cutout: None,
             two_sided: false,
+            roughness: 0.75,
+            metallic: 0.0,
+            uv_scale: 1.0,
         }
     }
 }
@@ -705,7 +714,11 @@ pub fn render(
                     }
                     if let Some((cutoff, tex)) = cut {
                         let c = corners(mesh, t.first);
-                        let uv = blend(&mesh.uvs, c, [w[0], w[1], 1.0 - w[0] - w[1]]);
+                        let raw_uv = blend(&mesh.uvs, c, [w[0], w[1], 1.0 - w[0] - w[1]]);
+                        let uv = [
+                            raw_uv[0] * mesh.surface.uv_scale,
+                            raw_uv[1] * mesh.surface.uv_scale,
+                        ];
                         if tex.sample(uv, &srgb)[3] < cutoff {
                             continue;
                         }
@@ -762,7 +775,7 @@ pub fn render(
                 for &(tri, n, w) in &shown[..kinds] {
                     let t = &tris[tri as usize];
                     add(
-                        surface(t, [w[0] / n, w[1] / n], meshes, textures, look, &srgb),
+                        surface(t, [w[0] / n, w[1] / n], meshes, textures, look, &eye, &srgb),
                         n,
                     );
                 }
@@ -852,6 +865,7 @@ fn surface(
     meshes: &[Mesh],
     textures: &[Texture],
     look: &Look,
+    eye: &Eye,
     srgb: &[f32; 256],
 ) -> [f32; 4] {
     let mesh = &meshes[t.mesh as usize];
@@ -869,7 +883,14 @@ fn surface(
     if let Some(tex) = mesh.surface.texture.and_then(|i| textures.get(i))
         && !mesh.uvs.is_empty()
     {
-        let texel = tex.sample(blend(&mesh.uvs, c, w), srgb);
+        let raw_uv = blend(&mesh.uvs, c, w);
+        let texel = tex.sample(
+            [
+                raw_uv[0] * mesh.surface.uv_scale,
+                raw_uv[1] * mesh.surface.uv_scale,
+            ],
+            srgb,
+        );
         colour = mul(colour, [texel[0], texel[1], texel[2]]);
     }
     let Shading::Lit {
@@ -895,9 +916,39 @@ fn surface(
         n = scale(n, -1.0);
     }
     let up = n[1] * 0.5 + 0.5;
-    let light = ground + (sky - ground) * up + sun_strength * dot(n, sun).max(0.0);
-    let k = grey * light;
-    [colour[0] * k, colour[1] * k, colour[2] * k, 1.0]
+    let ndotl = dot(n, sun).max(0.0);
+    let metal = mesh.surface.metallic.clamp(0.0, 1.0);
+    let rough = mesh.surface.roughness.clamp(0.08, 1.0);
+    let diffuse = (ground + (sky - ground) * up + sun_strength * ndotl) * (1.0 - metal);
+    let pos = [
+        p[0][0] * w[0] + p[1][0] * w[1] + p[2][0] * w[2],
+        p[0][1] * w[0] + p[1][1] * w[1] + p[2][1] * w[2],
+        p[0][2] * w[0] + p[1][2] * w[1] + p[2][2] * w[2],
+    ];
+    let view = if eye.perspective {
+        unit(sub(eye.eye, pos))
+    } else {
+        unit(scale(eye.forward, -1.0))
+    };
+    let half = unit(add(sun, view));
+    let ndoth = dot(n, half).max(0.0);
+    let alpha = rough * rough;
+    let shininess = (2.0 / (alpha * alpha) - 2.0).max(1.0);
+    let spec_lobe =
+        ((shininess + 8.0) / (8.0 * std::f32::consts::PI)) * libm::powf(ndoth, shininess) * 0.12;
+    let fres = libm::powf((1.0 - dot(n, view).max(0.0)).clamp(0.0, 1.0), 5.0);
+    let f0 = [
+        0.04 + (colour[0] - 0.04) * metal,
+        0.04 + (colour[1] - 0.04) * metal,
+        0.04 + (colour[2] - 0.04) * metal,
+    ];
+    let env_spec = (ground + (sky - ground) * up) * metal * 0.65;
+    let lit: Vec3 = std::array::from_fn(|ch| {
+        let f = f0[ch] + (1.0 - f0[ch]) * fres;
+        let spec = f * (spec_lobe * sun_strength * ndotl + env_spec);
+        (colour[ch] * diffuse + spec) * grey
+    });
+    [lit[0], lit[1], lit[2], 1.0]
 }
 
 fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
@@ -1036,6 +1087,7 @@ mod tests {
                 texture: Some(0),
                 cutout: Some(0.5),
                 two_sided: false,
+                ..Surface::default()
             },
             ..Mesh::default()
         };

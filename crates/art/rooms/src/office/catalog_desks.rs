@@ -775,7 +775,7 @@ pub fn desk_executive() -> Vec<Obj> {
             rot = (0, 0, 20)
         );
     });
-    join!(&still, "deskExecutive", origin = (0, 0, 0));
+    let body = join!(&still, "body", origin = (0, 0, 0));
     // the middle drawer, still: no use opens it yet
     let parts = new_parts(|| {
         kit::shaker!(
@@ -810,7 +810,8 @@ pub fn desk_executive() -> Vec<Obj> {
             M.walnut2,
         );
     });
-    join(&parts, "drawer", None);
+    let drawer = join(&parts, "drawer", None);
+    join(&[body, drawer], "body", Some(P3::ZERO));
     settle!(centre = false);
     meshes()
 }

@@ -1022,7 +1022,7 @@ pub struct Manner {
 }
 
 /// Every manner's name, in `manner`'s order.
-pub const MANNERS: [&str; 50] = [
+pub const MANNERS: [&str; 51] = [
     "low",
     "high",
     "floor",
@@ -1073,6 +1073,7 @@ pub const MANNERS: [&str; 50] = [
     "board",
     "screen",
     "receiver",
+    "lap",
 ];
 
 /// Manner `how` for a resident `height` (m) tall; None for '' or a name that isn't one.
@@ -1271,6 +1272,12 @@ pub fn manner(how: &str, height: f64) -> Option<Manner> {
             ..m()
         },
         "receiver" => held("receiver"),
+        // Seated with the hands at work in the lap (knitting in a rocker, holding a game controller in a recliner),
+        // not stretched out onto a desk (`sitHands`).
+        "lap" => Manner {
+            sit: Some("sit"),
+            ..m()
+        },
         _ => return None,
     })
 }

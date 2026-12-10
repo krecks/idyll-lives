@@ -42,7 +42,7 @@
           "finish": "material.finish.satin"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "rose": {
           "finish": "material.finish.satin"

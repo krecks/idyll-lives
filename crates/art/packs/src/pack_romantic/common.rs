@@ -28,7 +28,7 @@ palette! { M:
     wax = ("#FBF6EC", satin),
     flame = ("#F28C28", gloss, glow("#FFB050")),        // candle flames: they glow at night
     flame_core = ("#FFC24A", gloss, glow("#FFD27A")),
-    porcelain = ("#FBFAF7", gloss),
+    porcelain = ("#FBFAF7", ceramic),
     glassy = ("#E4EEEE", gloss),
     dessert = ("#C77D4F", matte),
     water = ("#C7E6EE", gloss),

@@ -25,13 +25,13 @@
           "finish": "material.finish.satin"
         },
         "rubber": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "steel_dark": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -66,22 +66,22 @@
           "finish": "material.finish.satin"
         },
         "plate_blue": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "plate_gold": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "plate_green": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "rubber": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         },
         "steel_dark": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "straw": {
           "finish": "material.finish.matte"
@@ -247,10 +247,10 @@
           "finish": "material.finish.matte"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "steel_dark": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "motions": {
@@ -300,7 +300,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "towel": {
           "finish": "material.finish.satin"

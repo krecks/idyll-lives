@@ -35,7 +35,7 @@ palette! { M:
     icing = ("#E9A6B4", gloss), choc = ("#5A3B26", gloss), cream = ("#F7F3EA", gloss),
     // the grocery shelves
     shelf = ("#D3D4D2", metal),      // the frame and shelves; the main part the player colours
-    trim = ("#5C6168", metal),       // the kick plate, top cap and shelf lips
+    trim = ("#5C6168", brushed),       // the kick plate, top cap and shelf lips
     label = ("#F7F5EE", matte),      // price tags
     bread = ("#E8D2A6", matte),      // sandwich packs
     filling = ("#7FA35A", matte),    // the lettuce in them
@@ -47,7 +47,7 @@ palette! { M:
     // the café table and chair
     marble = ("#EDEAE4", gloss, roughness(0.28)),     // the table's top; its main part
     vein = ("#BDB8AF", gloss),       // the grey veins in its marble
-    iron = ("#2B302E", metal),       // its cast-iron foot
+    iron = ("#2B302E", iron),       // its cast-iron foot
     bentwood = ("#5A3B26", wood),    // the chair's frame; its main part
     cane = ("#D9C7A7", fabric),      // its woven seat
 }

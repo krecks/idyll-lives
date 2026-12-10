@@ -21,16 +21,16 @@ palette! { M:
     barn_trim = ("#F1EEE6", satin),     // corner boards, door frames and braces, window frames (Trim)
     stone = ("#8E8C88", matte),         // the plinth
     shadow = ("#2A2422", matte),        // behind the doors, window panes, the cupola's louvres
-    iron = ("#2B302E", metal),          // door rail, weathervane, hooks
+    iron = ("#2B302E", iron),          // door rail, weathervane, hooks
     // the silo
     silo = ("#C3C8CB", metal),          // the corrugated drum (Paint)
     silo_cap = ("#A8322D", satin),      // the domed cap (Roof)
     concrete = ("#9A958C", matte),
-    steel = ("#5C6168", metal),         // ladder, cage, chute
+    steel = ("#5C6168", brushed),         // ladder, cage, chute
     // the tractor
     tractor = ("#3E7D3A", gloss),       // hood, fenders, canopy (Paint)
     rims = ("#F2C14E", gloss),          // (Wheels)
-    tyre = ("#26282B", matte),
+    tyre = ("#26282B", rubber),
     seat = ("#2B2C2E", satin),
     lamp = ("#F4F1E0", gloss),
     tail_lamp = ("#C8322A", gloss),

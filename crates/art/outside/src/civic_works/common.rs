@@ -17,11 +17,11 @@ use artkit::{fbox, revolve};
 macro_rules! own_palette {
     ($name:ident : $($own:tt)*) => {
         artkit::palette! { $name:
-            steel = ("#A9AEB2", metal),       // brushed steel and aluminium: shutters, rails, ladders, beams
+            steel = ("#A9AEB2", brushed),       // brushed steel and aluminium: shutters, rails, ladders, beams
             chrome = ("#C8CCD0", chrome),     // handles, bezels, trims
-            iron = ("#2B302E", metal),        // black steel: chassis, brackets, axles
+            iron = ("#2B302E", iron),        // black steel: chassis, brackets, axles
             dark = ("#1E2120", matte),        // openings, gaps, grilles, the inside of things
-            rubber = ("#26282B", matte),      // tyres, mats, feet, seals
+            rubber = ("#26282B", rubber),      // tyres, mats, feet, seals
             plastic = ("#3A3D41", satin),     // black plastic: housings, buttons, castors
             tinted = ("#2A3439", gloss),      // dark glass (gloss, not see-through: no draw call of its own)
             lamp = ("#F4F1E0", gloss),        // white lenses

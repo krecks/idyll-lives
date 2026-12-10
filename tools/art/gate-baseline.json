@@ -1,22 +1,7 @@
 {
-  "built.texels": {
-    "street.block": 1
-  },
-  "unmoved": {
-    "model.buffet": 4,
-    "model.cctvCamera": 4,
-    "model.chinaCabinet": 1,
-    "model.deskExecutive": 2,
-    "model.hallStand": 16,
-    "model.pergola": 11,
-    "model.shoeRack": 14,
-    "model.sideboard": 3,
-    "model.wallCabinetGlass": 1
-  },
   "uses.hands": {
     "bookworm.writingBureau": 2,
     "chessTable": 2,
-    "couchPotato.gameConsole": 2,
     "craftTable": 1,
     "drumKit": 2,
     "energetic.spinBike": 1,
@@ -25,7 +10,6 @@
     "hotHeaded.grudgeJournal": 1,
     "hotHeaded.thunderDrums": 1,
     "keyboardDigital": 1,
-    "kind.knittingRocker": 1,
     "loner.puzzleTable": 2,
     "loner.shortwaveRadio": 1,
     "neat.organizerDesk": 2,
@@ -35,7 +19,6 @@
     "puzzleTable": 1,
     "romantic.letterBureau": 2,
     "schoolDesk": 1,
-    "sewingTable": 2,
-    "slob.gamingRecliner": 1
+    "sewingTable": 2
   }
 }

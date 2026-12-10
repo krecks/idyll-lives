@@ -107,7 +107,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "white": {
           "finish": "material.finish.gloss"
@@ -192,7 +192,7 @@
           "finish": "material.finish.satin"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "sky": {
           "finish": "material.finish.gloss"
@@ -201,7 +201,7 @@
           "finish": "material.finish.gloss"
         },
         "tyre": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         }
       },
       "motions": {

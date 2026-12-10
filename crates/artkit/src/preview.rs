@@ -73,7 +73,9 @@ impl View {
 pub struct Maps {
     pub textures: Vec<Texture>,
     pub cutouts: BTreeMap<String, (usize, f32)>,
-    /// Linear RGB.
+    /// Tiling albedo textures (material name -> `(texture_index, uv_scale)`) for textured finishes.
+    pub mapped: BTreeMap<String, (usize, f32)>,
+    /// Linear RGB fallback tint when a textured finish has no loaded texture.
     pub tints: BTreeMap<String, Vec3>,
 }
 
@@ -97,15 +99,22 @@ pub fn meshes(model: &Model, pose: Pose, maps: &Maps) -> Vec<raster::Mesh> {
         for p in &mesh.primitives {
             let material = p.material.and_then(|i| model.materials.get(i));
             let cut = material.and_then(|mat| maps.cutouts.get(&mat.name));
+            let mapped = material.and_then(|mat| maps.mapped.get(&mat.name));
             let base = material.map(|mat| mat.base).unwrap_or([1.0; 4]);
-            let tint = material
-                .and_then(|mat| maps.tints.get(&mat.name))
-                .copied()
-                .unwrap_or([1.0; 3]);
+            let tint = if mapped.is_some() || cut.is_some() {
+                [1.0; 3]
+            } else {
+                material
+                    .and_then(|mat| maps.tints.get(&mat.name))
+                    .copied()
+                    .unwrap_or([1.0; 3])
+            };
+            let tex = cut.map(|c| c.0).or_else(|| mapped.map(|m| m.0));
+            let uv_scale = mapped.map(|m| m.1).unwrap_or(1.0);
             out.push(raster::Mesh {
                 positions: p.positions.iter().map(|&v| glb::apply(m, v)).collect(),
                 normals: p.normals.iter().map(|&v| glb::apply_normal(m, v)).collect(),
-                uvs: if cut.is_some() {
+                uvs: if tex.is_some() {
                     p.uvs.clone().unwrap_or_default()
                 } else {
                     Vec::new()
@@ -118,9 +127,12 @@ pub fn meshes(model: &Model, pose: Pose, maps: &Maps) -> Vec<raster::Mesh> {
                 indices: p.indices.clone(),
                 surface: Surface {
                     colour: [base[0] * tint[0], base[1] * tint[1], base[2] * tint[2]],
-                    texture: cut.map(|c| c.0),
+                    texture: tex,
                     cutout: cut.map(|c| c.1).or(material.and_then(|mat| mat.cutoff)),
                     two_sided: cut.is_some() || material.is_some_and(|mat| mat.double_sided),
+                    roughness: material.map_or(0.75, |mat| mat.roughness),
+                    metallic: material.map_or(0.0, |mat| mat.metallic),
+                    uv_scale,
                 },
             });
         }

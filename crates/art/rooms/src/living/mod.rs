@@ -153,7 +153,7 @@ palette! { M:
     navy_gloss = ("#3E5470", gloss),
     red_gloss = ("#C25B3E", gloss),
     blue_gloss = ("#9DC6CF", gloss),
-    porcelain = ("#F5F3EE", gloss),
+    porcelain = ("#F5F3EE", ceramic),
     photo = ("#F2F0EA", matte),
     leaf_light = ("#7FA35A", satin),
 }

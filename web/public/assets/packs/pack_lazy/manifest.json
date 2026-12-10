@@ -25,7 +25,7 @@
           "finish": "material.finish.fabric"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "screen": {
           "finish": "material.finish.gloss"
@@ -125,7 +125,7 @@
           "finish": "material.finish.satin"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "pouf": {
           "finish": "material.finish.fabric"
@@ -202,7 +202,7 @@
           "finish": "material.finish.gloss"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "tape": {
           "finish": "material.finish.matte"

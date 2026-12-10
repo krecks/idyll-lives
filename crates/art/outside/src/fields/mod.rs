@@ -19,7 +19,7 @@ palette! { M:
     lichen = ("#7F855F", matte),        // the patches on the wall
     oak = ("#8A6642", wood),            // the gate's and fingerpost's timber
     oak_dark = ("#6E4F33", wood),       // its shaded rails and posts
-    iron = ("#2B302E", metal),          // hinges, latch and the fingerpost
+    iron = ("#2B302E", iron),          // hinges, latch and the fingerpost
     paint = ("#EFEBDD", satin),         // the fingerpost's arms
 }
 

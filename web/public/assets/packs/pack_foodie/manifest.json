@@ -28,7 +28,7 @@
           "finish": "material.finish.matte"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "terracotta": {
           "finish": "material.finish.matte"
@@ -180,7 +180,7 @@
           "finish": "material.finish.metal"
         },
         "cup": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "dark": {
           "finish": "material.finish.satin"
@@ -251,7 +251,7 @@
           "finish": "material.finish.satin"
         },
         "cup": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "honey_wood": {
           "finish": "material.finish.wood"
@@ -317,7 +317,7 @@
           "finish": "material.finish.matte"
         },
         "cup": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "door_oak": {
           "finish": "material.finish.satin"
@@ -335,7 +335,7 @@
           "finish": "material.finish.gloss"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "log": {
           "finish": "material.finish.satin"
@@ -449,7 +449,7 @@
           "finish": "material.finish.satin"
         },
         "plate": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "ring": {
           "finish": "material.finish.gloss"

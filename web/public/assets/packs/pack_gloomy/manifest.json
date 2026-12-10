@@ -320,7 +320,7 @@
           "finish": "material.finish.satin"
         },
         "mug": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "page": {
           "finish": "material.finish.matte"

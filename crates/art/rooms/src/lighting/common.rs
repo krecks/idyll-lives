@@ -17,14 +17,14 @@ use std::sync::OnceLock;
 palette! { M:
     // fittings
     brass = ("#B8925A", metal),
-    iron = ("#2B2C2E", metal),         // black metal: cords, plates, cages, track heads
+    iron = ("#2B2C2E", iron),         // black metal: cords, plates, cages, track heads
     white = ("#F2F2F0", satin),        // the fan, the track, the paper lantern's canopy
     bulb = ("#FFF1CF", gloss, glow("#FFD9A0")),   // bulbs and diffusers
     flame = ("#FFD27A", gloss, glow("#FFC46A")),
     // the ceiling lights
     dome = ("#F2F0EA", satin, glow("#FFD9A0")),   // the pendant's dome
     panel = ("#FBF4E4", satin, glow("#FFD9A0")),  // the ceiling light's frosted sides
-    industrial = ("#2F4A3A", metal),   // the industrial pendant's enamel dome
+    industrial = ("#2F4A3A", enamel),   // the industrial pendant's enamel dome
     liner = ("#F2F0EA", satin, glow("#FFD9A0")),  // the white inside of a metal shade
     blade = ("#CDB08A", wood),
     paper = ("#FBF7EE", fabric, glow("#FFD9A0")),
@@ -45,12 +45,12 @@ palette! { M:
     bowl = ("#F2EBDD", glass, glow("#FFD9A0")),
     // the table lamps
     oak = ("#CDB08A", wood),
-    ceramic = ("#E8E2D6", gloss),
+    ceramic = ("#E8E2D6", ceramic),
     jar = ("#3E6E9A", gloss),
     stone = ("#E7E3DC", matte),
     square_shade = ("#EFE8DA", fabric, glow("#FFD9A0")),
     banker = ("#2F6B4F", gloss, glow("#4FB27A")),   // green glass: lit, it glows green, not cream
-    porcelain = ("#F2F0EA", gloss),
+    porcelain = ("#F2F0EA", ceramic),
     cap = ("#E9A07B", gloss, glow("#FFAA78")),      // coral glass: lit, it glows coral
     candle = ("#F4EBD8", satin),
     glass = ("#DCE6EA", glass),

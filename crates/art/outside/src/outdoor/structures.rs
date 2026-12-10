@@ -470,6 +470,7 @@ pub fn pergola() -> Vec<Obj> {
             bevel = 0.005
         );
     }
+    join_all("body");
     settle!();
     meshes()
 }

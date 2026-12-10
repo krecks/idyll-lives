@@ -102,7 +102,7 @@
           "finish": "material.finish.wood"
         },
         "bracket": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         },
         "eye": {
           "finish": "material.finish.satin"
@@ -191,7 +191,7 @@
           "finish": "material.finish.glass"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "robin": {
           "finish": "material.finish.satin"

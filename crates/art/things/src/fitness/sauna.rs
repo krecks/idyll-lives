@@ -12,7 +12,7 @@ palette! { S:
     body = ("#E3C796", satin),   // the spruce: walls, roof, benches, floor; the main part the player colours
     trim = ("#B98955", satin),   // the darker posts, plinth, fascia, frames, the door's handle
     glass = ("#DCE6E8", glass),  // the front and the door
-    heater = ("#8A8F95", metal), // the stove's steel, the door's hinges
+    heater = ("#8A8F95", brushed), // the stove's steel, the door's hinges
     stones = ("#8C8A85", matte),
     copper = ("#B87333", metal), // the bucket's bands, the thermometer's rim
     cream = ("#F2ECDF", satin),  // a towel, the thermometer's face

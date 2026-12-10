@@ -49,7 +49,7 @@
           "finish": "material.finish.satin"
         },
         "mug_a": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "page": {
           "finish": "material.finish.matte"
@@ -201,7 +201,7 @@
           "finish": "material.finish.satin"
         },
         "mug_b": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "page": {
           "finish": "material.finish.matte"
@@ -275,7 +275,7 @@
           "finish": "material.finish.matte"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "tea": {
           "finish": "material.finish.gloss"
@@ -343,7 +343,7 @@
           "finish": "material.finish.gloss"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "log": {
           "finish": "material.finish.satin"
@@ -355,7 +355,7 @@
           "finish": "material.finish.matte"
         },
         "porcelain": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "rug": {
           "finish": "material.finish.fabric"
@@ -438,7 +438,7 @@
           "finish": "material.finish.satin"
         },
         "mug_a": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "page": {
           "finish": "material.finish.matte"

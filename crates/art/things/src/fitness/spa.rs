@@ -11,8 +11,8 @@ use artkit::{fbox, fcyl, fextrude, fsphere, kit, loft, palette, ring, settle, so
 palette! { T:
     body = ("#7E9A92", satin),    // the vinyl upholstery: the pad and the face cradle; the main part the player colours
     oak = ("#C9A274", satin),     // the table's frame and legs, the trolley
-    steel = ("#C9CDD1", metal),   // the cradle's rods, the height knobs, the casters' forks
-    rubber = ("#3A3D41", satin),  // feet, casters
+    steel = ("#C9CDD1", brushed),   // the cradle's rods, the height knobs, the casters' forks
+    rubber = ("#3A3D41", rubber),  // feet, casters
     towel = ("#F2EEE6", satin),   // folded towels
     sage = ("#B9CCBF", satin),    // a sage towel
     oil = ("#B7772E", gloss),     // amber oil bottles

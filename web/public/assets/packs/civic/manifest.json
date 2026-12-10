@@ -319,7 +319,7 @@
           "finish": "material.finish.matte"
         },
         "handle": {
-          "finish": "material.finish.gloss"
+          "finish": "material.finish.ceramic"
         },
         "leaf": {
           "finish": "material.finish.satin"
@@ -356,7 +356,7 @@
           "finish": "material.finish.gloss"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "leaflet1": {
           "finish": "material.finish.gloss"
@@ -435,7 +435,7 @@
           "finish": "material.finish.satin"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "paint": [
@@ -616,7 +616,7 @@
           "finish": "material.finish.wood"
         },
         "steel": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.brushed"
         }
       },
       "paint": [
@@ -762,7 +762,7 @@
           "finish": "material.finish.satin"
         },
         "rubber": {
-          "finish": "material.finish.satin"
+          "finish": "material.finish.rubber"
         }
       },
       "paint": [
@@ -784,7 +784,7 @@
           "finish": "material.finish.chrome"
         },
         "iron": {
-          "finish": "material.finish.metal"
+          "finish": "material.finish.iron"
         },
         "leaflet4": {
           "finish": "material.finish.gloss"
