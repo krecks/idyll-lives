@@ -469,7 +469,7 @@ pub struct Contents {
     rest_templates: HashMap<String, usize>,
     /// Template indices on `Lot` (still body first, then moving parts) for each object body placement
     /// (`Contents::templates_of`).
-    placed_templates: HashMap<usize, Vec<usize>>,
+    placed_templates: HashMap<usize, Rc<[usize]>>,
 }
 
 /// A bike or an e-scooter of the town (content `vehicle`) for the lot: its id, model, its
@@ -518,37 +518,27 @@ impl Contents {
             &mut by_model,
             &|_| None,
         );
-        let mut contacts: Vec<(Rc<ContactShape>, usize)> = Vec::new();
-        for o in &objects.templates {
-            let Some(shape) = o.contact.as_ref() else {
-                continue;
-            };
-            if contacts.iter().all(|(s, _)| !Rc::ptr_eq(s, shape)) {
-                let t = contact_grid(scene, shape);
-                contacts.push((shape.clone(), t));
-            }
-        }
-        let mut rest_templates: HashMap<String, usize> = HashMap::new();
-        for &(kind, key, ..) in REST_PROPS {
-            let has_host = objects
-                .placed
-                .iter()
-                .any(|p| world.objects.iter().any(|o| o.id == p.id && o.def == kind));
-            if has_host
-                && !rest_templates.contains_key(key)
-                && let (Some(e), Some(f)) = (entry(key), files.get(key))
-            {
-                let t = scene.template_of(f, &pieces(&e, f, finish), None, finish);
-                rest_templates.insert(key.to_string(), t);
-            }
-        }
-        let mut of_thing: HashMap<i64, Vec<usize>> = HashMap::new();
-        let mut body_of_thing: HashMap<i64, Vec<usize>> = HashMap::new();
-        let mut levels: Vec<(usize, (f64, bool, bool))> = Vec::new();
-        let mut copies: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
-        let mut glows = vec![Vec::new(); objects.glows.len()];
-        let mut placed_templates = HashMap::new();
-        let (on, down, rest) = emit_lot_objects(
+        let (contacts, rest_templates) = extra_templates(
+            scene,
+            &objects,
+            world,
+            entry,
+            files,
+            finish,
+            &[],
+            &HashMap::new(),
+        );
+        let Emitted {
+            on,
+            down,
+            rest,
+            mut of_thing,
+            body_of_thing,
+            levels,
+            copies,
+            glows,
+            placed_templates,
+        } = emit_lot_objects(
             &mut |template, m, f| {
                 let p = scene.placed.len();
                 scene.place(template, &m.map(f64::from), f);
@@ -568,12 +558,7 @@ impl Contents {
             &objects,
             &drawn,
             &built,
-            &mut of_thing,
-            &mut body_of_thing,
-            &mut levels,
-            &mut copies,
-            &mut glows,
-            &mut placed_templates,
+            HashMap::new(),
         );
         // The town's rides (`ParkedRides`): a template a model, a copy where each off the viewed lot stands at home.
         let mut ride_templates: HashMap<&str, usize> = HashMap::new();
@@ -708,13 +693,8 @@ impl Contents {
                 if !LotView::in_view(&every, x, z, 0.0) || every.closed(x, z, k) {
                     continue;
                 }
-                let def = content.object(&o.def);
-                let contact = matches!(
-                    def.and_then(|d| d.layer),
-                    None | Some(Layer::Floor | Layer::Surface)
-                );
                 let model = client_scene::objects::object_model(content, o);
-                let key = format!("{model}|{contact}");
+                let (key, _) = model_key(content, &o.def, &model);
                 if self
                     .models
                     .get(&key)
@@ -741,6 +721,10 @@ impl Contents {
             sigs
         };
 
+        // (Reads only the placements and the old model cache: settled before anything is built.)
+        if mirror_sig(prev_objects) != mirror_sig(world.objects) {
+            return None;
+        }
         let mut scratch = Scene {
             layers: base_scene.layers,
             surfaces: base_scene.surfaces.clone(),
@@ -749,8 +733,6 @@ impl Contents {
         let base_surfaces = scratch.surfaces.len();
         let base_templates = base_scene.templates.len();
         let mut added_models: HashMap<String, Option<Rc<Model>>> = HashMap::new();
-        let mut added_contacts: Vec<(Rc<ContactShape>, usize)> = Vec::new();
-        let mut added_rest: HashMap<String, usize> = HashMap::new();
 
         let (mut objects, drawn, _built) = build_lot_objects(
             &mut scratch,
@@ -764,37 +746,24 @@ impl Contents {
             &mut added_models,
             &|key| self.models.get(key).cloned(),
         );
-        if !scratch.mirrors.is_empty()
-            || added_models.values().flatten().any(|m| m.has_mirror)
-            || mirror_sig(prev_objects) != mirror_sig(world.objects)
-        {
+        if !scratch.mirrors.is_empty() || added_models.values().flatten().any(|m| m.has_mirror) {
             return None;
         }
-        for o in &objects.templates {
-            let Some(shape) = o.contact.as_ref() else {
-                continue;
-            };
-            if self.contacts.iter().all(|(s, _)| !Rc::ptr_eq(s, shape))
-                && added_contacts.iter().all(|(s, _)| !Rc::ptr_eq(s, shape))
-            {
-                let t = contact_grid(&mut scratch, shape) + base_templates;
-                added_contacts.push((shape.clone(), t));
-            }
+        let (mut added_contacts, mut added_rest) = extra_templates(
+            &mut scratch,
+            &objects,
+            world,
+            entry,
+            files,
+            finish,
+            &self.contacts,
+            &self.rest_templates,
+        );
+        for (_, t) in &mut added_contacts {
+            *t += base_templates;
         }
-        for &(kind, key, ..) in REST_PROPS {
-            let has_host = objects
-                .placed
-                .iter()
-                .any(|p| world.objects.iter().any(|o| o.id == p.id && o.def == kind));
-            if has_host
-                && !self.rest_templates.contains_key(key)
-                && !added_rest.contains_key(key)
-                && let (Some(e), Some(f)) = (entry(key), files.get(key))
-            {
-                let t =
-                    scratch.template_of(f, &pieces(&e, f, finish), None, finish) + base_templates;
-                added_rest.insert(key.to_string(), t);
-            }
+        for t in added_rest.values_mut() {
+            *t += base_templates;
         }
         for name in scratch.surfaces[base_surfaces..]
             .iter()
@@ -824,12 +793,7 @@ impl Contents {
             .groups
             .iter()
             .map(|g| {
-                let def = content.object(&world.objects[g.objects[0]].def);
-                let contact = matches!(
-                    def.and_then(|d| d.layer),
-                    None | Some(Layer::Floor | Layer::Surface)
-                );
-                let key = format!("{}|{contact}", g.model);
+                let (key, _) = model_key(content, &world.objects[g.objects[0]].def, &g.model);
                 self.models.get(&key).cloned().flatten()
             })
             .collect();
@@ -847,12 +811,17 @@ impl Contents {
         for &(id, p) in &self.ride_of_thing {
             of_thing.entry(id).or_default().push(p);
         }
-        let mut body_of_thing: HashMap<i64, Vec<usize>> = HashMap::new();
-        let mut levels: Vec<(usize, (f64, bool, bool))> = Vec::new();
-        let mut copies: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
-        let mut glows = vec![Vec::new(); objects.glows.len()];
-        let mut placed_templates = HashMap::new();
-        let (on, down, rest) = emit_lot_objects(
+        let Emitted {
+            on,
+            down,
+            rest,
+            of_thing,
+            body_of_thing,
+            levels,
+            copies,
+            glows,
+            placed_templates,
+        } = emit_lot_objects(
             &mut |template, m, f| lot.add_placement(template, &m, f),
             &|shape| {
                 self.contacts
@@ -868,12 +837,7 @@ impl Contents {
             &objects,
             &drawn,
             &built,
-            &mut of_thing,
-            &mut body_of_thing,
-            &mut levels,
-            &mut copies,
-            &mut glows,
-            &mut placed_templates,
+            of_thing,
         );
         objects.motion.set_ambient_range(ambient_range);
         objects.buffers().take_uploads();
@@ -904,7 +868,7 @@ impl Contents {
     pub fn templates_of(&self, placement: usize) -> &[usize] {
         self.placed_templates
             .get(&placement)
-            .map_or(&[], Vec::as_slice)
+            .map_or(&[], |t| &t[..])
     }
 
     /// Body and moving-part placements for object `id` (excluding contact shadow, glows, and rest props).
@@ -1160,6 +1124,59 @@ impl Contents {
     }
 }
 
+/// The model cache's key: one model per file and shadow rule (floor and surface things take contact shadows).
+fn model_key(content: &Content, def: &str, model: &str) -> (String, bool) {
+    let contact = matches!(
+        content.object(def).and_then(|d| d.layer),
+        None | Some(Layer::Floor | Layer::Surface)
+    );
+    (format!("{model}|{contact}"), contact)
+}
+
+/// The contact-shadow grids and rest props' templates the lot's objects need and `known_*` lack, added to `scene`.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn extra_templates(
+    scene: &mut Scene,
+    objects: &LotObjects,
+    world: &LotWorld,
+    entry: &dyn Fn(&str) -> Option<Rc<ModelEntryX>>,
+    files: &HashMap<String, LoadedFile>,
+    finish: &dyn Fn(&str) -> Option<MaterialEntry>,
+    known_contacts: &[(Rc<ContactShape>, usize)],
+    known_rest: &HashMap<String, usize>,
+) -> (Vec<(Rc<ContactShape>, usize)>, HashMap<String, usize>) {
+    let mut contacts: Vec<(Rc<ContactShape>, usize)> = Vec::new();
+    for o in &objects.templates {
+        let Some(shape) = o.contact.as_ref() else {
+            continue;
+        };
+        if known_contacts
+            .iter()
+            .chain(&contacts)
+            .all(|(s, _)| !Rc::ptr_eq(s, shape))
+        {
+            let t = contact_grid(scene, shape);
+            contacts.push((shape.clone(), t));
+        }
+    }
+    let mut rest_templates: HashMap<String, usize> = HashMap::new();
+    for &(kind, key, ..) in REST_PROPS {
+        let has_host = objects
+            .placed
+            .iter()
+            .any(|p| world.objects.iter().any(|o| o.id == p.id && o.def == kind));
+        if has_host
+            && !known_rest.contains_key(key)
+            && !rest_templates.contains_key(key)
+            && let (Some(e), Some(f)) = (entry(key), files.get(key))
+        {
+            let t = scene.template_of(f, &pieces(&e, f, finish), None, finish);
+            rest_templates.insert(key.to_string(), t);
+        }
+    }
+    (contacts, rest_templates)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_lot_objects(
     scene: &mut Scene,
@@ -1184,11 +1201,7 @@ fn build_lot_objects(
         } else {
             DRAWN | flags::CASTS_LAMP
         });
-        let contact = matches!(
-            def.and_then(|d| d.layer),
-            None | Some(Layer::Floor | Layer::Surface)
-        );
-        let key = format!("{}|{contact}", g.model);
+        let (key, contact) = model_key(content, &world.objects[g.objects[0]].def, &g.model);
         let m = if let Some(found) = existing_model(&key) {
             found
         } else {
@@ -1217,7 +1230,22 @@ fn build_lot_objects(
     (objects, drawn, built)
 }
 
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+/// What `emit_lot_objects` placed, keyed for the lot's later toggles.
+struct Emitted {
+    on: HashMap<i64, f64>,
+    down: HashSet<i64>,
+    rest: Vec<(RestProps, Vec<usize>)>,
+    of_thing: HashMap<i64, Vec<usize>>,
+    body_of_thing: HashMap<i64, Vec<usize>>,
+    levels: Vec<(usize, (f64, bool, bool))>,
+    copies: HashMap<usize, Vec<(usize, usize)>>,
+    glows: Vec<Vec<usize>>,
+    placed_templates: HashMap<usize, Rc<[usize]>>,
+}
+
+/// Places every copy of the lot's objects through `place_copy`; `of_thing` starts with what is placed already
+/// (the town's rides).
+#[allow(clippy::too_many_arguments)]
 fn emit_lot_objects(
     place_copy: &mut dyn FnMut(usize, [f32; 16], u32) -> usize,
     contact_tpl: &dyn Fn(&Rc<ContactShape>) -> usize,
@@ -1228,17 +1256,13 @@ fn emit_lot_objects(
     objects: &LotObjects,
     drawn: &[u32],
     built: &[Option<Rc<Model>>],
-    of_thing: &mut HashMap<i64, Vec<usize>>,
-    body_of_thing: &mut HashMap<i64, Vec<usize>>,
-    levels: &mut Vec<(usize, (f64, bool, bool))>,
-    copies: &mut HashMap<usize, Vec<(usize, usize)>>,
-    glows: &mut [Vec<usize>],
-    placed_templates: &mut HashMap<usize, Vec<usize>>,
-) -> (
-    HashMap<i64, f64>,
-    HashSet<i64>,
-    Vec<(RestProps, Vec<usize>)>,
-) {
+    mut of_thing: HashMap<i64, Vec<usize>>,
+) -> Emitted {
+    let mut body_of_thing: HashMap<i64, Vec<usize>> = HashMap::new();
+    let mut levels: Vec<(usize, (f64, bool, bool))> = Vec::new();
+    let mut copies: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
+    let mut glows = vec![Vec::new(); objects.glows.len()];
+    let mut placed_templates = HashMap::new();
     let on: HashMap<i64, f64> = objects
         .placed
         .iter()
@@ -1287,6 +1311,7 @@ fn emit_lot_objects(
         let Some(model) = &built[n] else { continue };
         let motion = objects.templates[n].motion.clone();
         let d = objects.draws[n].clone();
+        let shared: Rc<[usize]> = model.templates.as_slice().into();
         for (j, &template) in model.templates.iter().enumerate() {
             let buffer = d.buffer_of(motion.as_deref(), j);
             for i in 0..d.count {
@@ -1294,7 +1319,7 @@ fn emit_lot_objects(
                 let mover = if j > 0 { flags::MOVER } else { 0 };
                 let p = put(buffer, i, template, m, drawn[n] | mover);
                 if j == 0 {
-                    placed_templates.insert(p, model.templates.clone());
+                    placed_templates.insert(p, shared.clone());
                 }
                 if let Some(&k) = by_copy.get(&(n, i)) {
                     levels.push((p, k));
@@ -1366,7 +1391,17 @@ fn emit_lot_objects(
             .collect();
         rest.push((props, placed));
     }
-    (on, down, rest)
+    Emitted {
+        on,
+        down,
+        rest,
+        of_thing,
+        body_of_thing,
+        levels,
+        copies,
+        glows,
+        placed_templates,
+    }
 }
 
 #[cfg(test)]
