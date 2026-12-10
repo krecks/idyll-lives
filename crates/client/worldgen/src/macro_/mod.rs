@@ -83,9 +83,9 @@ pub use crate::bridges::{BRIDGE_IN, BRIDGE_SPAN, DECK_PAST};
 pub use land::{River, cells8, island_sea, plan_land};
 pub use pieces::{
     AreaPlan, FARM_SHOP_REACH, Hamlet, HamletSite, Laying, Region, Spot, along_country_roads,
-    area_centre, corners_of, farm_shops, hamlet_fits, hamlet_lots, hamlet_of, join_up, meets_of,
-    name_lots, named_lots, paraded, place_reaches, put_area, put_hamlet, put_place, rect,
-    settle_roads, site_for, terrace_rows, trail_to,
+    area_centre, corners_of, corners_with, farm_shops, hamlet_fits, hamlet_lots, hamlet_of,
+    join_up, meets_of, name_lots, named_lots, paraded, place_reaches, put_area, put_hamlet,
+    put_place, rect, settle_roads, site_for, terrace_rows, trail_to,
 };
 
 use land::{

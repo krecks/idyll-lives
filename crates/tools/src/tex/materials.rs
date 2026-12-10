@@ -374,7 +374,7 @@ pub fn materials() -> J {
     // (colour #FFFFFF) are tinted by the game per house/room; roughness multiplies the arm map's roughness.
     // None of the textured surfaces is metal: `metallic` 0 (it multiplies the arm map's blue, made 0 but
     // never quite 0 out of lossy storage, where it would read as metal).
-    let mut house = vec![
+    let house = vec![
         (
             "material.wall.siding",
             surf(
@@ -522,16 +522,14 @@ pub fn materials() -> J {
         "material.floor.laminate",
         surf("#FFFFFF", "floor_laminate", 0.55, &[("metallic", i(0))]),
     );
-    let after_carpet = 1 + house
-        .iter()
-        .position(|(k, _)| *k == "material.floor.carpet")
-        .expect("carpet is a house surface");
-    house.splice(
-        after_carpet..after_carpet,
-        std::iter::once(laminate).chain(floors),
-    );
+    let mut extra = std::iter::once(laminate).chain(floors);
     for (k, v) in house {
         e.set(k, v);
+        if k == "material.floor.carpet" {
+            for (k, v) in extra.by_ref() {
+                e.set(k, v);
+            }
+        }
     }
     // Lawn: greyscale, blotch-flattened Grass004 (1.4 m) shown at 2 m for the 10-60 m camera; vertex colours tint it.
     e.set(

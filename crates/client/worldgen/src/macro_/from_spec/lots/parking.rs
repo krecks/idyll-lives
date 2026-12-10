@@ -95,6 +95,7 @@ impl Lots<'_> {
             base_roads,
             dp,
             parks,
+            road_lens,
             all_roads,
             meets,
             heart0,
@@ -102,7 +103,7 @@ impl Lots<'_> {
         } = self;
         let heart0 = *heart0;
         let centre = &dr.centre;
-        let off_all = corners_of(base_roads, all_roads, CORNER, meets);
+        let off_all = corners_with(base_roads, &road_lens[..], all_roads, CORNER, meets);
         let mut dense = || dr.dense_stream.next();
         if let (Some(c), Some(h0), false) = (&centre, heart0, spec.classic) {
             {
@@ -145,13 +146,14 @@ impl Lots<'_> {
             base_roads,
             dp,
             parks,
+            road_lens,
             all_roads,
             meets,
             ..
         } = self;
         let plans = &dr.plans;
-        let off_all = corners_of(base_roads, all_roads, CORNER, meets);
-        let near_corners = corners_of(base_roads, all_roads, NEAR_CORNER, meets);
+        let off_all = corners_with(base_roads, &road_lens[..], all_roads, CORNER, meets);
+        let near_corners = corners_with(base_roads, &road_lens[..], all_roads, NEAR_CORNER, meets);
         let mut rand = || dr.world_rand.borrow_mut().next();
         let footprint = footprint_in(content);
         let drives = Drives::new(drive_lines(t, &dp.lots.slots, base_roads, &footprint));
@@ -216,13 +218,15 @@ impl Lots<'_> {
             pads,
             orchards,
             farm_middles,
+            road_lens,
             all_roads,
             meets,
             ..
         } = self;
         let (plans, slots) = (&dr.plans, &dr.slots);
         let world_roads = &mut dr.world_roads;
-        let near_corners = corners_of(base_roads, &all_roads, NEAR_CORNER, &meets);
+        let near_corners =
+            corners_with(base_roads, &road_lens[..], &all_roads, NEAR_CORNER, &meets);
         let mut rand = || dr.world_rand.borrow_mut().next();
         let footprint = footprint_in(content);
         let mut ground = std::mem::replace(&mut dp.lots.ground, Ground::new(1, 1, &[], &[]));

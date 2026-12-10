@@ -67,16 +67,13 @@ impl View {
 }
 
 /// What a model's materials are drawn with beyond their colour, by material name: a cut-out finish's texture (a
-/// tree's leaf cards on their atlas) and the alpha it is cut at; a textured finish's (wood, fabric, bark) tint, its
-/// texture's average colour, which the game multiplies the colour by.
+/// tree's leaf cards on their atlas) and the alpha it is cut at, and a textured finish's tiling texture.
 #[derive(Clone, Debug, Default)]
 pub struct Maps {
     pub textures: Vec<Texture>,
     pub cutouts: BTreeMap<String, (usize, f32)>,
     /// Tiling albedo textures (material name -> `(texture_index, uv_scale)`) for textured finishes.
     pub mapped: BTreeMap<String, (usize, f32)>,
-    /// Linear RGB fallback tint when a textured finish has no loaded texture.
-    pub tints: BTreeMap<String, Vec3>,
 }
 
 /// The background, as Blender's Workbench had it: a dark grey.
@@ -101,14 +98,6 @@ pub fn meshes(model: &Model, pose: Pose, maps: &Maps) -> Vec<raster::Mesh> {
             let cut = material.and_then(|mat| maps.cutouts.get(&mat.name));
             let mapped = material.and_then(|mat| maps.mapped.get(&mat.name));
             let base = material.map(|mat| mat.base).unwrap_or([1.0; 4]);
-            let tint = if mapped.is_some() || cut.is_some() {
-                [1.0; 3]
-            } else {
-                material
-                    .and_then(|mat| maps.tints.get(&mat.name))
-                    .copied()
-                    .unwrap_or([1.0; 3])
-            };
             let tex = cut.map(|c| c.0).or_else(|| mapped.map(|m| m.0));
             let uv_scale = mapped.map(|m| m.1).unwrap_or(1.0);
             out.push(raster::Mesh {
@@ -126,7 +115,7 @@ pub fn meshes(model: &Model, pose: Pose, maps: &Maps) -> Vec<raster::Mesh> {
                     .unwrap_or_default(),
                 indices: p.indices.clone(),
                 surface: Surface {
-                    colour: [base[0] * tint[0], base[1] * tint[1], base[2] * tint[2]],
+                    colour: [base[0], base[1], base[2]],
                     texture: tex,
                     cutout: cut.map(|c| c.1).or(material.and_then(|mat| mat.cutoff)),
                     two_sided: cut.is_some() || material.is_some_and(|mat| mat.double_sided),

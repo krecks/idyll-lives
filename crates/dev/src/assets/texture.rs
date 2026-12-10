@@ -124,12 +124,12 @@ pub fn encode(bytes: &[u8], role: Role) -> Result<Vec<u8>, String> {
         .map_err(|e| format!("the encoder refused the image: {e}"))?;
     // (Not the encoder's own threads: the tool encodes as many files at once as it has cores.)
     let mut flags = common::BU_COMP_FLAGS_KTX2_OUTPUT | common::BU_COMP_FLAGS_GEN_MIPS_WRAP;
+    if role.srgb() {
+        flags |= common::BU_COMP_FLAGS_SRGB;
+    }
     let params = match role.format() {
         BasisTextureFormat::Etc1s => {
             flags |= role.quality();
-            if role.srgb() {
-                flags |= common::BU_COMP_FLAGS_SRGB;
-            }
             BasisuEncoderParams {
                 basis_tex_format: BasisTextureFormat::Etc1s,
                 quality_level: -1,
@@ -140,9 +140,6 @@ pub fn encode(bytes: &[u8], role: Role) -> Result<Vec<u8>, String> {
         }
         format => {
             flags |= common::BU_COMP_FLAGS_KTX2_UASTC_ZSTD;
-            if role.srgb() {
-                flags |= common::BU_COMP_FLAGS_SRGB;
-            }
             BasisuEncoderParams {
                 basis_tex_format: format,
                 quality_level: role.quality() as i32,
