@@ -4,7 +4,7 @@
 
 use client_base::protocol_build::ObjectPlacement;
 use client_base::protocol_town::WorldMeta;
-use client_base::render_types::{DoorSound, SeenBird, SimStride};
+use client_base::render_types::{DoorSound, SeenBird, SimStride, WallMode};
 use client_base::snapshot_layout::SnapshotLayout;
 use client_base::storeys::StoreyLayout;
 use std::rc::Rc;
@@ -23,8 +23,7 @@ pub struct Game {
     pub speed: f64,
     pub town_open: bool,
     pub storey: f64,
-    /// `0` = Up, `1` = Cutaway, `2` = Down.
-    pub walls: u8,
+    pub walls: WallMode,
 }
 
 /// The renderer's answers (`Renderer.project`, `simHead`, `simStride`, `doorSounds`, `birds`, `birdSings`, `gust`)

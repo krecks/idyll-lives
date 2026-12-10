@@ -22,8 +22,9 @@ pub enum UseKind {
 /// `up`: full walls and roofs. `cutaway`: walls between the camera and the rooms behind them
 /// drop to stubs (done in the vertex shader, follows the camera). `down`: all walls are stubs.
 /// Roofs are only drawn with walls up.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WallMode {
+    #[default]
     Up,
     Cutaway,
     Down,

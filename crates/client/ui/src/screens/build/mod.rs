@@ -141,7 +141,7 @@ impl SortOrder {
 }
 
 /// Key for the cached filtered/sorted Furnish catalog list (`BuildUi::items_cache`).
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 struct ItemsKey {
     shop_len: usize,
     category: String,
@@ -151,7 +151,7 @@ struct ItemsKey {
     only_affordable: bool,
     only_loved: bool,
     funds_key: Option<i64>,
-    residents_key: Option<Vec<(String, Vec<String>)>>,
+    residents: Option<Rc<Vec<Resident>>>,
 }
 
 type CategoryList = Rc<Vec<(String, String, Option<String>)>>;

@@ -4,9 +4,8 @@
 #[cfg(feature = "dev")]
 use super::dev_page;
 use super::{
-    Loading, LotView, MAPS_READ, NEIGHBOURS_EVERY_MS, build, build_mode, gallery, home, house,
-    lot_lamps, opening_alpha, overview, patch, play, plot_view, residents, seen_of, street,
-    town_centre,
+    Loading, LotView, MAPS_READ, NEIGHBOURS_EVERY_MS, build, gallery, home, house, lot_lamps,
+    opening_alpha, overview, patch, play, plot_view, residents, seen_of, street, town_centre,
 };
 use client_base::assets_types::MaterialEntry;
 use client_base::lens::{DEFAULT_ORBIT, LENS};
@@ -22,7 +21,6 @@ use client_render::ground::paths::Painter;
 use client_render::world::jobs::{Running, Turns};
 use client_render::world::ladder::{Now, Step, Why, Work};
 use client_scene::focus::{PanWorld, StreamCamera, pan_bounds};
-use client_scene::model_entry::ModelEntryX;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -782,17 +780,8 @@ impl LotView {
         if !same_stairs(&built.objects, &world.objects, view.plot, content) {
             return false;
         }
-        let lot_world = client_scene::objects::LotWorld {
-            width: world.width,
-            depth: world.depth,
-            storey_depth: world.storey_depth,
-            rooms: &world.rooms,
-            walls: &world.walls,
-            objects: &world.objects,
-        };
-        let entry = |key: &str| -> Option<Rc<ModelEntryX>> {
-            serde_json::from_value(assets.entries.get(key)?.clone()).ok()
-        };
+        let lot_world = super::lot_world(world);
+        let entry = super::memo_entry(assets);
         let material = |key: &str| -> Option<MaterialEntry> {
             serde_json::from_value(assets.entries.get(key)?.clone()).ok()
         };
@@ -816,43 +805,8 @@ impl LotView {
         ) else {
             return false;
         };
-        let things: Vec<build_mode::Thing> = contents
-            .objects
-            .placed
-            .iter()
-            .filter_map(|p| {
-                let placement = contents.placement_of(p.pop.matrices, p.pop.index)?;
-                let templates = contents.templates_of(placement);
-                if templates.is_empty() {
-                    return None;
-                }
-                let placements = contents.body_placements(p.id);
-                let placements = if placements.is_empty() {
-                    vec![placement]
-                } else {
-                    placements.to_vec()
-                };
-                let matrix = contents
-                    .objects
-                    .motion
-                    .hooks
-                    .row(p.pop.matrices, p.pop.index)
-                    .map(f64::from);
-                Some(build_mode::Thing {
-                    id: p.id,
-                    model: contents.objects.groups[p.group].model.clone(),
-                    placements,
-                    templates: templates.to_vec(),
-                    rect: [p.min_x, p.min_z, p.max_x - p.min_x, p.max_z - p.min_z],
-                    storey: contents.storey_of(p.id).unwrap_or(0.0),
-                    down: contents.down(p.id),
-                    y0: p.y0,
-                    bottom: p.bottom,
-                    height: p.height,
-                    matrix,
-                })
-            })
-            .collect();
+        drop(entry);
+        let things = super::things_of(contents, |_| None);
         self.build.patch_things(lot, world.clone(), things, patched);
         let held = self
             .game

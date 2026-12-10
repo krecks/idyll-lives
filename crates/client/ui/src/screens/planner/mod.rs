@@ -597,24 +597,17 @@ impl Planner {
                     }
                 }
                 b.add(El::spacer());
-                let mut sources: Vec<(String, Vec<RoutineIn>)> = Vec::new();
+                // (Names only here; the chosen source's routines are converted when picked.)
+                let mut sources: Vec<(String, &[Routine])> = Vec::new();
                 if self.who.is_some() && !d.household.is_empty() {
-                    sources.push((
-                        "Everyone".to_string(),
-                        d.household.iter().map(as_input).collect(),
-                    ));
+                    sources.push(("Everyone".to_string(), d.household));
                 }
                 for s in d.sims {
                     if Some(s.id) == self.who {
                         continue;
                     }
-                    let list: Vec<RoutineIn> = s
-                        .plan
-                        .as_ref()
-                        .map(|p| p.routines.iter().map(as_input).collect())
-                        .unwrap_or_default();
-                    if !list.is_empty() {
-                        sources.push((s.name.clone(), list));
+                    if let Some(p) = s.plan.as_ref().filter(|p| !p.routines.is_empty()) {
+                        sources.push((s.name.clone(), &p.routines));
                     }
                 }
                 if !sources.is_empty() {
@@ -625,8 +618,9 @@ impl Planner {
                     if b.select("Copy schedule from", &refs, &mut chosen) && chosen > 0 {
                         let (label, list) = sources[chosen - 1].clone();
                         let copied: Vec<RoutineIn> = list
-                            .into_iter()
-                            .map(|mut r| {
+                            .iter()
+                            .map(|r| {
+                                let mut r = as_input(r);
                                 r.id = None;
                                 r
                             })
