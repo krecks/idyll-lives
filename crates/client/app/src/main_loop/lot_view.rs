@@ -630,7 +630,7 @@ async fn game(
     let scene = param(page, "bench")
         .filter(|s| !s.is_empty() && *s != "bigworld")
         .unwrap_or("village");
-    let mut save = bytes(&at(page, &format!("../bench/{scene}.json.gz"))?).await?;
+    let mut save = bytes(&at(page, &format!("bench/{scene}.json.gz"))?).await?;
     // (A server may have unpacked it already.)
     if save.starts_with(&[0x1f, 0x8b]) {
         save = gunzip(&save).await.map_err(|e| e.to_string())?;
@@ -641,14 +641,14 @@ async fn game(
 
 /// The game's content, merged from `base.json` and the files it includes.
 pub(super) async fn content(page: &str) -> Result<String, String> {
-    let base = text(&at(page, "../content/base.json")?).await?;
+    let base = text(&at(page, "content/base.json")?).await?;
     let includes: Vec<String> = serde_json::from_str::<Value>(&base)
         .ok()
         .and_then(|v| serde_json::from_value(v["include"].clone()).ok())
         .unwrap_or_default();
     let mut files = vec![("base.json".to_string(), base)];
     for name in includes {
-        let t = text(&at(page, &format!("../content/{name}"))?).await?;
+        let t = text(&at(page, &format!("content/{name}"))?).await?;
         files.push((name, t));
     }
     let named: Vec<(&str, &str)> = files
@@ -763,7 +763,7 @@ async fn manifests(url: String, assets: &mut Assets) -> Result<(), String> {
 
 /// The manifests and the compressed copies' index.
 pub(super) async fn assets(page: &str) -> Result<Assets, String> {
-    let root = at(page, "../assets/")?;
+    let root = at(page, "assets/")?;
     let mut out = Assets::default();
     manifests(format!("{root}manifest.json"), &mut out).await?;
     let opt = param(page, "opt")

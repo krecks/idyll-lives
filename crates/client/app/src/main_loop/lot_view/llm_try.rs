@@ -196,7 +196,7 @@ thread_local! {
 /// The talk text's address from the page's (`content/talk/en.json`).
 pub fn talk_url(page: &str) -> String {
     client_base::url::Url::parse(page, None)
-        .and_then(|b| client_base::url::Url::parse("../content/talk/en.json", Some(&b)))
+        .and_then(|b| client_base::url::Url::parse("content/talk/en.json", Some(&b)))
         .map(|u| u.href())
         .unwrap_or_default()
 }

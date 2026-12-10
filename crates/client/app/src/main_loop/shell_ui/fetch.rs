@@ -56,8 +56,8 @@ async fn new_game_data(
 ) -> Result<(GameData, TownJobs), String> {
     let json = lot_view::content(url).await?;
     let content = client_base::content_index::Content::new(&json).map_err(|e| e.to_string())?;
-    let houses = lot_view::text(&lot_view::at(url, "../content/houses.json")?).await?;
-    let housegen = lot_view::text(&lot_view::at(url, "../content/housegen.json")?).await?;
+    let houses = lot_view::text(&lot_view::at(url, "content/houses.json")?).await?;
+    let housegen = lot_view::text(&lot_view::at(url, "content/housegen.json")?).await?;
     let templates = client_game::jobs::templates_of(&content, &houses, &housegen)?;
     let manifest = lot_view::text(&format!("{assets}/manifest.json")).await?;
     let manifest: serde_json::Value = serde_json::from_str(&manifest).map_err(|e| e.to_string())?;

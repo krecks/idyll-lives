@@ -9,6 +9,7 @@ All notable changes to Idyll Lives. Versions follow [semantic versioning](https:
 - **Truer looks:** textures without their old defects and with sharper surface detail, better lighting, deeper water, steam and other small effects, better shading on residents, and cars with shaped bumpers and mirrors. Blankets no longer cut into the sleeper.
 - **Cleaner streets:** no seams between road pieces, no ground poking through the roads, medians no longer cut short, capped road ends where one road joins another, and contact shading without dark halos around pipes, taps and shelves.
 - **A smoother interface:** scrolling, tooltips, the HUD's layout, search in more lists, the Planner and Creation are polished. Buying, moving or selling a thing updates the house without building it again.
+- **The game opens on the published site again:** since 0.10.3 the site showed the menu, but New game, Load game and Continue could not read the game's data there.
 - **Fixes:** the game no longer draws frames when nothing on screen moves (less power used), the menu music no longer fades out, Build mode no longer lets a thing be placed over an item the game doesn't know, a mirror's glass follows its frame after buying or moving things, and a world that runs out of object ids says so instead of reusing them.
 - **Under the hood:** the 17 largest source files are split into modules with one job each, the two longest world-generation functions are split into named steps, and duplicated or dead code found in review is gone. Nothing changes in play.
 

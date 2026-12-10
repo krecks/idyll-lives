@@ -1,6 +1,6 @@
-//! `webbench site`: a built site (`cargo site --bench`) as Pages serves it: only what `web/.site` holds, by a plain
-//! static server of its own that notes what it could not answer (the dev server serves the sources too, so it cannot
-//! show such a miss). `/?lot=1` plays the village save; fails when the client asks for a file the site lacks, when no
+//! `webbench site`: a built site (`cargo site --bench`) as Pages serves it: only what `web/.site` holds, under
+//! `/idyll-lives/`, by a plain static server of its own that notes what it could not answer (the dev server serves the
+//! sources too, and at the root, so it cannot show such a miss). `/idyll-lives/?lot=1` plays the village save; fails when the client asks for a file the site lacks, when no
 //! residents' body (`characters/*.bin`, compressed on a site) came, when the console says "did not load" or a panic,
 //! and when no resident is drawn (a bench site's title says). A line a check; non-zero exit when one fails.
 //!
@@ -21,7 +21,11 @@ struct Asked {
     missing: Vec<String>,
 }
 
-/// `dir` served on a port of its own (Pages' way: no isolation headers, nothing but the files); its origin.
+/// Where Pages serves the site: under the repository's name, not at the origin's root.
+const SUBPATH: &str = "/idyll-lives/";
+
+/// `dir` served on a port of its own under `SUBPATH` (Pages' way: no isolation headers, nothing but the files); its
+/// origin.
 fn serve(dir: PathBuf, asked: Arc<Mutex<Asked>>) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
     let port = listener.local_addr().expect("bound").port();
@@ -51,9 +55,11 @@ fn serve(dir: PathBuf, asked: Arc<Mutex<Asked>>) -> String {
                 } else {
                     path.clone()
                 };
-                let body = (!path.contains(".."))
-                    .then(|| std::fs::read(dir.join(name.trim_start_matches('/'))).ok())
-                    .flatten();
+                // (Pages serves the site under the repo's name: a file asked for outside it is missing.)
+                let body = name
+                    .strip_prefix(SUBPATH)
+                    .filter(|_| !path.contains(".."))
+                    .and_then(|inner| std::fs::read(dir.join(inner)).ok());
                 let kind = match name.rsplit('.').next() {
                     Some("html") => "text/html",
                     Some("js") => "text/javascript",
@@ -111,7 +117,7 @@ pub async fn main(args: Args) -> Res<()> {
         // (The site's isolation service worker must start on its own: the CDP client's auto-attach holds new workers
         // at their first line, and lets go of a service worker without letting it run.)
         browser::cdp(&page, "Target.setAutoAttach", serde_json::json!({ "autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true })).await?;
-        browser::goto(&page, &format!("{base}/?lot=1")).await?;
+        browser::goto(&page, &format!("{base}{SUBPATH}?lot=1")).await?;
         // (A bench site says what the lot drew in the title.)
         let drawn = "(() => { try { return JSON.parse(document.title).residents?.drawn ?? null; } catch { return null; } })()";
         let end = Instant::now() + Duration::from_secs(args.num("secs", 40.0) as u64);
