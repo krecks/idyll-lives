@@ -179,7 +179,7 @@ fn pond_mesh(field: &HeightField, frame: &TileFrame, k: usize) -> Option<WaterMe
 
 /// The water on the GPU.
 struct OnGpu {
-    region: u32,
+    pub(super) region: u32,
     flow: wgpu::Texture,
     /// The ripples' and the band's pictures, the samplers (kept for the group made again with a new flow map).
     ripples: wgpu::TextureView,

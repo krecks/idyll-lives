@@ -3,6 +3,7 @@
 //! and by night (pane sets written a bit at a time, nothing recorded again), streamed (groups up hidden within the
 //! byte budget, shown together), and what it costs a frame.
 
+use super::parts::cut;
 use super::*;
 use crate::frame::Diag;
 use crate::gpu::measure::tests::renderer;
@@ -994,4 +995,13 @@ fn a_porch_built_after_the_lot_is_up_is_drawn_too() {
         after.is_some() && before.is_some() && after.unwrap().0 > before.unwrap().0,
         "the porch built later is drawn: {before:?} then {after:?}"
     );
+}
+
+#[test]
+fn a_draw_names_flags_say_where_it_is_shown_and_whether_it_casts() {
+    let menus = parts::name_flags("props|cast|menus");
+    assert_ne!(menus & flags::CASTS_SUN, 0);
+    assert_ne!(menus & flags::MENUS, 0);
+    assert_eq!(menus & flags::GAME, 0);
+    assert_eq!(parts::name_flags("props|shadow") & flags::SHOWN, 0);
 }
