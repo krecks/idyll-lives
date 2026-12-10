@@ -267,7 +267,7 @@ pub fn nightstand_lamp() -> Vec<Obj> {
 }
 
 // --- the modern nightstand: white, an oak top and legs, a drawer over an open niche of books -----------
-// 0.47 m deep, as the classic one (it was 0.63, as deep as its tile and past the pillows: M-bedroom-02).
+// 0.47 m deep, as the classic one (it was 0.63, as deep as its tile and past the pillows).
 pub const NS_FRONT: f64 = 0.0; // the case's front
 const NS_TOP: (f64, f64) = (0.46, -0.20); // the top's depth and middle
 

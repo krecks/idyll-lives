@@ -14,7 +14,7 @@ pub const SKY: f64 = 1.5;
 /// `length` long, with one joint (`joint`; without, a straight spike: a short blade). A flat ribbon drawn from
 /// both sides: two faces back to back (each side its own vertices and normals), of which the camera only ever
 /// draws the one turned to it, so a tuft costs the GPU what the old part's thin cones did (a closed blade of three
-/// sides drew three times the triangles and measured 0.9 ms more over the village's lawns on WebGL). 6 triangles;
+/// sides drew three times the triangles and measured 0.9 ms more over the village's lawns). 6 triangles;
 /// 2 in a far version (no joint). `fold`: folded along its midrib from the joint up, the midrib that share of its
 /// width out of the ribbon (a leaf's channel): 12 triangles.
 #[allow(clippy::too_many_arguments)]

@@ -1,4 +1,4 @@
-//! What the hobbies are built from: the helpers hobbies.py shared between its models.
+//! What the hobbies are built from: the helpers its models share.
 
 use super::M;
 pub use crate::common::P;

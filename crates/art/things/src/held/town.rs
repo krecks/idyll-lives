@@ -1,4 +1,4 @@
-//! The food from town (review M-held-03), each in what it is sold in, and a parcel to carry in.
+//! The food from town, each in what it is sold in, and a parcel to carry in.
 
 use super::M;
 use super::common::{F, done, loft, rrect};

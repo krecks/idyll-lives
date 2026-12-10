@@ -14,7 +14,7 @@ use artkit::place::Facing;
 use artkit::scene::{Obj, meshes};
 use artkit::{fbox, fextrude, fsphere, fsweep, jitter, slide, soft};
 
-// An oblong cot, a 1.18 x 0.58 m mattress (a 60 x 120 cot's; review M-kids-01: it was 0.80 m square) running
+// An oblong cot, a 1.18 x 0.58 m mattress (a 60 x 120 cot's; it was 0.80 m square) running
 // across the left of the 2 x 1 tiles, its back on the wall's face, and a changing chest at the right. The baby lies
 // along it (furniture.json `beds.crib` `across`) at slot 0 (game x -0.5), the carers reach in over the
 // front rail (`characters::actions::CUDDLE` `rail`).

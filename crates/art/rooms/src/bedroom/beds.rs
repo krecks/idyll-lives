@@ -13,7 +13,7 @@ use artkit::{fbox, fextrude, soft};
 
 /// The double bed.
 pub fn bed() -> Vec<Obj> {
-    let top = 0.58; // BEDS['bed']
+    let top = 0.58; // furniture.json `beds` `bed`
     legs_round(&[-0.84, 0.84], &[-0.82, 0.88], 0.12, M.legs_teak, 0.026);
     // the upholstered base, piped round its top and bottom
     soft!(
@@ -94,7 +94,7 @@ pub fn bed() -> Vec<Obj> {
 
 /// The single bed.
 pub fn bed_single() -> Vec<Obj> {
-    let top = 0.5; // BEDS['bedSingle']
+    let top = 0.5; // furniture.json `beds` `bedSingle`
     let head = WALL + 0.03; // the head end's posts and boards, their backs on the wall's face
     for s in [-1, 1] {
         let x = s as f64 * 0.45;
@@ -240,7 +240,7 @@ pub fn bed_single() -> Vec<Obj> {
 
 /// The upholstered king.
 pub fn bed_king() -> Vec<Obj> {
-    let top = 0.59; // BEDS['bedKing']
+    let top = 0.59; // furniture.json `beds` `bedKing`
     legs_square(&[-0.9, 0.9], &[-0.8, 0.9], 0.1, M.legs_teak, 0.055);
     soft!(
         F,

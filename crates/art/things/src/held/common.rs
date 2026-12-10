@@ -87,7 +87,7 @@ palette! { M:
     crumb = ("#D9B98A", matte),
     melt = ("#D2A48E", satin),       // melted ice cream in the bowl, the three flavours run together
     smear_filling = ("#6E2A2E", matte),
-    // the quick foods (review M-held-01): ice cream, toast, a smoothie, noodles, takeout
+    // the quick foods : ice cream, toast, a smoothie, noodles, takeout
     vanilla = ("#F6EBC8", satin),
     strawberry = ("#F0A3B2", satin),
     choc_ice = ("#7A4E34", satin),
@@ -148,7 +148,7 @@ palette! { M:
     rubber_black = ("#1E1E1E", rubber),
     blade = ("#C9A06A", satin),
     chrome = ("#D0D3D6", chrome),
-    // the food from town (review M-held-03)
+    // the food from town
     cup_paper = ("#F4F1EA", matte),
     cup_stripe = ("#E58FA8", matte),
     paddle = ("#D8BE8E", matte),       // a wooden ice cream spoon

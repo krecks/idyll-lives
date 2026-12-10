@@ -5,17 +5,17 @@
 Validate › Lazy until checked in play.
 
 Each is built where the game places it (`F`, game axes; `settle!(centre = false)` and `.centre(..)` on its `Model`).
-What the renderer fixes is kept: the bed's mattress top at 0.49 (`BEDS` default 0.5; it is in `BLANKET_BEDS`, so no
+What the renderer fixes is kept: the bed's mattress top at 0.49 (`furniture.json` `defaultBed` 0.5; it is in `blanket_beds()`, `crates/client/scene/src/characters/seats.rs`, so no
 duvet is modelled, only a throw folded at the foot), the pod's and the poufs' seats at 0.45, the vibration plate's
 deck at 0.125 (content `stand.height` 0.12, where the resident stands).
 
 | Model | Moving part and clip | Played by |
 |---|---|---|
 | `snoozecloudBed` | the head section of the mattress and its pillows, hinged on its front edge: `head_up` raises it 30° (1.2 s), `hold` 2 s | `sleepIn` |
-| `napPod` | the hood, a band of a sphere about the egg's upper half, folded back over its top: `hood` swings it 60° forward, half over the opening (1 s). The egg is 1.54 m tall and the hood turns about a point 1.05 m up with a 0.5 m radius, clear of a grown-up's crown (about 1.4 m) when it is over (2026-10-21: an egg of 1.42 m, the hood about 0.95 m with a 0.48 m radius, closing onto the head: A-packs-04); the seat's middle at depth 0.1 (`furniture.json` fwd 0.05, front 0.42) | `powerNap`, `curlUp` |
-| `quiltTable` | the quilt's back edge, hung from the table top: `quilt` lifts it 70° over the sitters' laps (0.8 s). A 0.5 m deep top (from −0.03 to 0.47) with the quilt draped hollow over its front and ends to the floor, so the legs go in under it from the back and the feet stay inside; the poufs at depth −0.2, the hips there (`furniture.json` `lazy.quiltTable` fwd −0.2). 2026-10-21: a solid quilt block 0.4 deep and the hips at the footprint's middle, the shins and feet out of its front (I-packs-01) | `tuckIn`, `doze` |
+| `napPod` | the hood, a band of a sphere about the egg's upper half, folded back over its top: `hood` swings it 60° forward, half over the opening (1 s). The egg is 1.54 m tall and the hood turns about a point 1.05 m up with a 0.5 m radius, clear of a grown-up's crown (about 1.4 m) when it is over (2026-10-21: an egg of 1.42 m, the hood about 0.95 m with a 0.48 m radius, closing onto the head); the seat's middle at depth 0.1 (`furniture.json` fwd 0.05, front 0.42) | `powerNap`, `curlUp` |
+| `quiltTable` | the quilt's back edge, hung from the table top: `quilt` lifts it 70° over the sitters' laps (0.8 s). A 0.5 m deep top (from −0.03 to 0.47) with the quilt draped hollow over its front and ends to the floor, so the legs go in under it from the back and the feet stay inside; the poufs at depth −0.2, the hips there (`furniture.json` `lazy.quiltTable` fwd −0.2). 2026-10-21: a solid quilt block 0.4 deep and the hips at the footprint's middle, the shins and feet out of its front | `tuckIn`, `doze` |
 | `deliveryLocker` | the left locker of the middle row, hinged on its outer edge: `door_open` swings it 105° open on a takeout bag (0.7 s), `hold` 2 s | `takeout`, `noodles` |
-| `vibePlate` | the deck the resident stands on: `shake` rocks it ±3° side to side, four times a second (0.25 s, a loop). The column stands at the plate's far end, which the stander faces, its handlebar at 1.1 m with arms reaching back to grips either side of them (2026-10-21: a short bar at the hip 30 cm ahead: I-packs-04) | `shake` (loop) |
+| `vibePlate` | the deck the resident stands on: `shake` rocks it ±3° side to side, four times a second (0.25 s, a loop). The column stands at the plate's far end, which the stander faces, its handlebar at 1.1 m with arms reaching back to grips either side of them (2026-10-21: a short bar at the hip 30 cm ahead) | `shake` (loop) |
 | `smartHub` | the tablet, hinged in its dock: `screen_up` tilts it from lying back (72°) up to 15° (0.8 s) | `program`, `story` |
 
 Where the plan's table says "Loop (E1) … Until then static" (the plate), the loop itself is built.
@@ -52,11 +52,11 @@ Where the plan's table says "Loop (E1) … Until then static" (the plate), the l
 | `model.lazy.smartHub` | 0.60 × 0.81 × 0.84 m | 2,282 | 3 | Body (the table), Speaker |
 
 `check-glb`: 6 models, 0 failed; one warning (the pod's depth, above). Khronos validator: 0 errors, 0 warnings
-each. Clips bench: every clip at rest and open on WebGPU and WebGL (the bed from the side, the quilt from behind).
+each. Clips bench: every clip at rest and open on WebGPU (the bed from the side, the quilt from behind).
 In play (`wants-asking`, WebGPU): each object used by a resident: the bed's head rising as they lie down for a lie-in
 and settling, the pod's hood over a power nap, sitting tucked in at the quilt table (the flap's lift seen on the clips bench; in play the poufs hide it), the locker door open for a takeout,
 shaking on the plate, programming on the hub; the quilt table turned to all four facings in the yard, the others to
-one or two; colours on the clips bench; at night (`office-night`, WebGL) in the house.
+one or two; colours on the clips bench; at night (`office-night`) in the house.
 
 ## Detail pass (2026-10-22)
 
@@ -91,7 +91,7 @@ plate 1,452 → 2,862, hub 2,236 → 2,282; draws unchanged).
 
 ```
 cargo art pack_lazy            # the six .glb, the pack, check-glb
-cargo art pack_lazy --preview  # previews/pack_lazy/<id>.png, <id>@<clip>.png
+cargo art pack_lazy --preview  # tools/art/previews/pack_lazy/<id>.png, <id>@<clip>.png
 ```
 
 ## The soft forms pass (2026-11-13)

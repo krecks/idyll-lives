@@ -262,14 +262,14 @@ pub struct SimRig {
     /// Bed while lying (for the blanket) and how far the blanket is pulled up (0..1).
     pub bed: Option<Rc<PlacedObject>>,
     pub bed_h: f64,
-    /// How far forward of the slot it lies (`BEDS` `fwd`).
+    /// How far forward of the slot it lies (furniture.json `beds` `fwd`).
     pub bed_fwd: f64,
     /// Lying (or last lain) in the upper bunk (`BUNKS`): up and down its ladder (`BUNK_LADDER`).
     pub upper_bunk: bool,
     /// Where the newest snapshot has them (the drawn place, `x` and `z`, eases there): which bunk they are given.
     pub tx: f64,
     pub tz: f64,
-    /// Lying along a bed lain on across (`BEDS` `across`), in its middle, from whichever slot.
+    /// Lying along a bed lain on across (furniture.json `beds` `across`), in its middle, from whichever slot.
     pub lie_across: bool,
     /// Getting out of bed: sim-core puts the Sim on the tile in front at once; the lying body (fading out) and the
     /// blanket stay where it lay (`lie_x`, `lie_z`: its slot, kept while lying) and the Sim stands up from the foot of the bed.

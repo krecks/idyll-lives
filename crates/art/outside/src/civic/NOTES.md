@@ -97,7 +97,7 @@ no warnings.
 
 ```
 cargo art civic            # the .glb (and the plant table's .far.glb), the pack, check-glb
-cargo art civic --preview  # previews/civic/<id>.png
+cargo art civic --preview  # tools/art/previews/civic/<id>.png
 cargo art civic --check    # the committed bytes, nothing written
 ```
 

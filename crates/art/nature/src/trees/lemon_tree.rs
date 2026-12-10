@@ -161,7 +161,7 @@ fn potted(tree: &mut Tree) {
 fn fruit(tree: &mut Tree, still: Obj) -> Vec<Obj> {
     let (p, rng) = (&tree.palette, &mut tree.rng);
     let at = (0.1, -0.6, 1.62);
-    // a teen's and a child's (I-garden-11): lower on the crown's front, where they reach (`FRUIT.lemon`)
+    // a teen's and a child's: lower on the crown's front, where they reach (`FRUIT.lemon`)
     // (each 0.03 m in front of where a line in from the front meets the leaves: at 1.51 m up for the teen's, at
     // 1.29 m, the crown's underside, for the child's, which hangs under it)
     let teen_at = (0.15, -0.566, 1.42);

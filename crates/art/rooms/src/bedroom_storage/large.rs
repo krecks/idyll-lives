@@ -341,7 +341,7 @@ pub(super) fn storage_box(name: &str, w: f64, h: f64, d: f64, at: (f64, f64, f64
 }
 
 // --- the tall chest of drawers: linen-white, five drawers with brass bars, on a dark plinth --------------
-// 0.51 m deep (it was 0.66, as deep as its tile: M-bedroom-02).
+// 0.51 m deep (it was 0.66, as deep as its tile).
 const CHEST_FRONT: f64 = 0.04;
 
 /// The tall chest of drawers.

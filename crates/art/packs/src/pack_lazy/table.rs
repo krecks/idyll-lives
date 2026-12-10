@@ -100,7 +100,7 @@ pub fn quilt_table() -> Vec<Obj> {
             bevel_segments = 1
         ); // under the top
         // the quilt, puffed over the top and hanging in folds down its front and ends to the floor: hollow, the legs go
-        // in from the back under its flap (2026-10-21: a solid block 0.4 deep, the feet out of its front: I-packs-01)
+        // in from the back under its flap (2026-10-21: a solid block 0.4 deep, the feet out of its front)
         soft!(
             f,
             "quilt",

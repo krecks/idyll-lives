@@ -23,7 +23,7 @@ the console's sit 8 cm further back than before, against the loveseat's back, so
 | `recliner` | the back (with its pillows), hinged at the seat's back: `recline` tips it 11° back; the footrest, folded under the seat's front, rises 80° in the same clip (1.2 s); the sitter rides the back (`ride: recline`) | `recline`, `doze` |
 | `snackFridge` | the door with its takeout screen and handle, hinged on its right edge: `fridge_open` swings it 100° (0.9 s); cans, a takeout box and a pizza inside | `snack`, `takeout` |
 | `fitnessGame` | the balance board on its rocker, on the mat: `board` tilts it 10° to one side (0.8 s) | `workout` |
-| `lavaLamp` | the wax in the glass: `blobs` lifts three blobs 14 cm (2.5 s, slow); `drift` turns two more round the glass once in 8 s, all the time near the camera (`idle`). The glass and the wax glow at night with the content's `light` (2 m, at 0.85 m over the side table), switched as a lamp (M-packs-07). The side table stands at the pouf's front right and the pouf is turned 50° to face it, its sitter too (content `places`), coming from its left (2026-10-21: the lamp stood behind the sitter's shoulder, I-packs-11) | `zoneOut`; ambient |
+| `lavaLamp` | the wax in the glass: `blobs` lifts three blobs 14 cm (2.5 s, slow); `drift` turns two more round the glass once in 8 s, all the time near the camera (`idle`). The glass and the wax glow at night with the content's `light` (2 m, at 0.85 m over the side table), switched as a lamp. The side table stands at the pouf's front right and the pouf is turned 50° to face it, its sitter too (content `places`), coming from its left (2026-10-21: the lamp stood behind the sitter's shoulder) | `zoneOut`; ambient |
 
 **Detail pass (2026-10-22).** Rebuilt with the forms and the kit (README "The toolkit"); keys, sizes, centres,
 parts, clips, motions, paint and draws as before. Triangles in the table below (was: before the pass).
@@ -84,17 +84,17 @@ The painted materials: the cinema `cinema_frame` (the console between the seats)
 
 `check-glb`: 6 models, 0 failed, the 3 warnings above. Khronos validator: 0 errors, 0 warnings each. Checked: the
 gallery next to the old parts; the clips bench at rest and open on WebGPU (the cinema and console from behind),
-colours on WebGPU and WebGL; in play (`wants-asking`, WebGPU by day): every use, by the household's resident in
+colours on WebGPU; in play (`wants-asking`, WebGPU by day): every use, by the household's resident in
 turn: the cinema (seated, the curtains drawn apart and closed after), the recliner (footrest up, back tipped), the
 fridge (fetched), the console (seated, playing), the workout game (standing on the mat) and the lava lamp (seated,
 the wax up, back down after); the recliner turned to four facings and a turned cinema in the yard; `office-night`
-on WebGL (the lava lamp used at night, its glass and wax drawn).
+(the lava lamp used at night, its glass and wax drawn).
 
 ## Rebuild
 
 ```
 cargo art pack_couchPotato            # the six .glb, the pack, check-glb
-cargo art pack_couchPotato --preview  # previews/pack_couchPotato/<id>.png, <id>@<clip>.png
+cargo art pack_couchPotato --preview  # tools/art/previews/pack_couchPotato/<id>.png, <id>@<clip>.png
 ```
 
 ## The soft forms pass (2026-11-13)

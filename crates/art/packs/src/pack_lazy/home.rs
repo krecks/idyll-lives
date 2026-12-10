@@ -464,7 +464,7 @@ pub fn vibe_plate() -> Vec<Obj> {
         }
         // the column at the plate's far end, which the stander faces (they step on from the tile in front and face
         // in), curving up to the console; the handlebar bent from one tube, its arms reaching back to either side of
-        // them at waist height, the grips by their hands (2026-10-21: a short bar at the hip, 30 cm ahead: I-packs-04)
+        // them at waist height, the grips by their hands (2026-10-21: a short bar at the hip, 30 cm ahead)
         ease(
             fsweep!(
                 f,

@@ -1,4 +1,4 @@
-//! What the home gym is built from: the helpers fitness.py shared between its models.
+//! What the home gym is built from: the helpers its models share.
 
 use super::M;
 pub use crate::common::P;

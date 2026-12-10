@@ -6,15 +6,15 @@ entries in `packs/pack_cheerful/manifest.json`, an override pack listed in the b
 
 Each is built where the game places it (`F`, game axes; `settle!(centre = false)` and `.centre(..)` on its `Model`),
 with one moving part. Flat shapes (the jukebox's arch, the lamp's hills, the booth's pleated curtains, the hammock's
-sling) are meshes made from points in the family (`slab`, `ring!`, `pleats` on the kit's `kit::pleats!`, `_obj`).
+sling) are meshes made from points in the family (`slab`, `ring!`, `pleats` on the kit's `kit::pleats!`, `object_of!`).
 
 | Model | Moving part and clip | Played by |
 |---|---|---|
-| `jukebox` | the top record of the stack in the window, hinged on its front edge: `record` swings it up 90° to stand in the window (0.8 s); its label (with a coral stripe) is a part inside it (`motion::attach`): `spin` turns it at 33⅓ a minute, a loop. The arch bands and the bubble tubes glow at night (`amber`, `sunny`: M-packs-07) | `dance` |
-| `karaokeMachine` | the stand's upper tube, boom and microphone: `mic_up` raises them 25 cm out of the lower tube (0.8 s). The lyrics screen glows while it is sung to (`lyrics`, `screen`: M-packs-07) | `sing` |
-| `mocktailCart` | the cocktail shaker, hinged on its foot's edge: `shake` squashes it away (0.2 s) while the resident shakes the held `tool.shaker` (`crates/art/things/src/held`) in both hands (2026-10-26, review I-kitchen-13: it tipped 35° over the pink drink on its own) | `mix` |
+| `jukebox` | the top record of the stack in the window, hinged on its front edge: `record` swings it up 90° to stand in the window (0.8 s); its label (with a coral stripe) is a part inside it (`motion::attach`): `spin` turns it at 33⅓ a minute, a loop. The arch bands and the bubble tubes glow at night (`amber`, `sunny`) | `dance` |
+| `karaokeMachine` | the stand's upper tube, boom and microphone: `mic_up` raises them 25 cm out of the lower tube (0.8 s). The lyrics screen glows while it is sung to (`lyrics`, `screen`) | `sing` |
+| `mocktailCart` | the cocktail shaker, hinged on its foot's edge: `shake` squashes it away (0.2 s) while the resident shakes the held `tool.shaker` (`crates/art/things/src/held`) in both hands (2026-10-26: it tipped 35° over the pink drink on its own) | `mix` |
 | `rainbowHammock` | the sling with its spreader bars, ropes, hooks and pillow, pivoting on the hooks: `sway` rocks it 5° each way (2.4 s), a loop; `ride: sway`. A 3 × 1 stand, the sling 2 m between the spreader bars at ±1.015 (`furniture.json` `sling`: low 0.5, end 0.9, half 1.015, head 0.75), so a grown-up lies in it near flat (2026-10-21: 2 × 1, a 1.5 m sling, the knees up) | `swing`, `doze` (loops) |
-| `sunriseLamp` | the sun, set behind the hills: `sunrise` slides it 22 cm up into the sky (1.5 s). The lamp has a content `light` (2.5 m, at 1.25 m), switched as a lamp, its sky glowing with it (M-packs-07) | `stretch` |
+| `sunriseLamp` | the sun, set behind the hills: `sunrise` slides it 22 cm up into the sky (1.5 s). The lamp has a content `light` (2.5 m, at 1.25 m), switched as a lamp, its sky glowing with it | `stretch` |
 | `partyBooth` | the right side curtain, hanging closed along its rail: `curtain` gathers it to the back (scaled to a quarter along its rail, 0.8 s), `hold` 1.5 s | `party` |
 
 **Draw calls: 3 each** (the lamp 2). The still body takes its plain finishes and at most one textured finish, the
@@ -81,12 +81,12 @@ The painted materials: the jukebox `cherry`, `amber`; the karaoke `speaker`, `sp
 booth `booth`, `piping`, `curtain`.
 
 `check-glb`: 6 models, 0 failed, no warnings. Khronos validator: 0 errors, 0 warnings each. Checked: the gallery
-next to the old parts; the clips bench at rest and open on WebGPU and WebGL (the jukebox from behind, the
+next to the old parts; the clips bench at rest and open on WebGPU (the jukebox from behind, the
 hammock's sway at its furthest from the side); colours on the clips bench; in play (`wants-asking`, WebGPU by day):
 the party booth used (the curtain draws aside and closes after its hold), the hammock swung in (the resident lies
 across the sling, as on the old part, and rides the sway), the jukebox danced to (the record up, back down
 after), the karaoke, the cart and the lamp used (the sun up while stretching); four facings of the jukebox and a
-turned booth in the yard; `office-night` on WebGL and WebGPU (the lamp's sky glowing).
+turned booth in the yard; `office-night` on WebGPU (the lamp's sky glowing).
 
 Residents lie across the hammock (the game lays them along the footprint's depth, and the 2x1 sling runs
 across): kept from the old part, as the footprint is fixed.
@@ -95,7 +95,7 @@ across): kept from the old part, as the footprint is fixed.
 
 ```
 cargo art pack_cheerful            # the six .glb, the pack, check-glb
-cargo art pack_cheerful --preview  # previews/pack_cheerful/<id>.png, <id>@<clip>.png
+cargo art pack_cheerful --preview  # tools/art/previews/pack_cheerful/<id>.png, <id>@<clip>.png
 ```
 
 ## The soft forms pass (2026-11-13)

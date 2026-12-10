@@ -15,11 +15,11 @@ by the existing `model.<id>` keys. Built
   shallower, as the models), and the content `surface`s of the nightstand, tall chest and low dresser start at
   the wall face. The drum nightstand, hamper, chest and bench stand where the game places them.
 - **Tops are the content's `surface` heights**: nightstand, modern and lamp nightstand 0.56, drum 0.57, three-drawer
-  0.60, blanket chest 0.505, dresser 0.89, low dresser 0.80, tall chest 1.16 (catalog2 `TOPS`). The bench's
+  0.60, blanket chest 0.505, dresser 0.89, low dresser 0.80, tall chest 1.16. The bench's
   cushion top is its seat, 0.47. The lamp's bulb is at 0.935–0.97, around the content's `light.height` 0.95.
 - **Palette.** One for the family. Each model's main colour is its own material (`oak`, `white`, `clay`,
   `walnut`, `cedar`, `wicker`, `birch`, `linen`, `mahogany`), listed first in `paint`, then the handles. Clothes
-  (`cloth1`–`cloth4`) are named, not held as materials at import (a `reset` removes materials).
+  (`cloth1`–`cloth4`) are palette materials too, taken in turn (`clothes`).
 - **Draw calls (at most 3).** A textured finish costs a call per part it's on, so the moving parts are kept to one
   textured finish: the oak dresser's pulls, picture frame, print and vase are `wood` (with the body), and the low
   dresser's black handles are `wood` too (`ebony`). The three-drawer nightstand and the armoire are `satin`
@@ -60,7 +60,7 @@ minutes, comfort; not autonomous). It costs the chest a third draw call.
 The three-drawer nightstand's top drawer (`drawer`, origin on the carcass face, box behind it; a biscuit tin, two
 chocolate bars and a paperback in it) slides out 30 cm (`drawer_open`, as the dressers') for the content's "Grab a
 snack from the drawer" (`snack`, `snack_drawer`), held 2.5 s: a second draw call. It was keyed to "Pick an outfit"
-with clothes in it until 2026-10-21, when the content gave the drawer the snack (I-bedroom-05). The hamper's lid
+with clothes in it until 2026-10-21, when the content gave the drawer the snack. The hamper's lid
 (`lid`, hinged 4 cm in from its back, near the loop's height, so its back lifts off the rim and comes forward; about
 the rim's bottom edge it went 7.7 cm into the wall; the basket is hollow with washing in it) lifts 80° (`lid_open`,
 0.7 s) for the whole of the content's "Sort the washing" (`sortWashing`,
@@ -71,9 +71,9 @@ washer would need a laundry loop in the sim.)
 
 The modern and the three-drawer nightstands are 0.47 m deep, as the classic one (their case's front at game depth
 0, `NS_FRONT`; the top 0.46 deep), and the tall chest 0.51 (`CHEST_FRONT` 0.04): until 2026-10-21 they were
-0.63–0.66 m, as deep as their tile, reaching past a bed's pillows (M-bedroom-02). The content `surface`s follow
+0.63–0.66 m, as deep as their tile, reaching past a bed's pillows. The content `surface`s follow
 (0.58 × 0.46 at -0.2; 0.88 × 0.48 at -0.19). The single wardrobe is 0.60 m wide with a 0.58 m door (`WS_W`; it was
-0.90 with a door as wide as a room's, M-bedroom-03). The wardrobes' box on the hat shelf is 0.13 m high and inside
+0.90 with a door as wide as a room's). The wardrobes' box on the hat shelf is 0.13 m high and inside
 the side: it came up through the carcass's top (and the single one's side).
 
 ## The models
@@ -120,7 +120,7 @@ oak and its metal pull and clothes, as the body's).
 
 ```
 cargo art bedroom_storage            # every .glb, the pack, check-glb
-cargo art bedroom_storage --preview  # previews/bedroom_storage/dresser.png, dresser@drawer_open.png, …
+cargo art bedroom_storage --preview  # tools/art/previews/bedroom_storage/dresser.png, dresser@drawer_open.png, …
 cargo art bedroom_storage --check    # rebuilt and held to the committed files, byte for byte
 ```
 

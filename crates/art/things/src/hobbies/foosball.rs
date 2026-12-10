@@ -1,5 +1,5 @@
 //! H2: the foosball table: a birch cabinet on legs, a pitch with its lines and goals, and the eight rods of a real
-//! table, 15 cm apart (review M-hobbies-07: it had four, every handle on the front): from the left goal, blue's goalie
+//! table, 15 cm apart (it had four, every handle on the front): from the left goal, blue's goalie
 //! and defence, red's attack, blue's five midfielders, red's, blue's attack, red's defence and goalie, each team's
 //! handles on its own side: blue's to the front, where the players stand (`STEP_IN` lanes: one at the
 //! goalie and defence, `FOOS_LANES` in `clips::games`; one at the midfield and attack), red's to the back, short there so

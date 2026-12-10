@@ -116,7 +116,7 @@ pub fn desk_simple() -> Vec<Obj> {
 
 // The corner desk: an L of two 0.7 m wings along the back and the left (the walls of a room's corner), the inner
 // corner cut on the diagonal, and its own swivel chair in the inner corner facing it, both wings in reach (content
-// `places`: `CORNER_SEAT`, turned to face the corner). Review M-office-01: it was a 1.86 m square slab with one
+// `places`: `CORNER_SEAT`, turned to face the corner). it was a 1.86 m square slab with one
 // corner cut, read as an island, its middle a metre from any edge.
 pub(super) const CORNER_WING: f64 = 0.7;
 pub(super) const CORNER_CUT: f64 = -0.06; // the diagonal edge: game x + depth = this

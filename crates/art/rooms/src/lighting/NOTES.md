@@ -7,13 +7,13 @@ Ceiling Lights, Wall Lights, Floor Lamps and Table Lamps until signed off.
 - **LT1, ceiling:** `ceilingPendant`, `ceilingLight`, `chandelier`, `pendantIndustrial`, `ceilingFan`,
   `trackLights`, `paperLantern`. They hang from 2.8 m at their real height (settled with `floor = false`,
   `.on_wall()` on the `Model`), centred. The pendant lamp and the paper lantern, which residents walk under, hang
-  clear of heads: their lowest point 2.11 and 2.12 m up (a 0.69 m drop; 2026-10-21, review M-lighting-05,
+  clear of heads: their lowest point 2.11 and 2.12 m up (a 0.69 m drop; 2026-10-21:
   was 1.85 and 1.80); the chandelier and the industrial pendant hang lower, over furniture only (content
   `headHeight`).
 - **LT2, wall:** `wallSconce`, `wallLampArm`, `wallLightOutdoor`. Their back is on the wall face (−0.43), at
   their real height (settled with `centre = false, floor = false`, a `centre` on the `Model`).
 - **LT3, floor:** `lamp`, `floorLampSimple`, `lampFloorArc`, `lampFloorTripod`, `lampTorchiere`. The arc lamp
-  reaches over the next tile (2026-10-26, review M-lighting-06): its base in the back left corner of its tile, its
+  reaches over the next tile (2026-10-26): its base in the back left corner of its tile, its
   back on the wall face, the arc rising to 2.05 m and coming down over the middle of the tile in front, 1.33 m from
   the base across the floor (`ARC_BASE`, `ARC_SHADE_AT`), the shade from 1.6 to 1.8 m, over a sofa's seat. It is
   built where it stands (settled with `centre = false`, `centre` the box's middle, -0.1245, 0.3755). Content: `overhang`
@@ -39,7 +39,7 @@ footprint's middle unless the content's `light.at` moves it (in the game's frame
 mirrored, as the glTF loader turns it): the arc lamp's (0, 1), over the tile in front, and the table lamp's (−0.12, 0)
 put it at their bulbs, the nightstand lamp's (0, −0.26, bedroom) at its bulb near the wall (2026-10-17). Since
 2026-10-26 the build checks `at` too: once a lamp of this family with a `light.at` is built and settled, `check_at`
-finds its bulb (the middle of the faces in the bulb's material, which `_bulb` notes) and asserts it within 5 cm across
+finds its bulb (the middle of the faces in the bulb's material, which `near_light` notes) and asserts it within 5 cm across
 of `at`. The wall lights keep theirs at the middle, 13–38 cm out from the bulb: tried at the bulb, the sconce and
 bulkhead lit only a small hot ring round themselves and lost the warm pool on the wall and floor.
 
@@ -48,7 +48,7 @@ bulkhead lit only a small hot ring round themselves and lost the warm pool on th
 The shades, diffusers, globes, the paper and the candle's flame have `glow` (E8): they light up from dusk with
 the room's lamps, nothing by day. Metal shades (the industrial pendant, the swing-arm lamp, the arc lamp) glow only
 on their white `liner`, a thin shell just inside the shade. Coloured glass glows in its own colour, not the cream
-`GLOW` (2026-10-21, review M-lighting-03): the banker's green shade `#4FB27A` over its white liner, the mushroom
+`#FFD9A0` (2026-10-21): the banker's green shade `#4FB27A` over its white liner, the mushroom
 lamp's coral cap `#FFAA78`.
 
 ## Clips (ambient, `idle`)
@@ -57,7 +57,7 @@ lamp's coral cap `#FFAA78`.
   once in 2.5 s (`spin`). The axis is on the tile's middle, so the blades sweep a circle 0.974 m across
   inside the tile (the fan's box, reaching farther one way, is centred 3.7 cm off: its `centre`, -0.0374 since the
   blades' tips were rounded, 2026-10-22).
-- **Paper lantern**: still since 2026-10-21 (review A-lighting-01: a paper globe indoors hangs still without a
+- **Paper lantern**: still since 2026-10-21 (a paper globe indoors hangs still without a
   draught; it swayed 2.5° in 2 s, `rock`). One node, joined.
 
 Not on Low (E2); at rest they look as the old part.
@@ -73,8 +73,8 @@ Not on Low (E2); at rest they look as the old part.
 ## Detail pass (2026-10-22)
 
 Rebuilt with the forms and the kit: same keys, sizes (within 2 %), centres (the fan's re-measured), bulb heights,
-paint and draws; every lamp under its size class's target. Shared turned parts: `_turned` (a profile from a foot),
-`_canopy` (a ceiling cup with a cord grip), `socket` (ribbed), `pear` (a pear bulb), `ring_at` (rolled rims, wires),
+paint and draws; every lamp under its size class's target. Shared turned parts: `kit::turned!` (a profile from a foot),
+`canopy` (a ceiling cup with a cord grip), `socket` (ribbed), `pear` (a pear bulb), `ring_at` (rolled rims, wires),
 `loft_at` (rounded-square bodies, `loft`/`ring`); `drum` takes `rims` (rolled bindings in the shade's own fabric)
 and `spider` (the wire fitter seen from above); cords, stems, arms and harps are `kit::tube` sweeps. Shades keep
 their materials and glows.

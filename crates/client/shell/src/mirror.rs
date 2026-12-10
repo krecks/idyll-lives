@@ -1,4 +1,4 @@
-//! The ARIA mirror: what screen readers and Playwright get of an interface that is
+//! The ARIA mirror: what screen readers and the benches get of an interface that is
 //! drawn on the canvas. One transparent element a widget, placed over it and nested as the widgets are: a
 //! `<button>`, a real `<input>` for a text field (`textfield.rs`) or a range, a real `<select>`, a `<div>` for a
 //! group, a dialog or a live region. The client says what changed (`ToShell::Aria`, from `client_ui::a11y`); what

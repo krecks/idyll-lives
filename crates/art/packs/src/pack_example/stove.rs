@@ -646,7 +646,7 @@ fn _cookware(f: &GameFrame) {
         segments = 22
     );
     // (its handle out to the right, along the back row: reaching to the front, it ran through what the cook sets
-    // down on the front right burner, `SET_DOWN_SPOTS`)
+    // down on the front right burner, `set_down_spots`)
     fsweep!(
         f,
         "pan_handle",

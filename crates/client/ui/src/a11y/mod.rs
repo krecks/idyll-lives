@@ -1,5 +1,5 @@
 //! The ARIA mirror's model: what the shell shows of the interface to screen readers
-//! and to Playwright. One node a widget, with its kind, text, value, attributes (role, states, classes, data), its
+//! and to the benches. One node a widget, with its kind, text, value, attributes (role, states, classes, data), its
 //! parent node and its place in CSS pixels; `Mirror::diff` says what changed since the shell was last told. The
 //! shell (`client-shell/src/mirror.rs`) makes one transparent element a node over the widget: a `<button>`, a real
 //! `<input>` for a text field or a range, a real `<select>`, a `<div>` for a group, a dialog or a live region.

@@ -17,8 +17,8 @@ use artkit::{fbox, fcyl, fextrude, fsphere, fsweep, jitter, revolve, slide, toru
 
 const MACHINE_Z: f64 = 0.28;
 // The sewer sits behind, facing the front (+z), so their left is game -x: the needle and the head are on their left
-// and the pillar and the handwheel on their right, the cloth fed towards them, as on every domestic machine (review
-// M-hobbies-08 read it as mirrored: it isn't, checked in play 2026-10-21).
+// and the pillar and the handwheel on their right, the cloth fed towards them, as on every domestic machine (a
+// review read it as mirrored: it isn't, checked in play 2026-10-21).
 const NEEDLE_X: f64 = -0.12;
 const WHEEL: P = (0.212, 0.94, MACHINE_Z);
 

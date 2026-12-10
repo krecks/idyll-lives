@@ -9,8 +9,8 @@ use artkit::place::{Facing, GameFrame};
 use artkit::scene::{Obj, meshes};
 use artkit::{fbox, fcyl, fextrude, grow, revolve, settle, slide, soft, squash, torus};
 
-/// The mat, flat (the house's floor is drawn 1 cm up): a full 1.8 m mat on a 1 x 2 footprint (review M-fitness-02:
-/// it unrolled to 0.9).
+/// The mat, flat (the house's floor is drawn 1 cm up): a full 1.8 m mat on a 1 x 2 footprint (it
+/// unrolled to 0.9).
 const MAT_W: f64 = 0.62;
 const MAT_L: f64 = 1.8;
 const MAT_T: f64 = 0.016;

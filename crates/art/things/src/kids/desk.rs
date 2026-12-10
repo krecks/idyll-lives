@@ -217,7 +217,7 @@ pub fn kids_desk() -> Vec<Obj> {
             0.005,
         );
     }
-    // the chair, joined to the desk: its seat where the game sits a child (SEATS.kidsDesk), a curved back on two posts
+    // the chair, joined to the desk: its seat where the game sits a child (furniture.json `seats` `kidsDesk`), a curved back on two posts
     fextrude!(
         F,
         "seat",

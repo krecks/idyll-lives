@@ -497,7 +497,7 @@ pub fn mocktail_cart() -> Vec<Obj> {
     });
     join(&still, "body", Some(P3::ZERO));
     // The cocktail shaker, hinged on its foot's left edge: `shake` takes it off the cart (squashed away) while the
-    // resident shakes held.py's `tool.shaker` in both hands (review I-kitchen-13).
+    // resident shakes the held `tool.shaker` (crates/art/things/src/held) in both hands .
     let (sx, sz) = SHAKER;
     let shaker = new_parts(|| {
         revolve!(

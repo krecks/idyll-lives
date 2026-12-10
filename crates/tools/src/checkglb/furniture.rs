@@ -517,7 +517,7 @@ pub(super) fn seat_of(object: &J, furniture: &Furniture) -> Option<Seat> {
             );
             ((theirs.0 - seat.0).abs() > SAME || (theirs.1 - seat.1).abs() > SAME).then(|| {
                 format!(
-                    "content `seat` says {} m, {} forward; furniture.json `seats` says {} m, {} forward (furniture.json wins: characters.ts `seatOf`)",
+                    "content `seat` says {} m, {} forward; furniture.json `seats` says {} m, {} forward (furniture.json wins: client_scene `seat_of`)",
                     fixed(theirs.0, 2),
                     fixed(theirs.1, 2),
                     fixed(seat.0, 2),

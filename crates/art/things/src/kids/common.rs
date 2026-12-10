@@ -1,4 +1,4 @@
-//! What the kids' things are built from: the helpers kids.py shared between its models.
+//! What the kids' things are built from: the helpers its models share.
 
 use super::{F, M};
 pub use crate::common::P;
@@ -159,7 +159,7 @@ pub fn moon(cx: f64, cy: f64, r: f64, n: usize) -> Vec<(f64, f64)> {
 }
 
 /// Rumples a cover's top: its vertices above height `above` moved up or down by smooth noise, up to `amount`,
-/// never sideways, so its bounds across stay put (as bedroom.py's).
+/// never sideways, so its bounds across stay put.
 pub fn rumple(obj: Obj, amount: f64, above: f64, seed: f64, size: f64) -> Obj {
     let world = obj.world_points();
     obj.edit(|o| {
@@ -209,7 +209,7 @@ pub fn mattress(
 }
 
 /// A pillow on `top`, `h` thick in the middle: plump, thinning to its seams, its corners pinched in, a little
-/// crumpled (as bedroom.py's).
+/// crumpled.
 #[allow(clippy::too_many_arguments)] // (as the script called it)
 pub fn soft_pillow(
     name: &str,
@@ -241,7 +241,7 @@ pub fn soft_pillow(
     jitter!(p, 0.003, size = 0.12, seed = seed + x.f() * 7.0, up = 0.4)
 }
 
-// --- beds: a duvet whose top third turns down (as bedroom.py) -------------------------------------------
+// --- beds: a duvet whose top third turns down -------------------------------------------------------
 /// Builds the duvet (its still two thirds and the flap, the kit's), joins the bed, settles, keys `turn_down`
 /// (inside the game's quilt, 0.46 m from the bed's middle, as the bedroom family's one-tile beds do).
 pub fn turn_down(

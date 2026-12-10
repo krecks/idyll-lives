@@ -26,7 +26,7 @@ The build is deterministic (seeded noise only): the same code gives the same byt
 - The rest pose is an A-pose: arms 45 degrees down, legs straight and vertical, a gently curled
   open hand.
 - Meshes are written with clockwise front faces (the left-handed convention). Inside the
-  generator every mesh is counter-clockwise from outside; `write.py` turns the faces round.
+  generator every mesh is counter-clockwise from outside; `write.rs` turns the faces round.
 
 ## Skeleton (33 bones)
 
@@ -151,7 +151,7 @@ downloads it, it lives in files of its own: `<family>.hd.bin` (the part) and `<f
 with the first of that stage; until they arrive, and if they fail to, the stage draws `body`
 (`add_close_up` in `characters/data.rs`).
 
-Hair (`hair.rs`, up to 7.4k triangles a style, one draw) is closed shapes in locks, so it breaks
+Hair (`hair/`, up to 7.4k triangles a style, one draw) is closed shapes in locks, so it breaks
 its outline and shades in clumps. Every style's layout is a shape, and it is cut at `DETAIL` (1.5)
 times the rows the layout asks for and its locks on `LOCK` (6) columns each, not 4 (the same locks,
 more finely cut); the layered styles ask for ten locks over four rows and the cap of the
@@ -182,7 +182,7 @@ short ones for 52 columns and 18 rows:
 - no hair comes within 2 mm of the head (`sdf`) or 1.5 mm of an ear (the ear pieces' faces), and no
   edge passes through an ear, at every life stage at rest (`check`).
 
-Solid hair ends in hard edges. Past them go wisps (`hair.rs` `Strip`, `wisps`; a part of their own
+Solid hair ends in hard edges. Past them go wisps (`hair/` `Strip`, `wisps`; a part of their own
 per style, at most 600 triangles, 150 to 470 as built): rows of quads, each growing from two
 neighbouring vertices of the solid hair (the same positions, normals, weights and tone, so a row
 starts exactly on the hair and is shaded as it is; a wisp's two vertices are its root, then its
@@ -234,7 +234,7 @@ from, turned to the viewer where a quad stands across the view. Drawn only where
 per 5 cm or more (`parts.rs` `WISPS_PX`; thinned out by the shader below 7): not at the game's
 default camera (no draw call), all of them zoomed in.
 
-The body (`body.rs`) is a control cage of superellipse rings (`cage.rs`; the head's cage
+The body (`body/`) is a control cage of superellipse rings (`cage.rs`; the head's cage
 in `head.rs`) fitted so its limit surface passes through the ring points and subdivided once
 (`subdiv.rs`): `body` is about 4.8k triangles of skin plus the face's lids and lips and the ears (5.9k
 in all, budget 6k), `lod.body` the cage at its limit plus the lids and plain ears (budget 1.4k; the
@@ -272,7 +272,7 @@ round them) that the eyeball stands out of, deepest at the eye's corners and goi
 eyeball under the lids; the LOD has one vertex in each, set back. The lids cover the sockets, so the
 skin's normals are the head's without them (and its shade is baked so, below). The LOD keeps the
 8 x 12 grid (`Cage::lod_faces`): the finer grid's vertices are in `lod.body` but unused. On the face
-(`face.rs`): lids reaching from a seam on the face round each socket (0.5 mm in front of it) to their
+(`face/`): lids reaching from a seam on the face round each socket (0.5 mm in front of it) to their
 edges on the eyeball, lying on the face as it is without the socket, or on the eye's bulge where that
 stands out, so a closed lid is the face with the eye's round under it and no socket shows round it;
 the lids meet on the eye's front at its corners, the upper has a crease above its edge. The lids'
@@ -312,9 +312,9 @@ chin broad, his nose larger, his brow ridge heavier, his neck and arms thicker, 
 shoulders broader (shoulder joints at 0.136 of the height, a woman's 0.115) over narrower hips and
 thighs, his waist nearly as wide as his hips (0.83 of them across, a young adult's); a
 woman's jaw narrower, her cheekbones higher, her chin small and pointed, her nose smaller, her eyes a
-twentieth larger, her lips fuller (at every stage: `face.rs` `style`), her hips and thighs wider, her waist 0.6 of her hips across (a
+twentieth larger, her lips fuller (at every stage: `face/` `style`), her hips and thighs wider, her waist 0.6 of her hips across (a
 young adult's; the stages' own waists widen it with age), with a gentle
-bust (`head.rs` `grown`, `nose`, `brow`; `body.rs` `Shape::m`).
+bust (`head.rs` `grown`, `nose`, `brow`; `body/` `Shape::m`).
 
 The head interface (`head_frame(family, stage)`, `head.rs`): `sdf` is a smooth signed distance
 to the head and neck as drawn (the ears, pieces set into it, left out; about 1 mm near the surface), `surface_z` the
@@ -395,7 +395,7 @@ rest space, before skinning; w is still the occlusion): what moves each vertex f
 pose (`seated_pose` with the thighs turned 76° forward, as `sit` has them) skins it to where its
 seated shape is skinned (the skirt without its flare, its hollows between the legs bridged, the
 jacket without its hem's flare, the apron as it hangs), out of the seated skin and no lower than the
-seat (`seated_tone`, clothes.rs). The runtime
+seat (`seated_tone`, clothes/). The runtime
 adds it as far as the thighs are turned forward (`writeSit`: from 15° to 76°, the mean of both, at
 the body's size; appearance texel 4 b), so a seated skirt lies on the lap, and the jacket's hem and
 the apron on it, instead of standing out round the seat as they hang standing.
@@ -439,7 +439,7 @@ waistband for the apron — not the sleeves' ends; 0 on the turned rim). The col
 out of reach).
 
 A bottom with legs (`bottom.trousers`, `bottom.suit`, `bottom.shorts`, `bottom.capri`; `outfit.rs` `LEGGED`) is
-worn near the camera as one shell, `bottom.trousers` (clothes.rs `trousers`, through the jacket's path:
+worn near the camera as one shell, `bottom.trousers` (clothes/ `trousers`, through the jacket's path:
 `clip_by_field` on the bottom's predicate, `shell_on` at every stage): the body's own level-1 surface from
 6 mm over the highest of their waistbands to 6 mm under the lowest of their hems, the arms and hands left
 out, with the body's height in fields.w. The shader does the rest per resident, so shorts and capri are the
@@ -466,7 +466,7 @@ costs 824 triangles more, and each body and life stage in view one draw more.
 
 A regular top (`top.tee`, `top.vneck`, `top.polo`, `top.long`, `top.shirt`, `top.tank`, `top.blouse`;
 `outfit.rs` `REGULAR`; not the jacket, the suit or the apron, shells of their own over a painted shirt) is worn
-the same way as one shell, `top.long` (clothes.rs `tops`): the body's surface wherever any of them covers, with
+the same way as one shell, `top.long` (clothes/ `tops`): the body's surface wherever any of them covers, with
 6 mm to spare. Its cut is the top's whole predicate (sleeve, hem, crew, scoop), from the body's four fields
 (fields.w and the tone's x, y, z); its ease is the painted top's (`EASE`: the hang from the chest, the
 sleeves, flat under a skirt's shell), but no thinner than 0.7 of it at the neckline (the painted cloth thins
@@ -482,11 +482,11 @@ one draw more.
 
 The shirt under an open jacket or suit has its own colour (outfit.rs `shirt_under`): white under a
 suit, a charcoal tee under a light jacket, a white or grey one under a dark one. It is painted on the
-torso from the waistband up to the jacket's neck line (1 cm under `neck_01`, where clothes.rs cuts the
+torso from the waistband up to the jacket's neck line (1 cm under `neck_01`, where clothes/ cuts the
 shell outside the V; `OutfitFit.neck`), and above that only as a 1.2 cm collar at the neckline, so the
 jacket's colour still reaches the neck on the shoulders.
 
-A shoe's shell (`shoes.*`, clothes.rs `shoe`) is its upper and two soles. The upper is the foot's
+A shoe's shell (`shoes.*`, clothes/ `shoe`) is its upper and two soles. The upper is the foot's
 skin under the collar, lifted 3-6 mm off it (more on a toe box, round a heel counter, in a padded
 collar, at a boot's top; a dress shoe's toe drawn out forward) and skinned as the skin is, so it
 moves with the foot; its edges the collar crosses are split, and every point lies on the curved
@@ -526,7 +526,7 @@ Garment ids per family (outfit.rs):
 - female: `top.tee top.tank top.blouse top.long top.shirt top.jacket`, `bottom.trousers bottom.shorts bottom.capri bottom.skirt`;
 - both: `shoes.sneakers shoes.trainers shoes.boots shoes.dress`;
 - workwear, worn by the town's staff and never picked for a resident (`WORKWEAR`): `top.apron`, a white shirt
-  painted on the body under an apron shell (`clothes.rs` `apron`), its own colour the top's.
+  painted on the body under an apron shell (`clothes/` `apron`), its own colour the top's.
 
 ## Appearance texels (per resident, after the bone matrices)
 
@@ -571,7 +571,7 @@ The game being paused holds it.
 
 The skin pass (`skin.wgsl`, `SWAY_HEM`) adds `lag x looseness` to the skinned position of every hair and shell vertex:
 
-- hair and wisps: looseness is tone.x, baked by `hair.rs` (`Comp::sway`, `finish`): 0 on everything that
+- hair and wisps: looseness is tone.x, baked by `hair/` (`Comp::sway`, `finish`): 0 on everything that
   lies on the head, and on the long style's curtain, the ponytail's tail and the braid (strands, tie
   and tuft) rising to 1 at the tips: along a tail or a braid as the 1.3rd power of how far along it a
   vertex is, on the curtain as the 1.5th power of its depth below the ears (0.4 head heights over the
@@ -643,7 +643,7 @@ from `appearance.face` (above); a weight runs from -1 to 1 and 0 is the family's
 (`cargo characters faces` prints the table as built.)
 
 A channel is a difference (`identity.rs`): the base stage's head, lids, lashes, brows, lips, mouth
-plate and teeth built with one of the generator's numbers at +1 (`head.rs`, `face.rs`: an
+plate and teeth built with one of the generator's numbers at +1 (`head.rs`, `face/`: an
 `Identity`), minus the same built at -1, halved, vertex by vertex. Everything on the face is made
 from the head's frame, so it follows the skin by construction; the beard and any hair that lies on
 the face (a long style's locks on the cheeks; within 6 mm of the skin all of it, none past 3 cm)
@@ -770,7 +770,7 @@ the runtime's `Clip`s at load (30 fps; loops sample `i / frames`, one-shots get 
 | yes / no | no / yes | 2.5 | listening, arguing |
 | phone, lantern | yes | 2.93, 2.5 | a call, the phone at the ear (the palm over the ear, the fingers up the side of the head); reading (an open book across both palms at the chest) |
 | phoneText | yes | 3.0 | texting and scrolling (`ACTIONS.phoneScreen`, content `phone.actions[].anim`): the phone held in both hands before the chest, the head bowed over it, the thumbs tapping and swiping; the upper body of it seated |
-| compliment, deepTalk, flirt, sweetTalk, argue, insult, apologize, joke, introduce, askPartner, breakUp, prank | yes | 3, 4, 3.2, 3.4, 2.2, 2.4, 3.4, 2.8, 3, 3.2, 3, 2.6 | the socials' own gestures on a speaker's turn (`GESTURES`, `clips/social.rs`): an open hand offered and two claps; the fingertips together, then the chin on the hand; a hand in the hair, the other on the hip; the hands clasped at the heart, a reach to the other's arm; palms up, then a chopping hand; a dismissive flick; a hand on the heart, then open palms; the story told with the hands, then the arms thrown wide; a hand to the chest, then held out to shake; hands clasped low, then held out; a hand to the brow, then both sweeping apart; a creep, "boo!" with clawed hands, a laugh |
+| compliment, deepTalk, flirt, sweetTalk, argue, insult, apologize, joke, introduce, askPartner, breakUp, prank | yes | 3, 4, 3.2, 3.4, 2.2, 2.4, 3.4, 2.8, 3, 3.2, 3, 2.6 | the socials' own gestures on a speaker's turn (`GESTURES` in `char_socials.rs`, the clips in `clips/social.rs`): an open hand offered and two claps; the fingertips together, then the chin on the hand; a hand in the hair, the other on the hip; the hands clasped at the heart, a reach to the other's arm; palms up, then a chopping hand; a dismissive flick; a hand on the heart, then open palms; the story told with the hands, then the arms thrown wide; a hand to the chest, then held out to shake; hands clasped low, then held out; a hand to the brow, then both sweeping apart; a creep, "boo!" with clawed hands, a laugh |
 | laugh, shrug, rebuffed, refuse | yes | 2, 2.4, 2.6, 2.4 | how a social is taken (`GESTURES`, `REFUSED`): laughing at a joke that landed (the head back, a hand on the belly, bent over once); a teller's shrug at a joke that fell flat; turned down (the shoulders dropped, the head bowed aside, a hand to the neck); turning down a hug or a kiss (leaning away, the head turned aside, a hand up, palm out, a step back) |
 | rail | yes | 2.5 | leaning on a rail (the older layouts' telescope, `USE`) |
 | eyepiece181, 163, 147, 129, 112 | yes | 6 | bent down to the telescope's eyepiece (the tube aimed up: the eye at 0.765 m, 0.3 m out), the right hand on the tube, the left on the knee, a look up at the sky each loop; a size per height (cm, `STEP_IN`, for `look`) |
@@ -935,10 +935,10 @@ rider, the seesaw), which they settle onto as before rather than walk through.
 | What | Files |
 |---|---|
 | the contract | `rig.rs`, `head.rs` (the head interface), `contract.rs`, `write.rs`, `build.rs`, `check.rs`, `crates/tools/src/clipcheck.rs`, `clips/dsl.rs`, this page |
-| body and clothes | `body.rs`, `cage.rs`, `subdiv.rs`, `clothes.rs`, `garments.rs`, `meshops.rs` |
-| face and hair | `face.rs`, `hair.rs`, `prims.rs`; the eye, hair and brow branches of `crates/client/render/src/wgsl/resident.wgsl`; `characters/face.rs` |
-| a face per resident | `identity.rs` (the channels as differences, the mask), the amounts in `head.rs` and `face.rs`; `characters/identity.rs` (the row's identity texels, the eyes), `crates/client/base/src/household_types.rs` (`Appearance.face`, `FACE_GROUPS`), `crates/client/worldgen/src/household.rs` (`random_look`) |
-| hair and hems that move | `crates/client/scene/src/char_sway.rs` (the springs), `residents/rows.rs` `write_sway`, `skin.wgsl` `SWAY_HEM`, `hair.rs` `Comp::sway` |
+| body and clothes | `body/`, `cage.rs`, `subdiv.rs`, `clothes/`, `garments.rs`, `meshops.rs` |
+| face and hair | `face/`, `hair/`, `prims.rs`; the eye, hair and brow branches of `crates/client/render/src/wgsl/resident.wgsl`; `characters/face.rs` |
+| a face per resident | `identity.rs` (the channels as differences, the mask), the amounts in `head.rs` and `face/`; `characters/identity.rs` (the row's identity texels, the eyes), `crates/client/base/src/household_types.rs` (`Appearance.face`, `FACE_GROUPS`), `crates/client/worldgen/src/household.rs` (`random_look`) |
+| hair and hems that move | `crates/client/scene/src/char_sway.rs` (the springs), `residents/rows.rs` `write_sway`, `skin.wgsl` `SWAY_HEM`, `hair/` `Comp::sway` |
 | clips | `characters/clips/*` (with `clips/ik.rs`) |
 | setting off and stopping | `characters/stride.rs` (the gait's first phase, the legs' own fade, the feet's steps and pins), `residents/choose.rs` (`start`, `fade_into`, `hold_fade`, the gait going on by the way gone); measured by `crates/tools/src/transitions.rs` |
 | the runtime | `crates/client/scene/src/characters/residents.rs` and `residents/` (activities, seats, beds, carrying, faces; its tables in `actions.rs`, `seats.rs`, `expressions.rs`, `parts.rs`, and `char_socials.rs`; drawn through `view.rs` by `crates/client/render/src/residents.rs`), `characters/{data,pose,outfit,blanket}.rs`, `crates/client/render/src/wgsl/resident.wgsl` and `skin.wgsl` (the skinning and the shading); the creator in `crates/client/ui/src/screens/setup/create.rs` and `crates/client/render/src/preview` |

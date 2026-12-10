@@ -226,9 +226,9 @@ pub fn chefs_island() -> Vec<Obj> {
             round = 1
         );
         // on the top: the hob with a stock pot on its right ring, two tasting plates. The left ring is the cook's
-        // (`burner_on` glows under their pan, `STATION_SPOTS`: the copper pan modelled there showed through it), and
+        // (`burner_on` glows under their pan, `station_spots`: the copper pan modelled there showed through it), and
         // both ends are left free, one for each of two cooks side by side: their board or bowl at the end, what they
-        // set down between it and the hob (`SET_DOWN_SPOTS`; a board of vegetables modelled on the right end was in
+        // set down between it and the hob (`set_down_spots`; a board of vegetables modelled on the right end was in
         // the way)
         fextrude!(
             f,

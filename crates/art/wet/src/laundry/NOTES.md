@@ -9,7 +9,7 @@ laundry (content `items`, shown in the hands by `brings` and `holds`): the baske
 (`item.washingPiece`). Built 2026-10-14; they sat in Validate › Laundry
 until checked in play.
 
-Each is built where the game places it (game axes; settled with `centre: false` and `centre` on its
+Each is built where the game places it (game axes; settled with `settle!(centre = false)` and `centre` on its
 `Model`): the machines, the ladder and the basket against the wall, the mat flat and centred. The washer, the
 dryer and the towel ladder were built 3 cm into the wall, as the old parts; they and the old parts stand
 on the wall face now (`GameFrame::new(0.03)`, 2026-10-14). The machines keep 4 draw calls (cabinet, door ring,
@@ -25,7 +25,7 @@ round the porthole. Two moving parts:
 - **The drum's face** (`drum`): a dark disc with three paddles and the washing, just behind the window, its
   origin on the axis. `drum_spin` turns it once in 1.2 s (`spin`); on the washer only.
 
-`motions` (2026-10-21, review A-bathroom-03): the washer `{"uses": {"laundry": ["door_open", {"clip": "drum_spin",
+`motions` (2026-10-21): the washer `{"uses": {"laundry": ["door_open", {"clip": "drum_spin",
 "delay": 3.5, "every": 1.1}]}, "hold": 2.5}`: the drum turns once the door has shut (3.5 s in), round after round
 (`every` a hair under the turn, so there's no pause) till the wash ends; it turned behind the open door before. The
 dryer `{"uses": {"laundry": "door_open"}, "hold": 2.5}`: "Fold the laundry" opens it to take the washing out, and
@@ -37,7 +37,7 @@ dryer's basket of dry washing) is plain satin, so it costs no draw call.
 the drum. `check-glb` warns of it. An opaque window would save one, but then the drum couldn't be seen
 turning.
 
-## Running on their own (0.5.0, I-bathroom-07)
+## Running on their own (0.5.0)
 
 The machines run on their own once loaded (content `runs`). Their motions now: `{"uses": {"laundry": "door_open",
 "unload": "door_open"}, "hold": 2.5, "running": "drum_spin"}`: loading and taking the washing out open the door,
@@ -59,7 +59,7 @@ The carried things, each one draw, base where it rests on the palms (`hold: both
 
 - **Towel rail** (wall): two chrome bars on posts and wall plates, a bath towel over the top bar and a hand
   towel over the lower one. It hangs at its real height (bars at 0.95 and 1.2 m), its back on the wall face:
-  settled with `centre: false, floor: false` and `on_wall()` on its `Model`. `check-glb` warns that it floats
+  settled with `settle!(centre = false, floor = false)` and `.on_wall()` on its `Model`. `check-glb` warns that it floats
   (right for a wall thing) and that it's 2 cm shallower than its old part.
 - **Towel ladder**: two birch rails leaning 10.66° back to the wall, five rungs, a towel over three of them.
 - **Laundry basket**: a wicker tub (`fabric`) with a rim, woven bands and side handles, clean washing on top.
@@ -102,7 +102,7 @@ Four more in `cleaning.rs`, each with one part a resident takes, its origin wher
 `held`, grip `pole`: the top in the hands, the foot on the floor ahead) and used where the floor is dirty, not where
 they stand (content `cleans`, sim-core `sweep.rs`): the part is gone from its place while it's out. The iron stays the
 board's and the hand holds the held family's `tool.iron` (`characters::actions`' `PROPS`): the resident steps up to the board
-(`STAND_BACK` -0.3) and irons with the stirring clip, the iron on the board's top. The vacuum cleaner and the mop are
+(`stand_back` -0.3) and irons with the stirring clip, the iron on the board's top. The vacuum cleaner and the mop are
 used from the middle of the room they clean, facing into it; the broom at the dirtiest spot.
 
 | Model | Size (w × h × d) | Triangles | Draws | What it is | Colour parts |
@@ -118,7 +118,7 @@ All plain but the board's cover. `check-glb`: 0 failed.
 
 ```
 cargo art laundry            # the .glb files, the pack, check-glb
-cargo art laundry --preview  # previews/laundry/<id>.png, <id>@<clip>.png
+cargo art laundry --preview  # tools/art/previews/laundry/<id>.png, <id>@<clip>.png
 ```
 
 ## The soft forms pass (2026-11-13)

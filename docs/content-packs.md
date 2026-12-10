@@ -2,7 +2,7 @@
 
 A content pack adds objects, feelings (and other content) to the game without touching
 `base.json`. Packs are plain JSON, merged into the base content when the game loads; the
-simulation (Rust) and the web UI (TypeScript) merge them the same way.
+simulation and the client merge them with the same code (`crates/content-pack`).
 
 ```
 cargo run -q -p sim-core --example check_pack -- web/public/content/packs/<name>.json
@@ -48,7 +48,7 @@ Packs should normally only add `objects`, `feelings`, `tags`, `buyCategories` an
 
 **Older packs:** feelings had a different name in early versions of the game. Packs that
 still use the old key names (for the list, the interaction fields and the social and rule
-fields) load unchanged: the merger renames the keys first (`LEGACY_KEYS` in `pack.rs`). Use the `feeling` names in new packs.
+fields) load unchanged: the merger renames the keys first (`LEGACY_KEYS` in `crates/content-pack/src/lib.rs`). Use the `feeling` names in new packs.
 
 ### `traitPatches`
 
@@ -585,7 +585,7 @@ woken. They do the crib's care interactions for each of those needs under `tendB
 (default 0.6), and those woken go back to bed, with the `feeling` (optional); the same baby
 calls nobody again for `cooldownMinutes` (default 90). The base game wakes for hunger, bladder
 and hygiene.
-**The work taxi:** in an open-world town, someone off to work or school whose way out of town on foot takes longer than `taxi.minWalkMinutes` (default 10), with no seat in a car and no bike for a ride out of 90 minutes at most, rides a taxi when it gets them out sooner than the walk: colleagues (one career, one way out) whose work starts within `taxi.window` minutes (default 15) share one, `taxi.seats` (1 to 4, default 4) a taxi; it waits `taxi.waitMinutes` (default 2) at a rider's kerb (code: `crates/sim-core/src/taxi.rs`).
+**The work taxi:** in an open-world town, someone off to work or school whose way out of town on foot takes longer than `taxi.minWalkMinutes` (default 10), with no seat in a car and no bike for a ride out of 90 minutes at most, rides a taxi when it gets them out sooner than the walk: colleagues (one career, one way out) whose work starts within `taxi.window` minutes (default 15) share one, `taxi.seats` (1 to 4, default 4) a taxi; it waits `taxi.waitMinutes` (default 2) at a rider's kerb (code: `crates/sim-core/src/taxi/`).
 **Jobs:** `careerRules.market` turns on residents finding, quitting and losing jobs on their own.
 A promotion takes a full performance bar (100) and the next grade's skills. A shift worked fills
 the bar by `performancePerShift` (default 12) at the entry grade, for a resident who left for work
@@ -1020,8 +1020,8 @@ grades' rates). Running costs
 come as weekly **bills**, paid with the rent: `economy.rent.billsBase` ($25) plus `billsRate`
 (1.5%) of what the household's objects are worth (price plus upgrades) plus `perResident`
 ($150 per resident). A $2,000 luxury item adds about $30 a week. A working household saves
-roughly $100–2,000 a week; `crates/sim-core/tests/sim/balance.rs` checks this (and how fast
-careers go) for the base game, so run it after changing prices, pay or rent.
+roughly $100–2,000 a week; `crates/sim-core/tests/sim/career_pace.rs` checks how fast careers go
+for the base game, so run it after changing pay or the career rules.
 
 **Prices by category** (base game):
 
@@ -1138,7 +1138,7 @@ town may use what stands on a public place; residents walk there on their own wh
 the walk (food carts and machines when hungry, a bench, the playground). Town files are loaded
 strictly: one thing that doesn't fit (overlaps, faces off the lot, a wall in the way, a turn on
 something that doesn't turn) and the town doesn't load, so `cargo test -p sim-core --test
-public_places` loads every place on both sides of the street and checks that everything in it
+sim public_places::` loads every place on both sides of the street and checks that everything in it
 can be reached from the street.
 
 ## What content is refused
@@ -1146,7 +1146,7 @@ can be reached from the street.
 The simulation refuses content that would break the game when it loads, with the
 id and the rule in the message, for example `lazy: walkSpeed 0 must be above 0`. The checks run
 on the merged content, so they don't name a file; only errors while merging the files do
-(`crates/sim-core/src/content.rs`; one test case per
+(`crates/sim-core/src/content/`; one test case per
 rule in `refuses_content_that_would_break_the_game`). Unknown keys are still ignored, because UI-only
 keys share these objects. The rules:
 

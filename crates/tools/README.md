@@ -2,13 +2,14 @@
 
 One binary each, under `src/bin/`, run through the cargo aliases in
 [`.cargo/config.toml`](../../.cargo/config.toml). None of them is shipped: the game is `crates/sim-core`
-and the client (`crates/client/*`), and these build, fetch, check and release what surrounds it. `tools/` keeps only what needs Playwright or a
-browser's own runtime (see [What is still not Rust](#what-is-still-not-rust)).
+and the client (`crates/client/*`), and these build, fetch, check and release what surrounds it. `tools/` keeps only the scripts that are not Rust
+(see [What is still not Rust](#what-is-still-not-rust)) and the checks' baselines.
 
 Two crates: `ll-tools` (here), whose tools run the simulation's or the client's own code, and `ll-dev`
 ([`crates/dev`](../dev)), the light ones that build on neither (`cargo serve`, `site`, `client-loader`, `assets`,
 `pins`, `release-version`, `licenses`, `fetch-voice`, `fetch-llm`), so an edit to the simulation or the client
-builds none of them again. Every tool's `src/<name>.rs` (here or in `crates/dev`) opens with what it does and its
+builds none of them again. The browser benches are a third, `ll-bench` ([`crates/bench`](../bench), `cargo webbench`,
+[tools/bench/README.md](../../tools/bench/README.md)). Every tool's `src/<name>.rs` (here or in `crates/dev`) opens with what it does and its
 arguments; this page is the map of both.
 
 | Alias | Does |
@@ -25,6 +26,7 @@ arguments; this page is the map of both.
 | `cargo built-dump <dir>` | The built world's samples: houses near, as neighbours, far and as the town view's box, the lots' buildings closed, a street, fences and cars, made by `client-scene`'s mesh builders and written as a `.glb` each with `built.json`, for `cargo check-glb --built <dir>`. |
 | `cargo fetch-voice` | The voice model and the pronunciation dictionary into `web/public/voice/`. |
 | `cargo fetch-llm` | The language model into `web/public/llm/`, repacked smaller without changing what it computes (`llmslim.rs`). |
+| `cargo ml-pack` | The model files the client's own runtime reads (`crates/client/ml`): `llm`, `tts` and `tokenizer` packs from what the fetchers wrote; `list` prints a model's nodes and weights. |
 | `cargo review` | The authenticity review's first pass over every buyable object: `sizes`, `uses`; and `colours`, every model's colours against what real surfaces reflect (2 % to 80 % of the light, a metal at least 45 %; glass left out): a report of those outside; `edges`, `texels`, reports over every model. |
 | `cargo tex` | The texture scripts: `clouds`, `synth` (every surface map, generated in code), `materials`, `leafcards` (the trees' leaf-card atlas, drawn on `artkit`). |
 | `cargo pins` | Accepted parts of the game held by their SHA-256 (`tools/pins/pins.json`: a file, a marked region or an `export const`), so work on something else can't change them by the way. `--list`, `--update`, `--add`. |
@@ -45,19 +47,18 @@ How to make a release is in the [README](../../README.md#versions-and-releasing)
 CHANGELOG section (its date set by hand), `git push origin main`, the dry run (watched by its run id),
 the tag, the live checks of the large files, and `gh release create … --verify-tag`. The workflow is
 `.github/workflows/pages.yml`. If a release goes wrong, fix forward or redeploy the last good build;
-which builds open which saves is in the README's "If a release goes wrong" (0.6.0 and 0.7.0 share
-save format 35, 0.5.x can't open it).
+which builds open which saves is in the README's "If a release goes wrong".
 
 What each release tool does, in more words than the table above:
 
 - **`cargo release-version`** — one version for the whole game: `web/package.json` (shown in the menu
-  and Credits), the Rust workspace in `Cargo.toml`, and the five workspace crates' entries in
+  and Credits), the Rust workspace in `Cargo.toml`, and the workspace crates' entries in
   `Cargo.lock`. It prints it and fails if they differ (CI runs this; with `--locked` everywhere, a
   stale lock would fail the build anyway). `cargo release-version 0.3.0` sets all of them.
 - **`cargo licenses`** — the site's `THIRD-PARTY-LICENSES.txt` (`cargo site`): the Rust crates in the
   client's six wasm modules (`cargo metadata --locked --offline`),
   the Inter font (shipped as a file, its licence beside it), the texts kept in [`crates/dev/texts/`](../dev/texts/)
-  (TalkingHead's, whose expressions are adapted in code) and the licences of the voice model, the dictionary and the language model,
+  (TalkingHead's, whose expressions are adapted in code, and the repositories' licences of crates that ship none) and the licences of the voice model, the dictionary and the language model,
   each text once. The build fails if a licence text is missing; its test checks the kept texts.
 
 Numbers to know:
@@ -79,7 +80,7 @@ Numbers to know:
   model 248 MB; the largest file the language model's weights, 255,530,880 bytes). CI fails over
   900 MB, below Pages' limit of 1 GB.
 - The live checks after a release: `llm/lfm2.5-350m/model_q4.onnx_dataz` is 195,523,654 bytes and
-  `voice/supertonic-3/vector_estimator.onnxz` 55,258,368 bytes. (Both are gzipped by Rust's
+  `voice/supertonic-3/vector_estimator.onnxz` 63,712,058 bytes. (Both are gzipped by Rust's
   `flate2`, the same on every platform.)
 
 ## What is still not Rust

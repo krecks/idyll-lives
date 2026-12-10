@@ -71,11 +71,11 @@ The generator's `.rs` files are in `crates/tools/src/characters/`.
 
 Build the client with its dev pages (`cargo client-loader --dev`), run `cargo serve`, then open:
 
-- `/rs/?dev=characters`: a grid of residents to check bodies, faces, hair, clothes and skins.
+- `/?dev=characters`: a grid of residents to check bodies, faces, hair, clothes and skins.
   `?stage=all`, `?hair=all`, `?tops=all`, `?skins=all`, `?builds=all`, `?face=moods`,
   `?faces=all&closeup=1` (every identity channel at its two ends, and random faces),
   `?clip=walk&t=0.4`, `?view=side|back`, `?closeup=1`, `?family=female`.
-- `/rs/?dev=poses`: residents doing things at real furniture (gardening, beds, seats, eating, desks,
+- `/?dev=poses`: residents doing things at real furniture (gardening, beds, seats, eating, desks,
   instruments, cooking, carrying, exercise, conversations). `?only=sleep,chop`,
   `?clip=walk` (everyone plays it), `?clip=sitDown&strip=8` (a filmstrip on a man, a woman and a
   child), `?focus=3`.

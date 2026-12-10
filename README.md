@@ -56,6 +56,7 @@ rustup toolchain install       # in the repo: the pinned toolchain, as CI does
 cargo install wasm-bindgen-cli --version 0.2.130
 cargo fetch-voice && cargo fetch-llm   # the voice and language models (not in git)
 cargo client-loader --dev     # the client's wasm into web/.rs (--dev: no fat LTO, no wasm-opt; drop it for release)
+cargo assets                  # the compressed copies of the models and textures (again after new art; without them maps draw white)
 cargo serve                   # http://localhost:5173/, with the isolation headers and the /__debug endpoints
 ```
 
@@ -101,16 +102,16 @@ From the repo root: `cargo fmt --all` (CI checks the code is formatted) and `car
 | `?quality=low\|medium\|high` | Overrides the graphics preset for this page |
 | `?bench=village` | Bench builds only (`cargo client-loader --bench`, `cargo site --bench`): the rendering benchmark, with `&quality=`, `&hour=`, `&cam=orbit\|wide\|build\|dusk\|mirror\|mirror-still`, `&res=`, `&cap=`, `&diag=` and more (`crates/client/logic/src/bench_flags.rs`) |
 | `?diag=…` | A comma list. `noshadows`, `noaa`, `nonature`, `nolamps`, `nomirrors`, `noglass`, `nonight` leave a feature out to measure what it costs; `freeze` stops time for screenshots; `albedo` and `normals` draw every lit surface as its base colour or world normal; `nosims` leaves the residents out; `linear` draws the light without tone mapping, exposure or grading; `shaders` logs every shader and pipeline compiled, with its material and phase |
-| `?debug` | Dev and bench builds only (`cargo client-loader --dev`): console helpers `__controls`, `__world()`, `__sims()` (residents live: where, pose, what they use, needs), `__cars()` (the cars and work taxis as the newest snapshot shows them: where, which way, `kind` 0 a household's, 1 a taxi), `__lights()` (the traffic lights' heads), `__send(command)`, `__addFunds(n)`, `__camera(pose)`, `__showPlot(i)`, `__characters`, `__renderer` (its debug hooks), and `__crash('panic'\|'throw'\|'hang'\|'render')` to see how the game copes with a failure |
+| (any page) | Bench builds only (`cargo client-loader --bench`): console helpers `__controls`, `__world()`, `__sims()` (residents live: where, pose, what they use, needs), `__cars()` (the cars and work taxis as the newest snapshot shows them: where, which way, `kind` 0 a household's, 1 a taxi), `__lights()` (the traffic lights' heads), `__send(command)`, `__addFunds(n)`, `__camera(pose)`, `__showPlot(i)`, `__renderer` (its debug hooks), and `__crash('panic'\|'throw'\|'hang'\|'render')` to see how the game copes with a failure |
 | `?seed=42` | The random seed of a new game |
 | `?code=river-mhs-k2x9q` | The world code New game's step 1 opens with (a bare number: the land's seed) |
 | `?look=soft\|classic` | Draws in that shading whatever the setting says |
 | `?snapshot=0` | Turns off held frames: the menus' town, standing still, is otherwise drawn once and shown again until something in it changes |
 | `?shadowrate=<Hz>` | How many times a second the sun's shadow map may be drawn again for the residents' poses (the preset's `shadowRate`; 0: on every change) |
 | `?lightmix=sun,sky,env` | Bench builds only: scales the look's sun, sky fill and environment light (1 each), to compare one at a time |
-| `?state=<name>`, `?debugReport=<name>` | `cargo serve` only: starts in a game state written by the simulation's tests (`DUMP_STATES=1 cargo test`), or in a saved debug report |
+| `?lot=1&state=<name>`, `?debugReport=<name>` | `cargo serve` only: starts in a game state written by the simulation's tests (`DUMP_STATES=1 cargo test`), or in a saved debug report |
 
-Dev builds also have pages of their own: `/?gallery=1` (every model) and `/?dev=characters|clips|poses|previews` (the residents, their animations, portraits and catalog pictures); the main menu's Inspect models opens one model at a time with the glTF gate's report. Their flags are in [tools/bench/README.md](tools/bench/README.md).
+The client also has pages of its own: `/?gallery=1` (every model) and, in a dev build, `/?dev=characters|clips|poses|previews` (the residents, their animations, portraits and catalog pictures). Their flags are in [tools/bench/README.md](tools/bench/README.md).
 
 ## Architecture
 

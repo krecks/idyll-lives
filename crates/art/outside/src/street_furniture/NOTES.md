@@ -57,7 +57,7 @@ shared colours plus its own body), which names its materials in the pack's `mate
 
 Every model has a `<id>.far.glb` for the town overview (the menus' town). The lamp, the bench, the bin, the shelter,
 the post box, the notice board and the phone box use `.far_ratio(0.25)`: the model at rest, joined and decimated to a quarter.
-The drinking fountain, the town fountain and the statue use `_far(build)`: the same, but the vertices that sit on one
+The drinking fountain, the town fountain and the statue use `far_keeping_feet` (`common.rs`): the same, but the vertices that sit on one
 another are merged first (turned parts meet on their axis in many vertices, and the fountains' pillars and copings
 decimated unmerged tore into spikes), the vertices below 0.1 m (the feet) and on the model's outermost faces are left
 out of the decimation. They sit on the floor at the full model's size.
@@ -141,7 +141,7 @@ Khronos validator: 0 errors, 0 warnings on all twenty files (each model and its 
 ## The traffic light (`model.trafficLight`)
 
 Built 2026-11-05. Not buyable and in no content (`.code()`): the renderer stands one at each signal head
-the sim has (the snapshot's `light` rows, sim-core `traffic.rs`: one per arm of each lit junction). Its origin is the
+the sim has (the snapshot's `light` rows, sim-core `traffic/signals.rs`: one per arm of each lit junction). Its origin is the
 pole's axis, where the snapshot stands it, so it isn't centred (`settle!(centre = false)`, `.centre(0.0, 0.15)`: the
 head reaches forward); its head faces +z, towards the traffic coming in.
 
@@ -151,7 +151,7 @@ head reaches forward); its head faces +z, towards the traffic coming in.
   white rim behind it; three lenses (red 2.81 m up, amber 2.52, green 2.23), each in a bezel under a hood open below.
 - The lenses are each a material of their own, dark glass (`lens_red`, `lens_amber`, `lens_green`, gloss) with the
   colour it glows (`glow`). All plain, so the model is one draw. The renderer builds the glows a mesh per material
-  (`BuildOptions.glowApart`) and draws each colour's as one instanced draw of the heads showing it: only the lamp
+  (`crates/client/render/src/signal_draw.rs`) and draws each colour's as one instanced draw of the heads showing it: only the lamp
   the snapshot shows is lit, by day as at night (brighter as the lamps come up). The rest stay dark glass.
 - Far version: its own build at low detail (`.far_low()`): fewer segments, no flutes, flat hoods.
 
@@ -172,7 +172,7 @@ motorway (`roads::motorway::sign_spots`: before an exit, in its gore, where a ra
 
 ```
 cargo art street_furniture            # the ten .glb and .far.glb, the pack, check-glb
-cargo art street_furniture --preview  # previews/street_furniture/<id>.png, <id>@<clip>.png, <id>.far.png
+cargo art street_furniture --preview  # tools/art/previews/street_furniture/<id>.png, <id>@<clip>.png, <id>.far.png
 ```
 
 ## Edges at the play camera (2026-11-25)

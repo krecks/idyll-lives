@@ -349,7 +349,7 @@ pub fn pizza_oven() -> Vec<Obj> {
             out = 0.025
         );
         // on it: a ball of dough on a floured board, a bowl of sauce, oil, a pot of basil; its front right left free, for
-        // what a cook sets down while grilling in the oven (`SET_DOWN_SPOTS`)
+        // what a cook sets down while grilling in the oven (`set_down_spots`)
         let dough = fsphere!(
             f,
             "dough_ball",

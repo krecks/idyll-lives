@@ -83,7 +83,7 @@ hardware where that is all of the still body's plain group; a pack entry's `draw
 target, a far version over half the full model's triangles, a texture of its own, and the functional heights against
 the content (`docs/design/objects.md`: a mattress lain on `across` is probed `fwd` along it at the slots' depth, as
 `characters/residents/choose.rs` (`bed_fwd`) lays the sleeper; a place stood at, `pose: "stand"`, is no seat or mattress). Read each one.
-A loop that ends a part moved at an even speed (G.scroll: a belt's slats) passes if over half of the part lands
+A loop that ends a part moved at an even speed (`motion::scroll`: a belt's slats) passes if over half of the part lands
 where some of it was (one slat on: all but the end slats), and fails if not (a jump).
 
 ## The built world
@@ -128,7 +128,7 @@ draws it (the game's z mirrored). `--update-baseline` lowers the sections; `--se
 none of. A new sample, or a change to a generator, that brings findings fails until they are fixed, or until its
 section is taken out and seeded again with the reason in the commit.
 
-Texture flow: `cargo tex synth` writes the 31 texture sets into `web/public/assets/textures/` and the sidewalk into
+Texture flow: `cargo tex synth` writes the 34 texture sets into `web/public/assets/textures/` and the sidewalk into
 `web/public/assets/street/sidewalk/` (fixed filenames and resolutions, so the manifest's material bindings stay the
 same). `cargo tex leafcards` draws the trees' leaf-card atlas; `cargo tex materials` writes the PBR material entries; `cargo tex clouds` regenerates the sky's cloud layer.
 All four are deterministic: the same source makes the same output. The tools' tests hold the committed sets, under the
@@ -138,7 +138,7 @@ metalness, normals, ambient occlusion and texels a metre, with the breaks known 
 `docs/review/reference.json`).
 
 To look at the models without starting a game, serve the client (`cargo client-loader`, `cargo serve`) and open
-`/rs/?gallery=1`: it draws models in a grid with the game's loader, finishes and plant shader (`?filter=garden`,
+`/?gallery=1`: it draws models in a grid with the game's loader, finishes and plant shader (`?filter=garden`,
 `?keys=model.tree,model.pine`, `?cols=`, `?gap=`, `?ground=0`; the camera by `?alpha=`, `?beta=`, `?radius=`,
 `?target=`; the flags are read in `crates/client/app/src/main_loop/lot_view.rs`, `Gallery::of`). The gate's report on
 one model is `cargo check-glb <key>`.

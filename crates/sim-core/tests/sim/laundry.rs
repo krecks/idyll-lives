@@ -1,4 +1,4 @@
-//! The laundry as it is done (I-bathroom-07): machines that run on their own (content `runs`,
+//! The laundry as it is done: machines that run on their own (content `runs`,
 //! `machines.rs`). The washing is put in the washer (a few minutes), which washes it with nobody
 //! there; once it's done someone takes it out and carries it on in the basket to the dryer (or the
 //! line), which dries it the same way; the dry washing is taken out and folded at the basket, a

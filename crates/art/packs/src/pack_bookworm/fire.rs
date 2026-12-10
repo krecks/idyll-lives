@@ -18,7 +18,7 @@ use artkit::{
 
 // --- the fireside reading lounge (2x2): two wing chairs before an open fire grate under a hood ----------------
 const STOVE: (f64, f64) = (0.0, 0.62); // the grate's middle (x, depth)
-const HOOD_Y: f64 = 0.6; // the hood's rim, right over the flames (they reach 0.47); 2026-10-21: 1.0, over the air (M-packs-10)
+const HOOD_Y: f64 = 0.6; // the hood's rim, right over the flames (they reach 0.47); 2026-10-21: 1.0, over the air
 
 /// A wing chair centred on (x, z), facing the front: a stuffed seat cushion (top 0.45) on a sprung base, a
 /// tall buttoned back, wings curving forward from it, arms rolled outward, short cabriole legs.

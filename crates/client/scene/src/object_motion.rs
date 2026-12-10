@@ -1195,7 +1195,7 @@ impl<H: MotionHooks> ObjectMotion<H> {
     }
 }
 
-/// How the dev pages play a model's clips the way the game does (`/clips.html`, `/inspect.html`): which kind each
+/// How the dev pages play a model's clips the way the game does (`?dev=clips`): which kind each
 /// clip is by the model entry's `motions`, how long its turn takes, and where it is at a time into the bench.
 ///
 /// - a use's clip (`uses`, `open`, `night`, and clips nothing plays): at rest (and its `delay`), opening, held open,

@@ -4,8 +4,8 @@ The family builds the kitchen models into `web/public/assets/models/kitchen/` an
 `packs/kitchen/manifest.json`: the **fridge** (`model.fridge`, `fridge.glb`), the six **K1 fridges**
 (`fridgeMini`, `fridgeBuiltIn`, `fridgeFrenchDoor`, `fridgeRetro`, `fridgeMiniRetro`, `wineFridge`) and the two **sinks**
 (`model.farmhouseSink`, `farmhouseSink.glb`; `model.counterSinkDouble`, `counterSinkDouble.glb`). The fridge was
-first made as an evaluation on 2026-10-13; on 2026-10-14 the flat build and the doors build (then a Blender script of its own,
-`fridge.doors.glb`) became this one build, and the two sinks and the five K1 fridges were added.
+first made as an evaluation on 2026-10-13; on 2026-10-14 the flat build and the doors build (then a build of its own)
+became this one build, and the two sinks and the five K1 fridges were added.
 
 ## The fridge
 
@@ -62,7 +62,7 @@ The two kitchen sinks share the fridge's `GameFrame` style and the family's pale
 to 0.001 along its axis), and a `water_on` clip grows it to 1 over 0.4 s. `motions` plays `water_on` for the
 `wash` animation tag, with no `hold`, so the water runs for the whole use and retracts afterwards (the `wash`
 tag covers both the `wash` and `washUp` interactions). The double sink has a stream for each bowl, each its own clip
-(`water_on_0`, `water_on_1`) played for the resident in that slot (`slot`; 2026-10-21, review A-kitchen-03: one
+(`water_on_0`, `water_on_1`) played for the resident in that slot (`slot`; 2026-10-21: one
 washer ran both taps).
 
 Detail pass (2026-10-22): each bowl is one lofted piece (`bowl`: a flat rim round a rounded opening, the walls running
@@ -125,7 +125,7 @@ The built-in's freezer door and the French-door freezer drawer play `freezer_ope
 cream"; `model.fridge`'s freezer door does the same (`fridge_uses`, by the interaction `frozenTreat`; the
 rebuild of 2026-10-21 had lost it, as the family's build never named it: back the same day).
 
-Fixed 2026-10-21 (M-kitchen-06): the wine fridge's door is a dark frame round a pane of smoked `glass` (it was
+Fixed 2026-10-21: the wine fridge's door is a dark frame round a pane of smoked `glass` (it was
 a solid slab with the glass in front of it, so it drew black), and what slides out is its top shelf of bottles
 behind the door, not the drawer stack's top front beside it; the French-door fridge's sides, top and bottom come
 forward 5 cm to the doors' backs, so a shut door sits flush on the cabinet instead of standing off it.
@@ -137,7 +137,7 @@ Fridges until checked in play.
 
 ```
 cargo art kitchen            # fridge.glb, the pack, check-glb
-cargo art kitchen --preview  # previews/kitchen/fridge.png, fridge@<clip>.png
+cargo art kitchen --preview  # tools/art/previews/kitchen/fridge.png, fridge@<clip>.png
 ```
 
 ## Where it stands (review, 2026-10-14)

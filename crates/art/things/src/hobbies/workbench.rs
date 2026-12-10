@@ -1,7 +1,7 @@
 //! H3: the workbench: a thick butcher-block top on an open frame of square posts, rails and a slatted shelf below, the
 //! back posts carrying a steel tool board on the wall with its tools hung up; a toolbox, a drill and a tin on the top,
-//! and a bench vice holding a plank on edge. The top is at 0.90 m, a standing height (workbenches are 0.85–0.95; review
-//! M-hobbies-01: it was a steel desk at 0.78). The vice's front jaw, its screw and handle are a part of their own and
+//! and a bench vice holding a plank on edge. The top is at 0.90 m, a standing height (workbenches are 0.85–0.95;
+//! it was a steel desk at 0.78). The vice's front jaw, its screw and handle are a part of their own and
 //! slide shut on the plank while a resident tinkers (`vice`).
 
 use super::M;

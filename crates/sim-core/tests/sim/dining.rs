@@ -183,7 +183,7 @@ fn dining_needs_a_table() {
 }
 
 /// A dining set has its chairs built in: a chair bought facing it stands behind them, a metre
-/// from the top, so it isn't pulled up to the set (I-office-01).
+/// from the top, so it isn't pulled up to the set.
 #[test]
 fn a_chair_is_no_seat_at_a_dining_set_with_its_own_chairs() {
     let mut w = world();

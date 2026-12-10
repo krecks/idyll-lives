@@ -11,7 +11,7 @@ Each is built where the game places it (`F`, game axes):
 - **The hanging plant** hangs from the ceiling (2.8 m), centred, `.on_wall()`.
 - **The fireplace** has a raised hearth bench (0.42 m, `HEARTH`) with the firebox above it: residents warming up
   sit on the bench's front edge, the fire behind them (content `seat`: height 0.42, forward 0.36; the fire's
-  `light.height` 0.7). Since 2026-10-21 (review I-decor-01) the bench runs out to `HEARTH_FRONT` 0.45, 0.46 m in
+  `light.height` 0.7). Since 2026-10-21 the bench runs out to `HEARTH_FRONT` 0.45, 0.46 m in
   front of the firebox's opening (a real raised hearth's 0.4–0.5 m), so the sitter's back is 0.1 m clear of the
   opening; it ran 0.14 m out and she sat in the opening, her back in the flames. The model is 0.88 m deep, `centre`
   (0, 0.01).
@@ -24,14 +24,14 @@ Each is built where the game places it (`F`, game axes):
   a five-petalled flower; `sprig`), not V-shaped pairs that read as crosses; the cat sits on its rump with a thigh
   bulging at either side and its hind feet tucked forward, not on one ball; the coat on the stand hangs by its
   collar, flaring a little to the hem, its sleeves at its sides (`coat`), not a capsule.
-- **The curtains** (2026-10-21, review M-decor-02): a window's opening is its edges less 0.12 m at each end (0.76 m over
+- **The curtains** (2026-10-21): a window's opening is its edges less 0.12 m at each end (0.76 m over
   one edge, 1.76 m over two), so each pair's rail is the opening plus its two gathered panels: 1.22 m for `curtains`,
   2.38 m for `curtainsWide` (new: window length over two edges) and `curtainsLong`. Open, the panels stack on the wall
   beside the glass, not over it; the rails run 0.1–0.2 m past the footprint, as real rails run past the frame
   (each `Model` `accept`s the gate's `footprint` check with that reason, `CURTAINS_ACCEPT`: they reach over what
   hangs next to them). The window-length pairs hang to 0.85 m, just under
   the sill (0.9), where they stopped 10 cm above it and left a strip of glass bare when drawn.
-- **The bronze horse** (2026-10-21, review M-decor-01): `bronze` is a golden cast bronze (`#A47B45`, metal) that
+- **The bronze horse** (2026-10-21): `bronze` is a golden cast bronze (`#A47B45`, metal) that
   catches the light on its edges, its mane and tail a dark green patina (`bronze_dark`); it was a dark brown that
   read as wood beside its oak plinth.
 
@@ -89,15 +89,14 @@ small from the game camera, on a wall thing most houses have several of. Revisit
 | `curtains`, `curtainsWide`, `curtainsLong` | `close` | night (held while the sim has them drawn: sim-core `curtains.rs`) | the two pleated panels, gathered open at the sides (their nodes scaled in x, about the rail end), let out to their built width until they meet (`grow` in x) |
 
 The grandfather clock takes **5 draw calls**, the one model whose entry says so (`.draws(5)`): its body, all plain (1),
-the two hands, the pendulum and the trunk door. Since 2026-10-21 (review A-decor-01) its walnut is a polished satin,
+the two hands, the pendulum and the trunk door. Since 2026-10-21 its walnut is a polished satin,
 not the textured wood, which gave the draw back for the pendulum: a brass rod and bob, its origin on its top under the
 hood, that swings ±4° a beat each 0.8 s, all the time near the camera (`pendulum`, `idle`, `rock`; at rest on Low),
-seen through the trunk door's window. The trunk door was left shut on 2026-10-26 (review §9.2, A-decor-01) for the
+seen through the trunk door's window. The trunk door was left shut on 2026-10-26 (review §9.2) for the
 fifth draw, with no use to open it; on 2026-10-31 it opens while the clock is wound (`wind`, `door_open`), the weights
 behind it, and the pack entry's `draws` allows this one model the fifth (`cargo check-glb`; every other model keeps
 the four). The door is a part of its own, its origin on its left edge: the hands are each held by the game's time and
 the pendulum swings on its own, so none of them can carry it. The curtains'
-tabs are their own fabric, so the moving panels cost one draw call each.
 tabs are their own fabric, so the moving panels cost one draw call each.
 
 | Model | Size (w × h × d) | Triangles | Draws | Colour parts |
@@ -132,7 +131,7 @@ tabs are their own fabric, so the moving panels cost one draw call each.
 
 ```
 cargo art decor            # the 23 .glb, the pack, check-glb
-cargo art decor --preview  # previews/decor/<id>.png, <id>@<clip>.png
+cargo art decor --preview  # tools/art/previews/decor/<id>.png, <id>@<clip>.png
 cargo art decor --check    # rebuilt and held to the committed files, byte for byte
 ```
 
@@ -142,8 +141,7 @@ No change to the build: its soft boxes take the shared form's new shape (the sof
 
 ## Ported to Rust (2026-11-18)
 
-Built in Rust since 2026-11-18 (`cargo art decor`), proved against the last Blender build (`ref/blender`). The curtains' `accept`
-still names this file by its old name (decor.md).
+Built in Rust since 2026-11-18 (`cargo art decor`), proved against the last Blender build (`ref/blender`).
 
 ## Hard edges eased (2026-11-25)
 
@@ -209,8 +207,10 @@ turn and stretch, keyed a frame at a time; the fifteen below (`slats_below`) rid
 mesh unturned and their node turned back 45°: the gate measures a part by its mesh's box, and the column built turned
 measured 0.73 m deep. 2 draw calls, where it was 3 (the rails and cords; the slats, one moving part with all below
 it, as the renderer and the gate both count it); 432 triangles as before. Not seen in the game yet: its moving parts
-are instanced, and the old renderer's instanced normal matrix is the plain matrix, not its inverse transpose, so in the
-game the slats keep their open faces' light as they tilt (the shape is right; the previews light them as they face).
+are instanced, and the old renderer's instanced normal matrix was the plain matrix, not its inverse transpose, so in the
+game the slats kept their open faces' light as they tilted (the shape is right; the previews light them as they face).
+The renderer now turns an instance's normals by the inverse transpose (`transform_normal`,
+`crates/client/render/src/wgsl/lib/instance.wgsl`).
 
 `shutters` is the other window covering: two louvred panels, each a frame of two stiles and two rails round a core
 with six louvres tilted 20°, the same both sides (all centred on the hinge line, 3.5 cm off the wall's face), so

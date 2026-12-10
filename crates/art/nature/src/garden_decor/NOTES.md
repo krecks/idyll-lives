@@ -42,7 +42,7 @@ the wheelbarrow come down by half while showing more.
 | garden.boulder | 1.03 × 0.47 × 0.89 | 1902 → 2492 | 2 |
 
 `check-glb`: 6 models, 0 failed, no warnings. Khronos validator: 0 errors, 0 warnings on each file. In the game
-(2026-10-22, headless, WebGPU and WebGL2): the gallery and the fountain's `flow` on the clips bench, no errors.
+(2026-10-22, headless, WebGPU): the gallery and the fountain's `flow` on the clips bench, no errors.
 
 Built in Rust since 2026-11-18, proved against the last Blender build (`ref/blender`). The boulders'
 cuts are the ground's (`common::cut` (the nature group's), on artkit's `edit::bisect_plane`, `holes_fill` and `triangulate`): a

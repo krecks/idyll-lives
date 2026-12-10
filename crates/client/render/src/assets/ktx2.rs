@@ -61,7 +61,7 @@ pub fn read(bytes: &[u8]) -> Result<Ktx2, String> {
     let scheme = word(44)?;
     if scheme != 0 && scheme != 2 {
         return Err(format!(
-            "supercompression {scheme} is not read here (no transcoder: OD-10)"
+            "supercompression {scheme} is not read here (no transcoder)"
         ));
     }
     let (bw, bh) = format.block_dimensions();

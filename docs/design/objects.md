@@ -8,7 +8,7 @@ An object is three things, joined by keys:
 | Part | Where | Owned by |
 |---|---|---|
 | The definition: footprint, layer, top, seat, slots, light, interactions, price | `web/public/content/*.json` (`objects`, see [content-packs.md](../content-packs.md#objects)) | The simulation. It never sees the model. |
-| The model entry: file, finishes, fallback | An asset manifest (`model.<family>.<id>`) | The renderer (`render/pc/models.ts`) |
+| The model entry: file, finishes, fallback | An asset manifest (`model.<family>.<id>`) | The renderer (`crates/client/scene/src/model_entry.rs`) |
 | The model: one `.glb` | `web/public/assets/models/<family>/<id>.glb`, built by a family's module in `crates/art/<group>/src/<family>/` | The art |
 
 The content must agree with the model (a seat at the seat's height, a top where the top is), and
@@ -27,7 +27,7 @@ gate below, so the review does.
 4. Build with `cargo art <family>`: it writes the files, and
 5. registers the model in the family's pack with `url` and `materials`, then
 6. runs the gate, `cargo check-glb`, with the Khronos glTF validator (no errors).
-7. Look at it in the gallery, on a lot by day and at night, on WebGPU and WebGL2, and in the catalog. Credit it.
+7. Look at it in the gallery, on a lot by day and at night, and in the catalog. Credit it.
 
 ## Tools and folders
 
@@ -62,7 +62,7 @@ gate below, so the review does.
 - **Footprint:** the content's `footprint` is in whole 1 m tiles (`[1, 1]` by default). The model
   stays inside it with a few centimetres to spare, unless it is meant to meet its neighbour (a
   counter run). Buy mode's checks follow the footprint; picking and the contact shadow follow
-  what's drawn (the shadow is the model's own shape on the floor, `render/shared/contactShadow.ts`).
+  what's drawn (the shadow is the model's own shape on the floor, `crates/client/scene/src/contact_shadow.rs`).
 - **Real size, uniform scale.** Build to the object's real size; `settle_all` stands it on the floor,
   centred, by moving it, and the family's `Model::new(id, build, size)` (`.tolerance(..)`) asserts its size (2 %
   by default). The manifest's `fit`, which scales each axis on its own to hit an exact box, is for
@@ -137,8 +137,8 @@ instances, so these costs are per kind of object in view, plus the triangles of 
 - **Shading baked in** at export (below, "Baked shading"): creases and gaps darken with no texture. Give a face
   that meets a crease an edge band, or its corners darken it all over.
 - **Judge it lit:** `cargo art <family> --preview` draws the shapes and the baked shading; the game is the lit
-  view (the inspector, `/?gallery=1`, WebGPU and `--renderer webgl`) and the last word.
-- **What reads at the play camera** (6 to 9.5 m indoors, `/?gallery=1&camera=game`), measured on a
+  view (the gallery, `/?gallery=1`) and the last word.
+- **What reads at the play camera** (6 to 9.5 m indoors, `cargo webbench check play`), measured on a
   showcase living room (2026-11-18): what changes the whole object reads; what changes its surface does not.
   - Reads: the silhouette, the colour and how light or dark it is against its neighbours, and big clear shapes in
     place of busy texture. Four houseplants with big leaves (potted plant, monstera, fiddle-leaf fig, orchid) read
@@ -165,7 +165,7 @@ tinted by the part's colour), `leafcards` (a tree's leaf cards: an atlas of leaf
 alpha, tinted too) and `glass` (see-through). A model's parts are coloured per part; all the plain finishes of a model merge into
 one mesh, so a model costs one draw call for its plain parts plus one per textured or see-through
 finish it uses. The plain finishes carry their roughness and metalness in the vertex colour's alpha
-(`encodeFinish`, read by `PLAIN_FINISH` in `render/pc/shaders/surface.ts`). Metals mirror the sky just above the
+(`encode_finish` in `crates/client/scene/src/geometry.rs`, read by `crates/client/render/src/wgsl/surface.wgsl`). Metals mirror the sky just above the
 horizon where they would reflect the ground: the game looks down on everything, so anything upright
 and shiny (a handle, a steel fridge) would otherwise mirror the dark field of the sky map, which no
 room has.
@@ -179,7 +179,7 @@ room has.
   are `metal` in their colour); `cargo review colours` lists the metals darker than that (black iron, dull
   brass: by the standard a dark `satin`, a brighter brass), a report until the palettes follow.
 - **Layers.** `fabric` and `velvet` have cloth's sheen and `lacquer` a clear coat, drawn on Medium and High
-  (`finishLayers` in `render/quality.ts`) and left out on Low. Velvet is the fabric's textures and lacquer the
+  (`finish_layers` in `crates/client/base/src/quality.rs`) and left out on Low. Velvet is the fabric's textures and lacquer the
   wood's (no download): a draw call of its own only on a model that has both.
 
 - **Leather is `leather`.** Upholstery, a writing pad or a punch bag in leather takes the `leather` finish: a
@@ -209,7 +209,7 @@ room has.
   finish decides), so choose the finish, not a number. An unmapped material keeps the file's own
   PBR material: a draw call of its own and a look that doesn't match the furniture. `cargo check-glb` warns of each one.
 - **Baked shading.** The export bakes how much sky each vertex sees into a grey vertex colour (COLOR_0,
-  `artkit`'s `shade`, 32 greys), and the game multiplies it into the part's colour (`restyledMesh`), the
+  `artkit`'s `shade`, 32 greys), and the game multiplies it into the part's colour (`restyled_data`), the
   player's colour too: creases, seams, the gaps between cushions and drawer reveals
   darken, with no texture, UV or draw call (about 10 % more download; the build stores it in 8 bits). A
   model on the ground (`.ground(..)`, by default one on the floor that isn't a bird; a held thing isn't)
@@ -245,12 +245,10 @@ room has.
   palette) or a colour of the player's own, per placed object (sim-core `ObjectInstance::colors`,
   `#rrggbb` by material, saved as `objects[].colors`; a part left out is as made). The item panel's
   quick row colours the main part; its "Every part…" button opens the colour studio
-  (`ui/buy/CustomiseColours.svelte`): the item live on a stage of its own (`render/preview/itemStage.ts`)
-  beside its parts, applied on Done as one edit (one undo). The stage plays the model's clips as the
-  game does (`poseParts`): the ambient one always, and once the player picks a part, every clip that
-  opens (all but loops, `every`, night, growth and clock clips) opens and stays open, so what a door,
-  drawer or cover hides shows; "At rest" / "In use" switches it either way. The renderer draws each part in its colour
-  with its finish (`painted` in models.ts); parts not listed keep theirs. Name the main part `body`,
+  (`crates/client/ui/src/screens/build/studio.rs`): the item live on a stage of its own
+  (`crates/client/render/src/preview/stage.rs`) beside its parts, applied on Done as one edit (one undo).
+  The stage shows the model at rest: it does not play the model's clips yet. The renderer draws each part in its colour
+  with its finish (`painted` in `crates/client/scene/src/model_entry.rs`); parts not listed keep theirs. Name the main part `body`,
   give every other part its own material named for what it is, and list in `paint` only what's worth
   colouring (not drains, water or food). Each combination of colours in use is a template of its own:
   a few more draw calls per combination on a lot, the file still loaded once. Colours never change
@@ -280,7 +278,7 @@ room has.
   what only shows while it moves), `.far_low()` from its own build at low detail, `.far(build)` from one of its own; `cargo check-glb`
   checks it (still, the same size, at most half the triangles). Give one to what is placed by the
   hundred or seen far off: trees and hedges, street lamps and benches, the farm's buildings.
-- **Plants and trees** (`render/shared/nature.ts`, drawn by `render/pc/nature.ts`) use a reduced build at a distance, for the far
+- **Plants and trees** (`crates/client/scene/src/nature/`, drawn by `crates/client/render/src/plants.rs`) use a reduced build at a distance, for the far
   woods too: a file's `far` (`crates/art/nature/src/plants`). Its parts on `foliage`, `leafcards` and `bark` take the nature
   shader's wind and tint.
 - **Leaf cards.** A broadleaved tree's crown is cut-out cards over dark cores, not lumpy balls (`artkit::botany`
@@ -289,8 +287,8 @@ room has.
   dense wall of its leaves for the cores), lying as a spray does, turned up and out, so the camera that looks down on the
   tree never sees it edge-on, with the normals of the leaf mass it stands for, so the crown shades as a volume. The
   cards stay inside the box of the lumps they replace: the tree keeps its size, its clearances and its perches. The
-  finish is alpha-tested, never blended (`MaterialEntry.cutout`; alpha to coverage on the multisampled presets, a
-  plain test on Low), drawn from both sides, and its shadow is its leaves'; `render/pc/shaders/cutout.ts` keeps the
+  finish is alpha-tested, never blended (`MaterialEntry.cutout`; a sample mask from the alpha on the multisampled presets, a
+  plain test on Low), drawn from both sides, and its shadow is its leaves'; `crates/client/render/src/wgsl/surface.wgsl` keeps the
   clusters from thinning far off, their edges a pixel wide, and leaves out of the lens (none within 1.2 m of the eye). Same triangles as the lumps, same two draw calls
   (bark, leaves: the cores are on the cards' finish). The far version keeps the lumps on `foliage`, and the cards'
   colours are toned to it (`CARD_TONE`, artkit's `botany::skeleton`), so the near woods match the far. Clipped hedges, topiary, shrubs
@@ -315,8 +313,8 @@ are the examples; `hinged`, `turn`, `swing!` and `slide!` do the work.
 - **One clip per part**, named `<part>_open` (an animation of that name, made by `swing!` or
   `slide!`). Its first key is the rest pose, where the file has the part and where the game draws it
   closed, at 0 s. Add the clips after `settle_all`. Rotation (and translation, scale) of the
-  node only. Two keys are enough; the game blends between samples of the clip, 30 a second.
-- **When it plays** is the pack entry's `motions` (`objectMotion.ts`; the family's `.motions(json!(…))`): the clip a use plays, by the
+  node only. Two keys are enough; the game blends between samples of the clip, 60 a second.
+- **When it plays** is the pack entry's `motions` (`crates/client/scene/src/object_motion.rs`; the family's `.motions(json!(…))`): the clip a use plays, by the
   interaction's id or its animation tag, and `hold`, the seconds after a use starts that the clip
   plays back (absent: when the use ends). Time is the residents' animation time: still while paused,
   faster at higher speeds.
@@ -372,10 +370,10 @@ are the examples; `hinged`, `turn`, `swing!` and `slide!` do the work.
 - **Riders:** `ride` names the clip whose part carries the residents sitting or lying on the object
   (a rocking chair's seat, a swing, a hammock): while it plays they move and tilt with that part (the
   first one the clip moves), as if sitting on it. Build the seat in its rest pose where the game seats
-  them (`SEATS`, `BEDS` heights), with its origin on the pivot.
+  them (`seats()`, `beds()` heights), with its origin on the pivot.
 - **Ambient:** `idle` names a clip that goes round all the time, used or not (a ceiling fan, a
   pendulum, a fountain's water), from rest to rest like a loop. It plays only within the quality's
-  `ambientRange` of the camera (40 m on Medium, 60 on High) and not at all on Low, where it stays at
+  `ambient_range` of the camera (40 m on Medium, 60 on High) and not at all on Low, where it stays at
   rest; the sun's shadows aren't redrawn for it. Make it something that looks fine at rest. When the
   game is paused it holds where it is.
   ```json
@@ -414,7 +412,7 @@ are the examples; `hinged`, `turn`, `swing!` and `slide!` do the work.
   plants, and growing goes back through picked (no crop yet) to ripe. `stages!` makes it, a scale
   per stage for each part. A game loaded shows each crop at its stage without playing. A use's clip on a
   growing part plays on top of its stage: the stage's pose first, then the use clip's about the part's rest
-  origin (`partPose`), so tending a just-planted veggie bed rustles its seedlings by their own small height
+  origin (`model_clips::part_pose`), so tending a just-planted veggie bed rustles its seedlings by their own small height
   rather than popping them to full size; a scale (the lettuce pressed into the soil) multiplies with the stage's.
   ```json
   "motions": { "growth": "grow", "uses": { "tendVeggies": { "clip": "rustle", "delay": 0.6, "every": 2.4 } } }
@@ -438,7 +436,7 @@ are the examples; `hinged`, `turn`, `swing!` and `slide!` do the work.
 
 ## Export settings
 
-`artkit`'s writer (`crates/artkit/src/glb.rs`) holds them; no file is written any other way.
+`artkit`'s writer (`crates/artkit/src/glb/`) holds them; no file is written any other way.
 
 | Setting | Value | Why |
 |---|---|---|
@@ -457,7 +455,7 @@ are the examples; `hinged`, `turn`, `swing!` and `slide!` do the work.
 
 ## Validation
 
-- **`cargo check-glb`** (`crates/tools/src/checkglb.rs`) reads every `.glb` the manifests use, with
+- **`cargo check-glb`** (`crates/tools/src/checkglb/`) reads every `.glb` the manifests use, with
   its entry and its content object, and exits 1 on an error. Errors: a model the content draws (an
   object's `model` or `model.<id>`, an item's `model` or `item.<id>`) that no manifest has, or whose
   entry has no `url` once the packs are stacked (its pack missing from `packs`); an empty `model`; a
@@ -516,14 +514,14 @@ are the examples; `hinged`, `turn`, `swing!` and `slide!` do the work.
   texture in the file: the finish it maps to draws with them, and the gate finds UVs nothing reads. An empty node
   and a buffer view without a target pass.
 - **Looking at it** (headless Chrome for Testing on the real GPU, as the benchmark runner (`cargo webbench render`); not
-  `chrome-headless-shell`, which draws in software):
-  - `/gallery.html?keys=model.<family>.<id>` (WebGPU), and the same with `&renderer=webgl`.
-  - A lot with the object on it (`?state=<name>` from a test dump, or a bench state with objects
-    added), `&hour=13` and `&hour=22`, WebGPU and `&renderer=webgl`.
-  - The catalog picture (`render/preview/items.ts`, WebGL2).
-  - Its clips: `/clips.html?keys=model.<id>` plays every clip of the model in turn, the way the game
-    plays it (a use's opens, holds and closes; a loop goes round); a button per clip (`&clip=`),
-    `&t=` to hold a time, `&colors=body:%23hex`, `&renderer=webgl`.
+  `chrome-headless-shell`, which draws in software; the pages and their flags are in `crates/art/README.md`,
+  "Checking in the game (headless)"):
+  - `/?gallery=1&keys=model.<family>.<id>`.
+  - A lot with the object on it (`/?lot=1&state=<name>` from a test dump, a bench build), by day and at night
+    (`office-night`); `cargo webbench check play` takes the usual pictures in one go.
+  - The catalog picture (`/?dev=previews&ids=<id>`, a `--dev` build).
+  - Its clips: `/?dev=clips&keys=model.<id>` plays every clip of the model in turn, the way the game
+    plays it (a use's opens, holds and closes; a loop goes round); `&clip=` one, `&t=` to hold a time.
   - Placed turned (all four `rot`), and resized when the engine supports it.
 
 ## Optimisation and registration
@@ -531,16 +529,15 @@ are the examples; `hinged`, `turn`, `swing!` and `slide!` do the work.
 - **Optimisation is automatic.** `cargo site` runs `cargo assets` (`crates/dev/src/assets.rs`),
   which writes a quantised, meshopt-compressed copy of every `.glb` (`KHR_mesh_quantization`:
   positions to 14 bits of the mesh's box, normals to 10, the baked shading to 8; a model with foliage
-  keeps its floats) and an index the game reads; the dev server serves the source files. Both load
-  on WebGPU and WebGL2. `cargo assets check` reads every copy back and compares it with its source,
+  keeps its floats) and an index the game reads; the dev server serves the source files. `cargo assets check` reads every copy back and compares it with its source,
   and `cargo test -p ll-tools` does so for every shipped model. A model with a skin, morph targets
   or images of its own is left as it is (none of the game's has any).
 - **Registration** is an entry in the family's pack, listed in the base manifest's `packs`:
   ```json
   "model.garden.gnome": { "type": "model", "url": "../../models/garden/gnome.glb", "materials": { "*": { "finish": "material.finish.satin" } } }
   ```
-  A pack's entry replaces the base entry, keeping its `vary` unless it gives its own (registry.ts
-  `extended`); the base entry's other fields are copied in. `cargo art` writes the family's pack from the
+  A pack's entry replaces the base entry, keeping its `vary` unless it gives its own
+  (`crates/client/app/src/main_loop/lot_view.rs`); the base entry's other fields are copied in. `cargo art` writes the family's pack from the
   manifests at export time (`crates/tools/src/art.rs` `write_pack`, from what the build hands back), never by hand. `scale`, `rotationY`,
   `offset` and `fit` are for
   third-party files; a model built to this standard needs none of them. `parts` adds primitive
@@ -549,9 +546,8 @@ are the examples; `hinged`, `turn`, `swing!` and `slide!` do the work.
 
 ## Catalog pictures
 
-Nothing to do: the catalog draws every model with the game's own loader in a small WebGL2 engine
-(`render/preview/items.ts`) and caches the pictures per app version and manifest entry, so a new
-file or mapping draws a new picture. Check it, as above. An `icon` key is optional.
+Nothing to do: the catalog draws every model's picture as the game runs, with the game's own pipeline
+(`crates/client/render/src/preview/items.rs`), so a new file or mapping draws a new picture. Check it, as above. An `icon` key is optional.
 
 ## Credits and licences
 
@@ -568,7 +564,7 @@ licence in CREDITS.md, and go through the same gate.
 - [ ] Every material mapped to a finish; 1–3 draw calls; triangles within the target for its size (half for things placed many times).
 - [ ] No emissive, no see-through except `glass`, no textures of its own unless needed (then ≤ 512 px).
 - [ ] `cargo check-glb --validate` passes; `cargo review sizes --check` and `cargo review uses --check` too.
-- [ ] Gallery; a lot by day and at night; WebGPU and WebGL2; the catalog picture; turned four ways.
+- [ ] Gallery; a lot by day and at night; the catalog picture; turned four ways.
 - [ ] Parts the player may colour named in `paint` (`body`), the rest in materials of their own.
 - [ ] Pack entry with `url` and `materials` (written by the build); base manifest lists the pack.
 - [ ] CREDITS.md updated; previews not committed.
