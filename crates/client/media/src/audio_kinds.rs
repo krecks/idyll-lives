@@ -97,7 +97,7 @@ pub const HOME_THINGS: [&str; 14] = [
 pub const ONCE_HOME: [&str; 1] = ["kettleOff"];
 
 /// The sounds of things happening (`things/events.rs`), all played once.
-pub const EVENT_THINGS: [&str; 9] = [
+pub const EVENT_THINGS: [&str; 12] = [
     "doorOpen",
     "doorClose",
     "curtain",
@@ -107,8 +107,11 @@ pub const EVENT_THINGS: [&str; 9] = [
     "letterbox",
     "till",
     "drawer",
+    "cloth",
+    "cushion",
+    "woodLatch",
 ];
-pub const ONCE_EVENTS: [&str; 9] = [
+pub const ONCE_EVENTS: [&str; 12] = [
     "doorOpen",
     "doorClose",
     "curtain",
@@ -118,6 +121,9 @@ pub const ONCE_EVENTS: [&str; 9] = [
     "letterbox",
     "till",
     "drawer",
+    "cloth",
+    "cushion",
+    "woodLatch",
 ];
 
 /// Every sound made off the main thread: the water's, the things' (at home and in the garden too) and those of things happening.
@@ -129,10 +135,18 @@ pub fn made() -> Vec<&'static str> {
 pub const OUTDOORS: [&str; 4] = ["carEngine", "carTyres", "town", "leaves"];
 
 /// The pieces of music the game plays (`music.rs`).
-pub const MUSIC: [&str; 3] = ["musicFolk", "musicDance", "musicSlow"];
+pub const MUSIC: [&str; 5] = [
+    "musicFolk",
+    "musicDance",
+    "musicSlow",
+    "musicBuild",
+    "musicMenu",
+];
 
 /// The sounds of one channel (`mono.rs`), and those played once (the rest loop).
-pub const MONO: [&str; 7] = ["sizzle", "chop", "tv", "drums", "bed", "crickets", "knock"];
+pub const MONO: [&str; 8] = [
+    "sizzle", "chop", "tv", "drums", "bed", "crickets", "knock", "roomTone",
+];
 pub const ONCE_MONO: [&str; 1] = ["knock"];
 
 /// The interface's blips (`blips.rs`).
@@ -306,7 +320,7 @@ mod tests {
         assert_eq!(STEP_VERSIONS, sound::steps::STEP_VERSIONS);
         let music: Vec<&str> = sound::music::PIECES.iter().map(|p| p.0).collect();
         assert_eq!(MUSIC.to_vec(), music);
-        assert_eq!(made().len(), 11 + 37 + 14 + 9);
+        assert_eq!(made().len(), 11 + 37 + 14 + 12);
     }
 
     #[test]

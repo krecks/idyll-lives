@@ -365,7 +365,7 @@ fn freed_buffers_give_their_room_back() {
     assert_eq!(rig.e.stats()[S_PLAYING], 1);
     // …until one is freed: its voice stops and its room is used again.
     rig.send(wire::free(0));
-    let small = noise(300, 4);
+    let small: Vec<f32> = noise(300, 4).into_iter().map(|v| v * 0.5).collect();
     rig.upload(2, &[&small]);
     rig.settle(4);
     assert_eq!(rig.e.stats()[S_PLAYING], 0);
@@ -411,4 +411,21 @@ fn eased_settings_follow_set_target_at_time() {
     let (l, _) = rig.take(200 * Q);
     let at = l[(0.25 * RATE) as usize];
     assert!(near(at, 0.5 * 0.368, 0.005), "{at}");
+}
+
+#[test]
+fn limiter_soft_clips_fast_transients_and_leaves_quiet_signals_untouched() {
+    assert_eq!(soft_clip(0.5), 0.5);
+    assert_eq!(soft_clip(-0.92), -0.92);
+    assert!(soft_clip(10.0) <= 1.0);
+    assert!(soft_clip(-10.0) >= -1.0);
+
+    let mut rig = Rig::new();
+    let step = vec![4.0f32; Q];
+    rig.upload(0, &[&step, &step]);
+    rig.send(wire::play(0, 0, wire::EFFECTS, wire::DIRECT, false, 0, 0));
+    let (l, r) = rig.run(4);
+    for &s in l.iter().chain(r.iter()) {
+        assert!(s.abs() <= 1.0, "transient exceeded full scale: {s}");
+    }
 }

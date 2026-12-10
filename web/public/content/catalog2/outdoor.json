@@ -222,7 +222,8 @@
           "tags": [
             "lounge",
             "outdoors"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     },
@@ -345,7 +346,8 @@
           ],
           "skills": {
             "gardening": 0.35
-          }
+          },
+          "sound": "cloth"
         },
         {
           "id": "harvest",
@@ -374,7 +376,8 @@
             "gardening": 0.15
           },
           "feeling": "garden.homegrown",
-          "feelingMinSkill": 2
+          "feelingMinSkill": 2,
+          "sound": "cloth"
         }
       ]
     },
@@ -408,7 +411,8 @@
           ],
           "skills": {
             "handiness": 0.15
-          }
+          },
+          "sound": "woodLatch"
         }
       ]
     },
@@ -447,7 +451,8 @@
           ],
           "skills": {
             "gardening": 0.3
-          }
+          },
+          "sound": "woodLatch"
         },
         {
           "id": "harvest",
@@ -469,7 +474,8 @@
             "gardening": 0.15
           },
           "feeling": "garden.homegrown",
-          "feelingMinSkill": 2
+          "feelingMinSkill": 2,
+          "sound": "woodLatch"
         }
       ]
     },
@@ -505,7 +511,8 @@
           ],
           "skills": {
             "gardening": 0.1
-          }
+          },
+          "sound": "lidThud"
         }
       ]
     },
@@ -567,7 +574,8 @@
           ],
           "when": "closed",
           "leaves": "open",
-          "gradual": true
+          "gradual": true,
+          "sound": "cloth"
         },
         {
           "id": "takeIn",
@@ -587,7 +595,8 @@
           ],
           "when": "open",
           "leaves": "closed",
-          "gradual": true
+          "gradual": true,
+          "sound": "cloth"
         }
       ]
     },
@@ -657,7 +666,8 @@
           ],
           "skills": {
             "perception": 0.1
-          }
+          },
+          "sound": "none"
         }
       ]
     },

@@ -624,10 +624,16 @@ impl LotView {
             gust,
             doors: &mut self.doors_heard,
         };
+        let walls = match g.session.game.place.wall_mode {
+            WallMode::Up => 0,
+            WallMode::Cutaway => 1,
+            WallMode::Down => 2,
+        };
         let game = Game {
             speed: g.session.game.clock.speed,
             town_open: g.session.game.live.town_open,
             storey: g.session.game.place.storey,
+            walls,
         };
         let rows = g.snap.rows.borrow();
         sound::with(|h| {

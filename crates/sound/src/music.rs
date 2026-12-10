@@ -28,6 +28,8 @@ pub enum Style {
     Folk,
     Dance,
     Slow,
+    Build,
+    Menu,
 }
 
 /// What plays a note.
@@ -82,7 +84,7 @@ struct StyleOf {
 
 /// The styles (`STYLES`, in its order: the order is in each piece's seed). Chords by scale step: 0 the key's,
 /// 3 the fourth, 4 the fifth, 5 the sixth.
-const STYLES: [(Style, StyleOf); 3] = [
+const STYLES: [(Style, StyleOf); 5] = [
     (
         Style::Folk,
         StyleOf {
@@ -111,6 +113,28 @@ const STYLES: [(Style, StyleOf); 3] = [
             bpm: 72.0,
             meter: 3,
             key: 53,
+            minor: false,
+            progressions: [[0, 5, 3, 4], [0, 3, 0, 4], [0, 4, 5, 3]],
+            bridge: [[3, 4, 0, 5], [5, 3, 4, 4]],
+        },
+    ),
+    (
+        Style::Build,
+        StyleOf {
+            bpm: 96.0,
+            meter: 4,
+            key: 60,
+            minor: false,
+            progressions: [[0, 3, 0, 4], [0, 5, 3, 4], [0, 3, 4, 0]],
+            bridge: [[3, 0, 3, 4], [5, 3, 0, 4]],
+        },
+    ),
+    (
+        Style::Menu,
+        StyleOf {
+            bpm: 68.0,
+            meter: 3,
+            key: 62,
             minor: false,
             progressions: [[0, 5, 3, 4], [0, 3, 0, 4], [0, 4, 5, 3]],
             bridge: [[3, 4, 0, 5], [5, 3, 4, 4]],
@@ -184,7 +208,7 @@ pub fn score(style: Style, seed: u32) -> Score {
 
     // One phrase's tune (four bars): where each note falls in its bar (in `grid`s of a beat) and its rung of the
     // ladder.
-    let slow = style == Style::Slow;
+    let slow = matches!(style, Style::Slow | Style::Menu);
     let slots = s.meter * if slow { 1 } else { 2 };
     let grid = if slow { 1.0 } else { 0.5 };
     let phrase = |r: &mut Rng, bar0: usize, from: i64| -> Vec<Tuned> {
@@ -351,6 +375,34 @@ pub fn score(style: Style, seed: u32) -> Score {
                         -0.3,
                     ));
                 }
+            }
+            Style::Build => {
+                // Warm playful Build/Buy acoustic accompaniment: soft bass on one and three, light arpeggiated
+                // fingerpicking across the bar, and a gentle pad underneath.
+                notes.push(note(at, 2.0, low, Voice::Bass, 0.45, -0.1));
+                notes.push(note(at + 2.0, 2.0, low + 7, Voice::Bass, 0.38, -0.1));
+                for &midi in &chord {
+                    notes.push(note(at, 4.0, midi, Voice::Pad, 0.1, 0.0));
+                }
+                let arp = [0, 1, 2, 1];
+                for (step, &idx) in arp.iter().enumerate() {
+                    notes.push(note(
+                        at + step as f64 + 0.5,
+                        0.75,
+                        chord[idx],
+                        Voice::Strum,
+                        0.2,
+                        if step % 2 == 0 { -0.28 } else { -0.15 },
+                    ));
+                }
+            }
+            Style::Menu => {
+                // Calm cozy ambient waltz: warm held pad, gentle bass root on one, and a delicate strum on three.
+                notes.push(note(at, 3.0, low, Voice::Bass, 0.42, -0.1));
+                for &midi in &chord {
+                    notes.push(note(at, 3.0, midi, Voice::Pad, 0.22, 0.0));
+                }
+                notes.push(note(at + 2.0, 1.0, chord[1], Voice::Strum, 0.14, -0.25));
             }
         }
     }
@@ -668,10 +720,11 @@ fn play(piece: &Score, rate: f64, only: Option<Voice>) -> Stereo {
 pub fn perform(piece: &Score, rate: f64) -> Stereo {
     let out = play(piece, rate, None);
     // Through a loudspeaker's cloth: the highs softened (a dance's less, for its hats), run round the loop.
-    let cutoff = if piece.style == Style::Dance {
-        5200.0
-    } else {
-        3200.0
+    let cutoff = match piece.style {
+        Style::Dance => 5200.0,
+        Style::Build => 4200.0,
+        Style::Menu => 3600.0,
+        _ => 3200.0,
     };
     let played = Stereo {
         left: node_filter(&out.left, rate, Filter::Lowpass, cutoff, -3.01, true),
@@ -681,10 +734,12 @@ pub fn perform(piece: &Score, rate: f64) -> Stereo {
 }
 
 /// The pieces the game plays, by name: each its style and seed.
-pub const PIECES: [(&str, Style, u32); 3] = [
+pub const PIECES: [(&str, Style, u32); 5] = [
     ("musicFolk", Style::Folk, 3),
     ("musicDance", Style::Dance, 5),
     ("musicSlow", Style::Slow, 2),
+    ("musicBuild", Style::Build, 4),
+    ("musicMenu", Style::Menu, 7),
 ];
 
 /// A piece by name (`PIECES`), played (`MUSIC`).
@@ -700,7 +755,13 @@ mod tests {
     use std::collections::HashSet;
 
     const RATE: f64 = 48000.0;
-    const STYLES: [Style; 3] = [Style::Folk, Style::Dance, Style::Slow];
+    const STYLES: [Style; 5] = [
+        Style::Folk,
+        Style::Dance,
+        Style::Slow,
+        Style::Build,
+        Style::Menu,
+    ];
 
     fn tune_of(s: &Score) -> Vec<&Note> {
         s.notes.iter().filter(|n| n.voice == Voice::Pluck).collect()
@@ -852,7 +913,7 @@ mod tests {
             assert!(make(kind, 8000.0).is_some());
         }
         assert!(make("musicJazz", 8000.0).is_none());
-        assert_eq!(PIECES.iter().map(|p| p.1).collect::<HashSet<_>>().len(), 3);
+        assert_eq!(PIECES.iter().map(|p| p.1).collect::<HashSet<_>>().len(), 5);
     }
 
     #[test]

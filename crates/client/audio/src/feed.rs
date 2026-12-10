@@ -17,12 +17,14 @@ pub struct Frame<'a> {
     pub now: f64,
 }
 
-/// What the directors read of the game's state (`game.speed`, `game.townOpen`, `game.storey`).
+/// What the directors read of the game's state (`game.speed`, `game.townOpen`, `game.storey`, `game.walls`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Game {
     pub speed: f64,
     pub town_open: bool,
     pub storey: f64,
+    /// `0` = Up, `1` = Cutaway, `2` = Down.
+    pub walls: u8,
 }
 
 /// The renderer's answers (`Renderer.project`, `simHead`, `simStride`, `doorSounds`, `birds`, `birdSings`, `gust`)

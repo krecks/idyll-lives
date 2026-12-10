@@ -135,7 +135,8 @@
           "autonomous": true,
           "effects": { "comfort": 0.85, "fun": 0.05 },
           "tags": ["rest", "lounge", "cozy"],
-          "feeling": "couchPotato.snug"
+          "feeling": "couchPotato.snug",
+          "sound": "cushion"
         },
         {
           "id": "doze",
@@ -145,7 +146,8 @@
           "pose": "sit",
           "autonomous": true,
           "effects": { "energy": 0.1, "comfort": 0.13 },
-          "tags": ["rest", "nap"]
+          "tags": ["rest", "nap"],
+          "sound": "cushion"
         }
       ]
     },
@@ -206,7 +208,8 @@
           "effects": { "fun": 0.3, "energy": -0.15, "hygiene": -0.15 },
           "tags": ["fitness", "training", "gaming"],
           "skills": { "endurance": 0.2, "strength": 0.05 },
-          "feeling": "couchPotato.gotMoving"
+          "feeling": "couchPotato.gotMoving",
+          "sound": "none"
         }
       ]
     },
@@ -231,7 +234,8 @@
           "pose": "sit",
           "autonomous": true,
           "effects": { "fun": 0.15, "comfort": 0.1 },
-          "tags": ["lounge", "cozy"]
+          "tags": ["lounge", "cozy"],
+          "sound": "none"
         }
       ]
     }

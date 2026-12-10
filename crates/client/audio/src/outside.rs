@@ -210,9 +210,11 @@ impl Outside {
                         && did
                     {
                         let place = Self::place(view, acoustics, x, z);
-                        let level = once_level(kind).unwrap_or(0.0) * n;
+                        let level =
+                            once_level(kind).unwrap_or(0.0) * n * (0.92 + 0.12 * rand.float());
+                        let rate = 0.95 + 0.10 * rand.float();
                         if let Some(v) =
-                            mixer.play(&ONCE, s, wire::WORLD, wire::PLACED, false, 0.0, 0.0, 1.0)
+                            mixer.play(&ONCE, s, wire::WORLD, wire::PLACED, false, 0.0, 0.0, rate)
                         {
                             mixer.set(v, wire::LEVEL, level, 0.0);
                             mixer.place(v, &place, true);

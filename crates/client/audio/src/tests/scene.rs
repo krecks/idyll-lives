@@ -149,6 +149,7 @@ pub fn game() -> Game {
         speed: 1.0,
         town_open: false,
         storey: 0.0,
+        walls: 0,
     }
 }
 

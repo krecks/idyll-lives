@@ -12,7 +12,9 @@ use crate::dsp::m::*;
 use crate::dsp::{Decay, Filter, Modal, Mode, Rng, add, node_filter, raw, sample_at, sweep};
 
 /// The sounds of one channel, by name (`MONO`).
-pub const KINDS: [&str; 7] = ["sizzle", "chop", "tv", "drums", "bed", "crickets", "knock"];
+pub const KINDS: [&str; 8] = [
+    "sizzle", "chop", "tv", "drums", "bed", "crickets", "knock", "roomTone",
+];
 
 /// A sound of one channel by name (`MONO`); none: no such sound.
 pub fn make(kind: &str, rate: f64) -> Option<Vec<f32>> {
@@ -24,6 +26,7 @@ pub fn make(kind: &str, rate: f64) -> Option<Vec<f32>> {
         "bed" => bed(rate),
         "crickets" => crickets(rate),
         "knock" => knock(rate),
+        "roomTone" => room_tone(rate),
         _ => return None,
     })
 }
@@ -250,6 +253,26 @@ fn bed(rate: f64) -> Vec<f32> {
         }
     });
     node_filter(&d, rate, Filter::Lowpass, 650.0, 0.5, true)
+}
+
+/// Cozy indoor room tone: warm, soft filtered air/wood resonance with no sub-rumble.
+fn room_tone(rate: f64) -> Vec<f32> {
+    let mut r = Rng::new(11.0);
+    let d = raw(rate, 4.0, |d| {
+        let mut b = 0.0;
+        for v in d.iter_mut() {
+            b = (b + 0.028 * (r.next() * 2.0 - 1.0)) / 1.025;
+            *v = b as f32;
+        }
+        let len = d.len();
+        let n = 2000.min(len >> 2);
+        for i in 0..n {
+            let x = i as f64 / n as f64;
+            d[len - n + i] = (d[len - n + i] as f64 * (1.0 - x) + d[i] as f64 * x) as f32;
+        }
+    });
+    let low = node_filter(&d, rate, Filter::Lowpass, 280.0, 0.5, true);
+    node_filter(&low, rate, Filter::Highpass, 45.0, 0.7, true)
 }
 
 /// Two crickets, each chirping in short trills.

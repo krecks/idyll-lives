@@ -1331,6 +1331,17 @@ impl ShellUi {
         ));
     }
 
+    /// Non-diegetic soundtrack mood for the current screen/mode.
+    pub fn soundtrack_mood(&self) -> client_audio::soundtrack::Mood {
+        if self.shell.screen != Screen::Game {
+            client_audio::soundtrack::Mood::Menu
+        } else if self.build_seen.0 {
+            client_audio::soundtrack::Mood::Build
+        } else {
+            client_audio::soundtrack::Mood::Silent
+        }
+    }
+
     /// The game is on screen (its loading screen gone).
     #[cfg(feature = "bench")]
     pub fn in_game(&self) -> bool {

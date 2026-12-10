@@ -674,7 +674,8 @@
           "tags": [
             "chores",
             "cozy"
-          ]
+          ],
+          "sound": "none"
         },
         {
           "id": "takeOut",
@@ -686,7 +687,8 @@
           "leaves": "closed",
           "tags": [
             "chores"
-          ]
+          ],
+          "sound": "none"
         }
       ]
     },

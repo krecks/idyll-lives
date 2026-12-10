@@ -32,7 +32,7 @@ const MUSIC_LEVEL: f64 = 0.235;
 /// The loops of things in use, by the key the content names them with (`sound`, `sounds`, `ambient`). `music` is
 /// whichever piece suits the hour and the dancing (`pieceAt`); a thing can name a piece of its own (`musicSlow`
 /// for a gramophone's waltz).
-pub const LOOPS: [(&str, LoopDef); 57] = [
+pub const LOOPS: [(&str, LoopDef); 59] = [
     (
         "sizzle",
         LoopDef {
@@ -149,6 +149,20 @@ pub const LOOPS: [(&str, LoopDef); 57] = [
         "musicSlow",
         LoopDef {
             level: MUSIC_LEVEL,
+            drift: None,
+        },
+    ),
+    (
+        "musicBuild",
+        LoopDef {
+            level: 0.19,
+            drift: None,
+        },
+    ),
+    (
+        "musicMenu",
+        LoopDef {
+            level: 0.19,
             drift: None,
         },
     ),
@@ -464,7 +478,7 @@ pub fn piece_at(hour: f64, dancing: bool) -> &'static str {
 }
 
 /// Levels of the sounds played once.
-pub const ONCE_LEVEL: [(&str, f64); 22] = [
+pub const ONCE_LEVEL: [(&str, f64); 25] = [
     ("flush", 0.3),
     ("fridgeDoor", 0.27),
     ("lidThud", 0.24),
@@ -487,6 +501,9 @@ pub const ONCE_LEVEL: [(&str, f64); 22] = [
     ("letterbox", 0.17),
     ("till", 0.107),
     ("drawer", 0.22),
+    ("cloth", 0.16),
+    ("cushion", 0.16),
+    ("woodLatch", 0.16),
 ];
 
 /// The level of the sound played once, `name` (`ONCE_LEVEL[name]`).
@@ -499,12 +516,13 @@ pub struct Bed {
     pub day: f64,
 }
 
-/// The outdoors: the bed of wind (its level at night, and how much the day adds), the crickets at night, the
-/// birds (times each species' own level and how near the bird is; `far`: the unseen birds' share while birds in
-/// view sing) and a visitor's knock at the door.
+/// The outdoors and indoor ambience: the bed of wind (its level at night, and how much the day adds), the crickets
+/// at night, the indoor room tone, the birds (times each species' own level and how near the bird is; `far`: the unseen
+/// birds' share while birds in view sing) and a visitor's knock at the door.
 pub struct Ambience {
     pub bed: Bed,
     pub crickets: f64,
+    pub room_tone: f64,
     pub birds: f64,
     pub far: f64,
     pub knock: f64,
@@ -516,6 +534,7 @@ pub const AMBIENCE: Ambience = Ambience {
         day: 0.03,
     },
     crickets: 0.1,
+    room_tone: 0.075,
     birds: 0.05,
     far: 0.55,
     knock: 1.0,
@@ -801,6 +820,9 @@ fn happens(name: &str) -> Option<&'static str> {
         "curtain" => Some("curtains drawn or opened"),
         "carDoor" => Some("a car door shut (right by the middle of the picture)"),
         "carStart" => Some("a parked car setting off"),
+        "cloth" => Some("bedding or fabric rustled"),
+        "cushion" => Some("an upholstered seat sinking in"),
+        "woodLatch" => Some("a wooden cabinet door or latch"),
         _ => None,
     }
 }
@@ -833,6 +855,8 @@ pub fn every_sound() -> Vec<Listed> {
             let when = match name {
                 "musicFolk" => "by day".to_string(),
                 "musicDance" => "while someone dances".to_string(),
+                "musicBuild" => "in Build and Buy mode".to_string(),
+                "musicMenu" => "on the main menu".to_string(),
                 _ => format!(
                     "from {} to {} o'clock",
                     client_base::js::number_to_string(PLAYLIST.evening),
@@ -942,6 +966,15 @@ pub fn every_sound() -> Vec<Listed> {
         note: Some("at night".to_string()),
         who: None,
         heard: Box::new(|rate| centred(&mono_samples("crickets", rate), AMBIENCE.crickets)),
+    });
+    list.push(Listed {
+        name: "roomTone".to_string(),
+        group: Group::Ambience,
+        plays: Plays::Loop,
+        level: AMBIENCE.room_tone,
+        note: Some("indoors".to_string()),
+        who: None,
+        heard: Box::new(|rate| centred(&mono_samples("roomTone", rate), AMBIENCE.room_tone)),
     });
     list.push(Listed {
         name: "town".to_string(),

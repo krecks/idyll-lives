@@ -8,7 +8,7 @@
 use super::*;
 
 /// The sounds of things happening, by name.
-pub const EVENTS: [&str; 9] = [
+pub const EVENTS: [&str; 12] = [
     "doorOpen",
     "doorClose",
     "curtain",
@@ -18,10 +18,13 @@ pub const EVENTS: [&str; 9] = [
     "letterbox",
     "till",
     "drawer",
+    "cloth",
+    "cushion",
+    "woodLatch",
 ];
 
 /// The ones played once as something happens (all of them).
-pub const ONCE_EVENTS: [&str; 9] = [
+pub const ONCE_EVENTS: [&str; 12] = [
     "doorOpen",
     "doorClose",
     "curtain",
@@ -31,6 +34,9 @@ pub const ONCE_EVENTS: [&str; 9] = [
     "letterbox",
     "till",
     "drawer",
+    "cloth",
+    "cushion",
+    "woodLatch",
 ];
 
 /// A thing happening's sound by name (`EVENTS`). None: no such sound.
@@ -45,6 +51,9 @@ pub(super) fn make(kind: &str, rate: f64) -> Option<Stereo> {
         "letterbox" => letterbox(rate),
         "till" => till(rate),
         "drawer" => drawer(rate),
+        "cloth" => cloth(rate),
+        "cushion" => cushion(rate),
+        "woodLatch" => wood_latch(rate),
         _ => return None,
     })
 }
@@ -351,6 +360,57 @@ fn drawer(rate: f64) -> Stereo {
         burst(450.0, 0.7, 0.012, 1.2),
     );
     dry(rate, out, 0.8, 0.0)
+}
+
+/// Soft bedsheets, duvet or clothing rustled/turned down.
+fn cloth(rate: f64) -> Stereo {
+    let mut r = Rng::new(99.0);
+    let mut out = once(rate, 0.55);
+    swish(&mut out, &mut r, 0.0, 0.32, 0.22, 750.0);
+    rustle(&mut out, &mut r, 0.04, 0.45, 0.32, -0.08, 1800.0, 0.55);
+    rustle(&mut out, &mut r, 0.1, 0.38, 0.18, 0.08, 3400.0, 0.65);
+    dry(rate, out, 0.45, 0.0)
+}
+
+/// Soft upholstered cushion sinking in with a muffled wooden frame settle.
+fn cushion(rate: f64) -> Stereo {
+    let mut r = Rng::new(100.0);
+    let mut out = once(rate, 0.6);
+    swish(&mut out, &mut r, 0.0, 0.28, 0.28, 520.0);
+    rustle(&mut out, &mut r, 0.02, 0.34, 0.2, 0.0, 2200.0, 0.6);
+    strike(
+        &mut out,
+        0.06,
+        0.32,
+        0.0,
+        &[[115.0, 0.035, 1.0], [230.0, 0.02, 0.4]],
+        burst(380.0, 0.7, 0.015, 0.6),
+    );
+    dry(rate, out, 0.45, 0.0)
+}
+
+/// Subtle wooden cabinet, chest or bookcase door tap and latch.
+fn wood_latch(rate: f64) -> Stereo {
+    let mut r = Rng::new(101.0);
+    let mut out = once(rate, 0.55);
+    swish(&mut out, &mut r, 0.0, 0.14, 0.14, 480.0);
+    strike(
+        &mut out,
+        0.03,
+        0.48,
+        0.0,
+        &[[320.0, 0.025, 1.0], [740.0, 0.014, 0.45]],
+        burst(900.0, 0.8, 0.008, 0.8),
+    );
+    strike(
+        &mut out,
+        0.09,
+        0.35,
+        0.0,
+        &[[1400.0, 0.01, 1.0], [2800.0, 0.006, 0.35]],
+        burst(2200.0, 1.0, 0.003, 0.7),
+    );
+    dry(rate, out, 0.55, 0.0)
 }
 
 #[cfg(test)]

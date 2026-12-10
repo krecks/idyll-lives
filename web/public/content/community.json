@@ -486,7 +486,8 @@
             "entertainment",
             "toys",
             "outdoors"
-          ]
+          ],
+          "sound": "none"
         }
       ]
     },
@@ -524,7 +525,8 @@
           "tags": [
             "toys",
             "outdoors"
-          ]
+          ],
+          "sound": "none"
         }
       ]
     },
@@ -571,7 +573,8 @@
             "entertainment",
             "toys",
             "outdoors"
-          ]
+          ],
+          "sound": "none"
         }
       ]
     },
@@ -702,7 +705,8 @@
           "skills": {
             "intelligence": 0.12,
             "perception": 0.04
-          }
+          },
+          "sound": "woodLatch"
         }
       ]
     },

@@ -100,7 +100,8 @@
           "autonomous": true,
           "effects": { "comfort": 0.35, "fun": 0.05 },
           "tags": ["rest", "lounge"],
-          "feeling": "hotHeaded.cooledDown"
+          "feeling": "hotHeaded.cooledDown",
+          "sound": "cushion"
         },
         {
           "id": "breathe",
@@ -112,7 +113,8 @@
           "effects": { "comfort": 0.15, "fun": 0.05 },
           "tags": ["training", "lounge"],
           "skills": { "perception": 0.2, "endurance": 0.04 },
-          "skill": "perception"
+          "skill": "perception",
+          "sound": "cushion"
         }
       ]
     },
@@ -139,7 +141,8 @@
           "skills": { "writing": 0.2, "charisma": 0.05 },
           "skill": "writing",
           "feeling": "hotHeaded.letItGo",
-          "feelingMinSkill": 3
+          "feelingMinSkill": 3,
+          "sound": "drawer"
         }
       ]
     },

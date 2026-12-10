@@ -30,7 +30,8 @@
           "tags": [
             "rest",
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "doze",
@@ -45,7 +46,8 @@
           "tags": [
             "rest",
             "nap"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     },
@@ -78,7 +80,8 @@
           "tags": [
             "rest",
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "doze",
@@ -93,7 +96,8 @@
           "tags": [
             "rest",
             "nap"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     },
@@ -126,7 +130,8 @@
           "tags": [
             "rest",
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "doze",
@@ -141,7 +146,8 @@
           "tags": [
             "rest",
             "nap"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     },
@@ -174,7 +180,8 @@
           "tags": [
             "rest",
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "doze",
@@ -189,7 +196,8 @@
           "tags": [
             "rest",
             "nap"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     },
@@ -224,7 +232,8 @@
           "tags": [
             "rest",
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "doze",
@@ -239,7 +248,8 @@
           "tags": [
             "rest",
             "nap"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     },
@@ -290,7 +300,8 @@
             "rest",
             "nap"
           ],
-          "leaves": "open"
+          "leaves": "open",
+          "sound": "cloth"
         },
         {
           "id": "sleep",
@@ -307,7 +318,8 @@
             "sleep"
           ],
           "leaves": "open",
-          "spare": true
+          "spare": true,
+          "sound": "cloth"
         },
         {
           "id": "pullOut",
@@ -317,7 +329,8 @@
           "pose": "stand",
           "autonomous": false,
           "when": "closed",
-          "leaves": "open"
+          "leaves": "open",
+          "sound": "cloth"
         },
         {
           "id": "foldAway",
@@ -362,7 +375,8 @@
             "rest",
             "sleep"
           ],
-          "leaves": "open"
+          "leaves": "open",
+          "sound": "cloth"
         },
         {
           "id": "nap",
@@ -378,7 +392,8 @@
             "rest",
             "nap"
           ],
-          "leaves": "open"
+          "leaves": "open",
+          "sound": "cloth"
         },
         {
           "id": "foldDown",
@@ -388,7 +403,8 @@
           "pose": "stand",
           "autonomous": false,
           "when": "closed",
-          "leaves": "open"
+          "leaves": "open",
+          "sound": "cloth"
         },
         {
           "id": "foldUp",
@@ -433,7 +449,8 @@
           "tags": [
             "rest",
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "doze",
@@ -448,7 +465,8 @@
           "tags": [
             "rest",
             "nap"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "sleep",
@@ -500,7 +518,8 @@
             "rest",
             "lounge",
             "cozy"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "doze",
@@ -515,7 +534,8 @@
           "tags": [
             "rest",
             "nap"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     },
@@ -550,7 +570,8 @@
             "rest",
             "lounge",
             "cozy"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "read",
@@ -568,7 +589,8 @@
           ],
           "skills": {
             "intelligence": 0.08
-          }
+          },
+          "sound": "cushion"
         }
       ]
     },
@@ -602,7 +624,8 @@
           "tags": [
             "rest",
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     },
@@ -636,7 +659,8 @@
           },
           "tags": [
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     },
@@ -669,7 +693,8 @@
           },
           "tags": [
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     },
@@ -702,7 +727,8 @@
           },
           "tags": [
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "read",
@@ -720,7 +746,8 @@
           "skills": {
             "intelligence": 0.08,
             "writing": 0.04
-          }
+          },
+          "sound": "cushion"
         }
       ]
     },
@@ -804,7 +831,8 @@
           "pose": "stand",
           "autonomous": false,
           "when": "closed",
-          "leaves": "open"
+          "leaves": "open",
+          "sound": "woodLatch"
         },
         {
           "id": "pushIn",
@@ -814,7 +842,8 @@
           "pose": "stand",
           "autonomous": false,
           "when": "open",
-          "leaves": "closed"
+          "leaves": "closed",
+          "sound": "woodLatch"
         }
       ]
     },
@@ -934,7 +963,8 @@
           "skills": {
             "intelligence": 0.1,
             "writing": 0.04
-          }
+          },
+          "sound": "woodLatch"
         },
         {
           "id": "study",
@@ -953,7 +983,8 @@
           "skills": {
             "intelligence": 0.2,
             "writing": 0.05
-          }
+          },
+          "sound": "woodLatch"
         }
       ]
     },
@@ -988,7 +1019,8 @@
           "skills": {
             "intelligence": 0.1,
             "writing": 0.04
-          }
+          },
+          "sound": "woodLatch"
         }
       ]
     },
@@ -1064,7 +1096,8 @@
           },
           "tags": [
             "cozy"
-          ]
+          ],
+          "sound": "woodLatch"
         },
         {
           "id": "shutDoor",
@@ -1074,7 +1107,8 @@
           "pose": "stand",
           "autonomous": false,
           "when": "open",
-          "leaves": "closed"
+          "leaves": "closed",
+          "sound": "woodLatch"
         }
       ]
     },

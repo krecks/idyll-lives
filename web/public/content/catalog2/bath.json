@@ -247,7 +247,8 @@
             "comfort": 0.05
           },
           "tags": [],
-          "autonomous": false
+          "autonomous": false,
+          "sound": "woodLatch"
         }
       ]
     },

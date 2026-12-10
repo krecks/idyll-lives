@@ -427,7 +427,11 @@ impl Client {
         }
         let mut more = false;
         // (The game and the interface take their frame here, before the renderer's.)
-        sound::with(|h| h.tick(&self.prefs.settings));
+        let mood = self.shell.as_ref().map_or(
+            client_audio::soundtrack::Mood::Silent,
+            shell_ui::ShellUi::soundtrack_mood,
+        );
+        sound::with(|h| h.tick(&self.prefs.settings, mood));
         if let Some(renderer) = &mut self.renderer {
             #[cfg(feature = "bench")]
             let mut draws = self.bench.before(renderer, now);

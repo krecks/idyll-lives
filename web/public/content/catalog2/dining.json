@@ -723,7 +723,8 @@
           },
           "tags": [
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "drink",
@@ -739,7 +740,8 @@
           "tags": [
             "food",
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     },
@@ -776,7 +778,8 @@
           },
           "tags": [
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         },
         {
           "id": "drink",
@@ -792,7 +795,8 @@
           "tags": [
             "food",
             "lounge"
-          ]
+          ],
+          "sound": "cushion"
         }
       ]
     },
@@ -828,7 +832,8 @@
           "autonomous": false,
           "tags": [
             "rest"
-          ]
+          ],
+          "sound": "woodLatch"
         },
         {
           "id": "feed",
