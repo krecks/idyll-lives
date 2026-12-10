@@ -731,7 +731,7 @@ mod tests {
     const W: u32 = 512;
     const H: u32 = 288;
 
-    /// A ball resting on the lawn, drawn through the renderer at `minute` with `preset`'s key: the lot and its
+    /// A ball sunk 0.1 m into the lawn (a sphere's visible crease is too thin to shade when it only touches), drawn through the renderer at `minute` with `preset`'s key: the lot and its
     /// contact map (half size, one byte a pixel) and the pre-pass's depth when there are.
     #[allow(clippy::type_complexity)]
     fn drawn(preset: GraphicsPreset, minute: f64) -> Option<(Lot, Option<(Vec<u8>, Vec<f32>)>)> {
@@ -753,7 +753,7 @@ mod tests {
             cuts: Vec::new(),
         }]);
         let mut m = [0.0; 16];
-        (m[0], m[5], m[10], m[15], m[13]) = (1.0, 1.0, 1.0, 1.0, 0.98);
+        (m[0], m[5], m[10], m[15], m[13]) = (1.0, 1.0, 1.0, 1.0, 0.4);
         let mut ground = m;
         ground[13] = 0.0;
         scene.place(lawn, &ground, flags::SHOWN);
