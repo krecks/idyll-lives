@@ -1045,19 +1045,63 @@ fn paint_bumper(p: &mut Painter, half_w: f64, y0: f64, y1: f64, z0: f64, z1: f64
         [x_out, z_cham],
         [x_out, z_back],
     ];
-    let top: Vec<V3> = ring.iter().map(|&[x, z]| [x, y1, z]).collect();
-    let bot: Vec<V3> = ring.iter().rev().map(|&[x, z]| [x, y0, z]).collect();
-    p.poly(&top, [0.0, 1.0, 0.0]);
+    let mid = [0.0, (z_back + z_tip) * 0.5];
+    loft_ring(p, &ring, y0, y1, mid);
+}
+
+/// A prism over `ring` (x, z; any winding) from `y0` to `y1` with its edges eased like a box's: corners turning more than
+/// `PROFILE_TURN` are cut in two, and the caps sit `ease` in with a 45 degree strip down to the sides. `centre` is inside
+/// the ring, to face the sides away from it.
+fn loft_ring(p: &mut Painter, ring: &[[f64; 2]], y0: f64, y1: f64, centre: [f64; 2]) {
+    let e = p.geo.ease;
+    let n = ring.len();
+    let mut cut: Vec<[f64; 2]> = Vec::new();
+    for i in 0..n {
+        let (prev, at, next) = (ring[(i + n - 1) % n], ring[i], ring[(i + 1) % n]);
+        let dir = |a: [f64; 2], b: [f64; 2]| {
+            let l = or1(((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt());
+            [(b[0] - a[0]) / l, (b[1] - a[1]) / l]
+        };
+        let (a, b) = (dir(prev, at), dir(at, next));
+        if a[0] * b[0] + a[1] * b[1] > PROFILE_TURN {
+            cut.push(at);
+        } else {
+            cut.push([at[0] - a[0] * e, at[1] - a[1] * e]);
+            cut.push([at[0] + b[0] * e, at[1] + b[1] * e]);
+        }
+    }
+    let m = cut.len();
+    let area: f64 = (0..m)
+        .map(|i| cut[i][0] * cut[(i + 1) % m][1] - cut[(i + 1) % m][0] * cut[i][1])
+        .sum();
+    let inner = inset_profile(&cut, e * area.signum());
+    let at = |r: &[[f64; 2]], y: f64| -> Vec<V3> { r.iter().map(|&[x, z]| [x, y, z]).collect() };
+    p.poly(&at(&inner, y1), [0.0, 1.0, 0.0]);
+    let bot: Vec<V3> = at(&inner, y0).into_iter().rev().collect();
     p.poly(&bot, [0.0, -1.0, 0.0]);
-    let z_mid = (z_back + z_tip) * 0.5;
-    for i in 0..ring.len() {
-        let [ax, az] = ring[i];
-        let [bx, bz] = ring[(i + 1) % ring.len()];
-        let q = [[ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az]];
-        let mx = (ax + bx) * 0.5;
-        let mz = (az + bz) * 0.5 - z_mid;
-        let l = or1((mx * mx + mz * mz).sqrt());
-        p.poly(&q, facing_out(&q, [mx / l, 0.0, mz / l]));
+    // (Each pair of rings joined edge by edge: bottom chamfer, side, top chamfer; `up` tilts the chamfers.)
+    let rings = [
+        (&inner, y0, -1.0),
+        (&cut, y0 + e, 0.0),
+        (&cut, y1 - e, 0.0),
+        (&inner, y1, 1.0),
+    ];
+    for w in rings.windows(2) {
+        let ((ra, ya, ua), (rb, yb, ub)) = (w[0], w[1]);
+        let up = ua + ub;
+        for i in 0..m {
+            let j = (i + 1) % m;
+            let q = [
+                [ra[i][0], ya, ra[i][1]],
+                [ra[j][0], ya, ra[j][1]],
+                [rb[j][0], yb, rb[j][1]],
+                [rb[i][0], yb, rb[i][1]],
+            ];
+            let mx = (cut[i][0] + cut[j][0]) * 0.5 - centre[0];
+            let mz = (cut[i][1] + cut[j][1]) * 0.5 - centre[1];
+            let l = or1((mx * mx + mz * mz).sqrt());
+            p.poly(&q, facing_out(&q, [mx / l, up, mz / l]));
+        }
     }
 }
 
@@ -1082,21 +1126,7 @@ fn paint_mirror(p: &mut Painter, side: f64, hw: f64, yb: f64, bf: f64, paint_in:
         [x_out, bf - 0.23],
         [x_in, bf - 0.19],
     ];
-    let top: Vec<V3> = ring.iter().map(|&[x, z]| [x, y1, z]).collect();
-    let bot: Vec<V3> = ring.iter().rev().map(|&[x, z]| [x, y0, z]).collect();
-    p.poly(&top, [0.0, 1.0, 0.0]);
-    p.poly(&bot, [0.0, -1.0, 0.0]);
-    let cx = (x_in + x_out) * 0.5;
-    let cz = bf - 0.265;
-    for i in 0..ring.len() {
-        let [ax, az] = ring[i];
-        let [bx, bz] = ring[(i + 1) % ring.len()];
-        let q = [[ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az]];
-        let mx = (ax + bx) * 0.5 - cx;
-        let mz = (az + bz) * 0.5 - cz;
-        let l = or1((mx * mx + mz * mz).sqrt());
-        p.poly(&q, facing_out(&q, [mx / l, 0.0, mz / l]));
-    }
+    loft_ring(p, &ring, y0, y1, [(x_in + x_out) * 0.5, bf - 0.265]);
 }
 
 /// How far out its side profile `low` reaches at height `y`, at its nose (`end` 1: the most z) or its tail (-1: the least).
