@@ -1071,10 +1071,7 @@ fn loft_ring(p: &mut Painter, ring: &[[f64; 2]], y0: f64, y1: f64, centre: [f64;
         }
     }
     let m = cut.len();
-    let area: f64 = (0..m)
-        .map(|i| cut[i][0] * cut[(i + 1) % m][1] - cut[(i + 1) % m][0] * cut[i][1])
-        .sum();
-    let inner = inset_profile(&cut, e * area.signum());
+    let inner = inset_profile(&cut, e * crate::house::slanted::area(&cut).signum());
     let at = |r: &[[f64; 2]], y: f64| -> Vec<V3> { r.iter().map(|&[x, z]| [x, y, z]).collect() };
     p.poly(&at(&inner, y1), [0.0, 1.0, 0.0]);
     let bot: Vec<V3> = at(&inner, y0).into_iter().rev().collect();
