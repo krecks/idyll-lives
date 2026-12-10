@@ -33,6 +33,7 @@ and [docs/playing.md](docs/playing.md) (what the game does).
 
 ```sh
 cargo client-loader --dev          # the client's wasm into web/.rs, fast (no fat LTO, no wasm-opt); drop --dev for release, --bench for bench hooks
+cargo assets                       # the models' and textures' compressed copies (after new art; else maps draw white)
 cargo serve                        # dev server at http://localhost:5173/ with the isolation headers
 cargo site [--bench]               # the site as Pages serves it, in web/.site
 cargo nextest run -p <crate>       # tests of the crates you touched (cargo test --doc for doctests)
