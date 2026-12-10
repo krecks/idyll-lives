@@ -132,7 +132,7 @@ pub fn made() -> Vec<&'static str> {
 }
 
 /// The outdoors' loops (`outdoors.rs`): one channel for what has a place (a car), two for what is all round.
-pub const OUTDOORS: [&str; 4] = ["carEngine", "carTyres", "town", "leaves"];
+pub const OUTDOORS: [&str; 5] = ["carEngine", "carTyres", "town", "leaves", "rain"];
 
 /// The pieces of music the game plays (`music.rs`).
 pub const MUSIC: [&str; 5] = [

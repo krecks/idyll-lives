@@ -522,6 +522,7 @@ pub struct Bed {
 pub struct Ambience {
     pub bed: Bed,
     pub crickets: f64,
+    pub rain: f64,
     pub room_tone: f64,
     pub birds: f64,
     pub far: f64,
@@ -534,6 +535,7 @@ pub const AMBIENCE: Ambience = Ambience {
         day: 0.03,
     },
     crickets: 0.1,
+    rain: 0.22,
     room_tone: 0.075,
     birds: 0.05,
     far: 0.55,

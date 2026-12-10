@@ -57,6 +57,7 @@ pub struct Effects {
     pub world: WorldFx,
     pub emitters: Vec<WorldEmitter>,
     pub world_night: f64,
+    pub world_rain: f64,
     pub world_focus: Option<[f64; 3]>,
     /// The particles' random numbers.
     seed: u64,
@@ -73,6 +74,7 @@ impl Default for Effects {
             world: WorldFx::default(),
             emitters: Vec::new(),
             world_night: 0.0,
+            world_rain: 0.0,
             world_focus: None,
             seed: 0x9E37_79B9_7F4A_7C15,
         }
@@ -95,7 +97,9 @@ impl Effects {
             || h.dust.alive()
             || self.world.alive()
             || (!self.core.reduced_motion
-                && (!self.emitters.is_empty() || self.world_focus.is_some()))
+                && (!self.emitters.is_empty()
+                    || self.world_focus.is_some()
+                    || self.world_rain > 0.05))
     }
 
     /// Each frame (`dt_ms`): the rings and pops, the particles a step on.
@@ -120,6 +124,7 @@ impl Effects {
             dt_ms,
             &self.emitters,
             self.world_night,
+            self.world_rain,
             self.world_focus,
             self.core.reduced_motion,
             &mut rng,
@@ -175,6 +180,32 @@ impl Effects {
                     ],
                     rgba([c[0], c[1], c[2]], c[3]),
                     slot,
+                );
+            }
+        }
+        let rain = &self.world.rain;
+        if rain.count > 0 {
+            let d = &rain.data;
+            let [right, up, _] = axes;
+            for p in 0..rain.count {
+                let o = p * PARTICLE.stride;
+                let at = [0, 1, 2].map(|k| f64::from(d[o + PARTICLE.x + k]));
+                let size = f64::from(d[o + PARTICLE.size]);
+                let c = [0, 1, 2, 3].map(|k| f64::from(d[o + PARTICLE.color + k]));
+                let (w, h) = (size * 0.16, size * 2.8);
+                let corner = |u: f64, v: f64| {
+                    let (cx, cy) = ((u - 0.5) * w + (v - 0.5) * h * 0.12, (v - 0.5) * h);
+                    std::array::from_fn(|k| at[k] + right[k] * cx + up[k] * cy)
+                };
+                out.quad(
+                    [
+                        corner(0.0, 0.0),
+                        corner(1.0, 0.0),
+                        corner(1.0, 1.0),
+                        corner(0.0, 1.0),
+                    ],
+                    rgba([c[0], c[1], c[2]], c[3]),
+                    shape::PUFF,
                 );
             }
         }
@@ -252,5 +283,22 @@ mod tests {
         fx.core.reduced_motion = true;
         fx.frame(50.0);
         assert!(!fx.playing());
+    }
+
+    #[test]
+    fn rain_streaks_draw_vertical_quads_when_raining() {
+        let mut fx = Effects {
+            world_rain: 0.85,
+            world_focus: Some([0.0, 0.0, 0.0]),
+            ..Default::default()
+        };
+        let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        for _ in 0..4 {
+            fx.frame(50.0);
+        }
+        let mut m = Mesh::default();
+        fx.write(&mut m, &axes);
+        assert!(!m.vertices.is_empty());
+        assert!(m.vertices.iter().all(|v| v.slot == shape::PUFF));
     }
 }

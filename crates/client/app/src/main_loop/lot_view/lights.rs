@@ -3,6 +3,7 @@
 use super::{LotGlows, LotView, Storeys, light_storey};
 use client_base::lens::WALL_HEIGHT;
 use client_base::storeys::{StoreyLayout, object_centre, storey_of_row, storey_row, storey_shown};
+use client_base::weather::{WeatherState, weather_at};
 use client_render::contents::PlotView;
 use client_render::frame::Renderer;
 use client_render::lamps;
@@ -158,11 +159,28 @@ impl LotView {
         }
     }
 
-    /// Feed active living-world particle emitters (fires, fountains, resident cooking/bath/wash, dusk/day motes).
-    pub(super) fn world_fx_frame(&mut self, camera: &Camera, light: &Light) {
+    /// Feed active living-world particle emitters (fires, fountains, resident cooking/bath/wash, dusk/day motes) and return the active weather state.
+    pub(super) fn world_fx_frame(&mut self, camera: &Camera, light: &Light) -> WeatherState {
+        let weather = if self.still || self.stage.is_some() || self.gallery.is_some() || self.whole
+        {
+            WeatherState::default()
+        } else {
+            let day = self.game.as_ref().map_or(0.0, |game| {
+                let rows = game.snap.rows.borrow();
+                rows.get(game.snap.layout.header.day as usize)
+                    .copied()
+                    .map_or(0.0, f64::from)
+            });
+            weather_at(day, light.minute)
+        };
         let fx = &mut self.build.interact.fx;
         fx.emitters.clear();
         fx.world_focus = None;
+        fx.world_rain = if self.reduced_motion {
+            0.0
+        } else {
+            weather.rain
+        };
         if self.still
             || self.stage.is_some()
             || self.gallery.is_some()
@@ -170,7 +188,7 @@ impl LotView {
             || self.reduced_motion
         {
             fx.world.clear();
-            return;
+            return weather;
         }
         let mut lit = Lighting::default();
         lighting_at(light.minute, &LOOK, &mut lit);
@@ -320,5 +338,6 @@ impl LotView {
                 }
             }
         }
+        weather
     }
 }

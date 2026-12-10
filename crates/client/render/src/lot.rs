@@ -1196,6 +1196,8 @@ pub struct Lot {
     /// `?lightmix=sun,sky,env` (`units::light_mix`): the hour's sun, sky fill and environment scaled, to compare
     /// them one by one with reference pictures. The session's: set once.
     pub mix: Option<[f64; 3]>,
+    /// Current weather state (Clear at default).
+    pub weather: client_base::weather::WeatherState,
     /// How strongly the wind moves the plants (`wgsl/wind.wgsl`): 1 as made, 0 still (Reduce motion, `?still`).
     pub wind: f32,
     /// The daylight the plants' tint takes (`?daylight=` on the gallery), not the hour's.
@@ -1732,6 +1734,7 @@ impl Lot {
             lawn: None,
             town: None,
             mix: None,
+            weather: client_base::weather::WeatherState::default(),
             wind: 1.0,
             daylight: None,
             sky_reach: crate::units::SKY_RADIUS,
@@ -1924,6 +1927,17 @@ impl Lot {
     pub fn same(&self, camera: &Camera, light: &Light, size: (u32, u32)) -> bool {
         // (A reflection marked and not yet due wants its frame.)
         self.drawn == Some((*camera, *light, size)) && !self.mirrors.waiting()
+    }
+
+    /// Update the active weather state, invalidating cached frame equality only when changed.
+    pub fn set_weather(&mut self, weather: client_base::weather::WeatherState) {
+        if (self.weather.overcast - weather.overcast).abs() > 1e-4
+            || (self.weather.rain - weather.rain).abs() > 1e-4
+            || self.weather.kind != weather.kind
+        {
+            self.weather = weather;
+            self.drawn = None;
+        }
     }
 
     /// The sky's reflections and ambient from its file; the next frame draws.
@@ -2567,6 +2581,21 @@ impl Lot {
             lit = self.stage.clone().unwrap_or_else(page_lighting);
         } else {
             lighting_at(light.minute, &LOOK, &mut lit);
+            if self.weather.overcast > 0.001 {
+                let oc = self.weather.overcast;
+                let lerp = |a: f64, b: f64, t: f64| a + (b - a) * t;
+                lit.sun_intensity *= 1.0 - 0.58 * oc;
+                let st = 0.30 * oc;
+                lit.sun_color.r = lerp(lit.sun_color.r, 0.86, st);
+                lit.sun_color.g = lerp(lit.sun_color.g, 0.90, st);
+                lit.sun_color.b = lerp(lit.sun_color.b, 0.96, st);
+                lit.sky_intensity *= 1.0 + 0.22 * oc;
+                let kt = 0.45 * oc;
+                lit.sky_color.r = lerp(lit.sky_color.r, 0.58, kt);
+                lit.sky_color.g = lerp(lit.sky_color.g, 0.65, kt);
+                lit.sky_color.b = lerp(lit.sky_color.b, 0.74, kt);
+                lit.env_intensity *= 1.0 - 0.18 * oc;
+            }
         }
         // (Scaled in the hour's light itself: the rooms' and the lamps' shares follow.)
         if let Some([sun, sky, env]) = self.mix {
@@ -2593,6 +2622,9 @@ impl Lot {
         b.outdoor.set_reach(self.sky_reach);
         self.outdoor_draws
             .frame(b, frame.shown_ms, &lit, light.page, self.outdoor.is_some());
+        if !light.page && self.weather.overcast > 0.001 {
+            b.cloud[3] = (b.cloud[3] * (1.0 + 0.35 * self.weather.overcast as f32)).min(0.55);
+        }
         if let Some([density, from]) = light.fog {
             b.fog[3] = density;
             b.haze[0] = from;

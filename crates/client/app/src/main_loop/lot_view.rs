@@ -3565,8 +3565,16 @@ impl LotView {
             (now, dt),
             (stream_slice, upload),
         );
-        self.world_fx_frame(&camera, &light);
+        let weather = self.world_fx_frame(&camera, &light);
+        let base_wind = self.wind;
+        let reduced = self.reduced_motion;
         let lot = self.lot.as_mut().expect("made");
+        lot.set_weather(weather);
+        if !reduced {
+            lot.wind = (f64::from(base_wind)
+                * (1.0 + 0.45 * weather.rain + 0.15 * weather.overcast))
+                as f32;
+        }
         // Build mode's overlays move (the thing in hand, effects): frames keep coming.
         let animating = self.build.frame(
             &renderer.gpu,

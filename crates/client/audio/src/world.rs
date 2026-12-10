@@ -222,6 +222,7 @@ pub struct WorldSound {
     view: Option<ViewRect>,
     bed: Option<u16>,
     crickets: Option<u16>,
+    rain: Option<u16>,
     room_tone: Option<u16>,
     /// Loops fading out, to be stopped at audio time.
     retiring: Vec<(u16, f64)>,
@@ -307,6 +308,7 @@ impl WorldSound {
             view: None,
             bed: None,
             crickets: None,
+            rain: None,
             room_tone: None,
             retiring: Vec::new(),
             knocking: HashMap::new(),
@@ -656,12 +658,17 @@ impl WorldSound {
 
         // Ambience by the time of day.
         let (curr, layout) = (frame.curr, frame.layout);
+        let day_count = curr
+            .get(layout.header.day as usize)
+            .map_or(0.0, |v| f64::from(*v));
         let minute = curr
             .get(layout.header.minute as usize)
             .map_or(0.0, |v| f64::from(*v));
         let hour = (minute / 60.0) % 24.0;
         let day = daylight(hour);
         let night = 1.0 - smooth(4.5, 6.0, hour) * (1.0 - smooth(19.5, 21.0, hour));
+        let weather = client_base::weather::weather_at(day_count, minute);
+        let dry = (1.0 - weather.rain * 0.78).max(0.18);
         let indoors = if game.storey < 0.0 {
             1.0
         } else {
@@ -683,6 +690,9 @@ impl WorldSound {
         if self.crickets.is_none() {
             self.crickets = self.bed(mixer, "crickets", wire::PLACED);
         }
+        if weather.rain > 0.01 && self.rain.is_none() {
+            self.rain = self.bed(mixer, "rain", wire::PLACED);
+        }
         if self.room_tone.is_none() {
             self.room_tone = self.bed(mixer, "roomTone", wire::PANNED);
         }
@@ -695,14 +705,23 @@ impl WorldSound {
             mixer.place(v, &outdoor_place, false);
         }
         if let Some(v) = self.crickets {
-            mixer.level(v, AMBIENCE.crickets * night * outdoors, FADE);
+            mixer.level(v, AMBIENCE.crickets * night * outdoors * dry, FADE);
+            mixer.place(v, &outdoor_place, false);
+        }
+        if let Some(v) = self.rain {
+            let level = if game.storey < 0.0 {
+                0.0
+            } else {
+                AMBIENCE.rain * weather.rain * (0.42 + 0.58 * outdoors)
+            };
+            mixer.level(v, level, FADE);
             mixer.place(v, &outdoor_place, false);
         }
         if let Some(v) = self.room_tone {
             mixer.level(v, AMBIENCE.room_tone * indoors, FADE);
         }
         self.birds
-            .update(mixer, &mut self.rand, now, hour, outdoors, view);
+            .update(mixer, &mut self.rand, now, hour, outdoors * dry, view);
         // The street and the weather: the cars passing, the town from above, the wind in the leaves.
         let cars = self.outside.update(
             mixer,
@@ -1160,7 +1179,7 @@ impl WorldSound {
         for l in self.loops.values() {
             mixer.level(l.voice, 0.0, FADE);
         }
-        for v in [self.bed, self.crickets, self.room_tone]
+        for v in [self.bed, self.crickets, self.rain, self.room_tone]
             .into_iter()
             .flatten()
         {

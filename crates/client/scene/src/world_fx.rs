@@ -199,7 +199,29 @@ pub const POLLEN: ParticleSettings = ParticleSettings {
     update_speed: 1.0 / 60.0,
 };
 
-/// Pooled living-world particle simulations (all soft puffs or glowing motes).
+pub const RAIN: ParticleSettings = ParticleSettings {
+    name: "worldRain",
+    capacity: 180,
+    blend: Blend::Standard,
+    color1: [0.80, 0.88, 0.98, 0.42],
+    color2: [0.88, 0.93, 1.0, 0.30],
+    color_dead: [0.84, 0.90, 0.98, 0.0],
+    min_size: 0.16,
+    max_size: 0.24,
+    size_gradients: None,
+    min_life_time: 0.36,
+    max_life_time: 0.56,
+    direction1: [-1.4, -14.5, -0.5],
+    direction2: [-0.8, -17.5, -0.1],
+    min_emit_power: 0.9,
+    max_emit_power: 1.15,
+    gravity: [0.0, -4.0, 0.0],
+    min_angular_speed: 0.0,
+    max_angular_speed: 0.0,
+    update_speed: 1.0 / 60.0,
+};
+
+/// Pooled living-world particle simulations (all soft puffs, rain streaks, or glowing motes).
 pub struct WorldFx {
     pub steam: ParticleSim,
     pub smoke: ParticleSim,
@@ -207,7 +229,8 @@ pub struct WorldFx {
     pub splash: ParticleSim,
     pub fireflies: ParticleSim,
     pub pollen: ParticleSim,
-    accum: [f64; 6],
+    pub rain: ParticleSim,
+    accum: [f64; 7],
 }
 
 impl Default for WorldFx {
@@ -219,7 +242,8 @@ impl Default for WorldFx {
             splash: ParticleSim::new(SPLASH),
             fireflies: ParticleSim::new(FIREFLIES),
             pollen: ParticleSim::new(POLLEN),
-            accum: [0.0; 6],
+            rain: ParticleSim::new(RAIN),
+            accum: [0.0; 7],
         }
     }
 }
@@ -232,6 +256,7 @@ impl WorldFx {
             || self.splash.alive()
             || self.fireflies.alive()
             || self.pollen.alive()
+            || self.rain.alive()
     }
 
     pub fn clear(&mut self) {
@@ -241,7 +266,8 @@ impl WorldFx {
         self.splash.clear();
         self.fireflies.clear();
         self.pollen.clear();
-        self.accum = [0.0; 6];
+        self.rain.clear();
+        self.accum = [0.0; 7];
     }
 
     fn sim_mut(&mut self, kind: WorldEmitterKind) -> &mut ParticleSim {
@@ -293,12 +319,41 @@ impl WorldFx {
         sim.emit(&fx, count, 0.0, y_span);
     }
 
-    /// Advance all world particle simulations by `dt_ms` using the active emitters and ambient outdoor focus.
+    fn queue_rain(&mut self, fx: f64, fy: f64, fz: f64, rain: f64, dt_s: f64) {
+        if rain <= 0.05 || dt_s <= 0.0 {
+            return;
+        }
+        self.accum[6] = (self.accum[6] + rain * 140.0 * dt_s).min(16.0);
+        let emit_n = self.accum[6].floor() as usize;
+        if emit_n == 0 {
+            return;
+        }
+        self.accum[6] -= emit_n as f64;
+        let headroom = self.rain.settings.capacity.saturating_sub(self.rain.count);
+        let count = emit_n.min(headroom).min(12);
+        if count == 0 {
+            return;
+        }
+        let spread = 16.0;
+        let bfx = BuildEffect {
+            kind: BuildEffectKind::Place,
+            x: fx - spread * 0.5,
+            z: fz - spread * 0.5,
+            w: spread,
+            d: spread,
+            object_id: None,
+            y: Some(fy + 5.5),
+        };
+        self.rain.emit(&bfx, count, 0.0, 2.0);
+    }
+
+    /// Advance all world particle simulations by `dt_ms` using active emitters, weather rain intensity, and focus.
     pub fn step(
         &mut self,
         dt_ms: f64,
         emitters: &[WorldEmitter],
         night: f64,
+        rain: f64,
         outdoor_focus: Option<[f64; 3]>,
         reduced_motion: bool,
         rng: &mut dyn FnMut() -> f64,
@@ -314,32 +369,35 @@ impl WorldFx {
             self.queue_emitter(e, dt_s);
         }
         if let Some([fx, fy, fz]) = outdoor_focus {
-            if night > 0.35 {
-                let weight = ((night - 0.35) / 0.65).clamp(0.0, 1.0);
-                self.queue_emitter(
-                    WorldEmitter::new(
-                        WorldEmitterKind::Fireflies,
-                        fx,
-                        fy + 0.35,
-                        fz,
-                        10.0,
-                        4.5 * weight,
-                    ),
-                    dt_s,
-                );
-            } else if night < 0.45 {
-                let weight = ((0.45 - night) / 0.45).clamp(0.0, 1.0);
-                self.queue_emitter(
-                    WorldEmitter::new(
-                        WorldEmitterKind::Pollen,
-                        fx,
-                        fy + 0.5,
-                        fz,
-                        11.0,
-                        3.5 * weight,
-                    ),
-                    dt_s,
-                );
+            self.queue_rain(fx, fy, fz, rain, dt_s);
+            if rain <= 0.15 {
+                if night > 0.35 {
+                    let weight = ((night - 0.35) / 0.65).clamp(0.0, 1.0);
+                    self.queue_emitter(
+                        WorldEmitter::new(
+                            WorldEmitterKind::Fireflies,
+                            fx,
+                            fy + 0.35,
+                            fz,
+                            10.0,
+                            4.5 * weight,
+                        ),
+                        dt_s,
+                    );
+                } else if night < 0.45 {
+                    let weight = ((0.45 - night) / 0.45).clamp(0.0, 1.0);
+                    self.queue_emitter(
+                        WorldEmitter::new(
+                            WorldEmitterKind::Pollen,
+                            fx,
+                            fy + 0.5,
+                            fz,
+                            11.0,
+                            3.5 * weight,
+                        ),
+                        dt_s,
+                    );
+                }
             }
         }
         let ratio = animation_ratio(dt_ms);
@@ -350,6 +408,7 @@ impl WorldFx {
             &mut self.splash,
             &mut self.fireflies,
             &mut self.pollen,
+            &mut self.rain,
         ] {
             if sim.alive() {
                 sim.step(ratio, rng);
@@ -381,14 +440,30 @@ mod tests {
             WorldEmitter::new(WorldEmitterKind::Steam, 4.0, 1.0, 1.0, 0.4, 15.0),
         ];
         for _ in 0..10 {
-            fx.step(60.0, &emitters, 0.0, Some([5.0, 0.0, 5.0]), false, &mut rng);
+            fx.step(
+                60.0,
+                &emitters,
+                0.0,
+                0.0,
+                Some([5.0, 0.0, 5.0]),
+                false,
+                &mut rng,
+            );
         }
         assert!(fx.embers.count > 0);
         assert!(fx.steam.count > 0);
         assert!(fx.pollen.count > 0);
         assert_eq!(fx.fireflies.count, 0);
 
-        fx.step(60.0, &emitters, 0.9, Some([5.0, 0.0, 5.0]), true, &mut rng);
+        fx.step(
+            60.0,
+            &emitters,
+            0.9,
+            0.0,
+            Some([5.0, 0.0, 5.0]),
+            true,
+            &mut rng,
+        );
         assert!(!fx.alive());
     }
 
@@ -405,12 +480,27 @@ mod tests {
             30.0,
         )];
         for _ in 0..4 {
-            fx.step(50.0, &emitters, 0.5, None, false, &mut rng);
+            fx.step(50.0, &emitters, 0.5, 0.0, None, false, &mut rng);
         }
         assert!(fx.splash.alive());
         for _ in 0..80 {
-            fx.step(50.0, &[], 0.5, None, false, &mut rng);
+            fx.step(50.0, &[], 0.5, 0.0, None, false, &mut rng);
         }
+        assert!(!fx.alive());
+    }
+
+    #[test]
+    fn world_fx_emits_rain_and_suppresses_pollen_and_fireflies() {
+        let mut fx = WorldFx::default();
+        let mut rng = test_rng();
+        for _ in 0..10 {
+            fx.step(50.0, &[], 0.0, 0.9, Some([4.0, 0.0, 4.0]), false, &mut rng);
+        }
+        assert!(fx.rain.count > 0);
+        assert_eq!(fx.pollen.count, 0);
+        assert_eq!(fx.fireflies.count, 0);
+
+        fx.step(50.0, &[], 0.9, 0.9, Some([4.0, 0.0, 4.0]), true, &mut rng);
         assert!(!fx.alive());
     }
 }

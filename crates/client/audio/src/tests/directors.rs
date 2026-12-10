@@ -538,3 +538,30 @@ fn the_hooks_answer_as_recorded() {
     assert_eq!(mix["effects"], 0.5);
     assert_eq!(mix["music"], 1.0);
 }
+
+#[test]
+fn rain_weather_spawns_sound_only_after_day_zero() {
+    use client_base::weather::{WeatherKind, weather_at};
+
+    let (mut m, mut w, _) = stage();
+    let placed_world = |rig: &Rig| {
+        ops(rig, wire::PLAY)
+            .into_iter()
+            .filter(|r| (r[0] >> 8) & 0xf == wire::WORLD && (r[0] >> 12) & 0xf == wire::PLACED)
+            .count()
+    };
+    let clear = Snap::new(12.0);
+    let mut view = Flat::new();
+    let now = play(&mut m, &mut w, &clear, &mut view, 1000.0, 0.5);
+    let before = placed_world(&m);
+    assert_eq!(before, 2, "only bed and crickets on clear day 0");
+
+    let (day, min) = (1..14)
+        .flat_map(|d| (0..24).map(move |h| (f64::from(d), f64::from(h * 60 + 30))))
+        .find(|&(d, mm)| weather_at(d, mm).kind == WeatherKind::Rain)
+        .expect("rain epoch within 14 days");
+    let mut rainy = Snap::new(min / 60.0);
+    rainy.curr[rainy.layout.header.day as usize] = day as f32;
+    play(&mut m, &mut w, &rainy, &mut view, now, 1.5);
+    assert_eq!(placed_world(&m), before + 1, "rain bed spawned once");
+}
