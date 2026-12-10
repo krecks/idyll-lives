@@ -7,12 +7,12 @@ entries in `packs/pack_romantic/manifest.json`, an override pack listed in the b
 Each is built where the game places it (`F`, game axes; `settle!(centre = false)` and `.centre(..)` on its `Model`).
 Seats: the diners at 0.45 on a slipper chair at each end of the candlelit table, facing each other across its
 0.8 × 0.72 top (content `places` `[±0.62, 0.1]` facing ±90; 2026-10-21: they sat side by side behind a
-0.3 m top before, their legs through its front skirt), the writer at 0.45 in front of the bureau at depth 0.2, facing it (`furniture.json` `back`, the hips at 0.25; M-packs-05), the
+0.3 m top before, their legs through its front skirt), the writer at 0.45 in front of the bureau at depth 0.2, facing it (`furniture.json` `back`, the hips at 0.25), the
 bathers at 0.20 (`furniture.json` `romantic.heartTub`), the swing's seat top at 0.45 over z = 0.
 
 | Model | Moving part and clip | Played by |
 |---|---|---|
-| `candlelitTable` | the two candle flames, origin just under the shorter wick and flattened inside the wax: `candles` grows them (0.6 s); they glow at night (`flame`, `flame_core` `glow`; M-packs-07) | `candlelitDinner`, `shareDessert` |
+| `candlelitTable` | the two candle flames, origin just under the shorter wick and flattened inside the wax: `candles` grows them (0.6 s); they glow at night (`flame`, `flame_core` `glow`) | `candlelitDinner`, `shareDessert` |
 | `heartTub` | the water with its petals and bubbles, origin just under the tub's floor, flattened: `fill` raises it to 7 cm under the rim (1.2 s) | `petalBath` |
 | `vanity` | the middle drawer with a lipstick and a compact in it: `drawer_open` pulls it 20 cm out (0.7 s), `hold` 2 s | `primp` |
 | `gramophone` | the tone arm, resting beside the record: `needle` swings it 30° onto the record (0.8 s); the platter and record: `platter` turns them once in 1.8 s (a loop) | `listen`, `waltz` (`uses` and `loops`) |
@@ -22,7 +22,7 @@ bathers at 0.20 (`furniture.json` `romantic.heartTub`), the swing's seat top at 
 The gramophone's "L the platter spins (E1)" is built: the platter is a second moving part, and the model still
 takes 3 draws because nothing in it is textured. The vanity's mirror (E6) is mirror glass (`mirror`, `front`), a
 flat oval on the still body, `gloss` as every file mirror: see-through `glass` showed the rose-gold back through it
-on Medium and Low, where nothing reflects.
+on Medium and Low, where nothing reflected then.
 
 **Draw calls: 3 each.** The still body takes its plain finishes and at most one textured finish (or the glass),
 the moving parts the rest:
@@ -35,8 +35,8 @@ the moving parts the rest:
   cushion is satin.
 
 The heart tub is two prisms over a heart curve (`loft!` through `_heart_ring`s): the shell, hollow inside a smaller heart, on a plinth,
-its floor at 0.2 m. Seated bathers (the renderer's chair pose at 0.35 m) put their shins down through the front of
-the shell at x = ±0.5 where the heart narrows, as they do in the old part: the pose, not the model.
+its floor at 0.2 m. Seated bathers sit on that floor with their legs out ahead of them inside the shell
+(`furniture.json` `legsOut`, `room` 0.35).
 
 | Model | Size (w × h × d) | Triangles | Draws | Colour parts |
 |---|---|---|---|---|
@@ -53,11 +53,11 @@ fabric; its second part is the horn.
 
 `check-glb`: 6 models, 0 failed, no warnings. (Its mirror-flatness check reused the name `size`, the file's size
 for the summary line, so any model with mirror glass crashed the gate; renamed.) Khronos validator: 0 errors,
-0 warnings each. Clips bench: every clip at rest and open on WebGPU and WebGL, the bureau and the gramophone's arm
+0 warnings each. Clips bench: every clip at rest and open on WebGPU, the bureau and the gramophone's arm
 from behind, the swing mid-rock from the side, the cut bloom zoomed. In play (`wants-asking`, WebGPU, in the yard):
 the table (candlelitDinner, seated, candles lit), the tub (petalBath, seated in the filled water), the swing (swing,
 seated, rocking) and the gramophone (listen) used by a resident; the vanity at all four facings, the gramophone and
-bureau turned; the table, tub and arbour bought coloured; the same at night (`office-night`, WebGL).
+bureau turned; the table, tub and arbour bought coloured; the same at night (`office-night`).
 
 ## Detail pass (2026-10-22)
 
@@ -81,7 +81,7 @@ Roses are three thick turned cups (outer petals flaring, inner, bud: thick, so t
   and blooms, a leafy arch; the swing slatted with spindles between rails, swept arms, a stuffed cushion and pillows.
   11,734 triangles (its class, over 2.5 m, is 12,000).
 
-## The roses tended at a post (I-packs-12, 0.5.0)
+## The roses tended at a post (0.5.0)
 
 *Tend the climbing roses* was played at the seat cushion from the tile in front. The tender now steps in to a front
 post (`STEP_IN` lanes at -0.84 and 0.84 m, 0.75 m out, a child 0.58, in `characters::actions`) and reaches to the
@@ -94,7 +94,7 @@ footprint, where a tender can't stand. 11,734 triangles, 3 draws, as before.
 
 ```
 cargo art pack_romantic            # the six .glb, the pack, check-glb
-cargo art pack_romantic --preview  # previews/pack_romantic/<id>.png, <id>@<clip>.png
+cargo art pack_romantic --preview  # tools/art/previews/pack_romantic/<id>.png, <id>@<clip>.png
 ```
 
 ## The soft forms pass (2026-11-13)

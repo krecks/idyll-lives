@@ -8,12 +8,12 @@ only manifest that defines these keys.
 
 ## Shared
 
-- **Palette.** One `G.Palette` for the family (`M`): `body` (the painted cabinet / apron), `porcelain`,
+- **Palette.** One palette for the family (`palette!` `M`): `body` (the painted cabinet / apron), `porcelain`,
   `stone`, `wood`, `trim`, `metal`, `chrome`, `brass`, `blackmetal`, `fabric`, `dark`, `teal`, `water`, and
-  `towel` (a plain satin, so a towel does not cost an extra draw call). `PAINT = ['body']`.
+  `towel` (a plain satin, so a towel does not cost an extra draw call).
 - **Water on use.** Each sink has one `water` moving part. The stream is built full length from the spout
   tip into the basin, its origin on the spout tip; before settling it is scaled to 0.001 along its
-  length, so it is hidden at rest and does not affect the bounds. `grow(water, "water_on", 0.4 s)`
+  length, so it is hidden at rest and does not affect the bounds. `grow!(water, "water_on", seconds = 0.4)`
   keys it from there to scale 1. `motions` plays `water_on` for the `wash` animation tag, with no `hold`,
   so the water runs for the whole use and retracts afterwards (the `wash` tag covers both the `wash` and
   `washUp` interactions).
@@ -21,20 +21,20 @@ only manifest that defines these keys.
   `Model`, where settling centres it (they stood centred on the tile, 15–22 cm off the wall, until
   2026-10-14). Their old parts (the base sink and the rest) reached 1–4 cm into
   the wall and were moved forward onto it.
-- **Basins.** Each basin is one shell lofted through rings (`_lathe`, `bowl_shell`): up the outside, over a
+- **Basins.** Each basin is one shell lofted through rings (`lathe`, `bowl_shell`): up the outside, over a
   rounded rim and down the inside to its floor, so the inside faces up into the bowl. The base sink's is an
   undermount steel basin under a worktop slab cut with a rounded opening. Its cabinet's hidden top stays 3 cm under
   the basin's floor, with painted "shoulders" round the basin up to the worktop: a face within 1 cm of the basin's
   floor made `cargo review` take the worktop for something standing on it (ll-tools `checkglb` test).
 - **The detail pass (2026-10-22).** Every model was rebuilt with the forms (sweeps, lofts, extrusions,
   soft boxes, the kit's tube): same keys, sizes, centres, heights, parts, pivots, clips, `motions`, paint and draws.
-  The family's helpers: `_lathe` (a loft through game rings: squareness, an egg's narrowing, a deeper back, a ring
+  The family's helpers: `lathe` (a loft through game rings: squareness, an egg's narrowing, a deeper back, a ring
   moved forward), `gooseneck` (a tap in one sweep: riser, half-circle arc, aerator, domed rose, side lever),
-  `pull` (a one-piece bar pull), `shaker` + `_panel` (a frame with a hole round a panel set 6 mm back; the
+  `pull` (a one-piece bar pull), `shaker` + `panel` (a frame with a hole round a panel set 6 mm back; the
   panel is a band and its middle, so the shading baked per vertex darkens only the band in the crease, not the
   whole face), `bends` (a path's corners turned in round bends as points, swept as they are: Catmull-Rom through
-  long runs beside short corner spans overshot by 12 cm), `frame`, `_tray`, `grate`, `_head`, `hand_shower`,
-  `bar_mixer`, `caddy`, `curtain` (one wavy sheet), `bottle`, `cup`, `drain`, `_rose`/`wall_rose`.
+  long runs beside short corner spans overshot by 12 cm), `frame`, `tray`, `grate`, `head`, `hand_shower`,
+  `bar_mixer`, `caddy`, `curtain` (one wavy sheet), `bottle`, `cup`, `drain`, `rose`/`wall_rose`.
 
 ## The models
 
@@ -53,14 +53,13 @@ lists the parts the player may colour in `paint`, the `body` first.
 
 The double vanity's and the vessel sink's bowls stand on the worktop, so the worktop is lower than a counter:
 0.76 m, the bowls 12 cm tall, their rims at 0.88 m as the pedestal and console basins' (a basin's rim is
-0.76–0.91 m). Until 2026-10-21 the worktops were at 0.88 and 0.86 m and the rims at 1.00 and 1.02 m
-(M-bathroom-02); the taps came down with them.
+0.76–0.91 m). Until 2026-10-21 the worktops were at 0.88 and 0.86 m and the rims at 1.00 and 1.02 m;
+the taps came down with them.
 
 ## The double vanity has no mirrors
 
 It had two (frames in the file, the glass as primitive `parts`). They were taken off on 2026-10-14: the
-player chooses the mirror they hang above it (the wall mirror, the mirror cabinet), as for any sink. Its
-old part (`catalog.double_vanity`) has none either.
+player chooses the mirror they hang above it (the wall mirror, the mirror cabinet), as for any sink.
 
 ## B1 — the toilets
 
@@ -68,19 +67,19 @@ old part (`catalog.double_vanity`) has none either.
 `model.toiletWallHung`, built 2026-10-14. They sat in Validate › Toilets until checked in play.
 
 - **Against the wall, not centred.** The game sits a resident at the footprint's middle plus the seat's
-  `fwd` (furniture.json `seats`, else the content's `seat`), so each toilet is built where the game places it:
+  `fwd` (`crates/client/scene/src/characters/furniture.json` `seats`, else the content's `seat`), so each toilet is built where the game places it:
    the cistern (or the boxed-in cistern) on the wall face at game depth -0.43,
-  settled with `centre: false`, and `centre` on its `Model`. The bowl's middle is 8–16 cm in front of the hips.
+  settled with `settle!(centre = false)`, and `centre` on its `Model`. The bowl's middle is 8–16 cm in front of the hips.
 - **Seat heights.** The seat's top is the seat height: 0.43 m (`toilet`, `toiletCompact`), 0.44 m
   (`toiletSmart`), 0.445 m (`toiletWallHung`) and 0.45 m (`toiletClassic`). The wall-hung old part had its
   seat at 0.6 m; the model follows the content (0.45 m).
 - **Shapes.** Egg-shaped from above (`EGG`, narrower to the front), as an elongated bowl is. The bowl is one
   shell (`bowl`): up the outside to a rounded rim and down the inside to a water disc. A waisted foot rising into
-  the bowl's underside (`_foot`) with a bolt cap each side, or a wall-hung bowl on a rounded porcelain block
+  the bowl's underside (`foot`) with a bolt cap each side, or a wall-hung bowl on a rounded porcelain block
   (`column`) into the panel. The seat is a rounded section swept round the egg (`seat`) on two buffers, the lid
   a domed loft, the hinges a knuckle on a post each. The cisterns are rounded lofts (`cistern`) under a soft lid a
   little proud of them (`cistern_lid`; the classic's stepped, with a band round it), the flush levers a boss and
-  a swept arm (`_lever`). The roll (`roll`) hangs on a one-piece holder with its loose end down the front.
+  a swept arm (`lever`). The roll (`roll`) hangs on a one-piece holder with its loose end down the front.
 - **The lid** is the one moving part (`lid`), hinged across its back edge, on its underside; `lid_up`
   swings it 100° about X in 0.6 s, to lean on the cistern (the hinge is 8.6–9.5 cm in front of it so the
   lid just meets it). The smart toilet's lid is level with its seat housing (the bidet unit) and hinged on
@@ -126,18 +125,18 @@ Validate › Showers until checked in play.
   handle on it would be a fifth. The stall's curtain is plain satin (a polyester curtain), so its moving front
   costs no extra draw: body, curtain, rain.
 - **The base shower's door** (`door_open`) slides 41 cm left behind the fixed panel in 0.7 s, opening the right
-  half of the front (A-bathroom-01): open as the use starts, shut after 1.5 s (`hold`), open again for 1.5 s as
+  half of the front: open as the use starts, shut after 1.5 s (`hold`), open again for 1.5 s as
   the use ends (`out`); the water comes on 2 s in, once it's shut. The resident is moved in by the sim at once
-  (`inside`), so they are already in when it opens and step out while it opens again (A-bathroom-05).
+  (`inside`), so they are already in when it opens and step out while it opens again.
 - **The stall's curtain** hangs along the whole open side (still) and across the front as its own part
   (`curtain`): built drawn across, one wavy sheet in 7 folds (`curtain`) on 14 rings from the right corner, and
   gathered into that corner at rest
   (scaled to 0.32 along the rail about its origin there); `curtain_draw` grows it across in 0.9 s, 1 s into the
-  use, held till the use ends (A-bathroom-02). The water comes on at 1.8 s.
+  use, held till the use ends. The water comes on at 1.8 s.
 - **Tiles** (`kit::tiled_walls!`) are thin satin squares a little proud of a grout backing: the base shower 30 cm,
   the stall 25 cm. The walk-in shower's stone wall has grooved joints; the rain shower's walls are plain stone.
   The rain shower's front glass covers only the left half: the right half is the way in.
-- **Details (2026-10-22).** Trays are one loft with a raised lip round a floor falling to the drain (`_tray`), the
+- **Details (2026-10-22).** Trays are one loft with a raised lip round a floor falling to the drain (`tray`), the
   drains slotted grates (`grate`). Frames are square-section sweeps bent round their corners (`frame`). The base
   shower has a bar mixer, a hand shower on a slide rail with its hose looping down, a corner shelf with bottles and
   a domed head on a bent arm; the stall a bent L rail with wall roses, the side curtain a wavy sheet on 12 rings, a
@@ -153,7 +152,7 @@ Validate › Showers until checked in play.
 | `model.showerRain` | 0.94 × 2.18 × 0.93 m | 2,532 | 3 | Tray, Frame, Head & tap, Walls |
 
 `check-glb`: 0 failed; the base shower warns of its 4 draws (allowed). Khronos validator: 0 errors, 0 warnings each.
-The clips bench (`/clips.html?keys=model.showerStall`) frames the stall from far off, before the detail pass too.
+The clips bench (`/?dev=clips&keys=model.showerStall`, a `--dev` build) frames the stall from far off, before the detail pass too.
 
 ## B3 — the baths
 
@@ -161,8 +160,8 @@ The clips bench (`/clips.html?keys=model.showerStall`) frames the stall from far
 Validate › Baths until checked in play.
 
 - **2 × 1 tiles, centred.** The resident sits along the tub, back at the end without the taps and legs out
-  towards them (`SEATS` `along`, `legsOut`: 0.25, 0.28 and 0.27 m high, the hips 0.38–0.42 m from the middle);
-  the tub floors are 0.15–0.17 m, so they sit in the water.
+  towards them (furniture.json `seats`' `along`, `legsOut`: 0.15, 0.17 and 0.15 m high, the hips 0.38–0.42 m from the middle):
+  on the tub floors, so they sit in the water.
 - **The tub** is one closed shell (`loft`): superellipse rings up the outside, over the rim and down the inside
   to the floor, so the inside faces up into the tub; flat-shaded above 40°. The built-in bath is squarer
   (higher exponent) behind a gloss front and end panels over a dark plinth set back under them.
@@ -198,9 +197,9 @@ Validate › Bathroom Storage until checked in play. The mirror cabinet's door o
 their teeth there, and the tall cabinet's upper door while one takes a fresh towel; the round mirror is still.
 
 - **Wall things.** The mirror cabinet and the round mirror hang at their real height, their backs on the wall
-  face: settled with `centre: false, floor: false` and `on_wall()` on their `Model`. `check-glb` warns that they
+  face: settled with `settle!(centre = false, floor = false)` and `.on_wall()` on their `Model`. `check-glb` warns that they
   float, which is right for a wall thing.
-- **Mirror glass from the file** (E6): a flat piece of the `mirror` material (`gloss`, `'front'`). Every preset
+- **Mirror glass from the file** (E6): a flat piece of the `mirror` material (`gloss`, `Mirror::Front`). Every preset
   reflects live: the nearest mirror on screen on Low and Medium, two on High (`mirrors: 2`). It was see-through
   `glass` at first, which showed the round mirror's brass backing and the cabinet's door.
 - **Doors.** The mirror cabinet's mirrored door and the tall cabinet's upper door are parts of their own (`door`),

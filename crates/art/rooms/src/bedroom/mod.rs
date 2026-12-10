@@ -7,7 +7,7 @@
 //! (furniture.json `beds`; `bunks` for the bunk's two). Its head end stands on the wall's face (depth -0.93, `WALL`):
 //! headboards, posts and rails stop there, thinner or a few cm forward, so the bed's bounds stand a little forward
 //! of the middle (the Model's `centre`). The game lays its own quilt over each sleeper on the beds in
-//! `BLANKET_BEDS`, so a bed's duvet isn't a second cover over them: its top third (`duvet_flap`) folds back over the
+//! `blanket_beds()`, so a bed's duvet isn't a second cover over them: its top third (`duvet_flap`) folds back over the
 //! rest toward the foot while a resident sleeps or naps (`turn_down`), flattening as it goes so the quilt hides it,
 //! and back up as they get up. The futon is a sofa at rest whose back folds down flat into the bed (`unfold`), held
 //! open like the wall bed (content `leaves` / `when`); the daybed is static (a sofa by day). Sleepers lie centred,

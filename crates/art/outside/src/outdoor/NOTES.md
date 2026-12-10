@@ -16,7 +16,7 @@ shared jitter was not: the fire pit's centre moved 2 mm and failed the size chec
 
 2026-10-21 (authenticity review, Phase 4): the park bench's and the picnic table's heights, the bistro set's
 chairs, the garden bench, the hammock, the porch swing's seat, the swing set's frame, the hot tub's cover and bench
-and the grill's height and glow were rebuilt to real sizes (M-outdoor-01).
+and the grill's height and glow were rebuilt to real sizes.
 
 What each has since the detail pass (2026-10-22):
 
@@ -87,7 +87,7 @@ Built 2026-10-14; they sat in Validate › Patio until signed off (back to Outdo
 `check-glb`: 0 failed, no warnings (the Adirondack's seat probe fell between two slats: the seat slats are now
 11 cm deep). Khronos validator: 0 errors, 0 warnings each.
 
-**In the game** (2026-10-14, headless, WebGPU and WebGL2): the gallery next to the old parts; the clips bench
+**In the game** (2026-10-14, headless, WebGPU): the gallery next to the old parts; the clips bench
 (`stir`); in play, all eleven bought in a garden (one chair at each of the four facings, three recoloured), a
 resident relaxing in the Adirondack chair, sitting on both benches, the bistro set and the patio chair (at the
 round table), and having a picnic at the picnic table, by day and on into the night.
@@ -102,7 +102,7 @@ Built 2026-10-14; they sat in Validate › Loungers until signed off (back to Ou
 - **Hammock** (`hammock`): a 2.8 m wooden stand on its 1 × 3 tiles (it was 1.86 m on 1 × 2, lain in
   folded); the sling (a sagging striped mesh 0.74 m wide, spreader bars, ropes, a pillow) is hinged on the line
   through the hooks (1.1 m). `sway` rocks it ±8° in 2 s, a loop for swing and doze, and the resident rides it
-  (`ride`). They lie in the sling's dip (`furniture.json` `beds.hammock.sling`, its heights from `leisure/hammock.rs`'s `sling` and
+  (`ride`). They lie in the sling's dip (`crates/client/scene/src/characters/furniture.json` `beds.hammock.sling`, its heights from `leisure/hammock.rs`'s `sling` and
   `SLING_*`: 0.52 m in the middle, 0.84 at the spreader bars ±0.98, the pillow 0.78 towards the head), the head
   on the pillow and the feet inside the spreader bar. A changed sling needs those numbers changed too; the two pack
   hammocks have theirs.
@@ -166,7 +166,7 @@ Built 2026-10-16; they sat in Validate › Grills until signed off (back to Outd
 
 `check-glb`: 0 failed, no warnings. Khronos validator: 0 errors, 0 warnings each.
 
-**In the game** (2026-10-16, headless WebGPU and WebGL2): all three bought in a garden (the grill at all four facings, the station at three, the fire pit at three), by day
+**In the game** (2026-10-16, headless WebGPU): all three bought in a garden (the grill at all four facings, the station at three, the fire pit at three), by day
 and at night; a resident grilling dinner (lid up), grilling a feast at the station (hood up) and warming up by the
 fire pit (flames up, sitting on its rim), by day and at night; the colour studio.
 
@@ -174,7 +174,7 @@ fire pit (flames up, sitting on its rim), by day and at night; the colour studio
 
 ```
 cargo art outdoor            # every .glb, the pack, check-glb
-cargo art outdoor --preview  # previews/outdoor/bench.png, parasol@stir.png, …
+cargo art outdoor --preview  # tools/art/previews/outdoor/bench.png, parasol@stir.png, …
 ```
 
 ## Grilling at them (2026-11-03)

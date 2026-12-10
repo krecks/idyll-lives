@@ -7,7 +7,7 @@ Validate › Foodie until checked in play.
 Each is built where the game places it (`GameFrame`, game axes; settled on the floor where it was built, and `centre` on its `Model`),
 backs on the wall's face (depth −0.43). The island's top is at 0.9, the content's `surface.height` (the
 old part's was 0.83), so what is put on it sits on it; its two counter stools' seats are at 0.65, 25 cm under the top (`furniture.json`
-`foodie.chefsIsland` 0.65, the hips at depth −0.235, the sitters at x ±0.5 facing the top, the knees under its back overhang; foot rings at 0.3; 2026-10-21: they were 0.45, chair height, the top at the chest: M-packs-04).
+`foodie.chefsIsland` 0.65, the hips at depth −0.235, the sitters at x ±0.5 facing the top, the knees under its back overhang; foot rings at 0.3; 2026-10-21: they were 0.45, chair height, the top at the chest).
 
 | Model | Moving part and clip | Played by |
 |---|---|---|
@@ -17,9 +17,9 @@ old part's was 0.83), so what is put on it sits on it; its two counter stools' s
 | `cookbookLectern` | the right-hand page, origin on the spine and tilted onto the desk (`rotation_mode` YXZ): `page` turns it 172° about the spine (0.9 s), until the read ends | `studyRecipes`, `foodMagazines` |
 | `pizzaOven` | the iron grille door and the peel with a pizza: `door_off` (1.4 s) lifts the door off the mouth and sets it on the ground before the left pillar, then carries the peel from the counter round in front of the oven and in through the mouth | `bakePizza` |
 | `pizzaOven` | flat flames in the mouth behind the grille, built full height and flattened onto the sill: `flames` grows them (0.8 s) | `warmUp`, `bakePizza` (and any `bake` step) |
-| `chefsIsland` | the middle drawer on the cook's side: `drawer_open` pulls it out 12 cm (0.6 s), `hold` 2.5 s; the hob's left ring (the cook's, under their pan), scaled to nothing at rest: `burner_on` grows it, glowing red, while it cooks (0.5 s). Keyed by the recipe's step tags (A-systems-03), so each step at it plays its own | the `chop` (prep) and `stir` (cook) steps of `tastingMenu` |
+| `chefsIsland` | the middle drawer on the cook's side: `drawer_open` pulls it out 12 cm (0.6 s), `hold` 2.5 s; the hob's left ring (the cook's, under their pan), scaled to nothing at rest: `burner_on` grows it, glowing red, while it cooks (0.5 s). Keyed by the recipe's step tags, so each step at it plays its own | the `chop` (prep) and `stir` (cook) steps of `tastingMenu` |
 
-The espresso's clip keys two parts; the pizza oven's `door_off` keys two parts with their own timing (`_clip`
+The espresso's clip keys two parts; the pizza oven's `door_off` keys two parts with their own timing (`motion::keys`
 with keyframes: the peel waits for the door, then goes up, forward, along and in, so it never passes through the
 dome or the door).
 
@@ -74,23 +74,23 @@ comes off a burning oven (the plan names `flames` for `warmUp` only).
 The herb garden has no worktop; its second part is the pots. The rosemary stands 7 cm over the old part's.
 
 `check-glb`: 6 models, 0 failed; the pizza oven's 4-draw warning above. Khronos validator: 0 errors, 0 warnings
-each. Gallery next to the old parts; clips bench at rest and open on WebGPU and WebGL, coloured (pantry, oven).
+each. Gallery next to the old parts; clips bench at rest and open on WebGPU, coloured (pantry, oven).
 In play (`wants-asking`, WebGPU): the pizza oven baked in the yard (door down, peel in, fire, all back after),
 the island sat at for a bite, the pantry opened for a snack, the herbs tended, the cookbook read (the page over),
 the espresso bar used (the resident hides the stream from the camera; seen on the bench). At night
-(`office-night`, WebGL): the oven in four facings, the island, the herb garden, the pantry and the lectern turned.
+(`office-night`): the oven in four facings, the island, the herb garden, the pantry and the lectern turned.
 
 ## Rebuild
 
 ```
 cargo art pack_foodie            # the six .glb, the pack, check-glb
-cargo art pack_foodie --preview  # previews/pack_foodie/<id>.png, <id>@<clip>.png
+cargo art pack_foodie --preview  # tools/art/previews/pack_foodie/<id>.png, <id>@<clip>.png
 ```
 
 ## Cooking at them (2026-11-03)
 
-The game draws the cook's board, bowl or pan and what they carried in on the station (`STATION_SPOTS`,
-`SET_DOWN_SPOTS`); the models leave room for them.
+The game draws the cook's board, bowl or pan and what they carried in on the station (`station_spots`,
+`set_down_spots` in `crates/client/scene/src/characters/actions.rs`); the models leave room for them.
 
 - `chefsIsland`: the copper pan on the hob is gone (the cook's pan was drawn through it and the stock pot); the hob is
   0.58 × 0.30 with its rings at x ±0.145 (printed grey: red, the bare ring looked lit), the stock pot on the right one,

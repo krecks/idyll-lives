@@ -1,6 +1,6 @@
 # Idyll Lives: Technical Plan
 
-*Status: **v0.10.2** is the latest release; what each release brought, and the history behind these notes, is in [CHANGELOG.md](CHANGELOG.md) and git.*
+*Status: **v0.10.4** is the latest release; what each release brought, and the history behind these notes, is in [CHANGELOG.md](CHANGELOG.md) and git.*
 
 A home-building game with a living simulation that runs entirely in the browser: a Rust/WASM simulation core, a Rust client (wgpu renderer on WebGPU, its own interface, game layer, audio, voices and language model), and saves stored in the browser. Everything is Rust; the only JavaScript is what wasm-bindgen and `cargo client-loader` generate.
 
@@ -61,7 +61,7 @@ What Living mode should feel like: a working household saves about a room's wort
   - Choose Home names a flat's floor but can't open its storey: the menus' town never opens a building (it carries ground storeys only, `crates/client/worldgen/src/town_preview.rs`).
   - In the cutaway a closed part's lid lies at the walls' stub; the back walls and partitions the cutaway leaves standing round it show their inner faces over it.
   - Build's high street is as dense as the generator's (90 % of its shops) but not in its continuous rows: Build's named shops don't go into parades along the high street first (`macro_/pieces.rs` `named_lots`).
-  - A car that gave up its turn round in a ring (`cars/driving.rs` `give_up_turn`) is placed after a load as one turned round twice is, from its plain way.
+  - A car that gave up its turn round in a ring (`cars/driving/unjam.rs` `give_up_turn`) is placed after a load as one turned round twice is, from its plain way.
   - A paving outline that crosses a tile without any of its corners inside (a sharp spike) leaves that tile unpaved; partial tiles are painted cell by cell on the far map, where anti-aliasing could leave a faint seam (none seen).
   - Mountain towns' small, steep centres get no buildings of flats; the inn gets no flats over it and a restaurant only 8 times in 10; the leisure centre and the church have no storey above, and the hotel, school and town hall no third.
   - The built gate measures a building of flats' far box a little lighter than its dressed walls (30 of 255 against 28) and the restaurant's mansard at 19° near against 45° far; both were within the limits when the samples stood turned (baseline in `tools/art/gate-baseline.json`).
@@ -113,7 +113,7 @@ The threads and the crate boundaries are in [README.md](README.md#architecture).
 
 ## Simulation core (Rust)
 
-Pure Rust crate `sim-core` with **no browser dependencies**. It is tested and benchmarked natively with `cargo test` / `cargo bench`; `sim-worker` runs it in its Web Worker.
+Pure Rust crate `sim-core` with **no browser dependencies**. It is tested and benchmarked natively with `cargo test` / `cargo run -p sim-core --example tickbench`; `sim-worker` runs it in its Web Worker.
 
 | System | Design |
 |---|---|

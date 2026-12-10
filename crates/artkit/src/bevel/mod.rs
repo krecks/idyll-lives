@@ -1,4 +1,4 @@
-//! Bevelled edges, as Blender's bevel modifier rounds them the way gamekit set it (shapes.py `bevel_edges`: by
+//! Bevelled edges, as Blender's bevel modifier rounds them (by
 //! angle, an even offset, a round profile, hardened normals): the method is Blender's own (its bevel tool's,
 //! bmesh_bevel.cc, GPL-2.0-or-later), worked through again here for the meshes the builders make: a box, a
 //! cylinder or prism, an outline's slab, and those after a build has moved their points. Every edge between two

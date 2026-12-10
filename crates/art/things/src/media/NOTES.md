@@ -90,14 +90,14 @@ Rebuilt with the forms and the kit, same sizes, centres, parts, clips, glow, pai
 gallery next to the old parts; the clips bench (rest, 0.4 s, open) on WebGPU; in play (`bathroom-check`): each bought
 and used (the portable TV, the bench and the home cinema watched with their clips, the stereo danced to, the boombox
 listened to, the fire warmed up by on its cushion, the TV and the wall TV watched); all eight in the living room by day
-and at night on WebGPU and WebGL (the screens glowing at night); the portable TV turned four ways and the stereo two;
+and at night on WebGPU (the screens glowing at night); the portable TV turned four ways and the stereo two;
 colours on the painted parts.
 
 ## Rebuild
 
 ```
 cargo art media            # the eight .glb, the pack, check-glb
-cargo art media --preview  # previews/media/<id>.png, <id>@<clip>.png
+cargo art media --preview  # tools/art/previews/media/<id>.png, <id>@<clip>.png
 cargo art media --check    # rebuilds and fails on any byte that differs
 ```
 

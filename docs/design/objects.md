@@ -137,8 +137,8 @@ instances, so these costs are per kind of object in view, plus the triangles of 
 - **Shading baked in** at export (below, "Baked shading"): creases and gaps darken with no texture. Give a face
   that meets a crease an edge band, or its corners darken it all over.
 - **Judge it lit:** `cargo art <family> --preview` draws the shapes and the baked shading; the game is the lit
-  view (the inspector, `/?gallery=1`) and the last word.
-- **What reads at the play camera** (6 to 9.5 m indoors, `/?gallery=1&camera=game`), measured on a
+  view (the gallery, `/?gallery=1`) and the last word.
+- **What reads at the play camera** (6 to 9.5 m indoors, `cargo webbench check play`), measured on a
   showcase living room (2026-11-18): what changes the whole object reads; what changes its surface does not.
   - Reads: the silhouette, the colour and how light or dark it is against its neighbours, and big clear shapes in
     place of busy texture. Four houseplants with big leaves (potted plant, monstera, fiddle-leaf fig, orchid) read
@@ -209,7 +209,7 @@ room has.
   finish decides), so choose the finish, not a number. An unmapped material keeps the file's own
   PBR material: a draw call of its own and a look that doesn't match the furniture. `cargo check-glb` warns of each one.
 - **Baked shading.** The export bakes how much sky each vertex sees into a grey vertex colour (COLOR_0,
-  `artkit`'s `shade`, 32 greys), and the game multiplies it into the part's colour (`restyledMesh`), the
+  `artkit`'s `shade`, 32 greys), and the game multiplies it into the part's colour (`restyled_data`), the
   player's colour too: creases, seams, the gaps between cushions and drawer reveals
   darken, with no texture, UV or draw call (about 10 % more download; the build stores it in 8 bits). A
   model on the ground (`.ground(..)`, by default one on the floor that isn't a bird; a held thing isn't)
@@ -313,7 +313,7 @@ are the examples; `hinged`, `turn`, `swing!` and `slide!` do the work.
 - **One clip per part**, named `<part>_open` (an animation of that name, made by `swing!` or
   `slide!`). Its first key is the rest pose, where the file has the part and where the game draws it
   closed, at 0 s. Add the clips after `settle_all`. Rotation (and translation, scale) of the
-  node only. Two keys are enough; the game blends between samples of the clip, 30 a second.
+  node only. Two keys are enough; the game blends between samples of the clip, 60 a second.
 - **When it plays** is the pack entry's `motions` (`crates/client/scene/src/object_motion.rs`; the family's `.motions(json!(…))`): the clip a use plays, by the
   interaction's id or its animation tag, and `hold`, the seconds after a use starts that the clip
   plays back (absent: when the use ends). Time is the residents' animation time: still while paused,
@@ -370,10 +370,10 @@ are the examples; `hinged`, `turn`, `swing!` and `slide!` do the work.
 - **Riders:** `ride` names the clip whose part carries the residents sitting or lying on the object
   (a rocking chair's seat, a swing, a hammock): while it plays they move and tilt with that part (the
   first one the clip moves), as if sitting on it. Build the seat in its rest pose where the game seats
-  them (`SEATS`, `BEDS` heights), with its origin on the pivot.
+  them (`seats()`, `beds()` heights), with its origin on the pivot.
 - **Ambient:** `idle` names a clip that goes round all the time, used or not (a ceiling fan, a
   pendulum, a fountain's water), from rest to rest like a loop. It plays only within the quality's
-  `ambientRange` of the camera (40 m on Medium, 60 on High) and not at all on Low, where it stays at
+  `ambient_range` of the camera (40 m on Medium, 60 on High) and not at all on Low, where it stays at
   rest; the sun's shadows aren't redrawn for it. Make it something that looks fine at rest. When the
   game is paused it holds where it is.
   ```json
@@ -412,7 +412,7 @@ are the examples; `hinged`, `turn`, `swing!` and `slide!` do the work.
   plants, and growing goes back through picked (no crop yet) to ripe. `stages!` makes it, a scale
   per stage for each part. A game loaded shows each crop at its stage without playing. A use's clip on a
   growing part plays on top of its stage: the stage's pose first, then the use clip's about the part's rest
-  origin (`partPose`), so tending a just-planted veggie bed rustles its seedlings by their own small height
+  origin (`model_clips::part_pose`), so tending a just-planted veggie bed rustles its seedlings by their own small height
   rather than popping them to full size; a scale (the lettuce pressed into the soil) multiplies with the stage's.
   ```json
   "motions": { "growth": "grow", "uses": { "tendVeggies": { "clip": "rustle", "delay": 0.6, "every": 2.4 } } }
@@ -436,7 +436,7 @@ are the examples; `hinged`, `turn`, `swing!` and `slide!` do the work.
 
 ## Export settings
 
-`artkit`'s writer (`crates/artkit/src/glb.rs`) holds them; no file is written any other way.
+`artkit`'s writer (`crates/artkit/src/glb/`) holds them; no file is written any other way.
 
 | Setting | Value | Why |
 |---|---|---|
@@ -455,7 +455,7 @@ are the examples; `hinged`, `turn`, `swing!` and `slide!` do the work.
 
 ## Validation
 
-- **`cargo check-glb`** (`crates/tools/src/checkglb.rs`) reads every `.glb` the manifests use, with
+- **`cargo check-glb`** (`crates/tools/src/checkglb/`) reads every `.glb` the manifests use, with
   its entry and its content object, and exits 1 on an error. Errors: a model the content draws (an
   object's `model` or `model.<id>`, an item's `model` or `item.<id>`) that no manifest has, or whose
   entry has no `url` once the packs are stacked (its pack missing from `packs`); an empty `model`; a

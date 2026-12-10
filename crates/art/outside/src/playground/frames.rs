@@ -102,7 +102,7 @@ fn chute(name: &str, steps: usize) -> Obj {
     obj
 }
 
-// Headroom on the deck (M-community-07): the roof's eaves 1.03 m over it (a child stands under them), an open way in
+// Headroom on the deck: the roof's eaves 1.03 m over it (a child stands under them), an open way in
 // from the ladder between its handrails (no bar across the deck's back), and an arch over the chute's mouth rising
 // 0.55 m over its floor (a child sits up under it).
 const SLIDE_EAVES: f64 = 2.46;

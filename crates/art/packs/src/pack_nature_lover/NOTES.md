@@ -7,7 +7,7 @@ play.
 
 Each is built where the game places it (`F`, game axes; `settle!(centre = false)` and `.centre(..)` on its `Model`),
 keeping its footprint, its wall side (the potting bench and the shower against the wall face at depth −0.43), the
-hammock's sling low point at 0.5 m (no `BEDS` entry: the default mattress height) and the glasshouse bench's seats
+hammock's sling low point at 0.5 m (`furniture.json` `beds`: h 0.5) and the glasshouse bench's seats
 at 0.45 m.
 
 | Model | Moving part and clip | Played by |
@@ -44,7 +44,7 @@ seedlings sway by their own height and keep their size. No new part: still 4 dra
 - The shower's potted plant, the feeder's tube (plain gloss, no glass) and the bench's seedling are plain.
 
 **Found in the game:** a part in a textured finish (`foliage`) that is grown from nothing (`grow!` from 0.001) never
-showed on the clips bench, WebGPU or WebGL; the same part in plain satin did, so the seedling is plain satin. Fixed
+showed on the clips bench; the same part in plain satin did, so the seedling is plain satin. Fixed
 in the renderer since: such a part takes its normals and UVs from its grown shape, and the foliage
 flutter is in world metres however far a part is scaled. A grown part doesn't flutter (it stays flat and
 hidden at rest), so a foliage seedling would work now; this one stays plain satin. The veggie bed's foliage
@@ -68,12 +68,12 @@ the lettuce sits 2 cm into the soil, so flattened it is hidden.
 `check-glb`: 7 models, 0 failed; warnings left: the veggie bed's, the glasshouse's and the potting bench's 4
 draw calls (above).
 Khronos validator: 0 errors, 0 warnings each.
-On the clips bench (WebGPU and WebGL): every clip at rest and open (the veggie bed's `harvest` alone, `&clip=`), the
+On the clips bench (WebGPU): every clip at rest and open (the veggie bed's `harvest` alone, `&clip=`), the
 glasshouse's vent from above, the hammock from its end. Gallery: each next to its old part. In play
 (`wants-asking`, WebGPU, the yard): the hammock (`swing`: the resident lies in it and rides the sway), the
 glasshouse (`unwind`: seated on the bench, the door and vent open), the shower (`rinse`: the rain runs over the
 resident), the feeder (`birdwatch`: the bird lands) used; the veggie bed seen ripe and then picked (the fruit gone,
-the plants kept). At night (`office-night`, WebGL): the glasshouse at all four facings, the hammock, veggie bed,
+the plants kept). At night (`office-night`): the glasshouse at all four facings, the hammock, veggie bed,
 feeder and potting bench coloured. Not seen used in play: the potting bench, the terrarium and `pickSnack`
 (clips bench only). Residents lie along the depth, across the 2 × 1 hammock's sling, as on the old part: the
 lying direction is the engine's, not the model's.
@@ -112,7 +112,7 @@ rolled rim and a soil mound, open below the soil (never seen). Same keys, sizes,
 
 ```
 cargo art pack_natureLover            # the seven .glb, the pack, check-glb
-cargo art pack_natureLover --preview  # previews/pack_natureLover/<id>.png, <id>@<clip>.png
+cargo art pack_natureLover --preview  # tools/art/previews/pack_natureLover/<id>.png, <id>@<clip>.png
 ```
 
 ## The soft forms pass (2026-11-13)
@@ -122,7 +122,7 @@ The hammock's pillow is sewn flat and stuffed (`waist`), `resting`. Besides, its
 ## Built in Rust (2026-11-18)
 
 In Rust since 2026-11-18 (`common.rs`: the palette, `_pot`, `_rosette`, `_flower`; a file a model, the glasshouse's
-plants in `ferns.rs`), proved against the last Blender build (`ref/blender`). Left as the Blender script had it: `TOPY` (the terrarium's soil top) was set and never read (not built here).
+plants in `ferns.rs`), proved against the last Blender build (`ref/blender`).
 
 ## Gate to zero (2026-11-25)
 

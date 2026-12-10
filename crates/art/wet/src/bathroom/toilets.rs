@@ -422,7 +422,7 @@ fn close_coupled(
 
 pub fn toilet() -> Vec<Obj> {
     let f = GameFrame::new(0.0);
-    let (r, ratio, rim) = (0.18, 1.2, 0.405); // the seat's top at 0.43 m (SEATS)
+    let (r, ratio, rim) = (0.18, 1.2, 0.405); // the seat's top at 0.43 m (furniture.json `seats`)
     let zb = -0.186 + r * ratio; // the lid hinges 9.4 cm in front of the cistern
     let still = new_parts(|| {
         close_coupled(&f, zb, rim, r, ratio, -0.28, 0.42, 0.38, M.seat, 1.0);
@@ -519,7 +519,7 @@ fn wall_hung(f: &GameFrame, zb: f64, rim: f64, r: f64, ratio: f64, panel_z: f64)
 
 pub fn toilet_smart() -> Vec<Obj> {
     let f = GameFrame::new(0.0);
-    let (r, ratio, rim) = (0.19, 1.22, 0.41); // the seat's top at 0.44 m (SEATS)
+    let (r, ratio, rim) = (0.19, 1.22, 0.41); // the seat's top at 0.44 m (furniture.json `seats`)
     let panel_z = -0.28;
     let housing = -0.18; // the seat's housing (the bidet) from the panel to here
     let zb = housing + r * ratio;

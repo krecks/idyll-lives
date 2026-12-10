@@ -40,7 +40,7 @@ fn clock() -> Json {
 // window-height pairs hang from above the head (2.1 m) to just under the sill (0.9 m). Past their footprint, along
 // the wall, by design (`cargo check-glb`'s `footprint`):
 const CURTAINS_ACCEPT: &str = "the rail runs past the window, its opening plus a gathered panel each side, so the open \
-                               curtains stack on the wall beside the glass (decor.md, M-decor-02)";
+                               curtains stack on the wall beside the glass (NOTES.md)";
 
 // Folded back by day, the shutters lie flat on the wall either side of the window, 0.39 m past their footprint each
 // side, as an open curtain's panels stack beside the glass (`cargo check-glb`'s `footprint`):

@@ -9,11 +9,11 @@ backs on the wall's face (depth −0.43; the old parts' backs were 2 cm into the
 
 | Model | Moving part and clip | Played by |
 |---|---|---|
-| `partyBar` | the beer tap's lever, hinged on the faucet: `tap` pulls it 40° towards the front (0.5 s), `hold` 2 s. "Back bar" (`wood`) colours the back cabinet, its top and the bottle shelves together (2026-10-21: the shelves were `oak`, the counter top's: M-packs-03) | `mixDrinks`, `soda` |
+| `partyBar` | the beer tap's lever, hinged on the faucet: `tap` pulls it 40° towards the front (0.5 s), `hold` 2 s. "Back bar" (`wood`) colours the back cabinet, its top and the bottle shelves together (2026-10-21: the shelves were `oak`, the counter top's) | `mixDrinks`, `soda` |
 | `conversationSectional` | the three seat cushions (tops at 0.45), origin on their underside: `sink_in` presses them 20 % (0.6 s) | `hangOut` |
-| `karaokeStage` | both mic stands' upper tubes, booms and mics, lowered at rest: `mic_up` raises them 20 cm (0.8 s). The screen and its lyrics glow while it is sung on (`screen`, `lyric`, `lyric_hi` `screen` glows: M-packs-07) | `practise`, `perform` |
-| `videoCallNook` | the ring light and its phone clip, pivoting in the yoke: tipped back 60° at rest (face to the ceiling), `ring_light` swings it up to face the caller (0.7 s). The ring light and the laptop's screen glow while the call lasts (`ring`, `screen`: M-packs-07) | `call` |
-| `danceFloor` | the sixteen tiles in two checkerboard parts: `tiles` (a loop, 1.2 s) lifts one set 2.5 cm and back, then the other. The tiles light up in their colours while it is danced on (`tile_*` `screen` glows: M-packs-07) | `dance` (`loops`) |
+| `karaokeStage` | both mic stands' upper tubes, booms and mics, lowered at rest: `mic_up` raises them 20 cm (0.8 s). The screen and its lyrics glow while it is sung on (`screen`, `lyric`, `lyric_hi` `screen` glows) | `practise`, `perform` |
+| `videoCallNook` | the ring light and its phone clip, pivoting in the yoke: tipped back 60° at rest (face to the ceiling), `ring_light` swings it up to face the caller (0.7 s). The ring light and the laptop's screen glow while the call lasts (`ring`, `screen`) | `call` |
+| `danceFloor` | the sixteen tiles in two checkerboard parts: `tiles` (a loop, 1.2 s) lifts one set 2.5 cm and back, then the other. The tiles light up in their colours while it is danced on (`tile_*` `screen` glows) | `dance` (`loops`) |
 | `photoWall` | a new snapshot in the board's bottom row, built full size and shrunk to nothing: `photo` grows it onto the board (0.8 s). The string of bulbs glows at night (`bulb`) | `reminisce` |
 
 The dance floor's table entry asks for the loop itself (`tiles`, E1), built as two parts on one clip with
@@ -47,11 +47,11 @@ each at night).
 chair; the stage and the dance floor take their speakers instead, the photo wall its cork board.
 
 `check-glb`: 6 models, 0 failed, no warnings. Khronos validator: 0 errors, 0 warnings each. Clips bench: every
-clip at rest and open on WebGPU and WebGL (the dance floor mid-loop, each tile set up in turn); the bar coloured
+clip at rest and open on WebGPU (the dance floor mid-loop, each tile set up in turn); the bar coloured
 there. In play (`wants-asking`, WebGPU, in the yard): the sectional (hangOut, seated), the dance floor (dance,
 the loop going), the bar (mixDrinks) and the video-call corner (call, seated facing the desk, the ring up) used by
 a resident; the video-call corner at all four facings, the stage and photo wall turned; the bar and sectional
-bought coloured; the same at night (`office-night`, WebGL).
+bought coloured; the same at night (`office-night`).
 
 ## Detail pass (2026-10-22)
 
@@ -82,7 +82,7 @@ stand at depth 0.28 as before (the same warning on the file before this pass).
 
 ```
 cargo art pack_outgoing            # the six .glb, the pack, check-glb
-cargo art pack_outgoing --preview  # previews/pack_outgoing/<id>.png, <id>@<clip>.png
+cargo art pack_outgoing --preview  # tools/art/previews/pack_outgoing/<id>.png, <id>@<clip>.png
 ```
 
 ## The soft forms pass (2026-11-13)

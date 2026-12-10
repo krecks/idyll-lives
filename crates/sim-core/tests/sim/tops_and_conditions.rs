@@ -528,7 +528,7 @@ fn free_will_does_no_chore_with_nothing_to_work_on() {
 }
 
 /// Coffee (making one, having one, pulling an espresso, latte art) is for teens and up
-/// (I-systems-11).
+///.
 #[test]
 fn coffee_is_for_teens_and_up() {
     let content = Content::from_json(&common::content()).unwrap();

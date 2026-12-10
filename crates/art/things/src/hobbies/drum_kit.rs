@@ -1,4 +1,4 @@
-//! H1: the drum kit, spread over two tiles as a real five-piece is (review M-hobbies-05: it was packed onto one, the toms
+//! H1: the drum kit, spread over two tiles as a real five-piece is (it was packed onto one, the toms
 //! on the kick and the floor tom under the ride): a 22" kick to the front with two rack toms on a mount on it, a snare
 //! and a hi-hat to the drummer's left (game -x: they face the front, +z), a 16" floor tom to the right, the crash and
 //! ride cymbals on boom stands over them, and the throne behind (content `seat`: 0.52 m, `DRUM_THRONE` behind the middle).

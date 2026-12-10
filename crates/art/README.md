@@ -445,7 +445,7 @@ Add `--quality low` for the Low preset. By hand, start your own server from your
   footprint, indoors.
 - **Clicking.** An object is clicked by its drawn outline at rest, never past its tiles; one held open by its whole
   tiles. The contact shadow is the model's own shape at rest, seen from above.
-- **Doubled covers.** A per-sleeper blanket (`BLANKET_BEDS`) and a modelled duvet show double.
+- **Doubled covers.** A per-sleeper blanket (`blanket_beds()`) and a modelled duvet show double.
 - **Room kind.** A `sleep` interaction turns a living room into a bedroom.
 - **Mirrors past the nearest.** Only the nearest mirror on screen reflects (two on High): map mirror glass to
   `gloss`, never see-through `glass`, or it shows what is behind it.

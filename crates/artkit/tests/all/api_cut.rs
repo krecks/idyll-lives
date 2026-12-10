@@ -1,4 +1,4 @@
-//! ground.py's cut (bmesh.ops.bisect_plane): a sharp edge the cut splits stays sharp.
+//! The ground family's cut (as Blender's bmesh.ops.bisect_plane): a sharp edge the cut splits stays sharp.
 
 use artkit::scene;
 

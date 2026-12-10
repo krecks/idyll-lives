@@ -57,7 +57,7 @@ parts, clips, motions, paint and draws as before. Triangles in the table below (
 - The shower's fixed glass panes are `glass`, the towel plain satin; the rain plain gloss; the door all glass, a part of its own (the fourth draw).
 - The pod is all plain on its still body; the canopy part takes its `glass` and its plain rim (2 draws).
 
-The blender's blades loop (2026-10-21, review A-packs-02): the blades would turn inside the smoothie, which hides
+The blender's blades loop (2026-10-21): the blades would turn inside the smoothie, which hides
 them, so the smoothie itself swirls: it is a part of its own (with streaks of orange, apple and lime down its side
 and bits at its top, so the turn shows through the glass jug), turned once a second (`blades`, `spin!`) from the lid
 back on (`delay` 1.5 s) till the blend ends (`every` 0.9 s, a hair under its round). It is the fourth draw.
@@ -87,17 +87,17 @@ that say what they colour: the blender `blend_cab` "Frame", `blend_door` "Doors"
 
 Khronos validator: 0 errors, 0 warnings each. Checked: the gallery next to the old parts; the clips bench at rest
 and open on WebGPU (the wall from the side for its overhang, the bike's cranks half way round, the trampoline's dip
-at its deepest), colours on WebGPU and WebGL; in play (`wants-asking`, WebGPU by day), each used by the household's
+at its deepest), colours on WebGPU; in play (`wants-asking`, WebGPU by day), each used by the household's
 resident: the bike ridden (seated, the cranks turning), the blender used (lid up and back), the pod (lying, the
 canopy closed over the head and lifted after), the wall climbed, the shower (rain on), the trampoline bounced on
 (the feet on the dipping mat) and the hoop shot at; the pod turned to four facings and a turned hoop in the yard;
-`office-night` on WebGL (the shower used at night).
+`office-night` (the shower used at night).
 
 ## Rebuild
 
 ```
 cargo art pack_energetic            # the seven .glb, the pack, check-glb
-cargo art pack_energetic --preview  # previews/pack_energetic/<id>.png, <id>@<clip>.png
+cargo art pack_energetic --preview  # tools/art/previews/pack_energetic/<id>.png, <id>@<clip>.png
 ```
 
 ## The soft forms pass (2026-11-13)

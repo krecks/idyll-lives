@@ -32,8 +32,8 @@ sofa's 0.425 m.
 | `model.sectionalCorner` | 1.00 × 0.82 × 0.89 m | 3,874 | 3 | Upholstery, Cushions, Legs, Pillow |
 | `model.chaise` (1 × 2) | 0.96 × 0.82 × 1.84 m | 3,618 | 3 | Upholstery, Cushions, Legs, Throw |
 
-`check-glb`: 0 failed, no warnings. Khronos validator: 0 errors, 0 warnings each. Seen in play (WebGPU and
-WebGL, day and night, all four facings across the set): residents sit on each, and `sink_in` plays and holds.
+`check-glb`: 0 failed, no warnings. Khronos validator: 0 errors, 0 warnings each. Seen in play (WebGPU,
+day and night, all four facings across the set): residents sit on each, and `sink_in` plays and holds.
 
 - The sectional modules are 1.00 m wide, so they butt up in a row; the arms are where the old parts had them
   (`sectionalArmLeft`'s on +x, the sitter's left).
@@ -49,7 +49,7 @@ Built as the sofas are, from the old primitive parts (`armchair_bergere` and the
   the back and its head cushion as one part (`seat`) turning back 25° about the sitter's hips (content seat 0.44 m,
   forward 0.12) and gliding 8 cm forward as it does (`path`, a wall-hugger's), with `ride` on it, so the resident
   reclines with it and rests the head on the head cushion; the padded footrest, folded flat against the front of the
-  base at rest, swings up 80°. Since 2026-10-21 (M-living-04) the back stands 1.0 m high with a head cushion, over a
+  base at rest, swings up 80°. Since 2026-10-21 the back stands 1.0 m high with a head cushion, over a
   0.80 m deep base (it was 0.84 × 0.70, the back stopping at the sitter's shoulder blades). It stands 11 cm off the
   wall's face; with the glide the tipped back's top stops 2 cm short of the wall.
 - **Rocking chair** (`rock`, a loop for relax and read, `ride`): the whole chair rocks ±6° in 1.4 s about the
@@ -74,7 +74,7 @@ Built as the sofas are, from the old primitive parts (`armchair_bergere` and the
 | `model.beanBag` | 0.84 × 0.70 × 0.84 m | 2,500 | 1 | Bag, Seat |
 
 `check-glb`: 0 failed, no warnings. Khronos validator: 0 errors, 0 warnings each. Seen in play on WebGPU (all four facings across the set) and
-WebGL at night: residents sit, recline, rock and flop on each, and each clip plays.
+at night: residents sit, recline, rock and flop on each, and each clip plays.
 
 ## The coffee and side tables (L3)
 
@@ -87,7 +87,7 @@ for the side, nesting and console tables). Still, but for two:
 - **Nesting tables** (`small_out` for `pullOut`, and back for `pushIn`): the small oak table is a part of its own
   (`small_table`) and slides 42 cm out from under the white one in 0.9 s (`slide`, after `settle`), leaving it
   beside the big table; `motions: {"uses": {"pullOut": "small_out", "pushIn": {"clip": "small_out", "over": -1}},
-  "open": "small_out"}`. It was left decorative in 0.3.0 and got its use on 2026-10-31 (I-living-01).
+  "open": "small_out"}`. It was left decorative in 0.3.0 and got its use on 2026-10-31.
 - **Side table**: the model copies the catalog pack's `side_table` (oak with a drawer and a brass knob), which stood
   in front of the base manifest's version; the two differed before the model, as `check-glb` warned.
 - What stands on the tops (a plant, vases, magazines, a box) is plain finish, so it costs no draw call.
@@ -105,7 +105,7 @@ for the side, nesting and console tables). Still, but for two:
 | `model.consoleTable` | 1.60 × 0.80 × 0.44 m | 2,360 | 3 | Top, Legs, Baskets |
 
 `check-glb`: 0 failed. Khronos validator: 0 errors, 0 warnings each. Seen in play on WebGPU (each bought, all four
-facings across the set; the drawer opening while a resident flips through a magazine) and on the WebGL clips bench.
+facings across the set; the drawer opening while a resident flips through a magazine) and on the clips bench.
 
 ## The shelves (L5)
 
@@ -143,11 +143,11 @@ models' tops now start at the wall's face, 1–4 cm in front of the rectangles' 
 | `model.bookcaseCorner` | 0.90 × 1.90 × 0.34 m | 4,196 | 2 | Frame, Back | `book_out` (read) |
 | `model.cubeShelf` | 0.80 × 0.80 × 0.36 m | 2,676 | 2 | Frame, Back | — |
 | `model.ladderShelf` | 0.64 × 1.80 × 0.36 m | 3,416 | 3 | Frame, Shelves | — |
-| `model.displayCabinet` | 0.86 × 1.91 × 0.45 m | 3,760 | 3 | Frame, Back | `door_open` for `openDoor` (and back for `shutDoor`): the glazed door swings 100° on its left hinge, `DOOR_HINGE` (I-living-02, 2026-10-31). 3 draws: the carcass in a plain finish with its ornaments, the door's brass and its glass. |
+| `model.displayCabinet` | 0.86 × 1.91 × 0.45 m | 3,760 | 3 | Frame, Back | `door_open` for `openDoor` (and back for `shutDoor`): the glazed door swings 100° on its left hinge, `DOOR_HINGE` (2026-10-31). 3 draws: the carcass in a plain finish with its ornaments, the door's brass and its glass. |
 
 `check-glb`: 0 failed, no warnings. Khronos validator: 0 errors, 0 warnings each. Seen in the gallery beside the
 old parts, on the clips bench (WebGPU), and in play: the bookshelf read at (`book_out` plays, held while reading),
-all nine bought in the house across the four facings, coloured, on WebGPU by day and WebGL with the night light.
+all nine bought in the house across the four facings, coloured, on WebGPU by day and with the night light.
 
 ## The staircase (L6)
 
@@ -171,7 +171,7 @@ house generator place it (`cfg.stairs`), not the buy catalog, which leaves stair
 |---|---|---|---|---|
 | `model.stairs` | 0.86 × 3.68 × 4.00 m | 5,524 | 2 | Treads, Railing |
 
-`check-glb`: 0 failed, no warnings. Khronos validator: 0 errors, 0 warnings. Seen in play (WebGPU, and WebGL2 at
+`check-glb`: 0 failed, no warnings. Khronos validator: 0 errors, 0 warnings. Seen in play (WebGPU, by day and at
 night): generated houses with a flight up (facing 2) and flights down to the basement (facings 0, 1 and 3), a
 resident walking up and down each; the stairwell from the floor above and from the ground over stairs down; the
 colour studio.
@@ -180,7 +180,7 @@ colour studio.
 
 Every model but the two worked examples (`model.armchair`, `model.sofa`, rebuilt the day before) rebuilt with the
 forms (artkit's `forms`), same keys, sizes, centres, nodes, clips, motions, paint and draws; the triangles in the
-tables above. The helpers (common.rs):
+tables above. The helpers (common.rs, and the files that use them):
 
 - **`cushion`** is a `soft!` box: rounded, puffed on its two largest faces, its corners pinched in (the shared
   form's default: two seat cushions part in a V at their front corners), piped round both seams (`piping` None:
@@ -250,7 +250,7 @@ What each has now:
 ```
 cargo art living            # the .glb files, the pack, check-glb
 cargo art living --check    # rebuilt in memory, compared byte for byte with what is committed
-cargo art living --preview  # previews/living/<id>.png, <id>@<clip>.png
+cargo art living --preview  # tools/art/previews/living/<id>.png, <id>@<clip>.png
 ```
 
 ## Leather (2026-11-13)
@@ -261,12 +261,12 @@ The leather armchair's cushions (`leather`), the designer chair's (`hide`) and t
 
 Built in Rust since 2026-11-18 (`cargo art living`), proved against the last Blender build (`ref/blender`). The cabriole legs are the
 kit's (`kit::cabriole!`). Its own `fillet` is gone for the kit's (the same bytes: the bed's handle, the sofa bed's leg, the nesting and console
-tables' frames); its `_legs4` was never called and is not built.
+tables' frames).
 
 ## The bookshelf's hardbacks (2026-11-18)
 
-From a showcase living room judged at the play camera. **The bookshelf's books are hardbacks** (`hardback`,
-`hardback_row` in shelves.rs): boards round a spine rounded `bulge` proud, the page block in paper set in 2.5 mm from
+From a showcase living room judged at the play camera. **The bookshelf's books are hardbacks** (`hardback` in common.rs,
+`hardback_row` in shelf_parts.rs): boards round a spine rounded `bulge` proud, the page block in paper set in 2.5 mm from
 the boards, a gilt band round some spines; the same books as before (the plain row's random numbers, in order), some
 pushed up to 12 mm back (a generator of their own), one leaning on the last where a row ends short of its shelf, the
 lying ones rounded too. 4,136 → 6,836 triangles, the edges the gate counted 33 → 0.

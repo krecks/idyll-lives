@@ -203,7 +203,7 @@ pub fn wardrobe() -> Vec<Obj> {
 }
 
 // --- the single wardrobe: white, one door hinged on the left with a brass bar, a rail of shirts ----------
-// 0.60 m wide, its door 0.58 (it was 0.90, with a door as wide as a room's: M-bedroom-03).
+// 0.60 m wide, its door 0.58 (it was 0.90, with a door as wide as a room's).
 const WS_W: f64 = 0.6;
 
 /// The single wardrobe.

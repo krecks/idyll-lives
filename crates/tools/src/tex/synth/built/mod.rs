@@ -703,7 +703,7 @@ fn board_at(
 }
 
 /// A set's variants (`cargo tex synth floor_wood.calm`, into `textures/floor_wood.calm`): candidates for a look
-/// sheet (tools/bench/play-variants.json), on the set's own tile and seed, so the boards lie where the set's do.
+/// sheet, on the set's own tile and seed, so the boards lie where the set's do.
 /// Not in git and not in a build: the set itself is the variant `""`.
 pub fn variants(name: &str) -> &'static [&'static str] {
     match name {

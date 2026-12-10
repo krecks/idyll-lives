@@ -570,7 +570,7 @@
         }
       ],
       "accept": {
-        "footprint": "the rail runs past the window, its opening plus a gathered panel each side, so the open curtains stack on the wall beside the glass (decor.md, M-decor-02)"
+        "footprint": "the rail runs past the window, its opening plus a gathered panel each side, so the open curtains stack on the wall beside the glass (NOTES.md)"
       }
     },
     "model.curtainsLong": {
@@ -598,7 +598,7 @@
         }
       ],
       "accept": {
-        "footprint": "the rail runs past the window, its opening plus a gathered panel each side, so the open curtains stack on the wall beside the glass (decor.md, M-decor-02)"
+        "footprint": "the rail runs past the window, its opening plus a gathered panel each side, so the open curtains stack on the wall beside the glass (NOTES.md)"
       }
     },
     "model.rugRound": {
@@ -713,7 +713,7 @@
         }
       ],
       "accept": {
-        "footprint": "the rail runs past the window, its opening plus a gathered panel each side, so the open curtains stack on the wall beside the glass (decor.md, M-decor-02)"
+        "footprint": "the rail runs past the window, its opening plus a gathered panel each side, so the open curtains stack on the wall beside the glass (NOTES.md)"
       }
     },
     "model.blinds": {

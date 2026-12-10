@@ -12,7 +12,7 @@ group. The keys are unchanged.
   from both sides, two faces back to back with their own vertices (6 triangles), so the camera draws only the 12 of
   the tuft's 24 triangles turned to it. A first build of closed three-sided blades had the old part's 36
   triangles but drew all of them, where the old part's thin cones are mostly degenerate tips and hidden caps:
-  it measured 0.9 ms more GPU time on WebGL (0.4 on WebGPU) over the village from afar (`cargo webbench render`, `wide`,
+  it measured 0.4 ms more GPU time on WebGPU over the village from afar (`cargo webbench render`, `wide`,
   Medium); the ribbons measure the same as the old part. The blades are flat-shaded with their normals bent
   towards the sky (`mesh`'s `sky`, custom normals): near upright, they drew dark against the lawn from above,
   where the old part's cones read light.
@@ -40,7 +40,7 @@ group. The keys are unchanged.
   where the old part took 1,936 (and its outline as many again).
 
 - **Patches** (`model.flowers.daisies`, `.buttercups`, `.violets`, 2026-11-12): where the lawn's flowers gather on a
-  mown plot (`lawns`, `FLOWER_PATCHES`), by the thousand, so they are light: five or six heads on a disc half a
+  mown plot (`nature::layout`'s `FLOWER_PATCHES`), by the thousand, so they are light: five or six heads on a disc half a
   metre across, each the top of a flower only (a fan of petals and a flat eye laid on it, `head`: under 3
   triangles a petal), 4 to 9 cm up, at the tips of the blades (the gate's `float`, accepted), with no stem (the
   blades would hide one; a sliver of a stem drew as a dark mark beside each head from the street) and no leaves.
@@ -48,10 +48,10 @@ group. The keys are unchanged.
   by its own slope half of it drew dark. No shading from the ground (`.ground(false)`), which had every head, all
   within 10 cm of it, dark. A first version with `flower`'s closed heads and tube stems (228 triangles a patch of
   daisies) cost 0.23 ms of GPU a frame on Medium over the village; lighter heads, on the plots only, 0.07 ms and
-  0.09 M triangles (M3 Pro, the orbit by day, medians of 3). Low draws none (`lawnDensity`): every other one, in its
-  far version, was 0.08 ms on WebGL2. The far versions are there for a preset that draws the lawn's far models with
+  0.09 M triangles (M3 Pro, the orbit by day, medians of 3). Low draws none (`lawn_density`): every other one, in its
+  far version, was 0.08 ms. The far versions are there for a preset that draws the lawn's far models with
   its patches.
-- **Petals** (`model.flowers.petals`): fallen under a lot's tree in blossom (`natureDecor`), 340 pale pink rhombi over
+- **Petals** (`model.flowers.petals`): fallen under a lot's tree in blossom (`nature_decor`), 340 pale pink rhombi over
   a disc 5 m across at a tree's scale 1, thickest in the middle, 7 to 10 cm up, each 11 to 15 cm long: larger than
   life, as the game's flowers are (90 of 7 to 10 cm did not show from the play camera). One or two a lot.
 
@@ -83,14 +83,14 @@ group. The keys are unchanged.
 - **Marker**: unchanged. It is a glyph the game draws unlit with an inverted-hull outline worked out from its normals;
   more shape would not read, and its file came out byte for byte the same.
 
-The lawn always draws the full tuft and flowers (`lawns` builds them at level 0); their far versions are there for
-anything that draws them far off. `check-glb`: 4 models, 0 failed, no warnings. Khronos validator: 0 errors,
+The lawn draws the tuft and flowers at the preset's `street_lod` (`nature::layout`'s `lawn_lod`: level 0 but on Low);
+their far versions are there for Low and anything that draws them far off. `check-glb`: 4 models, 0 failed, no warnings. Khronos validator: 0 errors,
 0 warnings on each file and far version.
 
 The spare `model.stove`, `model.plantSmall` and `model.ceilingLamp` went at the same time: nothing in
 the game, its content, the crates or the tools drew them.
 
 Built in Rust since 2026-11-18, proved against the last Blender build (`ref/blender`). A
-stone's cut is `rock::cut` (artkit's `edit::bisect_plane`, `holes_fill` and `triangulate`), and a stone's fractures
+stone's cut is `common::cut` (the nature group's, on artkit's `edit::bisect_plane`, `holes_fill` and `triangulate`), and a stone's fractures
 are cut where it was made, at the origin. The blades' and heads' sky normals are kept a corner at a time
 (`common::sky_normals`).

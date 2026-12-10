@@ -35,7 +35,7 @@ and its back the room. The chair is part of the still desk (no swivel) and its b
   corner), the inner corner cut on the diagonal, on oak end panels and a modesty panel, a drawer pedestal under each
   wing, and its own swivel chair (still) in the inner corner, turned to face the corner, both wings in reach:
   content `places` `[0.11, 0.11]` facing -135, `seat` 0.44, write and homework as at the writing desk; its
-  `surface` is the back wing (1.86 × 0.7 m). 2026-10-21, review M-office-01: it was a 1.86 m square slab with one
+  `surface` is the back wing (1.86 × 0.7 m). 2026-10-21: it was a 1.86 m square slab with one
   corner cut, read as an island, a chair facing it from the front tiles at its edge or its front panel; generated
   studies now take it on its own (`housegen.json`), not as a desk set with a chair. `turned` sets the joined part
   to Euler mode: a part whose first piece is a rod (`rod!`) is in quaternion mode, which ignored the chair's turn.
@@ -111,7 +111,7 @@ validator: 0 errors, 0 warnings each.
 ```
 cargo art office            # the fourteen .glb, the pack, check-glb
 cargo art office --check    # rebuilt in memory, compared byte for byte with what is committed
-cargo art office --preview  # previews/office/<id>.png, <id>@<clip>.png
+cargo art office --preview  # tools/art/previews/office/<id>.png, <id>@<clip>.png
 ```
 
 ## The soft forms pass (2026-11-13)
@@ -125,8 +125,7 @@ The executive chair's upholstery (`leather`, `leather2`) and the executive desk'
 ## Built in Rust (2026-11-18)
 
 Built in Rust since 2026-11-18 (`cargo art office`), proved against the last Blender build (`ref/blender`). `fillet`, `pull`, `shaker` and
-`moulding` are the kit's (`kit::fillet!` and the rest); the Blender script's `_slab`, `_box`, `_rod` and
-`_pull` were never called and are not built.
+`moulding` are the kit's (`kit::fillet!` and the rest).
 
 ## Hard edges eased, desks deepened (2026-11-25)
 

@@ -220,7 +220,7 @@ pub fn mixing_bowl() -> Vec<Obj> {
 }
 
 // --- bites (2026-11-03): what is eaten by hand at the table, in the right hand on its way to the mouth ----------------
-// Drawn by the bite's grip (`actions::BITES`, grip `bite`), as the fork is: lying face up, its front (+depth), the
+// Drawn by the bite's grip (`actions::bite_of`, grip `bite`), as the fork is: lying face up, its front (+depth), the
 // end bitten, to the mouth, held at the origin by its back end (the crust, the bun's end), the way it is held.
 /// `parts` (made where their item has them) joined, turned `yaw` degrees about the up axis and moved (`dx`, `dz`).
 fn _moved(parts: &[Obj], name: &str, dx: f64, dz: f64, yaw: f64) -> Obj {

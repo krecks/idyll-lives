@@ -22,7 +22,7 @@ fn on_leg(sx: i32, zf: f64, zt: f64, y: f64, top: f64, foot: f64) -> P {
 }
 
 pub fn high_chair() -> Vec<Obj> {
-    // the legs splayed wide at the floor, 0.54 m each way, so it can't tip (review M-kids-04: 0.44 x 0.47); each
+    // the legs splayed wide at the floor, 0.54 m each way, so it can't tip (0.44 x 0.47); each
     // tapers to a rubber foot, a stretcher between each side's pair, a footrest across the front pair
     let legs = [(-0.2, -0.07), (0.32, 0.17)];
     for sx in [-1, 1] {

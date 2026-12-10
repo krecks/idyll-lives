@@ -98,7 +98,7 @@ the old part's pot narrowed to the model's 40 cm on 2026-10-15).
 ## Far versions
 
 Every outdoor model (G2, G3) has a far version, `<id>.far.glb`, drawn in the town overview and the far woods: the
-same build function run with `LOW` set (`far_of`, now artkit's `far::far_of`), so every shape is the same but coarser (leaves with half the
+same build function run at low detail (`low`, `is_low`; `far_of`, now artkit's `far::far_of`), so every shape is the same but coarser (leaves with half the
 rows, three-sided stems open at their ends, lumps and cups with fewer segments, smaller stars) and its moving part
 joined in, still; boxes lose their bevels, sprigs keep one leaf, flower faces three petals and no middle, cups
 three sides, mounds twelve. Where it leaves things out it still draws every random number the full build draws, so
@@ -116,8 +116,8 @@ shrub, the shrub with pink blossom, the garden hedge's block without its sprigs)
 The hedge's block (`hedge_block`) is in soft mounds since 2026-11-12 (a second, wider `jitter!`, 7.5 cm over half a
 metre): from the play camera, above, its top was a ruled strip; the triangles, the size and the draw are the same.
 
-- **Shrubs** (`shrub`): a dark core lump and clumps round it, lighter on top; flowers (`dots`) spread over the upper
-  part of an ellipsoid round the crown.
+- **Shrubs** (`leafy_shrub!`, below): a dark heart and masses of clumps round it, lighter on top; flowers
+  (`on_masses!`) on the masses round the crown.
 - **Clips:** a trim (`trim`, for `trim`) shrinks a cluster of shaggy sprigs (`sprigs`) on the boxwood, the topiary's
   tip, the hedge and the azalea; a prune (`cut`, for `prune`) one rose at the front; a cut (`cut`, for `cut`) the
   three lavender stems nearest the front. Each part is one draw call on its own finish. (The topiary's sprigs stood
@@ -127,7 +127,7 @@ metre): from the play camera, above, its top was a ruled strip; the triangles, t
   colours every head (they cycled three or four shades of one hue until 2026-10-17, and the colour reached only the
   first; the geraniums' clusters too).
 - **Perches** (2026-10-22): where the game's birds sit (`crates/art/things/src/birds`), the entry's `perches` in the model's game axes
-  (`perches`, artkit's `perch`, as the trees' in trees.md). Lines come in from round and above towards the shrub's
+  (`perches`, artkit's `perch`, as the trees' in `../trees/NOTES.md`). Lines come in from round and above towards the shrub's
   middle, or along a hedge's top (`hedge_top`), and meet its leaves. The perch is 2 cm in from there, on leaves that
   face up a little at least, with nothing over it within 15 cm, spread at least 20 cm apart. Found before the trimmed
   sprigs and the cut rose are built. The rose bush's canes are offered too, half way up their arch, but none stands
@@ -160,7 +160,7 @@ Khronos validator: 0 errors, 0 warnings on every new file.
 
 `model.garden.vegPatch`, `tomatoes`, `strawberries`, `herbs`, `pumpkins`. The four crops (content `grows`) are three
 parts each: the still bed, the leaves (`plants`) and the crop (`crop`), in one growth clip, `grow`
-(`motions.growth`, `stages!`): ripe at rest; picked, the crop gone; growing, the leaves 0.8 high and sunk a tenth
+(`motions.growth`, artkit's `motion::stages`): ripe at rest; picked, the crop gone; growing, the leaves 0.8 high and sunk a tenth
 of their height into the soil; planted, half high and sunk a third (`SINK`), so what shows is each plant's top, small,
 where the plant stands (scaled about the bed's middle, as first built, the seedlings drew together there). The
 vegetable patch's plants are its crop: picked, they are under the soil and the bed is bare (`harvested`); its
@@ -184,16 +184,16 @@ play from a state with all four crops at each (picked, planted, growing, ripe).
 
 ## The authenticity review's rebuild (2026-10-21)
 
-- **Bonsai** (I-garden-09): on a bonsai stand at bench height, its top at 0.76 m (was a knee-high table at 0.38) with
+- **Bonsai**: on a bonsai stand at bench height, its top at 0.76 m (was a knee-high table at 0.38) with
   a shelf below, so it is pruned standing at a working height (reference `bonsaiBench`: 75-95 cm). The sizes table
   still reads its 1.35 m against `houseplantSmall`: the tree on the stand, as before.
-- **Rose bush** (M-garden-06): open, upright canes from a low leafy base, leaf clusters along them and a cupped rose
+- **Rose bush**: open, upright canes from a low leafy base, leaf clusters along them and a cupped rose
   (`ROSE`, a revolved cup curled in over its middle) on each; the one at the front is the cut one.
-- **Azalea** (M-garden-06): 36 small, flat trusses all over it, down its sides (`dots` `far_every = 2`: a far version
-  builds every other one, drawing every random number), not the 20 big rose-like heads.
-- **Meadow** (M-garden-06): long grass, 64 thin blades up to 0.5 m leaning every way and stalks gone to seed, over
+- **Azalea**: 36 small, flat trusses all over it, down its sides (`on_masses!`: a far version
+  builds one flower a truss, drawing every random number), not the 20 big rose-like heads.
+- **Meadow**: long grass, 64 thin blades up to 0.5 m leaning every way and stalks gone to seed, over
   low tussocks (a far version: every third blade).
-- **Strawberries** (M-garden-07): each plant a rosette of five spreading leaves, two upright in the middle and a dark
+- **Strawberries**: each plant a rosette of five spreading leaves, two upright in the middle and a dark
   heart; `_crop!(.., sink = (0.0, 0.04, 0.12))`, so a seedling sits flat on the straw rather than sunk into it.
 
 ## The detail pass (2026-10-22)
@@ -209,7 +209,7 @@ New helpers (now in `artkit::botany`, which the trees, the street and the garden
 - **`cut_leaf`**: a leaf cut from its outline (`outline`: a profile with a wavy or toothed edge; `pinnate`: leaflets
   along a midrib, swept forward and standing apart; `slits`: a monstera's splits; `lobed`: a palmate leaf), a closed
   sheet whose top and underside meet at the edge (no walls: 2 triangles a point of outline), folded and drooping as
-  `leaf`. Triangulated by ear clipping: `BEAUTY` filled the notches between leaflets.
+  `leaf`. Triangulated by ear clipping: `NgonMethod::Beauty` filled the notches between leaflets.
 - **`rays`**: a flower's face of separate rounded petals (6 triangles a petal), cupped or curling back, with a raised
   middle: daisies, poppies (4 broad), lilies (curled back, round a throat), azaleas, pansies, a rose (two layers).
 - **`leafy_shrub`**: as the trees' oak (`crates/art/nature/src/trees/oak.rs`): woody stems (`twig` colour, on `foliage`, so still one draw) rising and
@@ -266,13 +266,13 @@ New helpers (now in `artkit::botany`, which the trees, the street and the garden
 | `pumpkins` | 1,174 → 1,822 (642) | vines with tendrils, lobed toothed leaves, ribbed pumpkins, a flower |
 
 `check-glb`: 44 models, 0 failed; its one warning the bonsai's four draw calls, as before. Khronos validator: 0
-errors, 0 warnings on all 78 files. Seen in the game (gallery WebGPU and WebGL, clips at 0, 0.5 s and open).
+errors, 0 warnings on all 78 files. Seen in the game (gallery WebGPU, clips at 0, 0.5 s and open).
 
 ## Rebuild
 
 ```
 cargo art plants            # the .glb files, the pack, check-glb
-cargo art plants --preview  # previews/plants/<id>.png, <id>@<clip>.png
+cargo art plants --preview  # tools/art/previews/plants/<id>.png, <id>@<clip>.png
 ```
 
 Built in Rust from artkit's botany since 2026-11-18, proved against the last Blender build (`ref/blender`). A leaf cut into lobes or leaflets

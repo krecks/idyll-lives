@@ -1034,7 +1034,7 @@ pub fn fitness_game() -> Vec<Obj> {
 
 // --- the lava glow lamp (1x1): a floor pouf to zone out on, a side table with a big lava lamp --------------------
 // The pouf is turned to face the lamp at its front right: the sitter faces it (content `places`, facing TURN°),
-// coming from the tile to its left. 2026-10-21: the lamp stood behind the sitter's shoulder (I-packs-11).
+// coming from the tile to its left. 2026-10-21: the lamp stood behind the sitter's shoulder.
 const LAMP: (f64, f64) = (0.32, 0.25); // the side table's middle (x, depth)
 const POUF: (f64, f64) = (-0.04, -0.03); // the pouf's middle (x, depth): the sitter's place
 const TURN: f64 = 50.0; // the way the pouf and its sitter face, degrees from the front towards the right

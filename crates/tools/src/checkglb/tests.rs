@@ -426,7 +426,7 @@ fn heights_warn_off_the_model_and_when_their_sources_disagree() {
         warnings,
         [
             "seat 0.44 m (furniture.json `seats`), the model 0.410 m there (x 0.00, depth 0.00): 3.0 cm lower",
-            "seat: content `seat` says 0.41 m, 0.08 forward; furniture.json `seats` says 0.44 m, 0.000 forward (furniture.json wins: characters.ts `seatOf`)",
+            "seat: content `seat` says 0.41 m, 0.08 forward; furniture.json `seats` says 0.44 m, 0.000 forward (furniture.json wins: client_scene `seat_of`)",
         ]
     );
     let mattress = found.iter().find(|h| h.what == "mattress").unwrap();

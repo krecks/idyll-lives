@@ -129,7 +129,7 @@ models and their far versions; 2026-10-22, the 12 the detail pass changed).
 ```
 cargo art farm            # the 8 .glb and 8 .far.glb, the pack, check-glb
 cargo art farm --check    # the committed bytes, nothing written
-cargo art farm --preview  # previews/farm/<id>.png, <id>.far.png, scarecrow@sway.png
+cargo art farm --preview  # tools/art/previews/farm/<id>.png, <id>.far.png, scarecrow@sway.png
 ```
 
 ## The soft forms pass (2026-11-13)

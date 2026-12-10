@@ -51,7 +51,7 @@ pub struct SeatPedals {
     pub crank: f64,
 }
 
-/// What residents lie on (`BEDS`).
+/// What residents lie on (furniture.json `beds`).
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct Bed {
     pub h: f64,

@@ -19,7 +19,7 @@ use artkit::{bough, fruiting, hang, leaves, lump, tube};
 const CENTRE: (f64, f64, f64) = (0.0, 0.0, 2.53);
 const RADII: (f64, f64, f64) = (1.5, 1.5, 1.08);
 
-// The apple tree's low fruit (I-garden-11, I-garden-12): a garden apple (a semi-dwarf) carries its fruit from about
+// The apple tree's low fruit: a garden apple (a semi-dwarf) carries its fruit from about
 // 1.1 m up, so its crown's middle stands at 2.53 m (its leaves from 1.6 m up) and laden boughs hang out of it in
 // front, under the crown's edge, apples on spurs along them. Each apple is (to the right of a picker facing the
 // tree, out in front of the trunk, its bottom), in metres. `PICKED` is the one a resident picks to eat (its own

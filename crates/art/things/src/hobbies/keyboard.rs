@@ -1,7 +1,7 @@
 //! H1: the digital piano. A home console of 88 full-size keys (52 white at 2.35 cm) on two side panels with a pedal
 //! board of three pedals, a control strip and a music rest behind the keys, and a padded X-legged bench behind it,
 //! built facing the front and turned round to stand against the wall like the upright, the player facing it (content
-//! `seat.facing`). The keys' tops are at 0.745 m, as the upright's (0.72–0.76; review M-hobbies-04: they were at 0.845 on
+//! `seat.facing`). The keys' tops are at 0.745 m, as the upright's (0.72–0.76; they were at 0.845 on
 //! a three-octave keyboard on an X-stand). Still.
 
 use super::M;

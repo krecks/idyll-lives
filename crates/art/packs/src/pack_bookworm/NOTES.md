@@ -21,8 +21,8 @@ its flap dropping forward onto the desk (+90° about X).
 | `libraryWall` | the rolling ladder: `ladder` rolls it 40 cm along the brass rail, towards the middle (1.2 s) | `research`, `browse` |
 | `writingBureau` | the writing flap over the pigeonholes, hinged on its foot: `fall_front` drops it 90° onto the desk (0.8 s) | `draft`, `letter` |
 | `teaTrolley` | the teapot, hinged on its foot under the spout: `pour` tips it 30° (0.8 s), `hold` 1.5 s | `brew` |
-| `firesideLounge` | the flames on the grate's logs, built flat: `flames` grows them (0.8 s). The hood hangs right over the grate on its flue, its rim at 0.6 (2026-10-21: at 1.0, over the air between the chairs: M-packs-10) | `readByFire`, `readAloud` |
-| `bedsideStack` | the top book's cover, hinged on the spine: `book_up` opens it 170° to the right (0.8 s). The chest is nightstand-sized, 0.6 wide with four drawers (2026-10-21: a 0.8 m chest of six, M-packs-12); the floor pile in front of it | `chapter` |
+| `firesideLounge` | the flames on the grate's logs, built flat: `flames` grows them (0.8 s). The hood hangs right over the grate on its flue, its rim at 0.6 (2026-10-21: at 1.0, over the air between the chairs) | `readByFire`, `readAloud` |
+| `bedsideStack` | the top book's cover, hinged on the spine: `book_up` opens it 170° to the right (0.8 s). The chest is nightstand-sized, 0.6 wide with four drawers (2026-10-21: a 0.8 m chest of six); the floor pile in front of it | `chapter` |
 
 **Draw calls: 3 each** (the bureau 4: its flap carries the wood panel and a brass pull, as it always did). The
 still body takes its plain finishes and one textured finish, the moving part one more. So that it stays at 3:
@@ -75,14 +75,14 @@ before. Triangles in the table below (was: before the pass).
 The library wall has no fabric to colour; its second part is the ladder.
 
 `check-glb`: 6 models, 0 failed, no warnings. Khronos validator: 0 errors, 0 warnings each. In play
-(`wants-asking`, WebGPU by day, `office-night` on WebGL at night): the nook and the lounge used, the cushion
+(`wants-asking`, WebGPU by day, `office-night` at night): the nook and the lounge used, the cushion
 sinking and the fire growing; the bureau turned to three facings; colours on the clips bench.
 
 ## Rebuild
 
 ```
 cargo art pack_bookworm            # the six .glb, the pack, check-glb
-cargo art pack_bookworm --preview  # previews/pack_bookworm/<id>.png, <id>@<clip>.png
+cargo art pack_bookworm --preview  # tools/art/previews/pack_bookworm/<id>.png, <id>@<clip>.png
 ```
 
 ## The soft forms pass (2026-11-13)

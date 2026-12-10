@@ -119,7 +119,7 @@ pub fn family() -> Family {
             tool!("pencil", pencil, (0.008, 0.007, 0.17)).centre(0.0, -0.05).tolerance(0.1),
             tool!("marker", marker, (0.019, 0.018, 0.155)).centre(0.0, -0.0425).tolerance(0.1),
             tool!("basketball", basketball, (0.252, 0.251, 0.252)),
-            // bites eaten by hand at the table (`characters::actions::BITES`)
+            // bites eaten by hand at the table (`characters::actions::bite_of`)
             tool!("biteSandwich", bite_sandwich, (0.126, 0.055, 0.113)).centre(0.019, 0.0468).tolerance(0.05),
             tool!("biteToast", bite_toast, (0.11, 0.018, 0.1)).centre(0.0183, 0.0467).tolerance(0.05),
             tool!("bitePizza", bite_pizza, (0.109, 0.022, 0.151)).centre(0.0, 0.0443).tolerance(0.05),
@@ -129,12 +129,12 @@ pub fn family() -> Family {
             tool!("biteCracker", bite_cracker, (0.047, 0.012, 0.047)).centre(0.0, 0.02).tolerance(0.05),
             tool!("biteCroissant", bite_croissant, (0.1, 0.03, 0.06)).centre(0.0, 0.0394).tolerance(0.05),
             tool!("biteCrisps", bite_crisps, (0.048, 0.018, 0.044)).centre(0.0011, 0.0249).tolerance(0.05),
-            // cooking in hand (`characters::actions::ACTIONS` `chop`, `stir`, `flip`, `mix`)
+            // cooking in hand (`characters::actions::action` `chop`, `stir`, `flip`, `mix`)
             tool!("knife", knife, (0.044, 0.017, 0.282)).centre(-0.01, 0.091).tolerance(0.05),
             tool!("woodenSpoon", wooden_spoon, (0.038, 0.015, 0.313)).centre(0.0, 0.0565).tolerance(0.05),
             tool!("spatula", spatula, (0.08, 0.035, 0.275)).centre(0.0, 0.0675).tolerance(0.05),
             tool!("whisk", whisk, (0.061, 0.061, 0.331)).centre(0.0, 0.0955).tolerance(0.05),
-            // the food from town (review M-held-03)
+            // the food from town
             i("iceCreamCup", ice_cream_cup, (0.093, 0.111, 0.092)),
             i("hotDog", hot_dog, (0.2, 0.05, 0.09)),
             i("crisps", crisps, (0.132, 0.049, 0.223)).centre(0.0, 0.0093),

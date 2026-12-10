@@ -575,7 +575,7 @@ fn each_uses_flag() {
             },
         ]
     );
-    // `buff` isn't in ACTIONS; `wash` and `buff` are the only uses like them.
+    // `action` has no `buff`; `wash` and `buff` are the only uses like them.
     assert_eq!(
         flags("sink", false),
         [Flag::NoAction {

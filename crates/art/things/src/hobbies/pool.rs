@@ -2,7 +2,7 @@
 //! balls racked at the foot and the cue ball at the head. The triangle round the balls is lifted off, carried over the
 //! foot rail and hung on the foot end for pool and trick shots (`rack_off`, a path); at the first shot the racked balls
 //! go (`racked_off`, squashed away) and the balls spread over the table come up through the cloth (`spread`, grown from
-//! inside the slate, where they lie flat at rest), as the break leaves them (review I-hobbies-05). The cue is in the
+//! inside the slate, where they lie flat at rest), as the break leaves them . The cue is in the
 //! players' hands (held `tool.cue`, one each), not on the cloth.
 
 use super::M;
@@ -20,7 +20,7 @@ use artkit::shapes::SHARP;
 use artkit::{fbox, fextrude, fsweep, sphere};
 
 const BALL: f64 = 0.0285;
-/// The cloth's top: the rails' top 3.5 cm over it, at 0.785 m (a table is 0.74–0.79 to the rail; review M-hobbies-06:
+/// The cloth's top: the rails' top 3.5 cm over it, at 0.785 m (a table is 0.74–0.79 to the rail;
 /// the cloth was at 0.785, the rails at 0.82).
 const BED: f64 = 0.75;
 const RAIL_TOP: f64 = BED + 0.035;

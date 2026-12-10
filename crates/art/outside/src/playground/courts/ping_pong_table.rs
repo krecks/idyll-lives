@@ -10,7 +10,7 @@ use artkit::{fbox, fextrude, fsphere, settle};
 
 // A weatherproof table at the ITTF's size (2.74 x 1.525 m, its top 0.76 m up) on 3 x 2 tiles, the players at its two
 // ends (content `places`): a green top on two concrete legs, a steel net 15.25 cm high reaching 15.25 cm past each
-// side, and a ball. Still. The bats are in the players' hands (held `tool.bat`; review I-community-06: they lay on
+// side, and a ball. Still. The bats are in the players' hands (held `tool.bat`; they lay on
 // the top while it was played). (It was 1.9 x 0.94 m, its top at 0.78.)
 pub(super) const PONG: (f64, f64, f64) = (2.74, 0.76, 1.525); // the top's length, height and width
 

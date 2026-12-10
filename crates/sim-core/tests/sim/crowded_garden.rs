@@ -2,7 +2,7 @@
 //! facing the house or away from it. Each is still reached and used when a resident is told to,
 //! from the free row in front of it, and two residents share what seats two.
 //!
-//! And a patch of garden crowded every way (I-garden-01, `common::garden_cluster`): rows with
+//! And a patch of garden crowded every way (`common::garden_cluster`): rows with
 //! one-tile paths and packs with none, all facing one way or any way. Whatever buying allowed
 //! can be walked to, each use is got onto when told (by as many as it seats), and a day of free
 //! will gets the household there. With a seat or a side shut in by the things round it they go

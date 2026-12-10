@@ -199,7 +199,7 @@ fn electric(fr: &GameFrame) -> Obj {
             M.chrome,
             verts = 8
         );
-        // a 0.648 m scale from the saddle to the nut (review M-hobbies-03: the neck was half as long again)
+        // a 0.648 m scale from the saddle to the nut (the neck was half as long again)
         let nut = 0.09 + 0.648;
         neck(fr, "neck", 0.3, nut, 0.0125, 0.05, 0.022, M.maple, 0.86, 8);
         fbox!(

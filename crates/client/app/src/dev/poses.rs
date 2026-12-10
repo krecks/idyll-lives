@@ -174,7 +174,7 @@ const STATIONS: [(&str, &str, &str, &str); 128] = [
         "eat",
         "sit child plate=iceCream",
     ),
-    // Eaten by hand (`BITES`): a bite of it in the hand.
+    // Eaten by hand (`bite_of`): a bite of it in the hand.
     (
         "sandwich by hand",
         "diningChair",

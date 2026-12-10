@@ -1,8 +1,8 @@
 //! Pictures of a model for its author to look at after a build (`cargo art --preview`, `cargo check-glb
-//! --preview`), drawn by `raster` from the .glb as the game reads it (`glb::read`): what
-//! tools/art/blender/gamekit/preview.py rendered in Blender's Workbench. The front three-quarter, each clip where
+//! --preview`), drawn by `raster` from the .glb as the game reads it (`glb::read`). The
+//! front three-quarter, each clip where
 //! it is most open, the far version, the perches as red balls, and a sheet of four sides, the baked shading
-//! alone and each clip along its length; the views, framing and sizes are those renders'. Each finish is its
+//! alone and each clip along its length. Each finish is its
 //! flat colour times its baked shading under a sun and a sky, a cut-out one (leaf cards) on its texture; the
 //! lit, textured view is the game's own (`/?gallery=1`, the inspector).
 
@@ -81,7 +81,7 @@ pub struct Maps {
 const BACKGROUND: [u8; 3] = [61, 61, 61];
 /// The floor, a little lighter.
 const FLOOR: [u8; 3] = [78, 78, 76];
-/// The perches' balls (perch.py's `perch_marker`).
+/// The perches' balls.
 const PERCH_RED: [u8; 3] = [0xFF, 0x20, 0x20];
 
 /// `model`'s triangles in `pose`, placed: a mesh a primitive, each its material's colour (tinted, or a cut-out one
@@ -263,8 +263,8 @@ fn moved(model: &Model, pose: Pose) -> f32 {
 }
 
 /// The time (s) a picture shows `clip` at: where it is most open. Its last frame, or for a clip that comes home
-/// (a spin, a rock, a squash and back) the frame furthest from rest; Blender's builds marked that frame
-/// (motion.py's `peak`), which a file doesn't keep.
+/// (a spin, a rock, a squash and back) the frame furthest from rest, which a file doesn't
+/// mark.
 pub fn peak(model: &Model, clip: usize) -> f32 {
     let end = last_frame(model, clip);
     let far: Vec<f32> = (1..=end)

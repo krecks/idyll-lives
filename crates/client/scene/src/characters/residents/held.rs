@@ -314,7 +314,7 @@ impl<V: ResidentView> Characters<V> {
         }
     }
 
-    /// The prop in a Sim's hand for what they do (`ACTIONS[tag].prop`); none while walking, talking, lying, sitting
+    /// The prop in a Sim's hand for what they do (`action`'s `prop`); none while walking, talking, lying, sitting
     /// down or getting up.
     pub(crate) fn hand_prop_of(
         &mut self,

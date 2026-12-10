@@ -74,7 +74,7 @@ pub const SHOE_PARTS: [&str; 5] = [
 /// Shoes that go with formal clothes.
 pub const FORMAL: [&str; 3] = ["top.suit", "bottom.suit", "bottom.skirt"];
 
-/// The tops a body of `gender` has, most common first (`GARMENTS.TOPS`, a male's for any other).
+/// The tops a body of `gender` has, most common first (a male's for any other).
 pub fn garment_tops(gender: &str) -> &'static [&'static str] {
     if gender == "female" {
         &TOPS_FEMALE

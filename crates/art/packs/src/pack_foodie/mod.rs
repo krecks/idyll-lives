@@ -55,7 +55,7 @@ pub fn family() -> Family {
             Model::new("chefsIsland", island::chefs_island, (1.86, 1.075, 0.889))
                 .centre(0.0, 0.0154)
                 // the drawer opens for the prep step's utensils (chop), the ring under the pan glows while it cooks
-                // (stir): keyed by the recipe's step tags, so each step at it plays its own (A-systems-03)
+                // (stir): keyed by the recipe's step tags, so each step at it plays its own
                 .motions(json!({"uses": {"chop": {"clip": "drawer_open", "hold": 2.5}, "stir": "burner_on"}}))
                 .paint(&[("cabinet", "Body"), ("marble", "Worktop"), ("oak", "Stools")]),
         ],

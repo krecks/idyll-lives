@@ -1,5 +1,5 @@
 //! L3, the coffee and side tables: still, but for the coffee table's drawer (`drawer_open`, a magazine in it, for
-//! the magazine use) and the small nesting table. Their tops stay at the content `surface` heights (the old `TOPS`).
+//! the magazine use) and the small nesting table. Their tops stay at the content `surface` heights.
 
 use super::common::{disc, knob, round_rings, top};
 use super::{F, M};

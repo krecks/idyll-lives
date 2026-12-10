@@ -55,7 +55,7 @@ masses and small shapes the plants use too (`leaves`, `clad`, `lump`, `tube`, `p
 - **Clips:** `pick` shrinks one apple at the front for `pick` and `harvest`, 1.6 s into it (`PICK_DELAY`: the picker's
   hand closes on it then, `pickApple*`/`pickLemon*` in `clips::uses`, fitted to where it hangs; move
   the fruit and those clips together). The apple hangs on a low bough 1.13 m up and 0.62 m out, where every
-  size of picker reaches it, a child on tiptoe too (I-garden-11, 2026-10-26; it was 1.84 m up and 0.7 m out from
+  size of picker reaches it, a child on tiptoe too (2026-10-26; it was 1.84 m up and 0.7 m out from
   2026-10-21, 2.95 m and 1.95 m before). `trim` the Japanese maple's stray sprigs
   for `shape`. Each is one more draw call (the apple and lemon trees come to four; `check-glb` warns).
 - **Ripeness (2026-10-21):** the fruit trees `grows` in content: their fruit over the crown is a moving part
@@ -63,7 +63,7 @@ masses and small shapes the plants use too (`leaves`, `clad`, `lump`, `tube`, `p
   crown's middle) when picked and while it fruits again; the apple's front apple follows it too. The lemon tree's
   lemons are all picked at once, so its front lemon is one with the rest (no `pick` clip): still four draws.
   Far versions: all one still part, in fruit.
-- **Fruit within reach (I-garden-11, I-garden-12, 2026-10-26):** the apple tree is a garden semi-dwarf now: its trunk
+- **Fruit within reach (2026-10-26):** the apple tree is a garden semi-dwarf now: its trunk
   opens at 1.2-1.5 m (was 1.65-2.05), the crown's middle at 2.6 m (`centre`, was 3.75), its leaves from 1.60 to 4.09 m
   (were 2.2 to 5.4), the tree 4.11 m tall (was 5.39). Four laden boughs (`LOW_BOUGHS`) come out of it in front, each
   from the trunk over its apples to a sprig of leaves, ending within 0.85 m of the trunk, with eight apples on them
@@ -192,9 +192,9 @@ As leaf cards (2026-11-10), by the same measure: Japanese maple 2.29 m, magnolia
 - **Magnolia:** its blooms are upright goblets (`GOBLET`, revolved), two over each mass of the upper crown and one on
   the side of each lower one, each set where a line out from the mass's tip clump leaves the crown (a ray cast), so
   none stands off it. `_mass` lists the clumps for this.
-- **Potted lemon tree** (M-garden-04): trunk and crown 0.38 m lower (crown middle 1.47 m), two metres tall in all;
+- **Potted lemon tree**: trunk and crown 0.38 m lower (crown middle 1.47 m), two metres tall in all;
   the picked lemon stays at 1.62 m, on the crown's front, as `clips::uses` has it.
-- The trunks the shade sit leans on are as thick as they were at a sitter's back (`furniture.json` `seats` rows
+- The trunks the shade sit leans on are as thick as they were at a sitter's back (`crates/client/scene/src/characters/furniture.json` `seats` rows
   unchanged): the rebuilt trunks' radius at 0.3-0.6 m is 0.1-0.33 m, each inside its `fwd`, with root buttresses
   at the ground.
 
@@ -222,7 +222,7 @@ meshes and the far versions are what they were. The rebuild gave the same triang
 and the committed .glb files are unchanged: perches only add data. `cargo check-glb` fails a perch that isn't three
 numbers or lies over 1 cm outside the model's box.
 
-Beside them each entry says what they are on, `habitat` (the `Model`'s `habitat=`), so the game's birds needn't guess
+Beside them each entry says what they are on, `habitat` (the `Model`'s `habitat`), so the game's birds needn't guess
 it from the key: `"conifer"` for the pine, spruce and cypress, `"tree"` for the rest (the fruit trees and the potted
 lemon tree too). The shrubs' and hedges' are `"bush"` and `"hedge"`. `cargo check-glb` fails any other
 value, and a `habitat` without `perches`. The manifest writes each perch on one line.

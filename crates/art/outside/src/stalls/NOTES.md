@@ -8,7 +8,7 @@ the snack machine (`model.vendingSnack`), the drinks machine (`model.vendingDrin
 
 Each is built where the game places it (`F`, game axes; `settle!(centre = false)` and `.centre(..)` on its `Model`):
 the carts and the stall across their 2 × 1 tiles, the machines with their backs on the wall face (depth −0.43) of
-their 1 × 1 tile. They are placed on town lots and seen from far, so each has a far version (`_far(build)`: the
+their 1 × 1 tile. They are placed on town lots and seen from far, so each has a far version (`.far_ratio(FAR)`: the
 model at rest, joined, the vertices that sit on one another merged, decimated to a quarter with its feet and outermost
 faces kept; decimated unmerged, the drinks machine's cans' turned ends tore its cabinet into spikes 26 cm below the
 floor).
@@ -82,7 +82,7 @@ models and their far versions).
 
 ```
 cargo art stalls            # the five .glb and .far.glb, the pack, check-glb
-cargo art stalls --preview  # previews/stalls/<id>.png, <id>@<clip>.png, <id>.far.png
+cargo art stalls --preview  # tools/art/previews/stalls/<id>.png, <id>@<clip>.png, <id>.far.png
 ```
 
 ## The soft forms pass (2026-11-13)

@@ -7,7 +7,7 @@ use super::*;
 pub enum Flag {
     /// No use at all, it isn't a lamp, and its kind isn't decor.
     NoUse,
-    /// A use's animation that `ACTIONS` has no entry for (the resident stands idle at it).
+    /// A use's animation that `action` has no entry for (the resident stands idle at it).
     NoAction { using: String, anim: String },
     /// A `motions.uses` or `motions.loops` key that is neither a use's id nor an animation tag of the object.
     MotionKey { key: String },

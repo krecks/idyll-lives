@@ -182,10 +182,10 @@ pub fn grill() -> Vec<Obj> {
                 5,
             );
         }
-        // (no food on the grate at rest: the cook's own is drawn on it while they grill, `STATION_SPOTS`; the
+        // (no food on the grate at rest: the cook's own is drawn on it while they grill, `station_spots`; the
         // burgers and sausages modelled here showed twice over it)
         // the side tray, hooked onto the bowl at its front right on two struts, where the cook sets down what they
-        // carried out (`SET_DOWN_SPOTS`): a round enamel tray with a rolled rim, clear of the lid's swing
+        // carried out (`set_down_spots`): a round enamel tray with a rolled rim, clear of the lid's swing
         let (tx, tz) = TRAY;
         revolve!(
             "tray",
@@ -591,7 +591,7 @@ pub fn grill_station() -> Vec<Obj> {
             );
         }
         // (no food on the grate: the hood hides it at rest, and while it's up the cook's own is drawn on it,
-        // `STATION_SPOTS`; the burgers, sausages and corn modelled here showed twice over it)
+        // `station_spots`; the burgers, sausages and corn modelled here showed twice over it)
         // on the left counter: a board with a tray of patties, a bottle and a pepper mill behind it; the right counter
         // is left free (the content's `surface`), where the cook chops and sets down what they carried out
         fbox!(

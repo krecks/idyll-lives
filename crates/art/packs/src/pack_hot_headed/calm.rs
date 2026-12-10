@@ -267,7 +267,7 @@ pub fn cool_down_cushion() -> Vec<Obj> {
     join(&still, "body", Some(P3::ZERO));
     // The zafu, a real one's size (0.38 across, 10 cm on the 8 cm zabuton): its side gathered in pleats into the
     // buttoned middle of its top, a carrying loop, origin on its underside: `sink_in` presses it to the seat height
-    // (0.17), sat on cross-legged (a seat under 0.2 m: the floor clips). 2026-10-21: it was a 0.45 m pouf (M-packs-12).
+    // (0.17), sat on cross-legged (a seat under 0.2 m: the floor clips). 2026-10-21: it was a 0.45 m pouf.
     let P3 { x: bx, y: by, .. } = f.at(0, 0, 0);
     let zafu = new_parts(|| {
         let y0 = 0.08;

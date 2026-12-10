@@ -29,7 +29,7 @@ pub fn weight_bench() -> Vec<Obj> {
     let tube_p = rounded_rect(0.06, 0.06, 0.008, 1);
     let parts = new_parts(|| {
         // A flat bench, its pad at 0.44 m (a bench-press bench is 0.43–0.45, so the lifter's feet reach the floor
-        // either side; review M-fitness-01: 0.50, with leg rollers at its foot where the shins would come down).
+        // either side; 0.50, with leg rollers at its foot where the shins would come down).
         let top = PAD_TOP;
         soft!(
             f,
@@ -333,7 +333,7 @@ pub fn weight_bench() -> Vec<Obj> {
 
 // --- the dumbbell rack: two tilted shelves of hex dumbbell pairs on A-frames, a rubber mat in front ---------
 // The rack stands back on the wall's face and its rubber mat fills the front of the tile, where the lifter steps
-// in to stand (review I-fitness-02: they stood on the tile in front, the mat empty
+// in to stand (they stood on the tile in front, the mat empty
 // between them and the rack).
 const RACK_SHIFT: f64 = -0.1;
 /// The shelves' (height, depth): the lower, then the upper.
