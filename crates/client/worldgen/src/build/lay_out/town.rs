@@ -10,7 +10,7 @@ impl Laying<'_> {
         let cols = self.cols;
         let rows = self.rows;
         let mask = self.mask;
-        let roads = self.roads;
+        let roads: &[RoadPlan] = &self.draft.roads;
         let area_rects = self.area_rects;
         let nearest_area = |p: Pt| nearest_in(area_rects, p);
         let code_at = |x: f64, z: f64| code_in(mask, cols, rows, x, z);
@@ -19,6 +19,7 @@ impl Laying<'_> {
             ref mut pass,
             ref fronted_roads,
             ref built_along,
+            ref lens,
             ..
         } = *self;
         // ---- the town's buildings, as the generator lays them (the dense pass) ----
@@ -29,8 +30,8 @@ impl Laying<'_> {
             let road = &roads[r];
             let a = road.area.map_or_else(
                 || {
-                    let ls = lengths(&road.points);
-                    nearest_area(point_at(&road.points, ls[road.points.len() - 1] / 2.0, &ls).p)
+                    let ls = &lens[&r];
+                    nearest_area(point_at(&road.points, ls[road.points.len() - 1] / 2.0, ls).p)
                 },
                 |x| x as usize,
             );
@@ -134,7 +135,7 @@ impl Laying<'_> {
         let draft = self.draft;
         let open = self.open;
         let mask = self.mask;
-        let roads = self.roads;
+        let roads: &[RoadPlan] = &self.draft.roads;
         let areas = self.areas;
         let area_rects = self.area_rects;
         let pass_from = self.pass_from;
@@ -379,7 +380,7 @@ impl Laying<'_> {
         let seed = self.seed;
         let draft = self.draft;
         let open = self.open;
-        let roads = self.roads;
+        let roads: &[RoadPlan] = &self.draft.roads;
         let pass_from = self.pass_from;
         let Laying {
             pass,

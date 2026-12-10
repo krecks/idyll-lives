@@ -34,9 +34,8 @@ struct Laying<'a> {
     areas: &'a [TownArea],
     area_rects: &'a [Rect],
     stretches: &'a [(Stretch, usize)],
-    /// The uses painted where to be built again, and the draft's roads.
+    /// The uses painted where to be built again.
     mask: &'a [u8],
-    roads: &'a [RoadPlan],
     spec: WorldSpec,
     // The frontage (`frontage_by_area`).
     fronted_roads: Vec<usize>,
@@ -152,7 +151,6 @@ pub fn lay_out_uses(
     let mask: Vec<u8> = (0..codes.len())
         .map(|k| if dirty[k] != 0 { codes[k] } else { 0 })
         .collect();
-    let roads: Vec<RoadPlan> = draft.roads.clone();
     let pass = lay_pass(&draft, t, content, &mask, cols, rows);
     let pass_from = pass.count();
     let mut lay = Laying {
@@ -175,7 +173,6 @@ pub fn lay_out_uses(
         area_rects: &area_rects,
         stretches: &stretches,
         mask: &mask,
-        roads: &roads,
         spec: spec_for(&draft),
         fronted_roads: Vec::new(),
         town_fronts: Vec::new(),

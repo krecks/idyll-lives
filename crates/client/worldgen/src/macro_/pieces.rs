@@ -420,8 +420,19 @@ pub fn corners_of<'a>(
     corner: f64,
     meets: &'a HashMap<usize, Vec<f64>>,
 ) -> impl Fn(&Frontage) -> bool + 'a {
-    let own: HashSet<usize> = area_roads.iter().copied().collect();
     let lens: Vec<Vec<f64>> = roads.iter().map(|r| lengths(&r.points)).collect();
+    corners_with(roads, lens, area_roads, corner, meets)
+}
+
+/// `corners_of` with the roads' lengths `lens` already in hand.
+pub fn corners_with<'a>(
+    roads: &'a [RoadPlan],
+    lens: impl AsRef<[Vec<f64>]> + 'a,
+    area_roads: &[usize],
+    corner: f64,
+    meets: &'a HashMap<usize, Vec<f64>>,
+) -> impl Fn(&Frontage) -> bool + 'a {
+    let own: HashSet<usize> = area_roads.iter().copied().collect();
     move |f: &Frontage| {
         let r = f.road as usize;
         let at: &[f64] = if own.contains(&r) {
@@ -432,7 +443,13 @@ pub fn corners_of<'a>(
         if !at.iter().all(|s| (f.s - s).abs() >= corner) {
             return false;
         }
-        straight_around(&roads[r].points, f.s, corner / 2.0, TIGHT_BEND, &lens[r])
+        straight_around(
+            &roads[r].points,
+            f.s,
+            corner / 2.0,
+            TIGHT_BEND,
+            &lens.as_ref()[r],
+        )
     }
 }
 

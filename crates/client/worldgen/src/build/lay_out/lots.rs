@@ -11,7 +11,7 @@ impl Laying<'_> {
         let cols = self.cols;
         let rows = self.rows;
         let mask = self.mask;
-        let roads = self.roads;
+        let roads: &[RoadPlan] = &self.draft.roads;
         let areas = self.areas;
         let area_rects = self.area_rects;
         let nearest_area = |p: Pt| nearest_in(area_rects, p);
@@ -46,10 +46,10 @@ impl Laying<'_> {
             .copied()
             .filter(|&r| {
                 let road = &roads[r];
-                let ls = lengths(&road.points);
+                let ls = &lens[&r];
                 let mut s = 2.0;
                 while s < ls[ls.len() - 1] {
-                    let pa = point_at(&road.points, s, &ls);
+                    let pa = point_at(&road.points, s, ls);
                     let nn = left_of(pa.t);
                     for side in [1.0, -1.0] {
                         if PROBES.iter().any(|&b| {
@@ -94,7 +94,7 @@ impl Laying<'_> {
         let cols = self.cols;
         let rows = self.rows;
         let draft = self.draft;
-        let roads = self.roads;
+        let roads: &[RoadPlan] = &self.draft.roads;
         let area_rects = self.area_rects;
         let codes = self.codes;
         let dirty = self.dirty;
@@ -182,7 +182,7 @@ impl Laying<'_> {
         let full = self.full;
         let draft = self.draft;
         let mask = self.mask;
-        let roads = self.roads;
+        let roads: &[RoadPlan] = &self.draft.roads;
         let touched = self.touched;
         let pass_from = self.pass_from;
         let grid = Grid {
@@ -268,7 +268,7 @@ impl Laying<'_> {
         let full = self.full;
         let draft = self.draft;
         let mask = self.mask;
-        let roads = self.roads;
+        let roads: &[RoadPlan] = &self.draft.roads;
         let areas = self.areas;
         let area_rects = self.area_rects;
         let stretches = self.stretches;
@@ -623,9 +623,9 @@ impl Laying<'_> {
             for &r in fronted_roads {
                 let ra = roads[r].area.map_or_else(
                     || {
-                        let ls = lengths(&roads[r].points);
+                        let ls = &lens[&r];
                         nearest_area(
-                            point_at(&roads[r].points, ls[roads[r].points.len() - 1] / 2.0, &ls).p,
+                            point_at(&roads[r].points, ls[roads[r].points.len() - 1] / 2.0, ls).p,
                         )
                     },
                     |x| x as usize,

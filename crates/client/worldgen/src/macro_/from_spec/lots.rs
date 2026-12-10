@@ -285,9 +285,9 @@ impl<'b> Lots<'b> {
         let heart0 = *heart0;
         let (land, plans, road_names, centre) = (&dr.land, &dr.plans, &dr.road_names, &dr.centre);
         let dense_on = !spec.classic;
-        let off_corners = corners_of(base_roads, area_roads, CORNER, meets);
-        let off_all = corners_of(base_roads, all_roads, CORNER, meets);
-        let near_corners = corners_of(base_roads, all_roads, NEAR_CORNER, meets);
+        let off_corners = corners_with(base_roads, &road_lens[..], area_roads, CORNER, meets);
+        let off_all = corners_with(base_roads, &road_lens[..], all_roads, CORNER, meets);
+        let near_corners = corners_with(base_roads, &road_lens[..], all_roads, NEAR_CORNER, meets);
         let mut dense = || dr.dense_stream.next();
         let mut rand = || dr.world_rand.borrow_mut().next();
         let centre_flats_stream = &mut dr.centre_flats_stream;
@@ -510,7 +510,7 @@ impl<'b> Lots<'b> {
             ..
         } = self;
         let (land, plans) = (&dr.land, &dr.plans);
-        let off_all = corners_of(base_roads, all_roads, CORNER, meets);
+        let off_all = corners_with(base_roads, &road_lens[..], all_roads, CORNER, meets);
         let mut rand = || dr.world_rand.borrow_mut().next();
         let straight_at = |f: &Frontage| {
             straight(
@@ -650,7 +650,7 @@ impl<'b> Lots<'b> {
             ..
         } = self;
         let (land, plans) = (&dr.land, &dr.plans);
-        let off_all = corners_of(base_roads, all_roads, CORNER, meets);
+        let off_all = corners_with(base_roads, &road_lens[..], all_roads, CORNER, meets);
         let mut dense = || dr.dense_stream.next();
         let mut place_rand = || place_stream.next();
         let straight_at = |f: &Frontage| {

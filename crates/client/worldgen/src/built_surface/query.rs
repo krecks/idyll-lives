@@ -1,5 +1,6 @@
 //! What a solved surface answers: heights, probes, signatures, the graded land.
 
+use super::settle::land_in;
 use super::*;
 
 impl<'a> BuiltSurface<'a> {
@@ -70,18 +71,7 @@ impl<'a> BuiltSurface<'a> {
 
     /// The graded land (m) at (`x`, `z`), between the samples round it.
     pub fn land_at(&self, x: f64, z: f64) -> f64 {
-        let (cols, rows) = (self.cols as f64, self.rows as f64);
-        let c = &self.conformed;
-        let fx = jmin(cols - 1.0, jmax(0.0, x / LAND_CELL));
-        let fz = jmin(rows - 1.0, jmax(0.0, z / LAND_CELL));
-        let i = jmin(fx.floor(), jmax(0.0, cols - 2.0));
-        let j = jmin(fz.floor(), jmax(0.0, rows - 2.0));
-        let (tx, tz) = (fx - i, fz - j);
-        let (i1, j1) = (jmin(i + 1.0, cols - 1.0), jmin(j + 1.0, rows - 1.0));
-        let at = |j: f64, i: f64| c[(j * cols + i) as usize] as f64;
-        let top = at(j, i) * (1.0 - tx) + at(j, i1) * tx;
-        let bottom = at(j1, i) * (1.0 - tx) + at(j1, i1) * tx;
-        top * (1.0 - tz) + bottom * tz
+        land_in(&self.conformed, self.cols, self.rows, x, z)
     }
 
     /// The road (and how far along it) whose surface holds (`x`, `z`): of those that do, the one whose middle is nearest.

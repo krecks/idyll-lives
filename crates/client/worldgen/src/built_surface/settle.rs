@@ -442,22 +442,6 @@ impl<'a> BuiltSurface<'a> {
         if cols < 2 || rows < 2 {
             return;
         }
-        let c = LAND_CELL;
-        let land_at_buf = |conformed: &[f32], x: f64, z: f64| -> f64 {
-            let fx = jmin(cols as f64 - 1.0, jmax(0.0, x / c));
-            let fz = jmin(rows as f64 - 1.0, jmax(0.0, z / c));
-            let i = jmin(fx.floor(), jmax(0.0, cols as f64 - 2.0));
-            let j = jmin(fz.floor(), jmax(0.0, rows as f64 - 2.0));
-            let (tx, tz) = (fx - i, fz - j);
-            let (i1, j1) = (
-                jmin(i + 1.0, cols as f64 - 1.0),
-                jmin(j + 1.0, rows as f64 - 1.0),
-            );
-            let at = |jj: f64, ii: f64| conformed[(jj * cols as f64 + ii) as usize] as f64;
-            let top = at(j, i) * (1.0 - tx) + at(j, i1) * tx;
-            let bottom = at(j1, i) * (1.0 - tx) + at(j1, i1) * tx;
-            top * (1.0 - tz) + bottom * tz
-        };
         let lower_at = |conformed: &mut [f32],
                         held: &mut [f32],
                         kind: &[u8],
@@ -466,13 +450,11 @@ impl<'a> BuiltSurface<'a> {
                         z: f64,
                         ry: f64| {
             let max_y = ry + ROAD_HEADROOM;
-            if land_at_buf(conformed, x, z) <= max_y {
+            if land_in(conformed, cols, rows, x, z) <= max_y {
                 return;
             }
-            let fx = jmin(cols as f64 - 1.0, jmax(0.0, x / c));
-            let fz = jmin(rows as f64 - 1.0, jmax(0.0, z / c));
-            let i0 = jmin(fx.floor(), jmax(0.0, cols as f64 - 2.0)) as usize;
-            let j0 = jmin(fz.floor(), jmax(0.0, rows as f64 - 2.0)) as usize;
+            let (i0, j0, _, _) = cell(cols, rows, x, z);
+            let (i0, j0) = (i0 as usize, j0 as usize);
             let corners = [
                 j0 * cols + i0,
                 j0 * cols + i0 + 1,
@@ -488,7 +470,7 @@ impl<'a> BuiltSurface<'a> {
                     conformed[k] = ceil;
                 }
             }
-            if land_at_buf(conformed, x, z) > max_y {
+            if land_in(conformed, cols, rows, x, z) > max_y {
                 for k in corners {
                     if !wet(land, k) && conformed[k] > ceil {
                         conformed[k] = ceil;
@@ -571,6 +553,10 @@ impl<'a> BuiltSurface<'a> {
                 let mut dx = -max_r;
                 while dx <= max_r {
                     let (x, z) = (nx + dx, nz + dz);
+                    if land_in(&self.conformed, cols, rows, x, z) <= ny + ROAD_HEADROOM {
+                        dx += 0.5;
+                        continue;
+                    }
                     let mut near_arms = 0;
                     for &ri in &roads_at {
                         let limit = self.roads[ri].width / 2.0 + CORNER_REACH;
@@ -598,6 +584,27 @@ impl<'a> BuiltSurface<'a> {
             }
         }
     }
+}
+
+/// The grid cell holding (`x`, `z`): its first column and row, and how far across it the point lies.
+fn cell(cols: usize, rows: usize, x: f64, z: f64) -> (f64, f64, f64, f64) {
+    let (cols, rows) = (cols as f64, rows as f64);
+    let fx = jmin(cols - 1.0, jmax(0.0, x / LAND_CELL));
+    let fz = jmin(rows - 1.0, jmax(0.0, z / LAND_CELL));
+    let i = jmin(fx.floor(), jmax(0.0, cols - 2.0));
+    let j = jmin(fz.floor(), jmax(0.0, rows - 2.0));
+    (i, j, fx - i, fz - j)
+}
+
+/// The land (m) in `conformed` at (`x`, `z`), between the samples round it.
+pub(super) fn land_in(conformed: &[f32], cols: usize, rows: usize, x: f64, z: f64) -> f64 {
+    let (i, j, tx, tz) = cell(cols, rows, x, z);
+    let (cols, rows) = (cols as f64, rows as f64);
+    let (i1, j1) = (jmin(i + 1.0, cols - 1.0), jmin(j + 1.0, rows - 1.0));
+    let at = |j: f64, i: f64| conformed[(j * cols + i) as usize] as f64;
+    let top = at(j, i) * (1.0 - tx) + at(j, i1) * tx;
+    let bottom = at(j1, i) * (1.0 - tx) + at(j1, i1) * tx;
+    top * (1.0 - tz) + bottom * tz
 }
 
 /// Two chamfer passes each way: `hi` the least of every sample's plus `side` a step across or along (`diag` aslant), `lo` the greatest less as much.
