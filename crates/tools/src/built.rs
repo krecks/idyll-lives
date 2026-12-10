@@ -10,8 +10,7 @@
 //! - **The lots' buildings closed** (`building.<use>`, and as the town view's box `buildingFar.<use>`).
 //! - **A street** (`street.block`), **fences** (`fence.<style>`) and **cars** (`car.<body>`).
 //!
-//! A sample's meshes are in the space the renderer draws them in (metres, y up, the game's z mirrored: the world hangs
-//! under a root mirrored in z), so a triangle's winding and its normals are glTF's.
+//! A sample's meshes are in metres, y up, the game's z mirrored, so a triangle's winding and its normals are glTF's.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -288,8 +287,8 @@ struct Placed {
     pivot: [f64; 2],
 }
 
-/// A geometry as a dumped mesh: its vertices placed, then mirrored in z as the world root mirrors them (the geometry is
-/// first rounded to float32).
+/// A geometry as a dumped mesh: its vertices placed, then mirrored in z (the geometry is first rounded to
+/// float32).
 fn mesh_of(name: &str, material: &str, geo: &Geo, extras: Extras, cut: bool, at: Placed) -> Mesh {
     let n = geo.vertex_count();
     let (mut positions, mut normals) = (vec![0f32; n * 3], vec![0f32; n * 3]);
@@ -298,7 +297,7 @@ fn mesh_of(name: &str, material: &str, geo: &Geo, extras: Extras, cut: bool, at:
     let (pos, nor) = (geo.pos(), geo.nor());
     let f = |v: f64| f64::from(v as f32);
     for i in (0..n * 3).step_by(3) {
-        // (A turn about y as an entity under the mirrored root makes one: x' = x cos + z sin, z' = z cos - x sin.)
+        // (A turn about y, then the mirror in z: x' = x cos + z sin, z' = z cos - x sin.)
         let (x, z) = (f(pos[i]) - px, f(pos[i + 2]) - pz);
         positions[i] = (px + x * c + z * s) as f32;
         positions[i + 1] = (f(pos[i + 1]) + at.dy) as f32;
@@ -1976,7 +1975,7 @@ pub fn index(list: &[Sample]) -> String {
     format!(
         "{{\n  \"about\": {},\n  \"storey\": {},\n  \"stub\": {},\n  \"samples\": [\n{}\n  ]\n}}\n",
         quote(
-            "The built world's samples (cargo built-dump): metres, y up, the game's z mirrored as PlayCanvas draws it."
+            "The built world's samples (cargo built-dump): metres, y up, the game's z mirrored (a triangle winds as glTF's)."
         ),
         num(WALL_HEIGHT),
         num(WALL_STUB),
