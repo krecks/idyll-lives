@@ -96,10 +96,7 @@ impl Effects {
             || h.sparkles.alive()
             || h.dust.alive()
             || self.world.alive()
-            || (!self.core.reduced_motion
-                && (!self.emitters.is_empty()
-                    || self.world_focus.is_some()
-                    || self.world_rain > 0.05))
+            || (!self.core.reduced_motion && (!self.emitters.is_empty() || self.world_rain > 0.05))
     }
 
     /// Each frame (`dt_ms`): the rings and pops, the particles a step on.
