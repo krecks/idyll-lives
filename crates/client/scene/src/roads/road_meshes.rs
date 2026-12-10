@@ -22,12 +22,11 @@ use client_base::protocol_town::{RoadEnd, RoadKind, RoadPlan, WorldMeta};
 use client_base::protocol_world::WorldStructure;
 use client_base::road_kinds::{is_separated, kind_info};
 use client_worldgen::junctions::{
-    CornerPlan, JunctionCuts, JunctionPlan, KERB_RETURN, carriageway as kerb_to_kerb,
+    ArmPlan, CornerPlan, JunctionCuts, JunctionPlan, KERB_RETURN, carriageway as kerb_to_kerb,
     has_sidewalks, junctions_of, offset_meet, turned_back, turned_on,
 };
-use client_worldgen::roads_basics::{SIDEWALK, lengths};
+use client_worldgen::roads_basics::SIDEWALK;
 use client_worldgen::roads_index::{RoadIndex, bridge_spans};
-use client_worldgen::roads_query::nearest;
 use client_worldgen::roads_shapes::{raster_roads, road_ends, trim_joins};
 use std::borrow::Cow;
 
@@ -738,6 +737,7 @@ pub fn road_meshes(
                 frames[i].p[1] + frames[i].n[1] * off,
             ]
         };
+        let pad_arms = pad_arms_of(ri, junctions);
         for i in 0..frames.len().saturating_sub(1) {
             let (mx, mz) = (
                 (frames[i].p[0] + frames[i + 1].p[0]) / 2.0,
@@ -758,16 +758,9 @@ pub fn road_meshes(
                     pf(i + 1, -half, 0.0),
                     pf(i, -half, 0.0),
                 ];
-                let d: [bool; 4] = std::array::from_fn(|k| {
-                    pad_clearance(ri, junctions, raw[k][0], raw[k][2]) == Some(0.0)
-                });
-                if !d.iter().all(|&inside| inside) {
-                    let pts: Vec<V3> = (0..4)
-                        .map(|k| {
-                            let y = if d[k] { ROAD_Y - 0.003 } else { ROAD_Y };
-                            [raw[k][0], raw[k][1] + y, raw[k][2]]
-                        })
-                        .collect();
+                let clear: [Option<f64>; 4] =
+                    std::array::from_fn(|k| pad_clearance(&pad_arms, raw[k][0], raw[k][2]));
+                if let Some(pts) = pad_dropped(&raw, &clear) {
                     surface.poly(&pts, up, None, None, None);
                 }
             }
@@ -805,7 +798,7 @@ pub fn road_meshes(
                 // (A road without kerbs is a country road: longer rows, no repairs.)
                 let kerbed = lane < half - 0.01;
                 // Where another road or junction pad meets or crosses this one the wear across it fades into one even tone, the same on both roads.
-                let pad_near = pad_clearance(ri, junctions, mx, mz);
+                let pad_near = pad_clearance(&pad_arms, mx, mz);
                 let meets =
                     index.on_road(mx, mz, (b.s - a.s) / 2.0 + half + JUNCTION_FADE, Some(ri))
                         || pad_near.is_some_and(|d| d <= (b.s - a.s) / 2.0 + JUNCTION_FADE);
@@ -836,7 +829,7 @@ pub fn road_meshes(
                         0.0
                     }
                 };
-                let tone_at = |t: f64, off: f64| -> V3 {
+                let tone_at = |t: f64, off: f64, d_pad: Option<f64>| -> V3 {
                     let [x, _, z] = at(t, off, 0.0);
                     let mut even = 0.0_f64;
                     if meets {
@@ -851,7 +844,7 @@ pub fn road_meshes(
                         } else {
                             0.0
                         };
-                        if let Some(d_pad) = pad_clearance(ri, junctions, x, z) {
+                        if let Some(d_pad) = d_pad {
                             even = even.max(fade(d_pad));
                         }
                     }
@@ -868,21 +861,16 @@ pub fn road_meshes(
                             [t0, offs[o]],
                         ];
                         let raw: Vec<V3> = c.iter().map(|[t, off]| at(*t, *off, 0.0)).collect();
-                        let in_pad: [bool; 4] = std::array::from_fn(|m| {
-                            pad_clearance(ri, junctions, raw[m][0], raw[m][2]) == Some(0.0)
-                        });
-                        if in_pad.iter().all(|&inside| inside) {
+                        let clear: [Option<f64>; 4] =
+                            std::array::from_fn(|m| pad_clearance(&pad_arms, raw[m][0], raw[m][2]));
+                        let Some(pts) = pad_dropped(&raw, &clear) else {
                             continue;
-                        }
-                        let pts: Vec<V3> = raw
+                        };
+                        let tones: Vec<V3> = c
                             .iter()
-                            .enumerate()
-                            .map(|(m, p)| {
-                                let y = if in_pad[m] { ROAD_Y - 0.003 } else { ROAD_Y };
-                                [p[0], p[1] + y, p[2]]
-                            })
+                            .zip(clear)
+                            .map(|([t, off], d)| tone_at(*t, *off, d))
                             .collect();
-                        let tones: Vec<V3> = c.iter().map(|[t, off]| tone_at(*t, *off)).collect();
                         surface.poly(&pts, up, None, None, Some(&tones));
                     }
                     // A repair: a patch of newer asphalt, a hair over the road. (Frames a step apart on a land the town
@@ -1103,10 +1091,8 @@ pub fn road_meshes(
             }
         }
         // Turning circles (`Dead`) and rounded join caps (a sidewalked road joining a country road without a junction).
-        let mut caps: Vec<(f64, f64, f64, Option<Pt>, Vec<(Pt, Pt, f64)>)> = ends
-            .iter()
-            .map(|&[ex, ez, r]| (ex, ez, r, None, Vec::new()))
-            .collect();
+        let mut caps: Vec<(f64, f64, f64, Option<(Pt, Vec<(Pt, Pt, f64)>)>)> =
+            ends.iter().map(|&[ex, ez, r]| (ex, ez, r, None)).collect();
         if walks && road.points.len() >= 2 && road.ends[0] != RoadEnd::Loop {
             let r = half - SIDEWALK;
             let last = frames.len() - 1;
@@ -1137,7 +1123,9 @@ pub fn road_meshes(
                 // and bridge `[ep, end_pt]` across the cap to clear the sidewalk where the country road exits.
                 let mut links: Vec<(Pt, Pt, f64)> = Vec::new();
                 let mut same_or_wider = false;
-                for (oi, other) in roads.iter().enumerate() {
+                // (Every road with a finite `d` or an end within `half + 6.0` has a segment within `road.width + 6.0`.)
+                for oi in index.roads_near(ex, ez, road.width + 6.0) {
+                    let other = &roads[oi];
                     if oi == ri || other.points.len() < 2 || other.kind == Some(RoadKind::Trail) {
                         continue;
                     }
@@ -1158,11 +1146,13 @@ pub fn road_meshes(
                     }
                 }
                 if !links.is_empty() && !same_or_wider {
-                    caps.push((ex, ez, r, Some(out_dir), links));
+                    caps.push((ex, ez, r, Some((out_dir, links))));
                 }
             }
         }
-        for (ex, ez, r, out_dir, links) in caps {
+        for (ex, ez, r, link) in caps {
+            let out_dir = link.as_ref().map(|(d, _)| *d);
+            let links = link.as_ref().map_or(&[][..], |(_, l)| &l[..]);
             if !near(ex, ez, r + SIDEWALK) {
                 continue;
             }
@@ -1312,7 +1302,7 @@ pub fn road_meshes(
         // (On a land the town follows, all of it at the junction's one height.)
         let jy = levels.map_or(0.0, |l| l.junction(j.x, j.z));
         if with_surface {
-            junction_pad(j, roads, levels, &mut surface, worn.is_some(), jy);
+            junction_pad(j, roads, &index, levels, &mut surface, worn.is_some(), jy);
         }
         if with_sidewalks {
             for c in &j.corners {
@@ -1563,26 +1553,51 @@ fn scale(v: Pt2, k: f64) -> Pt {
     [v[0] * k, v[1] * k]
 }
 
-/// Distance outside the closest junction pad arm belonging to road `ri` (0.0 when inside the pad arm, None when far).
-fn pad_clearance(ri: usize, junctions: &[JunctionPlan], x: f64, z: f64) -> Option<f64> {
+/// Road `ri`'s junction pad arms, each with its junction's middle.
+fn pad_arms_of(ri: usize, junctions: &[JunctionPlan]) -> Vec<(f64, f64, &ArmPlan)> {
+    junctions
+        .iter()
+        .flat_map(|j| j.arms.iter().map(move |a| (j.x, j.z, a)))
+        .filter(|(_, _, a)| a.road as usize == ri)
+        .collect()
+}
+
+/// A road quad's corners (road surface, y still 0) lowered a hair where they are inside a pad arm (`clear`: their
+/// `pad_clearance`s), so the junction's pad shows over them; None if all four are inside (the pad covers it).
+fn pad_dropped(raw: &[V3], clear: &[Option<f64>; 4]) -> Option<Vec<V3>> {
+    if clear.iter().all(|&c| c == Some(0.0)) {
+        return None;
+    }
+    Some(
+        raw.iter()
+            .zip(clear)
+            .map(|(p, &c)| {
+                let y = if c == Some(0.0) {
+                    ROAD_Y - 0.003
+                } else {
+                    ROAD_Y
+                };
+                [p[0], p[1] + y, p[2]]
+            })
+            .collect(),
+    )
+}
+
+/// Distance outside the closest of a road's junction pad arms (`pad_arms_of`; 0.0 when inside the pad arm, None when far).
+fn pad_clearance(arms: &[(f64, f64, &ArmPlan)], x: f64, z: f64) -> Option<f64> {
     let mut best: Option<f64> = None;
-    for j in junctions {
-        let (dx, dz) = (x - j.x, z - j.z);
-        for a in &j.arms {
-            if a.road as usize != ri {
-                continue;
-            }
-            let along = dx * a.dir[0] + dz * a.dir[1];
-            if along < -1.0 || along > a.reach + JUNCTION_FADE + 8.0 {
-                continue;
-            }
-            let perp = (dx * (-a.dir[1]) + dz * a.dir[0] - a.off).abs();
-            if perp > a.half + SIDEWALK + 1.0 {
-                continue;
-            }
-            let d = (along - a.reach).max(0.0);
-            best = Some(best.map_or(d, |b| b.min(d)));
+    for &(jx, jz, a) in arms {
+        let (dx, dz) = (x - jx, z - jz);
+        let along = dx * a.dir[0] + dz * a.dir[1];
+        if along < -1.0 || along > a.reach + JUNCTION_FADE + 8.0 {
+            continue;
         }
+        let perp = (dx * (-a.dir[1]) + dz * a.dir[0] - a.off).abs();
+        if perp > a.half + SIDEWALK + 1.0 {
+            continue;
+        }
+        let d = (along - a.reach).max(0.0);
+        best = Some(best.map_or(d, |b| b.min(d)));
     }
     best
 }
@@ -1592,20 +1607,12 @@ fn pad_clearance(ri: usize, junctions: &[JunctionPlan], x: f64, z: f64) -> Optio
 fn junction_pad(
     j: &JunctionPlan,
     roads: &[RoadPlan],
+    index: &RoadIndex,
     levels: Option<&dyn RoadLevels>,
     surface: &mut Geo,
     toned: bool,
     jy: f64,
 ) {
-    let arm_lens: Vec<Vec<f64>> = j
-        .arms
-        .iter()
-        .map(|a| {
-            roads
-                .get(a.road as usize)
-                .map_or_else(Vec::new, |r| lengths(&r.points))
-        })
-        .collect();
     let height_on = |k: usize, p: Pt| -> f64 {
         let Some(l) = levels else {
             return jy;
@@ -1616,7 +1623,7 @@ fn junction_pad(
         if r.points.len() < 2 {
             return jy;
         }
-        let s = nearest(&r.points, p[0], p[1], Some(&arm_lens[k])).s;
+        let s = index.along(j.arms[k].road as usize, p[0], p[1]);
         l.road(r, s)
     };
     let mut ring: Vec<[f64; 3]> = Vec::new();
