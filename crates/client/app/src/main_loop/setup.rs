@@ -82,7 +82,7 @@ enum Made {
 struct Layout {
     draft: NeighbourhoodDraft,
     proposal: Proposal,
-    key: String,
+    pub(super) key: String,
     plan: Option<NeighbourhoodDraft>,
     preview: Option<client_base::protocol_world::WorldStructure>,
     /// How many times an edited layout was settled and its preview shown.

@@ -73,7 +73,7 @@ struct Block {
 
 /// The ground on the GPU.
 struct OnGpu {
-    region: u32,
+    pub(super) region: u32,
     /// Each level's shared index range (first, count).
     indices: [(u32, u32); 3],
     /// Each tile's levels' mesh rows, and its instance.
