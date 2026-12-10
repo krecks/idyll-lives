@@ -140,7 +140,7 @@ metalness, normals, ambient occlusion and texels a metre, with the breaks known 
 To look at the models without starting a game, serve the client (`cargo client-loader`, `cargo serve`) and open
 `/?gallery=1`: it draws models in a grid with the game's loader, finishes and plant shader (`?filter=garden`,
 `?keys=model.tree,model.pine`, `?cols=`, `?gap=`, `?ground=0`; the camera by `?alpha=`, `?beta=`, `?radius=`,
-`?target=`; the flags are read in `crates/client/app/src/main_loop/lot_view.rs`, `Gallery::of`). The gate's report on
+`?target=`; the flags are read in `crates/client/app/src/main_loop/lot_view/gallery.rs`, `Gallery::of`). The gate's report on
 one model is `cargo check-glb <key>`.
 
 `cargo assets` makes the quantised, meshopt-compressed copy of every model for the build (objects.md, "Optimisation
