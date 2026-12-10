@@ -920,11 +920,7 @@ fn surface(
     let metal = mesh.surface.metallic.clamp(0.0, 1.0);
     let rough = mesh.surface.roughness.clamp(0.08, 1.0);
     let diffuse = (ground + (sky - ground) * up + sun_strength * ndotl) * (1.0 - metal);
-    let pos = [
-        p[0][0] * w[0] + p[1][0] * w[1] + p[2][0] * w[2],
-        p[0][1] * w[0] + p[1][1] * w[1] + p[2][1] * w[2],
-        p[0][2] * w[0] + p[1][2] * w[1] + p[2][2] * w[2],
-    ];
+    let pos = blend(&mesh.positions, c, w);
     let view = if eye.perspective {
         unit(sub(eye.eye, pos))
     } else {
