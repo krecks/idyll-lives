@@ -4,9 +4,8 @@
 #[cfg(feature = "dev")]
 use super::dev_page;
 use super::{
-    Loading, LotView, MAPS_READ, NEIGHBOURS_EVERY_MS, build, gallery, home, house,
-    lot_lamps, opening_alpha, overview, patch, play, plot_view, residents, seen_of, street,
-    town_centre,
+    Loading, LotView, MAPS_READ, NEIGHBOURS_EVERY_MS, build, gallery, home, house, lot_lamps,
+    opening_alpha, overview, patch, play, plot_view, residents, seen_of, street, town_centre,
 };
 use client_base::assets_types::MaterialEntry;
 use client_base::lens::{DEFAULT_ORBIT, LENS};
@@ -781,7 +780,7 @@ impl LotView {
         if !same_stairs(&built.objects, &world.objects, view.plot, content) {
             return false;
         }
-        let lot_world = super::lot_world(&world);
+        let lot_world = super::lot_world(world);
         let entry = super::memo_entry(assets);
         let material = |key: &str| -> Option<MaterialEntry> {
             serde_json::from_value(assets.entries.get(key)?.clone()).ok()

@@ -1363,7 +1363,9 @@ async fn build(
     let reach = ((w * w + d * d).sqrt() / 2.0 + WALL_HEIGHT) as f32;
     let lamps = lot_lamps(&world, plot, 0.0, &content, &view.closed);
     // What Build mode picks: each thing shown, its body and moving-part placements and templates.
-    let things = things_of(&contents, |placement| Some(scene.placed[placement].template));
+    let things = things_of(&contents, |placement| {
+        Some(scene.placed[placement].template)
+    });
     turns.resumed();
     if let Some((land, _)) = &land {
         let part = match grass_asked {

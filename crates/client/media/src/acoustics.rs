@@ -2,6 +2,7 @@
 
 use crate::audio_kinds::room_size;
 use client_base::lens::{DEFAULT_ORBIT, RADIUS_LIMITS, town_blend};
+use client_base::render_types::WallMode;
 
 /// The camera's distance: full level up to `near` m; the least left at the play camera's farthest (`floor`)
 /// and in the full town view (`town`); the low-pass open (`open` Hz: over half any sample rate, the filter
@@ -194,13 +195,12 @@ impl Acoustics {
         }
     }
 
-    /// Sets the wall display mode (`0` = Up, `1` = Cutaway, `2` = Down), scaling wall muffling accordingly.
-    pub fn set_walls(&mut self, walls: u8) {
+    /// Sets the wall display mode, scaling wall muffling accordingly.
+    pub fn set_walls(&mut self, walls: WallMode) {
         self.wall_scale = match walls {
-            0 => 1.0,
-            1 => 0.7,
-            2 => 0.3,
-            _ => 1.0,
+            WallMode::Up => 1.0,
+            WallMode::Cutaway => 0.7,
+            WallMode::Down => 0.3,
         };
     }
 
@@ -329,11 +329,11 @@ mod tests {
         assert_eq!(a.muffle_at(7.2, 0.5), 0.0);
         assert_eq!(a.muffle_at(4.0, 1.0), 1.0);
         // Cutaway and Down wall modes ease wall muffling cleanly.
-        a.set_walls(1);
+        a.set_walls(WallMode::Cutaway);
         assert!(close(a.muffle_at(4.0, 1.0), 0.7, 6));
-        a.set_walls(2);
+        a.set_walls(WallMode::Down);
         assert!(close(a.muffle_at(4.0, 1.0), 0.3, 6));
-        a.set_walls(0);
+        a.set_walls(WallMode::Up);
         assert_eq!(a.muffle_at(4.0, 1.0), 1.0);
         assert_eq!(room_size(9.0), "small");
         assert_eq!(room_size(10.0), "medium");
