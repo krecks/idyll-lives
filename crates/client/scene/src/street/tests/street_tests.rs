@@ -12,7 +12,7 @@ use crate::roads::street_ground::{PARKING_SIGN, StreetGround, paving_of};
 use crate::street::decks::{DeckHeights, OverpassOptions, overpass, pier_stations};
 use crate::street::painter::Painter;
 use crate::street::panes::{concat_mesh_data, pane_data};
-use crate::street::plan::{POLE_CLEAR, plan_street};
+use crate::street::plan::{POLE_CLEAR, garage_door, plan_street};
 use crate::street::{StreetPlan, StreetSource};
 use client_base::chunks::chunk_at;
 use client_base::protocol_world::WorldStructure;
@@ -691,4 +691,12 @@ fn the_town_paving_near_covers_the_tiles_the_lawn_reads_as_paved() {
     let signs: Vec<Vec<f64>> = adds.signs.clone();
     assert_eq!(signs, vec![vec![25.5, 30.5, 1.0, 1.0, 0.0]]);
     assert_eq!(PARKING_SIGN, "model.street.parkingSign");
+}
+
+#[test]
+fn garage_door_faces_outward_and_wraps() {
+    assert_eq!(garage_door(0.0), [0.0, 1.0]);
+    assert_eq!(garage_door(1.0), [1.0, 0.0]);
+    assert_eq!(garage_door(-1.0), [-1.0, 0.0]);
+    assert_eq!(garage_door(6.0), [0.0, -1.0]);
 }
