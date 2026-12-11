@@ -118,12 +118,13 @@ fn stacks(
     storeys: Option<f64>,
     boxes: Option<&Vec<Vec<WallBox>>>,
 ) -> Vec<(WallBox, f64, f64)> {
-    let all: Vec<Vec<WallBox>> = match boxes {
-        Some(b) if b.iter().any(|l| !l.is_empty()) => b.clone(),
-        _ => (0..storeys.unwrap_or(1.0) as usize)
-            .map(|_| vec![house])
-            .collect(),
-    };
+    let count = (storeys.unwrap_or(1.0) as usize).max(boxes.map_or(0, Vec::len));
+    let all: Vec<Vec<WallBox>> = (0..count)
+        .map(|k| match boxes.and_then(|b| b.get(k)) {
+            Some(l) if !l.is_empty() => l.clone(),
+            _ => vec![house],
+        })
+        .collect();
     let has = |k: i64, b: &WallBox| {
         k >= 0 && (k as usize) < all.len() && all[k as usize].iter().any(|x| x == b)
     };
