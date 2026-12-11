@@ -41,11 +41,11 @@ pub enum ToWorker<C = Command> {
     /// `view`: the lot in view already known (as a `View` asks for it, counted 0): its first world comes with the
     /// lot's meshes, no `View` waited for.
     Init {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(default)]
         seed: Option<f64>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(default)]
         speed: Option<f64>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(default)]
         view: Option<Region>,
     },
     /// Only checks that a save opens (an imported file); answered with `checked`. Parts: the content, the save.

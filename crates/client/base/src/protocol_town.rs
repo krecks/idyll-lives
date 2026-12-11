@@ -38,34 +38,34 @@ pub struct RoadPlan {
     pub points: Vec<[f64; 2]>,
     pub width: f64,
     pub ends: [RoadEnd; 2],
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub name: Option<String>,
     /// The side its lots are on, if only one (+1: its left, looking along it; -1: its right): the other looks out over the water.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub lots: Option<i8>,
     /// What stands in the middle of a ring this small (a roundabout): `fountain`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub island: Option<String>,
     /// What kind of way it is (default `street`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub kind: Option<RoadKind>,
     /// The area (`OpenWorldTownFields.areas` index) it belongs to; absent for ways between areas.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub area: Option<f64>,
     /// A bridge or a causeway: the arc lengths (m) along it where its deck over the water begins and ends.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub bridge: Option<[f64; 2]>,
     /// Bridges the land's brushes made where water came across it, each as `bridge`, along the road as it is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub bridges: Option<Vec<[f64; 2]>>,
     /// A one-way road: cars go only along it (+1, the way its points run) or only against it (-1); absent: both ways.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub oneway: Option<i8>,
     /// Where it stands raised over the land on an overpass (not over water: `bridge`): arc lengths (m) along it, each start and end.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub raised: Option<Vec<[f64; 2]>>,
     /// The roads it passes over or under without meeting them (the motorway's crossings).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub crosses: Option<Vec<RoadCrossing>>,
 }
 
@@ -124,7 +124,7 @@ pub struct WorldOptions {
     pub villages: Villages,
     pub hills: Hills,
     pub woods: Woods,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub size: Option<LandSize>,
 }
 
@@ -193,9 +193,9 @@ pub struct WorldZone {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Terrain {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub water: Option<Rle>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub blocked: Option<Rle>,
 }
 
@@ -217,7 +217,7 @@ pub struct PathRect {
     pub z: f64,
     pub w: f64,
     pub d: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub look: Option<String>,
 }
 
@@ -227,7 +227,7 @@ pub struct PathRect {
 pub struct CentreInfo {
     pub area: f64,
     pub poly: Vec<[f64; 2]>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub square: Option<Vec<[f64; 2]>>,
 }
 
@@ -245,66 +245,64 @@ pub struct Relief {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorldMeta {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub kind: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub name: Option<String>,
     /// Older towns' streets: straight, along x (newer ones have `roads`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub streets: Option<Vec<Rect>>,
     /// The town's roads (missing in older saves: their `streets`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub roads: Option<Vec<RoadPlan>>,
     /// Village greens and the like: grass the roads go round (polygons, town tiles).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub greens: Option<Vec<Vec<[f64; 2]>>>,
     /// Garden paths and drives.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub paths: Option<Vec<PathRect>>,
     /// Where each plot's street is (by plot index): 0 north, 1 west, 2 south, 3 east. Missing in older saves.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub facing: Option<Vec<f64>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub seed: Option<f64>,
     /// What kind of world the town is in and how its land looks (missing: the classic valley).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub world: Option<WorldLook>,
     /// The menus' town preview only: the plot drawn as the player's house, as the game shows it. `Some(None)`: `null`.
     #[serde(
-        default,
-        deserialize_with = "nullable",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub home: Option<Option<f64>>,
     /// The town put its garden fences, hedges and farm field fences up as real fences: the street draws none of its own.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub garden_fences: Option<bool>,
     /// Big worlds: woods, meadows, water, hills and fields across the world.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub zones: Option<Vec<WorldZone>>,
     /// Big worlds: the height (m) each outdoor plot off the flat town land is levelled to, by plot index.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub pads: Option<BTreeMap<u32, f64>>,
     /// The areas (hamlets) as the generator laid them out, for the map and the camera.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub areas: Option<Vec<TownArea>>,
     /// Living town: the places the town tags name (each a lot's).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub places: Option<Vec<TownPlace>>,
     /// Living town: each main town's centre, the square and the high street.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub centre: Option<Vec<CentreInfo>>,
     /// Real town: paved ground the town lays besides its roads, paths and car parks (courts, yards).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub paving: Option<Vec<PavedPiece>>,
     /// Living town: how the lots of the town's named places and flats buildings look from outside, by plot index.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub lot_looks: Option<BTreeMap<u32, LotLook>>,
     /// Big worlds: how high the land stands over the level the towns are built at.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub relief: Option<Relief>,
     /// The land as a height field, once there is one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub land: Option<LandFile>,
 }
 
@@ -325,7 +323,7 @@ pub struct LandFile {
     /// The water levels (cm; `NONE` where dry) by tile, coded as `h`; '' for a tile with no water.
     pub wl: Vec<String>,
     /// Which way a drawn river runs by tile, coded as `h`; '' for a tile with none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub flow: Option<Vec<String>>,
     /// The cover every 4 m (row-major), run-length `[run, value, ...]`: 0 open, 1 woods, 2 meadow, 3 fields.
     pub cover: Vec<f64>,
@@ -388,10 +386,10 @@ pub struct TownPlace {
     /// Its lot: the plot index.
     pub plot: f64,
     /// Opening hours. Absent: always open.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub hours: Option<Hours>,
     /// Career categories whose workers are shown as working here.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub work: Option<Vec<String>>,
     pub area: f64,
 }
@@ -425,7 +423,7 @@ pub struct ParkingBay {
     pub z: f64,
     pub yaw: f64,
     pub area: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub park: Option<f64>,
 }
 
@@ -436,9 +434,9 @@ pub struct CarPark {
     pub area: f64,
     pub poly: Vec<[f64; 2]>,
     pub sign: [f64; 3],
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub serves: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub square: Option<bool>,
 }
 
@@ -522,26 +520,26 @@ pub struct FieldGrid {
 pub struct WorldLook {
     pub kind: String,
     /// How big the world is (always `big` now).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub size: Option<WorldSize>,
     pub landscape: LandscapeParams,
     /// What the player chose for the world besides its place (missing in older saves).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub options: Option<WorldOptions>,
     /// Tilled fields on farm lots (town tiles): drawn as soil, fenced in.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub fields: Option<Vec<Rect>>,
     /// The seed its town was laid from, where it differs from the land's.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub town_seed: Option<f64>,
     /// The seed its people were drawn from.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub people_seed: Option<f64>,
     /// Its land was shaped by hand: the world code no longer makes it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub shaped: Option<bool>,
     /// Its town was edited by hand: the world code no longer makes it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub edited: Option<bool>,
 }
 
@@ -564,24 +562,24 @@ pub struct LandscapeParams {
     /// Grass: lush, lawn, meadow and hillside green (hex).
     pub grass: [String; 4],
     /// The sea past one side of the town, or a lake beside it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub water: Option<LandscapeWater>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub fields: Option<FieldGrid>,
     /// A range of mountains round the valley, its peaks this high (m).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub mountains: Option<f64>,
     /// The steepest the land rises from anything built (rise per m); missing: as steep as the hills make it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub slope: Option<f64>,
     /// Trees out on open land, times the usual (default 1).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub scatter: Option<f64>,
     /// The share of the trees that are bushes (default: the usual share).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub scrub: Option<f64>,
     /// How far the sand reaches from the shoreline (m; default 8).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub beach: Option<f64>,
 }
 
@@ -636,16 +634,16 @@ pub struct PlotInfo {
     /// Wall bounding box `[x0, z0, x1, z1]`, for house silhouettes.
     pub house: Option<[f64; 4]>,
     /// The roof the player chose: `[style, colour]` (indices into the content's roof styles and colours).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub roof: Option<[f64; 2]>,
     /// Storeys the house on it has (absent: one).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub storeys: Option<f64>,
     /// The hours the place on it keeps (sim-core `world::PlotHours`): a `close` at or before `open` runs past midnight. Absent: always open.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub hours: Option<Hours>,
     /// What the lot is (the town file's `plots[].kind`). Absent: a town file without kinds.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub kind: Option<PlotKind>,
 }
 

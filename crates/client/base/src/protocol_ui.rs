@@ -6,10 +6,10 @@ use sim_types::VehicleKind;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RoutineIn {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub id: Option<f64>,
     pub activity: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub skill: Option<String>,
     pub days: f64,
     pub start: f64,
@@ -21,7 +21,7 @@ pub struct RoutineIn {
 pub struct Routine {
     pub id: f64,
     pub activity: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub skill: Option<String>,
     pub days: f64,
     pub start: f64,
@@ -32,14 +32,14 @@ pub struct Routine {
 #[serde(rename_all = "camelCase")]
 pub struct GoalIn {
     pub def: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub skill: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub category: Option<String>,
     /// Object id, for an `own` goal (its price is the target).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub object: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub target: Option<f64>,
 }
 
@@ -59,9 +59,9 @@ pub enum ReasonCode {
 #[serde(rename_all = "camelCase")]
 pub struct ReasonView {
     pub code: ReasonCode,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub r#trait: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub need: Option<String>,
 }
 
@@ -148,13 +148,13 @@ pub struct PurchaseView {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HomeWish {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub room: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub factor: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub fix: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub another: Option<String>,
 }
 
@@ -185,32 +185,28 @@ pub struct PlanView {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanPatch {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub routines: Option<Vec<Routine>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub skip_household: Option<Vec<f64>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub current: Option<Option<BlockView>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub history: Option<Vec<BlockView>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub goals: Option<Vec<GoalView>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub suggestions: Option<Vec<GoalView>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub wishes: Option<Vec<(String, Option<String>)>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub home_wishes: Option<Vec<HomeWish>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub adherence: Option<f64>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub purchase: Option<Option<PurchaseView>>,
 }
@@ -235,7 +231,7 @@ pub use sim_types::Lifespan;
 #[serde(rename_all = "camelCase")]
 pub struct Trip {
     pub to: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub at: Option<f64>,
 }
 
@@ -269,7 +265,7 @@ pub enum TaxiState {
 #[serde(rename_all = "camelCase")]
 pub struct Taxi {
     pub state: TaxiState,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub at: Option<f64>,
 }
 
@@ -297,16 +293,14 @@ pub struct SimView {
     pub traits: Vec<String>,
     pub perks: Vec<String>,
     /// Age in whole years and the life stage id (absent from older workers).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub age: Option<f64>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub stage: Option<Option<String>>,
     /// Retired: the weekly pension.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub pension: Option<f64>,
     /// Plot the Sim is on (null on the street or at work): a lot, or a flat (`flatOf`, `lotOf`).
     pub plot: Option<f64>,
@@ -314,17 +308,17 @@ pub struct SimView {
     pub away_until: Option<f64>,
     pub visiting: Option<f64>,
     /// On their way somewhere (a visit, home, home from work by car): the plot, and about when they're there. Absent when they aren't (and from older workers).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub trip: Option<Trip>,
     /// On a bike or an e-scooter of theirs. Absent when they aren't (and from older workers).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub ride: Option<Ride>,
     /// The work taxi. Absent: none of those.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub taxi: Option<Taxi>,
     pub job: Option<JobView>,
     /// A pupil's school grade (0..100, in tenths).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub grade: Option<f64>,
     /// 0..1 in 1 % steps (the bars' resolution), as is `mood`.
     pub needs: Vec<f64>,
@@ -337,13 +331,13 @@ pub struct SimView {
     /// Skill levels in content order (whole number = level; in 1 % steps, rounded down).
     pub skills: Vec<f64>,
     /// Their phone (with content `phone`): why it's out of use, and who they can reach.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub phone: Option<PhoneView>,
     /// Why they can't be sent out (visiting) right now ("Nobody to mind the baby"), as the sim would refuse it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub homebound: Option<String>,
     /// Routines, goals and wishes (the player's household only).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub plan: Option<PlanView>,
 }
 
@@ -376,153 +370,103 @@ pub struct ContactView {
 pub struct SimPatch {
     pub id: f64,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub detail: Option<Option<bool>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub name: Option<Option<String>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub household: Option<Option<f64>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub traits: Option<Option<Vec<String>>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub perks: Option<Option<Vec<String>>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub age: Option<Option<f64>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub stage: Option<Option<String>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub pension: Option<Option<f64>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub plot: Option<Option<f64>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub away_until: Option<Option<f64>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub visiting: Option<Option<f64>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub trip: Option<Option<Trip>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub ride: Option<Option<Ride>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub taxi: Option<Option<Taxi>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub job: Option<Option<JobView>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub grade: Option<Option<f64>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub needs: Option<Option<Vec<f64>>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub mood: Option<Option<f64>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub emotion: Option<Option<String>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub feelings: Option<Option<Vec<Feeling>>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub actions: Option<Option<Vec<ActionView>>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub skills: Option<Option<Vec<f64>>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub phone: Option<Option<PhoneView>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub homebound: Option<Option<String>>,
     #[serde(
-        default,
-        deserialize_with = "crate::js::patch",
-        skip_serializing_if = "Option::is_none"
+        default
     )]
     pub plan: Option<Option<PlanPatch>>,
 }
@@ -605,11 +549,11 @@ pub struct ObjectRules {
     pub quality_bonus: f64,
     pub upgrade_cost: f64,
     // (sim-core's `catalog_json` never sends these three.)
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub upgrade_minutes: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub upgrade_skill: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub upgrade_skill_per_level: Option<f64>,
     pub resale: f64,
 }
@@ -621,24 +565,24 @@ pub struct BuildPrices {
     pub door: f64,
     pub window: f64,
     pub remove: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub diagonal_wall: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub fence: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub gate: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub garage: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub porch: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub porch_post: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub porch_canopy: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub porch_step: Option<f64>,
     /// Shaping the land (Build mode's Land tab; content `build.land`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub land: Option<LandPrices>,
 }
 
@@ -690,12 +634,12 @@ pub struct RoomView {
     pub id: f64,
     pub garden: bool,
     /// Index into the content's room kinds; absent: nothing tells what it's for.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub kind: Option<f64>,
     /// Things of two exclusive kinds stand in it (a bed in the kitchen).
     pub mixed: bool,
     /// The essential of its kind nothing in it offers (index into the kind's `essentials`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub missing: Option<f64>,
     pub tiles: f64,
     pub windows: f64,
@@ -724,15 +668,15 @@ pub struct FundsView {
     pub funds: f64,
     pub rent: Option<f64>,
     pub bills: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub undo: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub redo: Option<f64>,
     /// The routine template (the player's household only).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub routines: Option<Vec<Routine>>,
     /// A baby on the way: the parents and the game day it's due.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub expecting: Option<Expecting>,
 }
 
@@ -761,26 +705,26 @@ pub struct UiUpdate {
     /// Whether the player's residents move in with partners and out of home on their own.
     pub player_moves: bool,
     /// Every resident in town (summary), with details for some (see `SimView`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub sims: Option<Vec<SimPatch>>,
     /// Residents no longer listed (died, moved away).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub sims_gone: Option<Vec<f64>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub households: Option<Vec<FundsView>>,
     /// Pairs with a resident whose details are sent (`SimView.detail`), both ways: nobody else's are shown.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub relationships: Option<Vec<RelationshipView>>,
     /// `[a, b]` pairs no longer sent (forgotten, or neither of them is followed in detail any more).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub relationships_gone: Option<Vec<[f64; 2]>>,
     /// New story events, oldest first (a full update: the recent ones). The whole log: `events` request.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub events: Option<Vec<SocialEvent>>,
     /// The rooms and garden of the player's home.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub rooms: Option<Vec<RoomView>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub rooms_gone: Option<Vec<f64>>,
 }
 
@@ -795,7 +739,7 @@ pub struct RelationshipView {
     pub partners: bool,
     pub chemistry: f64,
     /// Family: what b is to a.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub kin: Option<Kin>,
 }
 
@@ -816,25 +760,25 @@ pub struct SocialEvent {
     pub kind: String,
     pub a: f64,
     pub b: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub c: Option<f64>,
     /// A level or an amount of money.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub n: Option<f64>,
     /// A one-off payment that came with the event (a promotion bonus). Where an event has both, `{money}` in its text is this and `{n}` is `n`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub pay: Option<f64>,
     /// Skill index.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub skill: Option<f64>,
     /// Career index (catalog `careers`), for job events; `n` is then the level. Goal events: career category index.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub career: Option<f64>,
     /// Goal definition index (content `goals`), for goal events (`n` the target, `skill`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub goal: Option<f64>,
     /// Object definition index, for things residents want (and their goals).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub object: Option<f64>,
     /// 0 everyday, 1 notable, 2 a milestone.
     pub importance: f64,
