@@ -7,8 +7,8 @@
 //! sound it. `--against <folder>`: another render's `index.md` to hold this one to: a sound whose loudness moved by
 //! more than 0.25 LU (or its centroid by 2 %) is printed old -> new, a move of more than 1.0 LU exits 1.
 //!
-//! `cargo sounds-time [--runs n] [--json file] [--compare file] [--max-music ms]`: how long each sound takes to make
-//! (the least of `--runs`, default 3), slowest first, then each family's total.
+//! `cargo sounds-time [--runs n] [--json file] [--compare file] [--min-music makes/s]`: how fast each sound is made
+//! (the best of `--runs`, default 3), slowest first, then each family's rate over its sounds.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -28,7 +28,7 @@ use serde_json::{Value, json};
 use crate::ordered::Node;
 use crate::worldsample::fixed;
 
-pub const USAGE: &str = "usage: cargo sounds [--out <folder>] [--against <folder>] | cargo sounds-time [--runs n] [--json file] [--compare file] [--max-music ms]";
+pub const USAGE: &str = "usage: cargo sounds [--out <folder>] [--against <folder>] | cargo sounds-time [--runs n] [--json file] [--compare file] [--min-music makes/s]";
 const RATE: f64 = 48_000.0;
 
 fn root() -> PathBuf {
@@ -743,18 +743,24 @@ struct Timing {
     sounds: Vec<(String, &'static str, f64)>,
 }
 
+/// The rate of making all of these sounds one after another, given each one's rate.
+fn together(rates: impl Iterator<Item = f64>) -> f64 {
+    let (n, secs) = rates.fold((0.0, 0.0), |(n, s), r| (n + 1.0, s + 1.0 / r));
+    if secs > 0.0 { n / secs } else { 0.0 }
+}
+
 fn time(args: &[String]) -> Result<i32, String> {
     let runs: usize = arg(args, "--runs").map_or(Ok(3), |v| {
         v.parse::<f64>()
             .map(|v| (v as usize).max(1))
             .map_err(|_| format!("--runs {v}"))
     })?;
-    let max_music = arg(args, "--max-music")
+    let min_music = arg(args, "--min-music")
         .map(|v| {
             v.parse::<f64>()
                 .ok()
                 .filter(|m| *m > 0.0)
-                .ok_or(format!("--max-music {v}: not a time in ms"))
+                .ok_or(format!("--max-music {v}: not a rate in makes/s"))
         })
         .transpose()?;
     const FAMILIES: [&str; 8] = [
@@ -819,11 +825,11 @@ fn time(args: &[String]) -> Result<i32, String> {
     }
     let mut timing = Timing { sounds: vec![] };
     for (name, family, make) in &jobs {
-        let mut best = f64::INFINITY;
+        let mut best = 0.0f64;
         for _ in 0..runs {
             let t0 = Instant::now();
             make();
-            best = best.min(t0.elapsed().as_secs_f64() * 1000.0);
+            best = best.max(1.0 / t0.elapsed().as_secs_f64().max(1e-9));
         }
         timing.sounds.push((name.clone(), family, best));
     }
@@ -832,12 +838,7 @@ fn time(args: &[String]) -> Result<i32, String> {
         .map(|f| {
             (
                 *f,
-                timing
-                    .sounds
-                    .iter()
-                    .filter(|s| s.1 == *f)
-                    .map(|s| s.2)
-                    .sum(),
+                together(timing.sounds.iter().filter(|s| s.1 == *f).map(|s| s.2)),
             )
         })
         .collect();
@@ -855,14 +856,14 @@ fn time(args: &[String]) -> Result<i32, String> {
         .and_then(|b| b["sounds"].as_array())
         .map(|a| {
             a.iter()
-                .filter_map(|s| Some((s["name"].as_str()?.to_string(), s["ms"].as_f64()?)))
+                .filter_map(|s| Some((s["name"].as_str()?.to_string(), s["per_s"].as_f64()?)))
                 .collect()
         })
         .unwrap_or_default();
-    let ms = |x: Option<f64>| pad_start(&x.map_or("-".into(), |x| fixed(x, 1)), 8);
+    let rate = |x: Option<f64>| pad_start(&x.map_or("-".into(), |x| fixed(x, 1)), 8);
     let ratio = |a: Option<f64>, b: f64| {
         a.filter(|a| *a > 0.0).map_or(String::new(), |a| {
-            pad_start(&format!("{}×", fixed(b / a, 2)), 7)
+            pad_start(&format!("{}×", fixed(a.recip() * b, 2)), 7)
         })
     };
     println!(
@@ -882,27 +883,27 @@ fn time(args: &[String]) -> Result<i32, String> {
                 pad_end("sound", 18),
                 pad_end("family", 9),
                 pad_start("before", 8),
-                pad_start("ms", 8)
+                pad_start("makes/s", 8)
             )
         } else {
             format!(
                 "{} {} {}",
                 pad_end("sound", 18),
                 pad_end("family", 9),
-                pad_start("ms", 8)
+                pad_start("makes/s", 8)
             )
         }
     );
     let mut by_time: Vec<&(String, &str, f64)> = timing.sounds.iter().collect();
-    by_time.sort_by(|a, b| b.2.total_cmp(&a.2));
+    by_time.sort_by(|a, b| a.2.total_cmp(&b.2));
     for (name, family, t) in by_time {
         if before.is_some() {
             println!(
                 "{} {} {} {}  {}",
                 pad_end(name, 18),
                 pad_end(family, 9),
-                ms(was.get(name).copied()),
-                ms(Some(*t)),
+                rate(was.get(name).copied()),
+                rate(Some(*t)),
                 ratio(was.get(name).copied(), *t)
             );
         } else {
@@ -910,45 +911,44 @@ fn time(args: &[String]) -> Result<i32, String> {
                 "{} {} {}",
                 pad_end(name, 18),
                 pad_end(family, 9),
-                ms(Some(*t))
+                rate(Some(*t))
             );
         }
     }
     println!();
-    let (mut total, mut total_before) = (0.0, 0.0);
+    let total = together(timing.sounds.iter().map(|s| s.2));
+    let total_before = together(was.values().copied());
     for (f, t) in &families {
-        total += t;
         let b = before.as_ref().and_then(|b| b["families"][*f].as_f64());
-        total_before += b.unwrap_or(0.0);
         if before.is_some() {
             println!(
                 "{} {} {}  {}",
                 pad_end(f, 28),
-                ms(b),
-                ms(Some(*t)),
+                rate(b),
+                rate(Some(*t)),
                 ratio(b, *t)
             );
         } else {
-            println!("{} {}", pad_end(f, 28), ms(Some(*t)));
+            println!("{} {}", pad_end(f, 28), rate(Some(*t)));
         }
     }
     if before.is_some() {
         println!(
             "{} {} {}  {}",
             pad_end("all", 28),
-            ms(Some(total_before)),
-            ms(Some(total)),
+            rate(Some(total_before)),
+            rate(Some(total)),
             ratio(Some(total_before), total)
         );
     } else {
-        println!("{} {}", pad_end("all", 28), ms(Some(total)));
+        println!("{} {}", pad_end("all", 28), rate(Some(total)));
     }
     if let Some(json) = arg(args, "--json") {
         let path = from_root(&json);
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
-        let doc = json!({"rate": RATE, "runs": runs, "sounds": timing.sounds.iter().map(|s| json!({"name": s.0, "family": s.1, "ms": s.2})).collect::<Vec<_>>(), "families": families.iter().map(|f| (f.0.to_string(), json!(f.1))).collect::<serde_json::Map<_, _>>()});
+        let doc = json!({"rate": RATE, "runs": runs, "sounds": timing.sounds.iter().map(|s| json!({"name": s.0, "family": s.1, "per_s": s.2})).collect::<Vec<_>>(), "families": families.iter().map(|f| (f.0.to_string(), json!(f.1))).collect::<serde_json::Map<_, _>>()});
         std::fs::write(
             &path,
             format!(
@@ -963,10 +963,13 @@ fn time(args: &[String]) -> Result<i32, String> {
         .iter()
         .find(|f| f.0 == "music")
         .map_or(0.0, |f| f.1);
-    if let Some(max) = max_music
-        && music > max
+    if let Some(min) = min_music
+        && music < min
     {
-        eprintln!("\nthe music took {} ms, over {max}", fixed(music, 1));
+        eprintln!(
+            "\nthe music was made at {} makes/s, under {min}",
+            fixed(music, 1)
+        );
         return Ok(1);
     }
     Ok(0)

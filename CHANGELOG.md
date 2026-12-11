@@ -2,6 +2,15 @@
 
 All notable changes to Idyll Lives. Versions follow [semantic versioning](https://semver.org); each release is a git tag `vX.Y.Z`.
 
+## Unreleased
+
+- **Twenty ticks a second:** the simulation steps 20 times a real second (25 a game minute; 60 and 75 before), so a town costs a third of the work per second of play. Cars, rides, walking and the saved goldens are tuned to the new clock; saves from before it (`SAVE_VERSION` 44) no longer open, and a save's minutes no longer lose a tick on every load.
+- **A soundtrack in four moods:** the menus, New game and Creation, Furnish and Construct/Land each have their own music, on a music bus of its own, so Music volume is apart from World sound; the outdoor ambience, birds and room tone give way while it plays.
+- **Build and the interface:** Live | Build | Land in the top switch (Build returns to the tab Land was opened from); Construct is dressed as Furnish (the same tool chips and look tiles, one price rule: "Free" at 0 or in Creative); floors, walls, paving and lawn show their masks in Build; pictures and portraits scrolled back into view show at once; F3 shows the performance overlay on every screen, with Save debug report (also downloadable without the dev server).
+- **Build fixes:** a wall, door or window built keeps the big world's land; Build's feedback keys the town's edges by number; Small land no longer crashes on a motorway road past a sidewalk road's end; in the basement view cars, taxis and rides on the dug ground are hidden, and upper floors keep the walls of the storeys below.
+- **Traffic:** taxi runs spread over the whole fleet instead of the first cars, and cars turning round pull aside.
+- **Under the hood:** every dependency is current (wgpu and naga 31, taffy 0.16, ureq 3.6, Rust 1.100.1, bun 1.4.5); `cargo site` leaves out the packs' inputs (302 MB the client never requests) and the site size gate is 930 MiB; the wasm size baseline is updated (client +1.2 %, ml +2.7 %, sim worker +1.3 %). Research for later, not wired into play: profile tick records and phase probes, a car census, a postcard wire trial, wire, save and sim-thread benches, bench hooks and a city-morning bench world.
+
 ## 0.11.1 — 2026-12-11
 
 - **Traffic no longer locks where a lane leaves a street:** a car pulling out and a taxi turning in no longer wait for each other for good (on the island town Kelpness the queue had grown to about 30 cars by mid-morning). A car that gives up turning round drives on from where it stands, and after a load it is in the same spot.

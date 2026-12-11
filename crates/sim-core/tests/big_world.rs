@@ -15,7 +15,7 @@
 //! areas; `OPEN=0` makes it one without them (as the first baseline was measured on).
 //! `--features profile` adds where the ticks' time went, phase by phase (`profile.rs`).
 //! On macOS each step's instructions are counted too (`step instructions`, `INS_TOP=<n>` for the
-//! n steps with the most and their game time): compare builds by those, not by milliseconds, which
+//! n steps with the most and their game time): compare builds by those, not by rates, which
 //! a busy machine moves by 4× while the counts stay within 0.2 %.
 //! `WORLDS=worlds.json` (a file from `cargo world-sample`) runs a real Big town instead,
 //! the `WORLD`th in it (default 0), as it was made (`SIZE` and `RESIDENTS` don't apply), the view on
@@ -93,8 +93,9 @@ fn mb(bytes: usize) -> f64 {
     bytes as f64 / (1024.0 * 1024.0)
 }
 
-fn ms(d: Duration) -> f64 {
-    d.as_secs_f64() * 1000.0
+/// How often something that took `d` fits in a second.
+fn per_s(d: Duration) -> f64 {
+    1.0 / d.as_secs_f64().max(1e-9)
 }
 
 use sim_core::profile::instructions;
@@ -153,8 +154,8 @@ fn big_world_benchmark() {
         },
     );
     eprintln!(
-        "load {:.1} ms, heap {:.1} MB held after loading ({:.1} MB at most while loading)",
-        ms(load),
+        "load {:.2} loads/s, heap {:.1} MB held after loading ({:.1} MB at most while loading)",
+        per_s(load),
         mb(held),
         mb(peak)
     );
@@ -193,9 +194,9 @@ fn big_world_benchmark() {
     let t = Instant::now();
     w.tick_once();
     eprintln!(
-        "first tick {:.1} ms (load and first tick {:.1} ms)",
-        ms(t.elapsed()),
-        ms(load + t.elapsed())
+        "first tick {:.1} ticks/s (load and first tick {:.2} per second)",
+        per_s(t.elapsed()),
+        per_s(load + t.elapsed())
     );
     let ticks = hours * 60 * sim_core::TICKS_PER_MINUTE;
     let hour_ticks = 60 * sim_core::TICKS_PER_MINUTE;
@@ -279,20 +280,20 @@ fn big_world_benchmark() {
         let m = sim_core::clock::total_minutes(from + t as u64) as u32 % (24 * 60);
         format!("{:02}:{:02}", m / 60, m % 60)
     };
-    // `SLOW=<ms>`: every tick slower than that, with its game time.
+    // `SLOW=<ticks/s>`: every tick slower than that, with its game time.
     if let Some(slow) = std::env::var("SLOW")
         .ok()
         .and_then(|v| v.parse::<f64>().ok())
     {
-        for (t, d) in times.iter().enumerate().filter(|(_, d)| ms(**d) > slow) {
-            eprintln!("slow tick {t} at {}: {:.2} ms", at(t), ms(*d));
+        for (t, d) in times.iter().enumerate().filter(|(_, d)| per_s(**d) < slow) {
+            eprintln!("slow tick {t} at {}: {:.0} ticks/s", at(t), per_s(*d));
         }
     }
     eprintln!(
-        "slowest ticks (ms, tick, time): {:?}",
+        "slowest ticks (ticks/s, tick, time): {:?}",
         slowest[..5.min(slowest.len())]
             .iter()
-            .map(|(d, t)| (format!("{:.2}", ms(*d)), *t, at(*t)))
+            .map(|(d, t)| (format!("{:.0}", per_s(*d)), *t, at(*t)))
             .collect::<Vec<_>>()
     );
     times.sort_unstable();
@@ -300,10 +301,9 @@ fn big_world_benchmark() {
     let max = *times.last().unwrap();
     let rate = ticks as f64 / total.as_secs_f64();
     eprintln!(
-        "{ticks} ticks ({hours} game hours): {rate:.0} ticks/s, mean {:.3} ms, p99 {:.3} ms, max {:.3} ms",
-        ms(total) / ticks as f64,
-        ms(p99),
-        ms(max),
+        "{ticks} ticks ({hours} game hours): {rate:.0} ticks/s, {:.0} ticks/s at p99, {:.0} ticks/s at the slowest",
+        per_s(p99),
+        per_s(max),
     );
     // The slowest game hour, at its own rate (a hitch spreads over its hour; the rush hours are
     // what 10× must keep up with).
@@ -325,16 +325,15 @@ fn big_world_benchmark() {
         steps.sort_unstable();
         let at = (steps.len() * 99 / 100).min(steps.len() - 1);
         eprintln!(
-            "{} steps of {} ticks: p99 {:.2} ms, max {:.2} ms (a step's budget at {} a second: {:.1} ms); full detail {:.0} residents on average, {detail_most} at most",
+            "{} steps of {} ticks: p99 {:.1} steps/s, slowest {:.1} steps/s (real time needs {} a second); full detail {:.0} residents on average, {detail_most} at most",
             steps.len(),
             sim_core::clock::TICKS_PER_STEP[3],
-            ms(steps[at]),
-            ms(*steps.last().unwrap()),
+            per_s(steps[at]),
+            per_s(*steps.last().unwrap()),
             sim_core::TICKS_PER_SECOND,
-            1000.0 / f64::from(sim_core::TICKS_PER_SECOND),
             detail_sum as f64 / detail_n.max(1) as f64,
         );
-        ms(steps[at])
+        per_s(steps[at])
     };
     // A step's work in instructions (what to compare builds by: unlike its time, a busy machine
     // doesn't change it). `INS_TOP=<n>`: the n steps with the most, with their game time.
@@ -377,10 +376,10 @@ fn big_world_benchmark() {
             eprintln!("    {:8.1} M  {name}", *v as f64 / 1e6);
         }
     }
-    // (One line for scripts: ticks/s, the slowest hour's, its hour, a step's p99 ms, full detail on
+    // (One line for scripts: ticks/s, the slowest hour's, its hour, a step's p99 steps/s, full detail on
     // average and at most.)
     eprintln!(
-        "bench: rate {rate:.0} worst_hour {worst_rate:.0} at {worst_at:02} step_p99 {step_p99:.2} full {:.0} full_most {detail_most}",
+        "bench: rate {rate:.0} worst_hour {worst_rate:.0} at {worst_at:02} step_p99 {step_p99:.1} full {:.0} full_most {detail_most}",
         detail_sum as f64 / detail_n.max(1) as f64,
     );
     // (Where the ticks' time went, phase by phase: with `--features profile` only.)
@@ -398,10 +397,16 @@ fn big_world_benchmark() {
         t.late_arrivals.len(),
         late(&t.late_arrivals),
     );
+    #[cfg(feature = "profile")]
     eprint!("{}", sim_core::cars::census::report());
     for (h, d) in hourly.iter().enumerate() {
-        let at = sim_core::clock::total_minutes(start_tick + h as u64 * hour_ticks) as u32 % (24 * 60) / 60;
-        eprintln!("hour {h} ({at:02}:00): {:.0} ms, {:.0} ticks/s", ms(*d), hour_ticks as f64 / d.as_secs_f64());
+        let at = sim_core::clock::total_minutes(start_tick + h as u64 * hour_ticks) as u32
+            % (24 * 60)
+            / 60;
+        eprintln!(
+            "hour {h} ({at:02}:00): {:.0} ticks/s",
+            hour_ticks as f64 / d.as_secs_f64()
+        );
     }
     #[cfg(feature = "profile")]
     {
@@ -415,36 +420,66 @@ fn big_world_benchmark() {
         let mut by_hour = std::collections::BTreeMap::<String, (usize, f64)>::new();
         for r in &slow {
             let m = sim_core::clock::total_minutes(r.tick) as u32;
-            let e = by_hour.entry(format!("d{} {:02}h", m / (24 * 60), m % (24 * 60) / 60)).or_default();
+            let e = by_hour
+                .entry(format!("d{} {:02}h", m / (24 * 60), m % (24 * 60) / 60))
+                .or_default();
             e.0 += 1;
-            e.1 += ms(r.wall);
+            e.1 += r.wall.as_secs_f64();
         }
-        eprintln!("slow ticks by hour: {by_hour:?}");
+        // (Per hour: how many, and the rate of them taken together, in ticks/s.)
+        let by_hour: std::collections::BTreeMap<_, _> = by_hour
+            .into_iter()
+            .map(|(k, (n, secs))| (k, (n, (n as f64 / secs.max(1e-9)).round())))
+            .collect();
+        eprintln!("slow ticks by hour (count, ticks/s): {by_hour:?}");
         if std::env::var("TICK_ALL").is_ok() {
             for r in &slow {
                 eprintln!(
-                    "TICK {} {} {:.3} | {} | {} | {}",
+                    "TICK {} {} {:.0} ticks/s | {} | {} | {}",
                     r.tick,
                     hm(r.tick),
-                    ms(r.wall),
-                    r.phases.iter().map(|e| format!("{}={:.3}/{}", e.0, ms(e.1), e.2)).collect::<Vec<_>>().join(" "),
-                    r.maxes.iter().map(|e| format!("{}={:.3}/{}", e.0, ms(e.1), e.2)).collect::<Vec<_>>().join(" "),
-                    r.counts.iter().map(|e| format!("{}={}", e.0, e.1)).collect::<Vec<_>>().join(" "),
+                    per_s(r.wall),
+                    r.phases
+                        .iter()
+                        .map(|e| format!("{}={:.0}/{}", e.0, per_s(e.1), e.2))
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                    r.maxes
+                        .iter()
+                        .map(|e| format!("{}={:.0}/{}", e.0, per_s(e.1), e.2))
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                    r.counts
+                        .iter()
+                        .map(|e| format!("{}={}", e.0, e.1))
+                        .collect::<Vec<_>>()
+                        .join(" "),
                 );
             }
         }
-        slow.sort_by(|a, b| b.wall.cmp(&a.wall));
+        slow.sort_by_key(|r| std::cmp::Reverse(r.wall));
         for r in slow.iter().take(env("TOP", 25)) {
-            let mut ph: Vec<_> = r.phases.iter().filter(|e| ms(e.1) >= 0.1).collect();
-            ph.sort_by(|a, b| b.1.cmp(&a.1));
+            let mut ph: Vec<_> = r.phases.iter().filter(|e| per_s(e.1) <= 10_000.0).collect();
+            ph.sort_by_key(|e| std::cmp::Reverse(e.1));
             eprintln!(
-                "SLOW tick {} ({}): {:.2} ms | {} | max {} | {}",
+                "SLOW tick {} ({}): {:.0} ticks/s | {} | max {} | {}",
                 r.tick,
                 hm(r.tick),
-                ms(r.wall),
-                ph.iter().map(|e| format!("{} {:.2}/{}", e.0, ms(e.1), e.2)).collect::<Vec<_>>().join(", "),
-                r.maxes.iter().map(|e| format!("{} {:.2} ({} >0.2ms)", e.0, ms(e.1), e.2)).collect::<Vec<_>>().join(", "),
-                r.counts.iter().map(|e| format!("{} {}", e.0, e.1)).collect::<Vec<_>>().join(", "),
+                per_s(r.wall),
+                ph.iter()
+                    .map(|e| format!("{} {:.0}/{}", e.0, per_s(e.1), e.2))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                r.maxes
+                    .iter()
+                    .map(|e| format!("{} {:.0} ({} <5000/s)", e.0, per_s(e.1), e.2))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                r.counts
+                    .iter()
+                    .map(|e| format!("{} {}", e.0, e.1))
+                    .collect::<Vec<_>>()
+                    .join(", "),
             );
         }
     }
@@ -478,10 +513,10 @@ fn big_world_benchmark() {
         (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
     });
     eprintln!(
-        "save {:.0} KB (hash {hash:016x}) in {:.1} ms, loaded back in {:.1} ms",
+        "save {:.0} KB (hash {hash:016x}) at {:.1} saves/s, loaded back at {:.1} loads/s",
         json.len() as f64 / 1024.0,
-        ms(saved),
-        ms(t.elapsed())
+        per_s(saved),
+        per_s(t.elapsed())
     );
     eprintln!("bench: hash {hash:016x}");
 
@@ -527,11 +562,11 @@ fn big_world_benchmark() {
         w.refresh_rooms();
         let all_rooms = t.elapsed();
         eprintln!(
-            "one object placed in {:.3} ms (its rooms scored again), then walkable regions catch up in {:.3} ms, objects' index and links in {:.3} ms (all the rooms found again: {:.3} ms)",
-            ms(placing),
-            ms(reach),
-            ms(index),
-            ms(all_rooms)
+            "one object placed at {:.0}/s (its rooms scored again), then walkable regions catch up at {:.0}/s, objects' index and links at {:.0}/s (all the rooms found again: {:.0}/s)",
+            per_s(placing),
+            per_s(reach),
+            per_s(index),
+            per_s(all_rooms)
         );
     } else {
         eprintln!("one object placed: nowhere to put it ({tried:?})");
@@ -569,10 +604,10 @@ fn big_world_benchmark() {
         w.refresh_navigation();
         let index = t.elapsed();
         eprintln!(
-            "one wall built in {:.3} ms (its rooms found and scored again), then walkable regions catch up in {:.3} ms, objects' index and links in {:.3} ms",
-            ms(building),
-            ms(reach),
-            ms(index)
+            "one wall built at {:.0}/s (its rooms found and scored again), then walkable regions catch up at {:.0}/s, objects' index and links at {:.0}/s",
+            per_s(building),
+            per_s(reach),
+            per_s(index)
         );
     } else {
         eprintln!("one wall built: nowhere to put it ({tried:?})");
@@ -621,10 +656,10 @@ fn big_world_benchmark() {
         w.refresh_navigation();
         let index = t.elapsed();
         eprintln!(
-            "one garage built in {:.3} ms, then walkable regions catch up in {:.3} ms, objects' index and links in {:.3} ms",
-            ms(garaging),
-            ms(reach),
-            ms(index)
+            "one garage built at {:.0}/s, then walkable regions catch up at {:.0}/s, objects' index and links at {:.0}/s",
+            per_s(garaging),
+            per_s(reach),
+            per_s(index)
         );
     } else {
         eprintln!("one garage built: nowhere to put it ({tried:?})");

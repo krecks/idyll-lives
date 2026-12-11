@@ -106,19 +106,33 @@ mod enabled {
         let now: Vec<_> = PHASES.with(|p| p.borrow().clone());
         let last = LAST.with(|l| std::mem::replace(&mut *l.borrow_mut(), now.clone()));
         let maxes = MAXES.with(|m| std::mem::take(&mut *m.borrow_mut()));
-        let threshold: f64 = std::env::var("TICK_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(2.0);
+        let threshold: f64 = std::env::var("TICK_MS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(2.0);
         if wall.as_secs_f64() * 1000.0 < threshold && std::env::var("TICK_ALL").is_err() {
             return;
         }
         let phases = now
             .iter()
             .map(|&(n, d, c, _)| {
-                let (d0, c0) = last.iter().find(|e| e.0 == n).map_or((Duration::ZERO, 0), |e| (e.1, e.2));
+                let (d0, c0) = last
+                    .iter()
+                    .find(|e| e.0 == n)
+                    .map_or((Duration::ZERO, 0), |e| (e.1, e.2));
                 (n, d - d0, c - c0)
             })
             .filter(|e| e.2 > 0)
             .collect();
-        TICKS.with(|t| t.borrow_mut().push(TickRec { tick, wall, phases, maxes, counts }));
+        TICKS.with(|t| {
+            t.borrow_mut().push(TickRec {
+                tick,
+                wall,
+                phases,
+                maxes,
+                counts,
+            })
+        });
     }
 
     pub fn take_ticks() -> Vec<TickRec> {
@@ -243,4 +257,6 @@ pub fn instructions() -> u64 {
 #[cfg(not(feature = "profile"))]
 pub use disabled::{end, phase, report, reset, start, totals};
 #[cfg(feature = "profile")]
-pub use enabled::{TickRec, end, note_max, phase, report, reset, start, take_ticks, tick_end, totals};
+pub use enabled::{
+    TickRec, end, note_max, phase, report, reset, start, take_ticks, tick_end, totals,
+};

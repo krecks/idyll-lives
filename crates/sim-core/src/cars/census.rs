@@ -1,4 +1,5 @@
-//! Throwaway (investigation, not for commit): who stands still on the road each tick, and why.
+//! Who stands still on the road each tick, and why (`--features profile` only: a global record
+//! that grows every tick; the big-world benchmark prints it).
 
 use super::*;
 use std::collections::{BTreeMap, HashMap};
@@ -33,7 +34,9 @@ fn turn_of(w: &World, c: usize) -> &'static str {
         .claims
         .iter()
         .filter(|cl| cl.group == first.group)
-        .fold((f32::MAX, f32::MIN), |(a, b), cl| (a.min(cl.from), b.max(cl.to)));
+        .fold((f32::MAX, f32::MIN), |(a, b), cl| {
+            (a.min(cl.from), b.max(cl.to))
+        });
     let mid = r.at((from + to) / 2.0).0;
     let junction = w
         .travel
@@ -62,7 +65,15 @@ fn road_of(w: &World, c: usize) -> String {
     match enterable_near(&w.travel.graph, s.0, 10.0) {
         Some(p) => {
             let road = &w.travel.graph.roads[p.road as usize];
-            format!("{:?}{}", road.kind, if !road.oneway.is_both() { "-oneway" } else { "" })
+            format!(
+                "{:?}{}",
+                road.kind,
+                if !road.oneway.is_both() {
+                    "-oneway"
+                } else {
+                    ""
+                }
+            )
         }
         None => "?".into(),
     }
@@ -111,10 +122,15 @@ pub fn record(w: &World) {
             o
         } else if let Some(k) = car.waits_for.filter(|k| k >> 63 == 1) {
             let b = car_index(k);
-            let same = w.cars.get(b).and_then(|o| o.shown).zip(car.shown).is_some_and(|(o, m)| {
-                let (a, bb) = (m.1, o.1);
-                (a - bb).cos() > 0.3
-            });
+            let same = w
+                .cars
+                .get(b)
+                .and_then(|o| o.shown)
+                .zip(car.shown)
+                .is_some_and(|(o, m)| {
+                    let (a, bb) = (m.1, o.1);
+                    (a - bb).cos() > 0.3
+                });
             if !same {
                 "other_dir_car".to_string()
             } else {
@@ -122,7 +138,9 @@ pub fn record(w: &World) {
                 let mut h = b;
                 let mut depth = 1;
                 let reason = loop {
-                    let Some(hc) = w.cars.get(h) else { break "gone".to_string() };
+                    let Some(hc) = w.cars.get(h) else {
+                        break "gone".to_string();
+                    };
                     if !on_road(hc) {
                         break "offroad_car".to_string();
                     }
@@ -152,7 +170,10 @@ pub fn record(w: &World) {
                         format!("behind_left_queue[{road}]_me_{me}")
                     }
                 } else {
-                    format!("behind{}_{reason}", if depth == 1 { "_direct" } else { "_queue" })
+                    format!(
+                        "behind{}_{reason}",
+                        if depth == 1 { "_direct" } else { "_queue" }
+                    )
                 }
             }
         } else {
@@ -239,9 +260,20 @@ pub fn report() -> String {
         );
     }
     let mut with: Vec<u32> = c.turner_waits.iter().filter(|w| w.1).map(|w| w.0).collect();
-    let mut without: Vec<u32> = c.turner_waits.iter().filter(|w| !w.1).map(|w| w.0).collect();
+    let mut without: Vec<u32> = c
+        .turner_waits
+        .iter()
+        .filter(|w| !w.1)
+        .map(|w| w.0)
+        .collect();
     out += &format!("  behind-left car-ticks by game hour: {:?}\n", c.hours);
-    out += &format!("  left-turner waits, someone held behind: {}\n", dist(&mut with));
-    out += &format!("  left-turner waits, nobody behind:      {}\n", dist(&mut without));
+    out += &format!(
+        "  left-turner waits, someone held behind: {}\n",
+        dist(&mut with)
+    );
+    out += &format!(
+        "  left-turner waits, nobody behind:      {}\n",
+        dist(&mut without)
+    );
     out
 }

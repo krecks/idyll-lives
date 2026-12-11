@@ -303,7 +303,7 @@ fn decode_voice(d: &JsValue) -> Option<FromVoice> {
 // ---- in the ML worker ---------------------------------------------------------------------------------------------
 
 enum Back {
-    Gpu(GpuBackend),
+    Gpu(Box<GpuBackend>),
     /// The whole pack in wasm memory, where its weights start, and the arena between lines.
     Cpu {
         bytes: Vec<u8>,
@@ -585,7 +585,7 @@ async fn load_voice(device: Device) -> Result<f64, String> {
         b.clock = Some(now);
         model.init(&mut b);
         let _ = b.read(0, 1).await;
-        (model, Back::Gpu(b))
+        (model, Back::Gpu(Box::new(b)))
     };
     let lexicon =
         String::from_utf8(std::mem::take(&mut *lex.borrow_mut())).map_err(|e| e.to_string())?;
@@ -668,7 +668,7 @@ async fn speak(d: &JsValue, id: u32) -> Result<(), String> {
     let mut e = engine.borrow_mut();
     let VoiceEngine { model, back, g2p } = &mut *e;
     let line = match back {
-        Back::Gpu(b) => synthesize(model, b, g2p, &text, &voice, &now).await?,
+        Back::Gpu(b) => synthesize(model, &mut **b, g2p, &text, &voice, &now).await?,
         Back::Cpu {
             bytes,
             data_at,

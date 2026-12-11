@@ -72,12 +72,16 @@ pub fn skip_chance(content: &Content, sim: &Sim, activity: &ActivityDef) -> f32 
 
 // ---- Per tick ----------------------------------------------------------------------------
 
+/// The ticks of the review hour over which the goal reviews are spread (`update`).
+const REVIEW_TICKS: u64 = 60 * crate::TICKS_PER_MINUTE;
+
 pub(crate) fn update(w: &mut World) {
     refresh_offers(w);
     let tick = w.tick;
     let day = clock::day(tick);
     let minute = clock::minute_of_day(tick);
-    let review = clock::at_minute(tick, w.content.planner.review_hour * 60.0);
+    // (None on a first day begun after the review hour: no review that day.)
+    let review_from = clock::tick_at(day, w.content.planner.review_hour * 60.0);
     for i in 0..w.sims.len() {
         if !w.sims[i].here() {
             continue;
@@ -114,7 +118,16 @@ pub(crate) fn update(w: &mut World) {
         {
             crate::profile::phase("planner/check_goals", || check_goals(w, i));
         }
-        if review && w.sims[i].planner.reviewed != day {
+        // Reviews once a day, each at their own tick of the review hour, at random: a whole
+        // town's in one tick was 2.7 G instructions in a Big town, most of it the neighbours
+        // buying what they want (a free spot found, the old thing sold, the homes' offers and
+        // rooms worked out again after): about 25 M each, so even batches a minute apart stood
+        // out.
+        if w.sims[i].planner.reviewed != day
+            && review_from.is_some_and(|from| {
+                tick == from + clock::spread((i as u64) << 32 | u64::from(day), REVIEW_TICKS)
+            })
+        {
             w.sims[i].planner.reviewed = day;
             crate::profile::phase("planner/review_goals", || review_goals(w, i, day));
         }

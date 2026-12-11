@@ -103,8 +103,7 @@ const SPREAD_MINUTES: u64 = 10;
 /// A minute's delay for `key` (ticks, whole minutes under `SPREAD_MINUTES`): the same for the
 /// same key, scattered across keys; not from the world's random stream, which it would shift.
 fn spread(key: u64) -> u64 {
-    let h = key.wrapping_add(1).wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 32;
-    h % SPREAD_MINUTES * TICKS_PER_MINUTE
+    crate::clock::spread(key, SPREAD_MINUTES) * TICKS_PER_MINUTE
 }
 
 /// The runs planned and under way (`World::taxis`), and who rode one to work today (for the run

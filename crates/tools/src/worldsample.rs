@@ -49,13 +49,14 @@ use serde_json::Value;
 
 pub const USAGE: &str = "usage: cargo world-sample [worlds.json] [worlds per kind] [--kinds a,b] [--options town=city,...] [--no-extremes] [--seed-base n] [--no-timing] [--tier full|half|near]";
 
-/// Budgets (ms): a place's land with no town on it, a big world's layout, assembling its file (a problem at twice).
-const LAND_JOB_BUDGET: f64 = 400.0;
-const LAYOUT_BUDGET: f64 = 3000.0;
-const ASSEMBLE_BUDGET: f64 = 2500.0;
+/// Budgets (a second's worth: worlds a second): a place's land with no town on it, a big world's layout, assembling
+/// its file (a problem at half).
+const LAND_JOB_BUDGET: f64 = 2.5;
+const LAYOUT_BUDGET: f64 = 1.0 / 3.0;
+const ASSEMBLE_BUDGET: f64 = 0.4;
 const MAX_FILE: usize = 6_000_000;
-/// A place's land seeded and its town graded into it (ms).
-const LAND_BUDGET: f64 = 1300.0;
+/// A place's land seeded and its town graded into it (worlds a second).
+const LAND_BUDGET: f64 = 1.0 / 1.3;
 const SEED_STEP: f64 = 7919.0;
 const SETTLED_AGE: f64 = 35.0;
 /// Grade F, Senior.
@@ -148,6 +149,11 @@ struct LandRow {
     ms: f64,
     kb: f64,
     given: [f64; 3],
+}
+
+/// A time in ms as the rate it allows (a second over it).
+fn per_s(ms: f64) -> f64 {
+    1000.0 / ms.max(1e-9)
 }
 
 fn ms_since(t: Instant) -> f64 {
@@ -434,7 +440,7 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
         g.classes.entries().map(|(_, c)| c.label.clone()).collect()
     });
     let mut worlds: Vec<String> = vec![];
-    // The slowest world (ms): the layout (houses included), the houses, the file, the land.
+    // The slowest world (its time in ms, shown as a rate): the layout (houses included), the houses, the file, the land.
     let mut slowest = [0f64; 4];
     let mut owned: BTreeMap<String, Owners> = BTreeMap::new();
     let mut owned_order: Vec<String> = vec![];
@@ -624,28 +630,28 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
                 fixed(text.len() as f64 / 1e6, 1)
             ));
         }
-        if timing && land_job > LAND_JOB_BUDGET * 2.0 {
+        if timing && per_s(land_job) < LAND_JOB_BUDGET / 2.0 {
             problems.push(format!(
-                "{tag}: its land made in {} ms (budget {LAND_JOB_BUDGET})",
-                fixed(land_job, 0)
+                "{tag}: its land made at {} a second (budget {LAND_JOB_BUDGET})",
+                fixed(per_s(land_job), 2)
             ));
         }
-        if timing && layout > LAYOUT_BUDGET * 2.0 {
+        if timing && per_s(layout) < LAYOUT_BUDGET / 2.0 {
             problems.push(format!(
-                "{tag}: laid out in {} ms (budget {LAYOUT_BUDGET})",
-                fixed(layout, 0)
+                "{tag}: laid out at {} a second (budget {LAYOUT_BUDGET})",
+                fixed(per_s(layout), 2)
             ));
         }
-        if timing && assemble > ASSEMBLE_BUDGET * 2.0 {
+        if timing && per_s(assemble) < ASSEMBLE_BUDGET / 2.0 {
             problems.push(format!(
-                "{tag}: assembled in {} ms (budget {ASSEMBLE_BUDGET})",
-                fixed(assemble, 0)
+                "{tag}: assembled at {} a second (budget {ASSEMBLE_BUDGET})",
+                fixed(per_s(assemble), 2)
             ));
         }
-        if timing && seeded.is_some() && land_ms > LAND_BUDGET * 2.0 {
+        if timing && seeded.is_some() && per_s(land_ms) < LAND_BUDGET / 2.0 {
             problems.push(format!(
-                "{tag}: its land graded in {} ms (budget {LAND_BUDGET})",
-                fixed(land_ms, 0)
+                "{tag}: its land graded at {} a second (budget {LAND_BUDGET})",
+                fixed(per_s(land_ms), 2)
             ));
         }
         if file["meta"]["land"].is_null() {
@@ -1022,7 +1028,7 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
             |v: Option<f64>| v.map_or("    -".to_string(), |v| pad_start(&fixed(v * 100.0, 1), 5));
         let m = |v: f64| pad_start(&fixed(v, 2), 5);
         println!(
-            "Land (grades %: street, lane, country, trail (a measure only); lot edges m: over the land, another pad, a road; cuts m: roads, lots; bridge clearance m; drift m; given up: lots, roads out, courts cut back; ms; KB):"
+            "Land (grades %: street, lane, country, trail (a measure only); lot edges m: over the land, another pad, a road; cuts m: roads, lots; bridge clearance m; drift m; given up: lots, roads out, courts cut back; makes/s; KB):"
         );
         for r in &land_table {
             let s = &r.slopes;
@@ -1049,13 +1055,16 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
                     .map(|v| pad_start(&v.to_string(), 2))
                     .collect::<Vec<_>>()
                     .join(" "),
-                pad_start(&fixed(r.ms, 0), 4),
+                pad_start(&fixed(per_s(r.ms), 2), 5),
                 pad_start(&fixed(r.kb, 0), 4),
             );
         }
         println!(
-            "Slowest land: {} ms (budget {LAND_BUDGET})",
-            fixed(land_table.iter().map(|l| l.ms).fold(0.0, f64::max), 0)
+            "Slowest land: {} a second (budget {LAND_BUDGET})",
+            fixed(
+                per_s(land_table.iter().map(|l| l.ms).fold(0.0, f64::max)),
+                2
+            )
         );
     }
     if !density.is_empty() {
@@ -1113,11 +1122,11 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
         courts_of.2
     );
     println!(
-        "Slowest: land {} ms, layout {} ms, houses {} ms, file {} ms",
-        fixed(slowest[3], 0),
-        fixed(slowest[0], 0),
-        fixed(slowest[1], 0),
-        fixed(slowest[2], 0)
+        "Slowest, worlds a second: land {}, layout {}, houses {}, file {}",
+        fixed(per_s(slowest[3]), 2),
+        fixed(per_s(slowest[0]), 2),
+        fixed(per_s(slowest[1]), 2),
+        fixed(per_s(slowest[2]), 2)
     );
     std::fs::write(&out, format!("[{}]", worlds.join(","))).map_err(|e| format!("{out}: {e}"))?;
     println!("{} worlds → {out}", worlds.len());

@@ -32,110 +32,112 @@ pub struct WorldUpdate {
     pub version: f64,
     /// Changes whenever the lot (walls, floors, fences, coverings) does; not with furniture.
     pub lot_version: f64,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<GameKind>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub width: Option<f64>,
     /// Rows of the lot, every storey included (see `storeyDepth`).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub depth: Option<f64>,
     /// Storeys (sim-core `storeys.rs`): storey `k` is rows `k * storeyDepth ..` of the lot, laid out
     /// like the ground (`storeys`: the ground and those above it). Absent in older structures: one
     /// storey. Use `storeyOfRow` and `storeyRow` rather than multiplying: the basement has rows too.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storeys: Option<f64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storey_depth: Option<f64>,
     /// The block of `storeyDepth` rows holding the basement (storey -1); blocks after it hold the
     /// storeys above `basement - 1` (one up each). Absent: no basement.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub basement: Option<f64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub objects: Option<Vec<ObjectPlacement>>,
     /// Every slot, gone residents included (ids index this list); `roster` in the UI leaves them out.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sims: Option<Vec<SimInfo>>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub former: Option<Vec<FormerResident>>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub households: Option<Vec<HouseholdInfo>>,
     /// The ground lots, in slot order (ids index this list; `meta.facing`, `pads` and `lotLooks` too). Flats are in `flats`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plots: Option<Vec<PlotInfo>>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exits: Option<Vec<[f64; 2]>>,
     /// Every edge with a wall on it (plain, or with a door or window), in grid order.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub walls: Option<Vec<WallEdge>>,
     /// Doors and windows.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub openings: Option<Vec<Opening>>,
     /// Diagonal walls (absent from older structures).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diagonals: Option<Vec<DiagonalWall>>,
     /// Fences and gates (absent from older structures).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fences: Option<Vec<FenceEdge>>,
     /// Floor coverings: `[x, z, covering]` per tile that has one (absent: automatic floors).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub floors: Option<Vec<[f64; 3]>>,
     /// Presentation data carried by the simulation unchanged.
     #[serde(
-        default
+        default,
+        deserialize_with = "nullable",
+        skip_serializing_if = "Option::is_none"
     )]
     pub meta: Option<Option<WorldMeta>>,
     /// The town's vendors and shopkeepers (sim-core `staff.rs`), in their snapshot rows' order (after the
     /// residents'): what each looks like (`seed`) and the posts they serve at (stable object ids). Absent: none.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub staff: Option<Vec<StaffInfo>>,
     /// Households' cars (sim-core `cars.rs`), in their snapshot rows' order (`SnapshotLayout.car`): where each
     /// parks. Absent: a game from before cars (the street draws some by the neighbours' driveways, parked).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cars: Option<Vec<CarInfo>>,
     /// Garages at the inner ends of driveways (sim-core `cars::Garage`: wall centre lines, by plot). Absent: a game from before them (the street places neighbours' own).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub garages: Option<Vec<GarageInfo>>,
     /// Porches over doors (sim-core `porches::Porch`): the town's over its front doors, and the ones the player built. Absent: none.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub porches: Option<Vec<PorchInfo>>,
     /// Porch pieces standing on their own (sim-core `porches::PorchPiece`): posts, canopies and step platforms the player built. Absent: none.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub porch_pieces: Option<Vec<PorchPieceInfo>>,
     /// The lanes where the kerbside furniture keeps back, for cars to pull over onto the pavement to
     /// pass: every lane too narrow for two cars to pass in their lanes (a 6 m lane: sim-core
     /// `cars::pull_over_streets`). Absent: none (the furniture stands where it always did).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pull_over_streets: Option<Vec<PullOverStreetInfo>>,
     /// Where the traffic lights' poles stand on the pavement and which way their heads face (x, z, yaw: sim-core `traffic::SignalArm`, in the snapshot's signal
     /// head rows' order, an arm cars only leave by left out: no head stands there): the kerbside furniture keeps clear of them. Absent: none.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub light_poles: Option<Vec<[f64; 3]>>,
     /// Where work taxis park beside the road for a house, up on the pavement on its side (x, z and half the bay's length along the
     /// road, m: sim-core `taxi::taxi_bays`): the kerbside furniture keeps clear of them. Absent: none.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taxi_bays: Option<Vec<[f64; 3]>>,
     /// Every junction where three or more roads for cars meet (sim-core `traffic::Signal`), for its
     /// pad and markings: the lit ones first, in the snapshot's signal head rows' order, then those
     /// giving way (no heads). Absent: none.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub junctions: Option<Vec<JunctionInfo>>,
     /// Public parking (sim-core `travel::Parking`): every marked bay, where a car parked in it stands
     /// and faces (the simulation parks at exactly this pose), in the town file's order. Absent: none.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parking: Option<Vec<ParkingBay>>,
     /// The car parks the bays are grouped into (`ParkingBay.park`), as the town file has them. Absent: none.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub car_parks: Option<Vec<CarPark>>,
     /// The flats (each a plot of its own, ids after the last of `plots`), in id order. Absent: none.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flats: Option<Vec<FlatInfo>>,
     /// `[start, deleted, things]`, as `Array.splice`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub object_splice: Option<(f64, f64, Vec<ObjectPlacement>)>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub object_changes: Option<Vec<(f64, ObjectPlacement)>>,
     /// Names of `WorldStructure` fields that are gone.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unset: Option<Vec<String>>,
 }
 
@@ -152,18 +154,18 @@ pub struct WorldStructure {
     /// Storeys (sim-core `storeys.rs`): storey `k` is rows `k * storeyDepth ..` of the lot, laid out
     /// like the ground (`storeys`: the ground and those above it). Absent in older structures: one
     /// storey. Use `storeyOfRow` and `storeyRow` rather than multiplying: the basement has rows too.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storeys: Option<f64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storey_depth: Option<f64>,
     /// The block of `storeyDepth` rows holding the basement (storey -1); blocks after it hold the
     /// storeys above `basement - 1` (one up each). Absent: no basement.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub basement: Option<f64>,
     pub objects: Vec<ObjectPlacement>,
     /// Every slot, gone residents included (ids index this list); `roster` in the UI leaves them out.
     pub sims: Vec<SimInfo>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub former: Option<Vec<FormerResident>>,
     pub households: Vec<HouseholdInfo>,
     /// The ground lots, in slot order (ids index this list; `meta.facing`, `pads` and `lotLooks` too). Flats are in `flats`.
@@ -176,64 +178,64 @@ pub struct WorldStructure {
     /// Doors and windows.
     pub openings: Vec<Opening>,
     /// Diagonal walls (absent from older structures).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diagonals: Option<Vec<DiagonalWall>>,
     /// Fences and gates (absent from older structures).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fences: Option<Vec<FenceEdge>>,
     /// Floor coverings: `[x, z, covering]` per tile that has one (absent: automatic floors).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub floors: Option<Vec<[f64; 3]>>,
     /// Presentation data carried by the simulation unchanged.
     pub meta: Option<WorldMeta>,
     pub meshes: WorldMeshes,
     /// The town's vendors and shopkeepers (sim-core `staff.rs`), in their snapshot rows' order (after the
     /// residents'): what each looks like (`seed`) and the posts they serve at (stable object ids). Absent: none.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub staff: Option<Vec<StaffInfo>>,
     /// The servers as residents for the renderer (rows `sims.length + k`), given their looks by the session.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub staff_sims: Option<Vec<SimInfo>>,
     /// Households' cars (sim-core `cars.rs`), in their snapshot rows' order (`SnapshotLayout.car`): where each
     /// parks. Absent: a game from before cars (the street draws some by the neighbours' driveways, parked).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cars: Option<Vec<CarInfo>>,
     /// Garages at the inner ends of driveways (sim-core `cars::Garage`: wall centre lines, by plot). Absent: a game from before them (the street places neighbours' own).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub garages: Option<Vec<GarageInfo>>,
     /// Porches over doors (sim-core `porches::Porch`): the town's over its front doors, and the ones the player built. Absent: none.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub porches: Option<Vec<PorchInfo>>,
     /// Porch pieces standing on their own (sim-core `porches::PorchPiece`): posts, canopies and step platforms the player built. Absent: none.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub porch_pieces: Option<Vec<PorchPieceInfo>>,
     /// The lanes where the kerbside furniture keeps back, for cars to pull over onto the pavement to
     /// pass: every lane too narrow for two cars to pass in their lanes (a 6 m lane: sim-core
     /// `cars::pull_over_streets`). Absent: none (the furniture stands where it always did).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pull_over_streets: Option<Vec<PullOverStreetInfo>>,
     /// Where the traffic lights' poles stand on the pavement and which way their heads face (x, z, yaw: sim-core `traffic::SignalArm`, in the snapshot's signal
     /// head rows' order, an arm cars only leave by left out: no head stands there): the kerbside furniture keeps clear of them. Absent: none.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub light_poles: Option<Vec<[f64; 3]>>,
     /// Where work taxis park beside the road for a house, up on the pavement on its side (x, z and half the bay's length along the
     /// road, m: sim-core `taxi::taxi_bays`): the kerbside furniture keeps clear of them. Absent: none.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taxi_bays: Option<Vec<[f64; 3]>>,
     /// Every junction where three or more roads for cars meet (sim-core `traffic::Signal`), for its
     /// pad and markings: the lit ones first, in the snapshot's signal head rows' order, then those
     /// giving way (no heads). Absent: none.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub junctions: Option<Vec<JunctionInfo>>,
     /// Public parking (sim-core `travel::Parking`): every marked bay, where a car parked in it stands
     /// and faces (the simulation parks at exactly this pose), in the town file's order. Absent: none.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parking: Option<Vec<ParkingBay>>,
     /// The car parks the bays are grouped into (`ParkingBay.park`), as the town file has them. Absent: none.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub car_parks: Option<Vec<CarPark>>,
     /// The flats (each a plot of its own, ids after the last of `plots`), in id order. Absent: none.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flats: Option<Vec<FlatInfo>>,
 }
 
@@ -254,7 +256,7 @@ pub struct WorldMeshes {
 pub struct JunctionInfo {
     pub x: f64,
     pub z: f64,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roundabout: Option<bool>,
     pub arms: Vec<JunctionArmInfo>,
 }
@@ -279,7 +281,7 @@ pub struct JunctionArmInfo {
     /// Whether its crosswalk is there, a zebra (sim-core `SignalArm::crosswalk`): at a lit junction
     /// on a street's or a lane's arm, at one giving way on one of a street's two arms through it.
     /// Absent (an older simulation): on any arm with sidewalks.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crosswalk: Option<bool>,
     /// Its signal head's row in the snapshot (`SnapshotLayout.light`); null: not lit.
     pub light: Option<f64>,
@@ -309,7 +311,7 @@ pub struct GarageInfo {
     pub z0: f64,
     pub x1: f64,
     pub z1: f64,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rot: Option<f64>,
 }
 
@@ -352,7 +354,7 @@ pub struct CarInfo {
     pub body: f64,
     pub paint: f64,
     /// How old it is (0 old, 1 used, 2 new; absent: used).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub age: Option<f64>,
 }
 

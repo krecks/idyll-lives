@@ -683,9 +683,9 @@ fn layout() -> SnapshotLayout {
         header_len: HEADER_LEN as f64,
         sim_stride: FIELDS.len() as f64,
         max_sims: MAX_CHARACTERS as f64,
-        ticks_per_second: 60.0,
-        ticks_per_minute: 75.0,
-        drive_scale: 4.0,
+        ticks_per_second: client_base::snapshot_layout::TICK_RATES.ticks_per_second,
+        ticks_per_minute: client_base::snapshot_layout::TICK_RATES.ticks_per_minute,
+        drive_scale: client_base::snapshot_layout::TICK_RATES.drive_scale,
         header: HeaderLayout {
             tick: 0.0,
             day: 1.0,

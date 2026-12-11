@@ -29,10 +29,10 @@ pub struct WallEdge {
     pub x: f64,
     pub z: f64,
     /// Covering of each face (0: automatic, else `wallCoverings` index + 1); face 0 looks towards -z (h) or -x (v). Absent: both automatic.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub faces: Option<[f64; 2]>,
     /// 1: half wall.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub form: Option<f64>,
 }
 
@@ -51,18 +51,18 @@ pub struct EdgeEdit {
     pub z: f64,
     pub kind: EdgeKind,
     /// New walls: covering of both faces.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<f64>,
     /// Walls: 0 full height, 1 half wall.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub form: Option<f64>,
     /// Doors and windows: style index; fences and gates: fence style index.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<f64>,
     /// Windows: sill; doors and windows: top (centimetres above the floor, `MAX_HEAD` at most). Absent keeps a standing one's.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sill: Option<f64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<f64>,
 }
 
@@ -80,7 +80,7 @@ pub struct FenceEdge {
     pub z: f64,
     pub kind: FenceKind,
     /// Index into the content's fence styles.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<f64>,
 }
 
@@ -123,11 +123,11 @@ pub struct DiagonalWall {
     pub kind: OpeningKind,
     pub rooms: [f64; 2],
     /// Covering of each face (face 0 towards half 0), half wall (`form` 1), door or window style.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub faces: Option<[f64; 2]>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub form: Option<f64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<f64>,
 }
 
@@ -147,12 +147,12 @@ pub struct Opening {
     pub edge: WallEdge,
     pub kind: DoorOrWindow,
     /// Door or window style index.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<f64>,
     /// Resized by the player: the sill (windows) and the top, centimetres above the floor; absent: the style's.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sill: Option<f64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<f64>,
 }
 
@@ -207,20 +207,20 @@ pub struct ObjectPlacement {
     pub z: f64,
     pub rot: f64,
     /// Degrees past `rot`, for objects that turn freely (0..89).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<f64>,
     /// Centimetres (x, z) its middle stands off the middle of its footprint.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offset: Option<[f64; 2]>,
     /// Resized by the player: its own size, centimetres across and deep before turning (it stands
     /// in the middle of its tiles `w` x `d`, moved by `offset`); absent: its kind's footprint.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<[f64; 2]>,
     /// Centimetres taller (negative: shorter) than its kind.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tall: Option<f64>,
     /// Things on the `surface` layer: the height (m) of the top they stand on.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lift: Option<f64>,
     /// Rotated footprint in tiles (its own: resized, it differs from its kind's).
     pub w: f64,
@@ -228,24 +228,24 @@ pub struct ObjectPlacement {
     /// Upgrade level (0 = as bought).
     pub quality: f64,
     /// The colours the player chose for its parts; absent: as made.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colors: Option<PartColors>,
     /// What selling returns; null if it can't be sold.
     pub sell_value: Option<f64>,
     /// Wear 0..1 (broken at 1).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wear: Option<f64>,
     /// Open (a wall bed folded down): set by interactions that open or close it (`leaves`).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub open: Option<bool>,
     /// A crop's stage (content `grows`): 0 planted, 1 growing, 2 ripe, 3 picked; absent for other things.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub growth: Option<f64>,
     /// A machine running on its own (content `runs`: the washer's drum turning, its sound); sim-core `ObjectInstance::run`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub running: Option<bool>,
     /// What the quick fix costs (worn things).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repair_cost: Option<f64>,
 }
 
@@ -271,16 +271,16 @@ pub struct SimInfo {
     pub traits: Vec<String>,
     pub perks: Vec<String>,
     /// Died or moved away: the slot (and its snapshot row) stays, but they're not listed or drawn.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gone: Option<Gone>,
     /// Bumped when someone new takes the slot.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub generation: Option<f64>,
     /// Life stage id (how they look: elders' hair greys).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stage: Option<String>,
     /// The outfit they changed into at a wardrobe (absent: 0, the creator's).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outfit: Option<f64>,
 }
 
@@ -298,11 +298,11 @@ pub enum SimLook {
 /// A look to be drawn from `seed` (and the parents' looks); a voice stored with it is kept.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SeededLook {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed: Option<f64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parents: Option<Vec<f64>>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<crate::voices::VoiceChoice>,
 }
 

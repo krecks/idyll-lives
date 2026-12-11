@@ -105,7 +105,7 @@ kinds=(seaside river forest)
   echo "# Sim ticks/s, ${hours} game hours, best of $rounds${watch:+, WATCH=$watch at 10×}"
   echo
   printf '| tier | world | residents |'
-  for n in "${names[@]}"; do printf ' %s ticks/s | slowest hour |%s hash |' "$n" "${watch:+ step p99 ms | full detail |}"; done
+  for n in "${names[@]}"; do printf ' %s ticks/s | slowest hour |%s hash |' "$n" "${watch:+ step p99 steps/s | full detail |}"; done
   echo
   printf '|---|---|---:|'
   for _ in "${names[@]}"; do printf -- '---:|---:|%s---|' "${watch:+---:|---:|}"; done

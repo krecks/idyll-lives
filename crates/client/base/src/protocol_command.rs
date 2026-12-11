@@ -37,7 +37,7 @@ pub struct ShapeLandCommand {
     pub household: f64,
     pub cost: f64,
     pub meta: ShapeLandMeta,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub water: Option<Rle>,
 }
 
@@ -51,7 +51,7 @@ pub enum Command {
     /// Free will for a household (default: the player's).
     SetAutonomy {
         enabled: bool,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         household: Option<f64>,
     },
     SetLifespan {
@@ -79,13 +79,13 @@ pub enum Command {
     SetBond {
         a: f64,
         b: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         friendship: Option<f64>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         romance: Option<f64>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         chemistry: Option<f64>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         partners: Option<bool>,
     },
     Adopt {
@@ -127,7 +127,7 @@ pub enum Command {
         sim: f64,
         x: f64,
         z: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         run: bool,
     },
     /// Walk mode: while `on`, the resident chooses nothing on their own.
@@ -159,7 +159,7 @@ pub enum Command {
     Phone {
         sim: f64,
         action: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         contact: Option<f64>,
     },
     Cancel {
@@ -176,17 +176,17 @@ pub enum Command {
     Buy {
         household: f64,
         object: String,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<[f64; 3]>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         colors: Option<Record<f64>>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         turn: Option<f64>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         offset: Option<[f64; 2]>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         size: Option<[f64; 2]>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         tall: Option<f64>,
     },
     Sell {
@@ -204,13 +204,13 @@ pub enum Command {
         x: f64,
         z: f64,
         rot: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         turn: Option<f64>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         offset: Option<[f64; 2]>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         size: Option<[f64; 2]>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         tall: Option<f64>,
     },
     /// `color`: 0xRRGGBB on the parts its model paints; absent: as made.
@@ -307,7 +307,7 @@ pub enum Command {
     /// New residents move into the household's home (`bonds` index into `sims`); `name` renames the household.
     MoveIn {
         household: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         name: Option<String>,
         sims: Vec<SimSpawn>,
         bonds: Vec<MoveInBond>,
@@ -364,25 +364,25 @@ pub enum Command {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ShapeLandLand {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub v: Option<f64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cell: Option<f64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cols: Option<f64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rows: Option<f64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tile: Option<f64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<Vec<f64>>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seeded: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub h: Option<BTreeMap<u32, String>>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wl: Option<BTreeMap<u32, String>>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow: Option<BTreeMap<u32, String>>,
 }
 
@@ -398,11 +398,11 @@ pub struct ShapeLandRoad {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ShapeLandMeta {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub land: Option<ShapeLandLand>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zones: Option<Vec<WorldZone>>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roads: Option<BTreeMap<u32, ShapeLandRoad>>,
 }
 

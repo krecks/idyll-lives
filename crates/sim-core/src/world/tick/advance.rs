@@ -282,7 +282,10 @@ impl World {
         let wall = std::time::Instant::now();
         #[cfg(feature = "profile")]
         let (cars_driving, stepping) = (
-            self.cars.iter().filter(|c| c.state != crate::cars::CarState::Parked).count() as u64,
+            self.cars
+                .iter()
+                .filter(|c| c.state != crate::cars::CarState::Parked)
+                .count() as u64,
             self.sims.iter().filter(|s| s.here() && s.steps > 0).count() as u64,
         );
         self.tick_once_inner();
@@ -294,7 +297,11 @@ impl World {
                 .count() as u64;
             let nodes = crate::path::nodes_searched() - self.search_mark;
             let deferred = self.sims.iter().filter(|s| s.deferred).count() as u64;
-            let trips = self.cars.iter().filter(|c| c.state != crate::cars::CarState::Parked).count() as u64;
+            let trips = self
+                .cars
+                .iter()
+                .filter(|c| c.state != crate::cars::CarState::Parked)
+                .count() as u64;
             let away = self.sims.iter().filter(|s| s.away_until.is_some()).count() as u64;
             crate::profile::tick_end(
                 self.tick,
@@ -519,6 +526,7 @@ impl World {
         crate::profile::phase("traffic::begin", || crate::traffic::begin(self));
         crate::profile::phase("cars::update", || crate::cars::update(self));
         crate::profile::phase("taxi::update", || crate::taxi::update(self));
+        #[cfg(feature = "profile")]
         crate::cars::census::record(self);
         crate::profile::phase("planner::update", || crate::planner::update(self));
         crate::profile::phase("cooking::after_step", || crate::cooking::after_step(self));

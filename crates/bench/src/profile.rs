@@ -125,17 +125,17 @@ pub async fn main(args: Args) -> Res<()> {
         format!("# Profile: {state}, speed {speed}, {preset}, {secs} s"),
         String::new(),
         format!(
-            "{} frames · {:.1} fps · gap p50 {:.1} / p95 {:.1} / p99 {:.1} / max {:.1} ms",
+            "{} frames · {:.1} fps · fps at gap p50 {:.1} / p95 {:.1} / p99 {:.1} / worst {:.1}",
             gaps.len(),
             gaps.len() as f64 / secs,
-            at(0.5),
-            at(0.95),
-            at(0.99),
-            at(1.0)
+            hz(at(0.5)),
+            hz(at(0.95)),
+            hz(at(0.99)),
+            hz(at(1.0))
         ),
         String::new(),
         format!(
-            "Frames over: 20 ms {} · 33 ms {} · 50 ms {} · 100 ms {}",
+            "Frames under: 50 fps {} · 30 fps {} · 20 fps {} · 10 fps {}",
             over(20.0),
             over(33.0),
             over(50.0),
@@ -143,15 +143,14 @@ pub async fn main(args: Args) -> Res<()> {
         ),
         String::new(),
         format!(
-            "Long tasks (main thread): {}, total {:.0} ms, max {:.0} ms",
+            "Long tasks (main thread): {}, the longest as {:.0} tasks/s",
             tasks.len(),
-            task_ms.iter().fold(0.0, |a, b| a + b),
-            task_ms.iter().copied().fold(0.0, f64::max)
+            hz(task_ms.iter().copied().fold(0.0, f64::max))
         ),
         String::new(),
         sim_line(sims.as_array().map_or(&[][..], Vec::as_slice)),
         String::new(),
-        "## Dropped frames by phase (the game's ≥50 ms record)".into(),
+        "## Dropped frames by phase (the game's record of frames under 20 fps)".into(),
     ];
     md.extend(by_phase(&drops));
     md.extend([String::new(), "## Long tasks by phase".into()]);
@@ -161,7 +160,7 @@ pub async fn main(args: Args) -> Res<()> {
         worst
             .iter()
             .take(15)
-            .map(|g| format!("- {:.1} ms at {:.2} s", g.1, g.0 / 1000.0)),
+            .map(|g| format!("- {:.1} fps at {:.2} s", hz(g.1), g.0 / 1000.0)),
     );
     md.extend([String::new(), "## Slowest spans".into()]);
     md.extend(
@@ -177,9 +176,9 @@ pub async fn main(args: Args) -> Res<()> {
                     .map(|d| format!(" ({d})"))
                     .unwrap_or_default();
                 format!(
-                    "- {}: {:.0} ms at {:.2} s{detail}",
+                    "- {}: {:.1}/s at {:.2} s{detail}",
                     e["name"].as_str().unwrap_or("?"),
-                    f(e, "ms"),
+                    hz(f(e, "ms")),
                     f(e, "start") / 1000.0
                 )
             }),
@@ -187,8 +186,8 @@ pub async fn main(args: Args) -> Res<()> {
     md.extend([String::new(), "## Every dropped frame".into()]);
     md.extend(drops.iter().map(|d| {
         format!(
-            "- {:.0} ms at {:.2} s ({})",
-            f(d, "gap"),
+            "- {:.1} fps at {:.2} s ({})",
+            hz(f(d, "gap")),
             f(d, "at") / 1000.0,
             phase(d)
         )
@@ -196,8 +195,8 @@ pub async fn main(args: Args) -> Res<()> {
     md.extend([String::new(), "## Every long task".into()]);
     md.extend(tasks.iter().map(|t| {
         format!(
-            "- {:.0} ms at {:.2} s ({})",
-            f(t, "ms"),
+            "- {:.1} tasks/s at {:.2} s ({})",
+            hz(f(t, "ms")),
             f(t, "start") / 1000.0,
             phase(t)
         )
@@ -214,6 +213,11 @@ pub async fn main(args: Args) -> Res<()> {
     }
     chrome.close().await;
     Ok(())
+}
+
+/// A time in ms as the rate it allows (a second over it).
+fn hz(ms: f64) -> f64 {
+    1000.0 / ms
 }
 
 /// The sim worker's seconds summed up: its steps against the target, a step's ticks and what went to the client after
@@ -239,20 +243,19 @@ fn sim_line(sims: &[Value]) -> String {
         .filter(|s| s["stepMaxMs"].as_f64().unwrap_or(0.0) > 1000.0 / 60.0)
         .count();
     format!(
-        "Sim ({} s): steps {:.1}/s of {:.0}, ticks {:.0}/s · step {:.2} ms (worst {:.1}; seconds with one over 16.7 ms: {over}) · ticks {:.2} ms · to the client {:.2} ms (worst {:.1}), meshes {:.2} ms (worst {:.1}) · JSON {:.0} KB/s, read by the client in {:.2} ms/s (worst message {:.1} ms)",
+        "Sim ({} s): steps {:.1}/s of {:.0}, ticks {:.0}/s · steps run at {:.0}/s (slowest {:.0}/s; seconds with one under 60/s: {over}) · ticks at {:.0}/s · to the client {:.0}/s (slowest {:.0}/s), meshes {:.0}/s (slowest {:.0}/s) · JSON {:.0} KB/s, slowest message read by the client at {:.0}/s",
         sims.len(),
         mean("stepsPerSecond"),
         mean("targetPerSecond"),
         mean("ticksPerSecond"),
-        mean("stepMs"),
-        most("stepMaxMs"),
-        mean("tickMs"),
-        mean("wireMs"),
-        most("wireMaxMs"),
-        mean("meshMs"),
-        most("meshMaxMs"),
+        hz(mean("stepMs")),
+        hz(most("stepMaxMs")),
+        hz(mean("tickMs")),
+        hz(mean("wireMs")),
+        hz(most("wireMaxMs")),
+        hz(mean("meshMs")),
+        hz(most("meshMaxMs")),
         mean("wireBytes") / 1024.0,
-        mean("clientDecodeMs"),
-        most("clientDecodeMaxMs"),
+        hz(most("clientDecodeMaxMs")),
     )
 }
