@@ -11,6 +11,37 @@ use crate::world::{
 /// player's household and whoever is watched never wait, nor anyone who waited last tick.
 pub const SEARCH_BUDGET: u64 = 150_000;
 
+/// After a world is made or loaded, the ticks over which those out of view take their first
+/// searches, each at their own (`clock::spread`): everyone's at once was the heaviest step of a
+/// load in a Big town (460 M instructions of searches). A game minute.
+pub const SETTLE_TICKS: u64 = crate::TICKS_PER_MINUTE;
+
+/// The residents who may choose something to do on their own (`pick_autonomous`) in one tick; the
+/// rest stay idle and choose on a later tick. After a load the whole town is idle at once and
+/// would choose in the same tick (372 choices, 100 ms, in a Big town); a day averages a quarter of
+/// a choice a tick. The player's household never waits.
+pub const PICK_BUDGET: u32 = 4;
+
+thread_local! {
+    static PICKS_LEFT: std::cell::Cell<u32> = const { std::cell::Cell::new(PICK_BUDGET) };
+}
+
+/// A new tick: its choices (`PICK_BUDGET`) are all left.
+pub(crate) fn begin_picks() {
+    PICKS_LEFT.set(PICK_BUDGET);
+}
+
+/// Whether a resident may choose now, counting the choice against the tick's (`PICK_BUDGET`);
+/// `own`: the player's household, who always may.
+pub(crate) fn take_pick(own: bool) -> bool {
+    let left = PICKS_LEFT.get();
+    if own {
+        return true;
+    }
+    PICKS_LEFT.set(left.saturating_sub(1));
+    left > 0
+}
+
 /// Whether `sim`'s turn may look for a way somewhere: they're choosing or starting something,
 /// or walking a way a change since may lie across. (Someone at something, talking or waiting
 /// won't, until it ends.)
@@ -89,5 +120,21 @@ pub(crate) fn reroute_after_change(sim: &mut Sim, ctx: &Ctx, objects: &mut [Obje
             };
             sim.remember_unreachable(kind, ctx.tick + retry);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tick_lets_its_budget_of_choices_through_and_the_players_always() {
+        begin_picks();
+        let others: Vec<bool> = (0..PICK_BUDGET + 2).map(|_| take_pick(false)).collect();
+        assert_eq!(others.iter().filter(|&&p| p).count(), PICK_BUDGET as usize);
+        assert!(!others[PICK_BUDGET as usize], "over the budget: next tick");
+        assert!(take_pick(true), "the player's household never waits");
+        begin_picks();
+        assert!(take_pick(false), "a new tick has its budget again");
     }
 }

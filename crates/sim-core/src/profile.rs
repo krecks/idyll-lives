@@ -8,6 +8,11 @@
 //! (tens of nanoseconds), so a phase that runs every tick has a small, even overhead; the
 //! shares between phases are what matters.
 //!
+//! On macOS each phase also counts the instructions it retired (`proc_pid_rusage`, less the call's
+//! own, measured once): the work itself, which a busy machine doesn't change as it does the time.
+//! `totals` gives them per phase so far, for a step's own split (the big-world benchmark's
+//! `INS_PHASES`).
+//!
 //! A phase whose name has a `/` in it is a part of another (`cars::update/reblock`), or a call
 //! made from many (`path/find_path_with`): it is listed after the phases, its share of the same
 //! whole, and left out of that whole (it is already in its phase's time).
@@ -18,36 +23,49 @@ mod enabled {
     use std::time::{Duration, Instant};
 
     thread_local! {
-        /// (phase, total time, calls) in the order each phase was first seen.
-        static PHASES: RefCell<Vec<(&'static str, Duration, u64)>> = const { RefCell::new(Vec::new()) };
+        /// (phase, total time, calls, instructions) in the order each phase was first seen.
+        static PHASES: RefCell<Vec<(&'static str, Duration, u64, u64)>> = const { RefCell::new(Vec::new()) };
+        /// The instructions one `instructions` call itself retires (measured once).
+        static OVERHEAD: u64 = {
+            let mut d: Vec<u64> = (0..64).map(|_| { let a = super::instructions(); super::instructions() - a }).collect();
+            d.sort_unstable();
+            d[d.len() / 2]
+        };
     }
 
     /// Times `f` as the phase `name`, adding its wall time to that phase's total.
     pub fn phase<R>(name: &'static str, f: impl FnOnce() -> R) -> R {
-        let start = Instant::now();
+        let start = start();
         let out = f();
         end(name, start);
         out
     }
 
     /// The start of a phase not run as a closure (`end`).
-    pub fn start() -> Instant {
-        Instant::now()
+    pub fn start() -> (Instant, u64) {
+        (Instant::now(), super::instructions())
     }
 
-    /// Adds the time since `start` to the phase `name`.
-    pub fn end(name: &'static str, start: Instant) {
-        let dt = start.elapsed();
+    /// Adds the time and the instructions since `start` to the phase `name`.
+    pub fn end(name: &'static str, start: (Instant, u64)) {
+        let ins = (super::instructions() - start.1).saturating_sub(OVERHEAD.with(|o| *o));
+        let dt = start.0.elapsed();
         PHASES.with(|p| {
             let mut p = p.borrow_mut();
             match p.iter_mut().find(|(n, ..)| *n == name) {
-                Some((_, total, calls)) => {
+                Some((_, total, calls, count)) => {
                     *total += dt;
                     *calls += 1;
+                    *count += ins;
                 }
-                None => p.push((name, dt, 1)),
+                None => p.push((name, dt, 1, ins)),
             }
         });
+    }
+
+    /// Each phase's instructions so far (a step's own: the difference of two).
+    pub fn totals() -> Vec<(&'static str, u64)> {
+        PHASES.with(|p| p.borrow().iter().map(|e| (e.0, e.3)).collect())
     }
 
     /// Forgets every phase so far (start a fresh measurement).
@@ -72,7 +90,7 @@ mod enabled {
             let ms_total = total.as_secs_f64() * 1000.0;
             let mut rows: Vec<_> = p
                 .iter()
-                .map(|&(name, d, calls)| {
+                .map(|&(name, d, calls, ins)| {
                     let ms = d.as_secs_f64() * 1000.0;
                     let share = if ms_total == 0.0 {
                         0.0
@@ -80,21 +98,28 @@ mod enabled {
                         100.0 * ms / ms_total
                     };
                     let ns = d.as_nanos() as f64 / ticks.max(1) as f64;
-                    (name, ms, share, ns, calls as f64 / ticks.max(1) as f64)
+                    (
+                        name,
+                        ms,
+                        share,
+                        ns,
+                        calls as f64 / ticks.max(1) as f64,
+                        ins as f64 / 1e6,
+                    )
                 })
                 .collect();
             rows.sort_by(|a, b| part(a.0).cmp(&part(b.0)).then(b.1.total_cmp(&a.1)));
             let mut out = format!(
-                "{:>9} {:>6} {:>9} {:>6}  {}\n",
-                "ms", "%", "ns/tick", "calls", "phase"
+                "{:>9} {:>6} {:>9} {:>6} {:>10}  {}\n",
+                "ms", "%", "ns/tick", "calls", "M instr", "phase"
             );
             let mut parts = false;
-            for (name, ms, share, ns, calls) in rows {
+            for (name, ms, share, ns, calls, ins) in rows {
                 if part(name) && !parts {
                     parts = true;
                     out += "  (parts of the phases above, and calls made from many of them)\n";
                 }
-                out += &format!("{ms:9.1} {share:6.1} {ns:9.1} {calls:6.2}  {name}\n");
+                out += &format!("{ms:9.1} {share:6.1} {ns:9.1} {calls:6.2} {ins:10.1}  {name}\n");
             }
             out
         })
@@ -130,9 +155,34 @@ mod disabled {
     pub fn report() -> String {
         String::new()
     }
+
+    /// Empty: the `profile` feature is off.
+    pub fn totals() -> Vec<(&'static str, u64)> {
+        Vec::new()
+    }
+}
+
+/// Instructions this process has retired so far (macOS: `proc_pid_rusage`'s `ri_instructions`); 0
+/// elsewhere.
+#[cfg(target_os = "macos")]
+pub fn instructions() -> u64 {
+    unsafe extern "C" {
+        fn proc_pid_rusage(pid: i32, flavor: i32, buffer: *mut u64) -> i32;
+    }
+    // (`struct rusage_info_v4`, flavor 4: 37 words, `ri_instructions` the 32nd.)
+    let mut info = [0u64; 37];
+    // SAFETY: the buffer is as large as `rusage_info_v4`, which flavor 4 writes.
+    let ok = unsafe { proc_pid_rusage(std::process::id() as i32, 4, info.as_mut_ptr()) };
+    if ok == 0 { info[31] } else { 0 }
+}
+
+/// Instructions retired: not counted here (macOS only).
+#[cfg(not(target_os = "macos"))]
+pub fn instructions() -> u64 {
+    0
 }
 
 #[cfg(not(feature = "profile"))]
-pub use disabled::{end, phase, report, reset, start};
+pub use disabled::{end, phase, report, reset, start, totals};
 #[cfg(feature = "profile")]
-pub use enabled::{end, phase, report, reset, start};
+pub use enabled::{end, phase, report, reset, start, totals};

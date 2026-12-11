@@ -306,6 +306,7 @@ impl World {
         self.tick += 1;
         let tick = self.tick;
         self.search_mark = crate::path::nodes_searched();
+        super::search::begin_picks();
 
         crate::profile::phase("partners::refresh", || crate::partners::refresh(self));
         crate::profile::phase("staff::update", || crate::staff::update(self));
@@ -323,6 +324,7 @@ impl World {
         // (At full detail, as `lod::plan` found them: the player's household always is.)
         let first = std::mem::take(&mut self.first);
         let (search_mark, budget) = (self.search_mark, self.search_budget);
+        let settle_from = *self.settle_from.get_or_insert(tick);
         let hour = crate::clock::hour(tick);
         let mut work = std::mem::take(&mut self.work);
         self.fill_work_waiting(&mut work);
@@ -417,6 +419,23 @@ impl World {
                     others: Others { before, after },
                     ..base
                 };
+                // Just made or loaded: everyone looks for a way at once. Those in view (going
+                // first) and those the player sent somewhere do; the rest at their own tick of the
+                // first `SETTLE_TICKS`.
+                let sent = sim.steered
+                    || sim.current.as_ref().is_some_and(|a| a.task.directed)
+                    || sim.queue.front().is_some_and(|t| t.directed);
+                if !sent
+                    && first.get(sim.id as usize) == Some(&false)
+                    && tick
+                        < settle_from
+                            + crate::clock::spread(u64::from(sim.id), super::search::SETTLE_TICKS)
+                    && may_search(sim, &ctx)
+                {
+                    sim.owed += sim.steps;
+                    sim.steps = 0;
+                    continue;
+                }
                 // The tick's searches over budget: one who may look for a way now waits for
                 // the next tick, unless they go first or waited last tick.
                 if first.get(sim.id as usize) == Some(&false)

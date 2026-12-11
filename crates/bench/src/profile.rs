@@ -50,13 +50,20 @@ pub async fn main(args: Args) -> Res<()> {
         .await?
         .as_f64()
         .unwrap_or(0.0);
-    let gaps = eval(&page, &format!("new Promise((resolve) => {{ const list = []; let last = 0; const t0 = performance.now(); const raf = (t) => {{ if (last) list.push({{ at: t - t0, gap: t - last }}); last = t; if (performance.now() - t0 >= {}) resolve(list); else requestAnimationFrame(raf); }}; requestAnimationFrame(raf); }})", secs * 1000.0)).await?;
+    // (The sim worker's second, from `__threads`, sampled alongside: its steps split into ticks and what went to the
+    // client, and the client's reading of it.)
+    let run = eval(&page, &format!("new Promise((resolve) => {{ const list = [], sims = []; let last = 0; const t0 = performance.now(); window.__threads(); const every = setInterval(async () => {{ const s = (await window.__threads())?.sim; if (s) sims.push(s); }}, 1000); const raf = (t) => {{ if (last) list.push({{ at: t - t0, gap: t - last }}); last = t; if (performance.now() - t0 >= {}) {{ clearInterval(every); resolve({{ gaps: list, sims }}); }} else requestAnimationFrame(raf); }}; requestAnimationFrame(raf); }})", secs * 1000.0)).await?;
+    let (gaps, sims) = (run["gaps"].clone(), run["sims"].clone());
     let report = eval(&page, "window.__perfReport()").await?;
     let head =
         json!({ "query": query, "state": state, "speed": speed, "preset": preset, "secs": secs });
     write(
         &out.join("frames.json"),
         browser::pretty(&json!({ "run": head, "gaps": gaps })),
+    );
+    write(
+        &out.join("threads.json"),
+        browser::pretty(&json!({ "run": head, "sim": sims })),
     );
     write(
         &out.join("perf.json"),
@@ -142,6 +149,8 @@ pub async fn main(args: Args) -> Res<()> {
             task_ms.iter().copied().fold(0.0, f64::max)
         ),
         String::new(),
+        sim_line(sims.as_array().map_or(&[][..], Vec::as_slice)),
+        String::new(),
         "## Dropped frames by phase (the game's ≥50 ms record)".into(),
     ];
     md.extend(by_phase(&drops));
@@ -205,4 +214,45 @@ pub async fn main(args: Args) -> Res<()> {
     }
     chrome.close().await;
     Ok(())
+}
+
+/// The sim worker's seconds summed up: its steps against the target, a step's ticks and what went to the client after
+/// them (the lot meshes of that), the JSON it said and the client's reading of it. Means over the seconds, worsts of
+/// them.
+fn sim_line(sims: &[Value]) -> String {
+    if sims.is_empty() {
+        return "Sim: no `__threads` samples".into();
+    }
+    let mean = |k: &str| {
+        sims.iter()
+            .map(|s| s[k].as_f64().unwrap_or(0.0))
+            .sum::<f64>()
+            / sims.len() as f64
+    };
+    let most = |k: &str| {
+        sims.iter()
+            .map(|s| s[k].as_f64().unwrap_or(0.0))
+            .fold(0.0, f64::max)
+    };
+    let over = sims
+        .iter()
+        .filter(|s| s["stepMaxMs"].as_f64().unwrap_or(0.0) > 1000.0 / 60.0)
+        .count();
+    format!(
+        "Sim ({} s): steps {:.1}/s of {:.0}, ticks {:.0}/s · step {:.2} ms (worst {:.1}; seconds with one over 16.7 ms: {over}) · ticks {:.2} ms · to the client {:.2} ms (worst {:.1}), meshes {:.2} ms (worst {:.1}) · JSON {:.0} KB/s, read by the client in {:.2} ms/s (worst message {:.1} ms)",
+        sims.len(),
+        mean("stepsPerSecond"),
+        mean("targetPerSecond"),
+        mean("ticksPerSecond"),
+        mean("stepMs"),
+        most("stepMaxMs"),
+        mean("tickMs"),
+        mean("wireMs"),
+        most("wireMaxMs"),
+        mean("meshMs"),
+        most("meshMaxMs"),
+        mean("wireBytes") / 1024.0,
+        mean("clientDecodeMs"),
+        most("clientDecodeMaxMs"),
+    )
 }

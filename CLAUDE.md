@@ -58,3 +58,7 @@ the end.
 - Comments say why, in the code's own terms. No references to deleted TypeScript files, plan-row ids or work-package
   names.
 - Saves: breaking sample saves is fine; bump `SAVE_VERSION` (`crates/sim-core/src/save/mod.rs`) when the format changes.
+- Measure CPU work in instructions retired, not time: compare builds and judge a change by the counts (the big-world
+  benchmark's `step instructions`, `INS_TOP=<n>`; `proc_pid_rusage` on macOS), which a loaded machine doesn't move
+  (0.2 %) while its milliseconds swing 4×. Time only what only the wall clock shows: frame pacing and GPU time in the
+  browser benches, loading.

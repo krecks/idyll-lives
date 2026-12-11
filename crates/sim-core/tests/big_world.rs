@@ -14,6 +14,9 @@
 //! `HOURS=6` (game hours to run, default 4) in the environment. The world is a town with roads and
 //! areas; `OPEN=0` makes it one without them (as the first baseline was measured on).
 //! `--features profile` adds where the ticks' time went, phase by phase (`profile.rs`).
+//! On macOS each step's instructions are counted too (`step instructions`, `INS_TOP=<n>` for the
+//! n steps with the most and their game time): compare builds by those, not by milliseconds, which
+//! a busy machine moves by 4× while the counts stay within 0.2 %.
 //! `WORLDS=worlds.json` (a file from `cargo world-sample`) runs a real Big town instead,
 //! the `WORLD`th in it (default 0), as it was made (`SIZE` and `RESIDENTS` don't apply), the view on
 //! the player's home.
@@ -93,6 +96,11 @@ fn mb(bytes: usize) -> f64 {
 fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1000.0
 }
+
+use sim_core::profile::instructions;
+
+/// A step's instructions by phase (`sim_core::profile::totals`).
+type Phases = Vec<(&'static str, u64)>;
 
 #[test]
 #[ignore]
@@ -201,11 +209,23 @@ fn big_world_benchmark() {
     // (Each game hour's time, and with WATCH each step's and how many were at full detail.)
     let mut hourly = vec![Duration::ZERO; hours as usize];
     let mut steps: Vec<Duration> = Vec::new();
+    // (Each step's instructions and its first tick, with WATCH.)
+    let mut step_ins: Vec<(u64, u64)> = Vec::new();
+    // `INS_PHASES=<M>` (with `--features profile`): each step over that many million
+    // instructions, split by phase (its first tick, its instructions, the phases' own).
+    let heavy = env("INS_PHASES", 0) as u64 * 1_000_000;
+    let mut heavy_steps: Vec<(u64, u64, Phases)> = Vec::new();
     let (mut detail_sum, mut detail_most, mut detail_n) = (0usize, 0usize, 0usize);
     let start_tick = w.tick;
     let mut snapshot = vec![0f32; sim_core::snapshot::CAPACITY];
     while w.tick - start_tick < ticks {
         let before = w.tick;
+        let ins = instructions();
+        let phases_before = if heavy > 0 {
+            sim_core::profile::totals()
+        } else {
+            Vec::new()
+        };
         let t = Instant::now();
         if watch.is_some() {
             w.advance();
@@ -214,10 +234,22 @@ fn big_world_benchmark() {
             w.tick_once();
         }
         let dt = t.elapsed();
+        let ins = instructions() - ins;
         ticking += dt;
         let ran = (w.tick - before).max(1);
         if watch.is_some() {
             steps.push(dt);
+            step_ins.push((ins, before));
+            if heavy > 0 && ins > heavy {
+                let was = |n: &str| phases_before.iter().find(|p| p.0 == n).map_or(0, |p| p.1);
+                let mut own: Vec<(&'static str, u64)> = sim_core::profile::totals()
+                    .into_iter()
+                    .map(|(n, v)| (n, v - was(n)))
+                    .filter(|p| p.1 > 0)
+                    .collect();
+                own.sort_unstable_by_key(|p| std::cmp::Reverse(p.1));
+                heavy_steps.push((before, ins, own));
+            }
             let full = (0..w.sims.len())
                 .filter(|&i| w.sims[i].here() && w.full_detail(i))
                 .count();
@@ -302,6 +334,47 @@ fn big_world_benchmark() {
         );
         ms(steps[at])
     };
+    // A step's work in instructions (what to compare builds by: unlike its time, a busy machine
+    // doesn't change it). `INS_TOP=<n>`: the n steps with the most, with their game time.
+    if step_ins.iter().any(|s| s.0 > 0) {
+        let mut sorted: Vec<u64> = step_ins.iter().map(|s| s.0).collect();
+        sorted.sort_unstable();
+        let q = |f: f64| {
+            sorted[((sorted.len() as f64 * f) as usize).min(sorted.len() - 1)] as f64 / 1e6
+        };
+        eprintln!(
+            "step instructions (M): total {:.0}, median {:.1}, p99 {:.1}, p99.9 {:.1}, max {:.1}",
+            sorted.iter().sum::<u64>() as f64 / 1e6,
+            q(0.5),
+            q(0.99),
+            q(0.999),
+            q(1.0),
+        );
+        let top = env("INS_TOP", 0);
+        if top > 0 {
+            let mut most = step_ins.clone();
+            most.sort_unstable_by_key(|a| std::cmp::Reverse(a.0));
+            for (ins, tick) in most.iter().take(top) {
+                eprintln!(
+                    "  {:.1} M at {} (tick {})",
+                    *ins as f64 / 1e6,
+                    at((tick - from) as usize),
+                    tick
+                );
+            }
+        }
+    }
+    heavy_steps.sort_unstable_by_key(|s| std::cmp::Reverse(s.1));
+    for (tick, ins, own) in heavy_steps.iter().take(env("INS_TOP", 10)) {
+        let when = at((tick - from) as usize);
+        eprintln!(
+            "heavy step at {when} (tick {tick}): {:.1} M",
+            *ins as f64 / 1e6
+        );
+        for (name, v) in own.iter().take(14) {
+            eprintln!("    {:8.1} M  {name}", *v as f64 / 1e6);
+        }
+    }
     // (One line for scripts: ticks/s, the slowest hour's, its hour, a step's p99 ms, full detail on
     // average and at most.)
     eprintln!(

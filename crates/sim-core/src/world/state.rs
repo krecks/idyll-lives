@@ -199,6 +199,8 @@ impl World {
         world.light_watch.fresh = true;
         // And its curtains are drawn as fits the hour (`curtains::Watch::fresh`).
         world.curtain_watch.fresh = true;
+        // (The taxis' stands, found now rather than in the first taxi plan's tick: 17 ms.)
+        crate::taxi::warm_kerbs(&mut world);
         Ok(world)
     }
     pub(crate) fn empty(content: Content, lot: Lot, rng: Rng) -> Self {
@@ -244,6 +246,7 @@ impl World {
             nav_version: 1,
             nav_log: Default::default(),
             search_mark: 0,
+            settle_from: None,
             search_budget: SEARCH_BUDGET,
             objects_version: 1,
             reach: Default::default(),
