@@ -292,6 +292,7 @@ const TRIP_PARK_REACH: f32 = 120.0;
 // ---- the cars' helpers, split by what they do ----
 
 mod bay;
+pub mod census;
 mod bodies;
 #[doc(hidden)]
 #[cfg(any(test, feature = "test-support"))]

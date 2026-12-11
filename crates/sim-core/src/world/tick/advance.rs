@@ -461,6 +461,7 @@ impl World {
         crate::profile::phase("traffic::begin", || crate::traffic::begin(self));
         crate::profile::phase("cars::update", || crate::cars::update(self));
         crate::profile::phase("taxi::update", || crate::taxi::update(self));
+        crate::cars::census::record(self);
         crate::profile::phase("planner::update", || crate::planner::update(self));
         crate::profile::phase("cooking::after_step", || crate::cooking::after_step(self));
         crate::profile::phase("lights::update", || crate::lights::update(self));

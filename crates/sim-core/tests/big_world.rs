@@ -395,6 +395,7 @@ fn big_world_benchmark() {
         t.late_arrivals.len(),
         late(&t.late_arrivals),
     );
+    eprint!("{}", sim_core::cars::census::report());
     eprintln!(
         "A*: {} searches, {:.0} tiles each on average, {} at most; {} found no way or gave up, {:.0} tiles each",
         searches.searches,
