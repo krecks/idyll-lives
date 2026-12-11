@@ -455,26 +455,38 @@ fn plan(w: &mut World) {
         let members: Vec<(usize, u64)> = want[k..k + n].iter().map(|m| (m.3, m.2)).collect();
         let soonest = want[k..k + n].iter().map(|m| m.4).min().unwrap_or(0);
         k += n;
-        // (Only once one of them would soon set off on foot; and then in its minute of every few
-        // at random (`spread`), not every group due in one tick, as a game begins. Too late
-        // already: every other minute or so, at random.)
-        let minute = tick / TICKS_PER_MINUTE;
-        let turn = match first {
-            0 => spread(u64::from(g.1) ^ minute).is_multiple_of(2 * TICKS_PER_MINUTE),
-            _ => spread(u64::from(g.1) ^ first) == minute % SPREAD_MINUTES * TICKS_PER_MINUTE,
-        };
-        if soonest > tick + PLAN_LEAD || !turn {
-            continue;
+        let needed = members.len().div_ceil(w.content.taxi.seats.max(1));
+        let taxis = taxis_due(g.1, first, soonest, tick, needed);
+        if taxis > 0 {
+            crate::profile::phase("taxi/plan_group", || plan_group(w, g, &members, taxis));
         }
-        crate::profile::phase("taxi/plan_group", || plan_group(w, g, &members));
     }
 }
 
-/// Plans a run to work for `members` of group `g` (each with when their work starts): a taxi of
-/// `taxi.seats` in a short order from the way in, the rest at the group's next turn (`plan`: each
-/// run's way is laid, and a big group's all at once was a tick's heaviest work). Those no run fits
-/// (no way by the roads, or the taxi no sooner than the walk) are declined for that start.
-fn plan_group(w: &mut World, g: (u32, u32), members: &[(usize, u64)]) {
+/// How many of the `needed` taxis a group going out by way out `exit` (`first`: its first start,
+/// 0 too late on foot already) plans in the minute of `tick`, its first rider setting off on foot
+/// at `soonest`: none before `PLAN_LEAD`; then one in its own minute of every `SPREAD_MINUTES` (at
+/// random, `spread`: not every group due in one tick, as a game begins, each run's way laid); and
+/// within `SPREAD_MINUTES` of setting off, or late, every minute as many as leave one a minute for
+/// the rest, so none of them is off on foot before their taxi is planned.
+fn taxis_due(exit: u32, first: u64, soonest: u64, tick: u64, needed: usize) -> usize {
+    if soonest > tick + PLAN_LEAD {
+        return 0;
+    }
+    let minutes_left = soonest.saturating_sub(tick) / TICKS_PER_MINUTE;
+    if minutes_left < SPREAD_MINUTES {
+        return needed.saturating_sub(minutes_left as usize).max(1);
+    }
+    let minute = tick / TICKS_PER_MINUTE;
+    usize::from(spread(u64::from(exit) ^ first) == minute % SPREAD_MINUTES * TICKS_PER_MINUTE)
+}
+
+/// Plans up to `taxis` runs to work for `members` of group `g` (each with when their work starts):
+/// each a taxi of `taxi.seats` in a short order from the way in, the rest at the group's next turn
+/// (`plan`, `taxis_due`: each run's way is laid, and a big group's all at once was a tick's
+/// heaviest work). Those no run fits (no way by the roads, or the taxi no sooner than the walk)
+/// are declined for that start.
+fn plan_group(w: &mut World, g: (u32, u32), members: &[(usize, u64)], taxis: usize) {
     let Some(&exit) = w.exits.get(g.1 as usize) else {
         return;
     };
@@ -489,7 +501,10 @@ fn plan_group(w: &mut World, g: (u32, u32), members: &[(usize, u64)]) {
     }
     let seats = w.content.taxi.seats;
     let pos = |w: &World, st: &Kerb| w.travel.graph.point(st.mouth);
-    if !left.is_empty() {
+    for _ in 0..taxis {
+        if left.is_empty() {
+            break;
+        }
         // (A short order: nearest the way in first, then on nearest to the last.)
         let mut chunk: Vec<(usize, u64, Kerb)> = Vec::new();
         let mut at = exit;
@@ -730,4 +745,40 @@ fn book(w: &mut World, mut run: Run) {
         }
     }
     w.taxis.runs.push(run);
+}
+
+#[cfg(test)]
+#[test]
+fn every_taxi_a_group_needs_is_planned_before_its_first_rider_would_set_off_on_foot() {
+    // Whenever a group comes due (3 or 9 minutes before setting off, a game begun; or the full
+    // lead), however many taxis it needs: all planned by then, one a minute at most till it's
+    // close. (In its own minute of every ten only, one a turn, a group 3 minutes off set off on
+    // foot, and one of 20 taxis or more couldn't have them all.)
+    let m = TICKS_PER_MINUTE;
+    for exit in 0..6 {
+        for needed in [1, 3, 10, 25] {
+            for lead in [3 * m, 9 * m, PLAN_LEAD] {
+                let first = 600 * m + 7 * exit as u64;
+                let soonest = first - 60 * m;
+                let mut left = needed;
+                let mut tick = (soonest - lead).next_multiple_of(m);
+                while left > 0 && tick <= soonest {
+                    let n = taxis_due(exit, first, soonest, tick, left);
+                    if soonest - tick >= SPREAD_MINUTES * m {
+                        assert!(n <= 1, "{n} taxis {} min before", (soonest - tick) / m);
+                    }
+                    left -= n.min(left);
+                    tick += m;
+                }
+                assert_eq!(
+                    left,
+                    0,
+                    "{needed} taxis from {} min before: {left} left",
+                    lead / m
+                );
+            }
+        }
+        // (Too late on foot already: all at once, not one a turn.)
+        assert_eq!(taxis_due(exit, 0, 50 * m, 60 * m, 10), 10);
+    }
 }

@@ -2084,7 +2084,9 @@ fn a_visit_when_a_bike_commute_starts_is_over_and_the_ride_goes_out_of_town() {
 #[test]
 fn colleagues_more_than_a_taxi_holds_have_their_taxis_planned_a_minute_apart_and_all_ride() {
     // Six office workers on the street, 4 seats a taxi: two taxis there each day, their ways laid
-    // in ticks of their own (a tick's heaviest work, a big group's all at once).
+    // in ticks of their own (a tick's heaviest work, a big group's all at once); but on the first
+    // morning, the game begun as they'd set off, both at once (one a minute, the second's riders
+    // would be off on foot first).
     let houses: Vec<House> = (0..6)
         .map(|k| house(20 + 30 * k, &[&worker(&format!("W{k}"))]))
         .collect();
@@ -2101,7 +2103,9 @@ fn colleagues_more_than_a_taxi_holds_have_their_taxis_planned_a_minute_apart_and
             .filter(|r| !r.home && r.place.is_none() && !seen.contains(&r.id))
             .map(|r| r.id)
             .collect();
-        assert!(new.len() <= 1, "runs {new:?} planned in one tick");
+        if w.tick > sim_core::clock::tick_at(1, 9.0 * 60.0).unwrap() {
+            assert!(new.len() <= 1, "runs {new:?} planned in one tick");
+        }
         seen.extend(new);
         for (i, r) in runs.iter_mut().enumerate() {
             rode(&w, i, r);

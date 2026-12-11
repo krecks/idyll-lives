@@ -248,7 +248,7 @@ impl World {
             search_mark: 0,
             settle_from: None,
             search_budget: SEARCH_BUDGET,
-            picks_left: PICK_BUDGET,
+            picks: Picks::new(),
             objects_version: 1,
             reach: Default::default(),
             reach_version: 0,

@@ -16,8 +16,9 @@
 //!
 //! **The run there** (`Run`). Planned `PLAN_LEAD` before the first of them would have set off on
 //! foot, in the group's own minute of every `SPREAD_MINUTES` (at random, `spread`), a taxi of it at
-//! a time (those due at once, as a game begins, planned over a few minutes, not all in one tick;
-//! those too late already, every other minute or so at random): the riders in a short order from
+//! a time (those due at once, as a game begins, planned over a few minutes, not all in one tick);
+//! within `SPREAD_MINUTES` of the first setting off, or too late already, every minute, as many as
+//! it takes for none to be off on foot first (`taxis_due`): the riders in a short order from
 //! the way in, a stand at the kerb for each house (`kerb_at`: in the lane, parallel to it, where
 //! the road runs straight for the body, clear of junctions and of another taxi standing then), and
 //! the taxi's way in at that way out, to each stand and out again as a car drives (`plan_way`,

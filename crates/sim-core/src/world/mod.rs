@@ -607,8 +607,8 @@ pub struct World {
     /// (`SEARCH_BUDGET`; open-world towns only). Not saved.
     pub search_budget: u64,
     /// The choices left to this tick's residents on their own (`PICK_BUDGET`), all again as each
-    /// tick begins. Not saved.
-    pub(crate) picks_left: u32,
+    /// tick begins, in turn round the town. Not saved.
+    pub(crate) picks: Picks,
     /// Bumped when objects come, go or move (or walls change), not when only a car parks: the
     /// objects-by-plot index, the links and the staff plan follow it.
     pub(crate) objects_version: u32,

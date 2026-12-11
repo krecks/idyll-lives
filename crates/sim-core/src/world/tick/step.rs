@@ -16,7 +16,7 @@ pub(crate) fn step_sim(
     objects: &mut [ObjectInstance],
     items: &mut crate::items::Items,
     rng: &mut Rng,
-    picks_left: &mut u32,
+    picks: &mut super::Picks,
 ) {
     let content = ctx.content;
     let minutes = sim.minutes();
@@ -281,10 +281,7 @@ pub(crate) fn step_sim(
             if sim.current.is_none()
                 && free_will
                 && sim.idle_ticks >= AUTONOMY_DELAY_TICKS
-                && super::search::take_pick(
-                    picks_left,
-                    ctx.households[sim.household as usize].player,
-                )
+                && picks.take(sim.id, ctx.households[sim.household as usize].player)
             {
                 let since = sim.idle_ticks - AUTONOMY_DELAY_TICKS;
                 sim.idle_ticks = 0;

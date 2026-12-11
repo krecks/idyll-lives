@@ -22,15 +22,52 @@ pub const SETTLE_TICKS: u64 = crate::TICKS_PER_MINUTE;
 /// a choice a tick. The player's household never waits.
 pub const PICK_BUDGET: u32 = 4;
 
-/// Whether a resident may choose now, counting the choice against the tick's choices `left`
-/// (`World::picks_left`, `PICK_BUDGET`); `own`: the player's household, who always may.
-pub(crate) fn take_pick(left: &mut u32, own: bool) -> bool {
-    if own {
-        return true;
+/// The tick's choices on their own (`World::picks`, `PICK_BUDGET`), in turn round the town:
+/// residents go in order, so in a burst the first few would take every tick's choices and those
+/// near the end (out of view, on a turn only every few ticks, `lod.rs`) wait it out.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Picks {
+    left: u32,
+    /// The first resident who may choose this tick: the first turned away last tick for want of
+    /// choices left (0: nobody was). Those before wait for the turn to come round.
+    from: u32,
+    /// The first turned away this tick for want of choices left.
+    refused: Option<u32>,
+}
+
+impl Picks {
+    pub(crate) const fn new() -> Self {
+        Picks {
+            left: PICK_BUDGET,
+            from: 0,
+            refused: None,
+        }
     }
-    let had = *left;
-    *left = had.saturating_sub(1);
-    had > 0
+
+    /// The tick's choices again, from the first turned away last tick.
+    pub(crate) fn next_tick(&mut self) {
+        *self = Picks {
+            from: self.refused.unwrap_or(0),
+            ..Picks::new()
+        };
+    }
+
+    /// Whether resident `id` may choose now, counting the choice; `own`: the player's household,
+    /// who always may.
+    pub(crate) fn take(&mut self, id: u32, own: bool) -> bool {
+        if own {
+            return true;
+        }
+        if id < self.from {
+            return false;
+        }
+        if self.left == 0 {
+            self.refused.get_or_insert(id);
+            return false;
+        }
+        self.left -= 1;
+        true
+    }
 }
 
 /// Whether `sim`'s turn may look for a way somewhere: they're choosing or starting something,
@@ -119,21 +156,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_tick_lets_its_budget_of_choices_through_and_the_players_always() {
-        let mut left = PICK_BUDGET;
-        let others: Vec<bool> = (0..PICK_BUDGET + 2)
-            .map(|_| take_pick(&mut left, false))
-            .collect();
-        assert_eq!(others.iter().filter(|&&p| p).count(), PICK_BUDGET as usize);
-        assert!(!others[PICK_BUDGET as usize], "over the budget: next tick");
-        assert!(
-            take_pick(&mut left, true),
-            "the player's household never waits"
-        );
-        left = PICK_BUDGET;
-        assert!(
-            take_pick(&mut left, false),
-            "a new tick has its budget again"
+    fn a_tick_lets_its_budget_of_choices_through_in_turn_round_the_town_and_the_players_always() {
+        // Ten idle residents choosing in order (0..10) each tick: four a tick, the next four
+        // from the first turned away, round to the start once the end had its turn.
+        let mut picks = Picks::new();
+        let mut chose: Vec<Vec<u32>> = Vec::new();
+        for _ in 0..4 {
+            picks.next_tick();
+            chose.push((0..10).filter(|&id| picks.take(id, false)).collect());
+            assert!(picks.take(0, true), "the player's household never waits");
+        }
+        assert_eq!(
+            chose,
+            [
+                vec![0, 1, 2, 3],
+                vec![4, 5, 6, 7],
+                vec![8, 9],
+                vec![0, 1, 2, 3]
+            ]
         );
     }
 }
