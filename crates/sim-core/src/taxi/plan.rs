@@ -408,9 +408,9 @@ pub(super) fn start_for(w: &World, i: usize) -> Option<u64> {
         .or_else(|| crate::life::next_start(w, i))
 }
 
-/// One who'd ride (`plan`): their group, the start they're grouped by, their start, who, and when
-/// they'd set off on foot.
-type Want = ((u32, u32), u64, u64, usize, u64);
+/// One who'd ride (`plan`): their group, the start they're grouped by, their start, who, when
+/// they'd set off on foot, and their kerb.
+type Want = ((u32, u32), u64, u64, usize, u64, Kerb);
 
 /// The runs to work due to be planned: everyone who'd ride, by group (their way out), those
 /// starting within `taxi.window` of the first of a group (all too late on foot already, together),
@@ -440,11 +440,11 @@ fn plan(w: &mut World) {
         // (Too late to be there in time on foot already: one late run for all of them going out
         // that way, whenever their work starts.)
         let key = if on_foot <= tick { 0 } else { start };
-        if would_ride(w, i, start).is_some() {
-            want.push((g, key, start, i, on_foot));
+        if let Some(kerb) = would_ride(w, i, start) {
+            want.push((g, key, start, i, on_foot, kerb));
         }
     }
-    want.sort_by_key(|&(g, key, start, i, _)| (g, key, start, i));
+    want.sort_by_key(|&(g, key, start, i, ..)| (g, key, start, i));
     let mut k = 0;
     while k < want.len() {
         let (g, first, ..) = want[k];
@@ -452,7 +452,8 @@ fn plan(w: &mut World) {
             .iter()
             .take_while(|m| m.0 == g && m.1 <= first + window)
             .count();
-        let members: Vec<(usize, u64)> = want[k..k + n].iter().map(|m| (m.3, m.2)).collect();
+        let members: Vec<(usize, u64, Kerb)> =
+            want[k..k + n].iter().map(|m| (m.3, m.2, m.5)).collect();
         let soonest = want[k..k + n].iter().map(|m| m.4).min().unwrap_or(0);
         k += n;
         let needed = members.len().div_ceil(w.content.taxi.seats.max(1));
@@ -486,21 +487,16 @@ fn taxis_due(exit: u32, first: u64, soonest: u64, tick: u64, needed: usize) -> u
 /// (`plan`, `taxis_due`: each run's way is laid, and a big group's all at once was a tick's
 /// heaviest work). Those no run fits (no way by the roads, or the taxi no sooner than the walk)
 /// are declined for that start.
-fn plan_group(w: &mut World, g: (u32, u32), members: &[(usize, u64)], taxis: usize) {
+fn plan_group(w: &mut World, g: (u32, u32), members: &[(usize, u64, Kerb)], taxis: usize) {
     let Some(&exit) = w.exits.get(g.1 as usize) else {
         return;
     };
-    let mut left: Vec<(usize, u64, Kerb)> = members
+    // (Each with where their kerb's way in is, looked up once.)
+    let mut left: Vec<((usize, u64, Kerb), [f32; 2])> = members
         .iter()
-        .filter_map(|&(i, start)| Some((i, start, would_ride(w, i, start)?)))
+        .map(|&m| (m, w.travel.graph.point(m.2.mouth)))
         .collect();
-    for &(i, start) in members {
-        if !left.iter().any(|m| m.0 == i) {
-            w.taxis.declined.push((i as u32, start));
-        }
-    }
     let seats = w.content.taxi.seats;
-    let pos = |w: &World, st: &Kerb| w.travel.graph.point(st.mouth);
     for _ in 0..taxis {
         if left.is_empty() {
             break;
@@ -511,14 +507,12 @@ fn plan_group(w: &mut World, g: (u32, u32), members: &[(usize, u64)], taxis: usi
         while chunk.len() < seats && !left.is_empty() {
             let j = (0..left.len())
                 .min_by(|&a, &b| {
-                    let d = |m: &(usize, u64, Kerb)| crate::travel::dist(pos(w, &m.2), at);
-                    d(&left[a])
-                        .total_cmp(&d(&left[b]))
-                        .then(left[a].0.cmp(&left[b].0))
+                    let d = |k: usize| crate::travel::dist(left[k].1, at);
+                    d(a).total_cmp(&d(b)).then(left[a].0.0.cmp(&left[b].0.0))
                 })
                 .expect("some left");
-            let m = left.remove(j);
-            at = pos(w, &m.2);
+            let (m, p) = left.remove(j);
+            at = p;
             chunk.push(m);
         }
         // (No way by the roads, or no sooner than the walk for some: without them, once.)
