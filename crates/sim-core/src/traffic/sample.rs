@@ -116,7 +116,7 @@ pub(super) fn reach(r: &Rect) -> f32 {
 pub(crate) type Trace = Vec<(f32, [f32; 2], f32, bool, f32)>;
 
 /// How far apart (ticks: a fortieth of a second of drive time, less than a tick: a car on a
-/// country road goes about a metre a tick) `trace` looks along a route for its poses.
+/// country road goes over 3 m a tick) `trace` looks along a route for its poses.
 const TRACE_STEP: f32 = crate::drive_ticks(0.025);
 
 /// How far a route's poses are looked along a step at most (m, `trace`): at a country road's

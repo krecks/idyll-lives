@@ -174,16 +174,18 @@ impl Rig {
         self.sim.snapshot()[self.layout.header.minute as usize]
     }
 
-    /// The simulation runs, at the speed it is at, until the snapshot's minute of the day is `minute` (a tick the
-    /// recorded simulation stood at); the HUD's updates and the frames go on meanwhile.
+    /// The simulation runs, at the speed it is at, until the snapshot's minute of the day is `minute` (where the
+    /// recorded simulation stood), or the first tick past it (recorded at another tick rate); the HUD's updates and
+    /// the frames go on meanwhile.
     fn run_to(&mut self, minute: f32) {
+        assert!(
+            self.minute() <= minute,
+            "the simulation ran past minute {minute}: {}",
+            self.minute()
+        );
         let mut steps = 0;
-        while self.minute() != minute {
-            assert!(
-                self.minute() < minute && steps < 200_000,
-                "the simulation ran past minute {minute}: {}",
-                self.minute()
-            );
+        while self.minute() < minute {
+            assert!(steps < 200_000, "minute {minute} never came");
             self.sim.start_step();
             // (Super speed: a tick at a time, as far as the worker's time went.)
             while self.sim.world.speed == 4 && self.minute_after() < minute {
@@ -193,7 +195,8 @@ impl Rig {
             }
             self.sim.end_step();
             steps += 1;
-            if steps % 6 == 0 {
+            // (A frame a tenth of a second.)
+            if steps % (sim_core::TICKS_PER_SECOND / 10) == 0 {
                 self.frame(self.now + 100.0);
             }
         }
@@ -847,8 +850,10 @@ fn the_village_plays() {
     rig.session.use_object(sofa, menu.items[0].index);
     rig.key("3");
     let mut used = false;
-    for _ in 0..40 {
-        rig.run(60);
+    // (A look a real second, 2400 steps in all: looks further apart in game time missed a sit
+    // begun and done between them.)
+    for _ in 0..40 * 60 / sim_core::TICKS_PER_SECOND {
+        rig.run(sim_core::TICKS_PER_SECOND);
         let o = (rig.layout.header_len + who * rig.layout.sim_stride) as usize;
         if f64::from(rig.sim.snapshot()[o + rig.layout.sim.object as usize]) == sofa {
             used = true;

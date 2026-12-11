@@ -28,8 +28,8 @@ A home-building game with a living simulation that runs entirely in the browser:
 
 | Area | State |
 |---|---|
-| Sim core (`crates/sim-core`) | Needs, utility AI with smart objects, A* pathfinding, lots, rooms and storeys, mesh generation. A whole **town**: plots, households, places with opening hours, flats, farms, up to 768 residents (`MAX_SIMS`). **Social life**: directional relationships, data-driven social interactions, feelings and emotions, partners, fights, story events. **Daily life**: 1000 careers (25 categories × 4 tracks × grades A–J), 13 skills, weekly rent and bills, cooking, babies, chores, a planner of routines and goals. **Getting about**: walking, bikes, e-scooters, households' cars, lifts and a shared work taxi over a road graph with junctions, lights and right-hand traffic on its own drive clock. **Time**: 60 ticks a real second, 75 a game minute (a game day is 30 real minutes at normal speed). **Build/buy**: placement, walls (straight and diagonal), doors, windows, stairs, basements, land shaping. Lots nobody watches run at lower detail (`lod.rs`). Save format 43. |
-| Sim worker | `crates/sim-worker`: sim-core at 60 steps/s; triple-buffered snapshot over `SharedArrayBuffer`; commands and world updates as JSON. |
+| Sim core (`crates/sim-core`) | Needs, utility AI with smart objects, A* pathfinding, lots, rooms and storeys, mesh generation. A whole **town**: plots, households, places with opening hours, flats, farms, up to 768 residents (`MAX_SIMS`). **Social life**: directional relationships, data-driven social interactions, feelings and emotions, partners, fights, story events. **Daily life**: 1000 careers (25 categories × 4 tracks × grades A–J), 13 skills, weekly rent and bills, cooking, babies, chores, a planner of routines and goals. **Getting about**: walking, bikes, e-scooters, households' cars, lifts and a shared work taxi over a road graph with junctions, lights and right-hand traffic on its own drive clock. **Time**: 20 ticks a real second, 25 a game minute (a game day is 30 real minutes at normal speed). **Build/buy**: placement, walls (straight and diagonal), doors, windows, stairs, basements, land shaping. Lots nobody watches run at lower detail (`lod.rs`). Save format 44. |
+| Sim worker | `crates/sim-worker`: sim-core at 20 steps/s; triple-buffered snapshot over `SharedArrayBuffer`; commands and world updates as JSON. |
 | Renderer | `crates/client/render`: wgpu on WebGPU only, GPU culling and skinning, held frames, three presets (Low, Medium, High), Classic and Soft shading, time-of-day light, mirrors, room-masked lamps, town view to 900 m with far versions and tree impostors. |
 | Interface | `crates/client/ui`: Rust, painted by the renderer, with an ARIA mirror. Main menu over a live town, New game in five steps (Land → Streets & zones → Build → Household → Home), the household creator with 3D residents, Live HUD, Build mode, planner, walk mode, settings, saves. |
 | Audio, voices, language model | `crates/sound` (synthesised sounds and music), `crates/client/audio-engine` (worklet mixer), `crates/voice` + `crates/client/ml` (Supertonic voices and the LFM2.5 language model, our own runtime on WebGPU, CPU fallback). |
@@ -99,7 +99,7 @@ Not built: no catalog entry and no art. Recorded so the gaps aren't lost.
 
 The threads and the crate boundaries are in [README.md](README.md#architecture). In short:
 
-- **Sim and render are separate.** The simulation runs at a fixed 60 Hz in its own worker (`sim-worker`) and writes one compact snapshot a tick, triple-buffered in a `SharedArrayBuffer`; the client worker reads the newest and interpolates. A slow frame never slows the sim, and a sim spike never drops a frame.
+- **Sim and render are separate.** The simulation runs at a fixed 20 Hz in its own worker (`sim-worker`) and writes one compact snapshot a tick, triple-buffered in a `SharedArrayBuffer`; the client worker reads the newest and interpolates. A slow frame never slows the sim, and a sim spike never drops a frame.
 - **The snapshot layout is defined once in Rust** (`crates/sim-core/src/snapshot.rs`), so the two sides can't drift apart.
 - **Commands and world updates** are JSON bytes over `postMessage`, applied between ticks; the HUD takes changes at about 10 Hz (`crates/client/logic/src/ui_updates.rs`): keyed by id, details only for the player's household and the inspected resident.
 - **The client** (game, interface and renderer) runs in a worker on an `OffscreenCanvas`; a small main-thread shell (`crates/client/shell`) forwards input and holds what only the page has (storage, audio worklet, the ARIA mirror). Job workers run world generation and sound synthesis; an ML worker runs speech and the language model.
@@ -115,7 +115,7 @@ Pure Rust crate `sim-core` with **no browser dependencies**. It is tested and be
 | System | Design |
 |---|---|
 | **Data model** | Data-oriented: structure-of-arrays storage with generational IDs. No ECS framework, to keep the WASM small and the code fast. |
-| **Time** | Fixed 60 Hz tick, 75 ticks a game minute (a game day is 30 real minutes at normal speed); game clock with pause / 1× / 2× / 3× (3× = more ticks per real second, capped). Deterministic, seeded RNG. |
+| **Time** | Fixed 20 Hz tick, 25 ticks a game minute (a game day is 30 real minutes at normal speed); game clock with pause / 1× / 2× / 3× (3× = more ticks per real second, capped). Deterministic, seeded RNG. |
 | **Needs and mood** | Hunger, energy, bladder, hygiene, fun, social, comfort, environment. Each decays along a curve; mood = weighted sum + feelings (temporary modifiers). |
 | **AI ("smart objects")** | Objects *advertise* interactions with need deltas. Each resident scores them with need-weighted utility curves, distance cost and personality modifiers, then picks from the top-N with weighted randomness. Player commands go to a queue and override autonomy. This is the proven smart-object model of classic life sims. |
 | **Interactions** | Small state machines: route to slot → animate → apply effects → exit. Multi-resident interactions (talking, sharing a sofa) reserve object slots. |
@@ -173,7 +173,7 @@ As built (`crates/client/render`, wgpu on WebGPU only, no WebGL fallback):
 idyll-lives/
 ├─ crates/
 │  ├─ sim-core/        # the simulation: every game rule, saves, geometry; no browser deps, native tests
-│  ├─ sim-worker/      # sim-core in its web worker at 60 steps/s, the shared snapshot and the wire
+│  ├─ sim-worker/      # sim-core in its web worker at 20 steps/s, the shared snapshot and the wire
 │  ├─ sound/           # every sound the game makes, synthesised
 │  ├─ voice/           # resident voices: phonemizer (mouth shapes), voice shaping (PSOLA), resampling
 │  ├─ client/          # the game in the browser, one crate a folder:

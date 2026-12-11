@@ -130,7 +130,7 @@ fn the_village_saves_messages_read_whole() {
     same::<client_base::protocol_town::Rle>("water", &water["water"].to_string());
     // 40 game minutes at speed 3, then what changed: things by index, changed residents, a UI diff.
     g.command(r#"{"type":"setSpeed","speed":3}"#).unwrap();
-    for _ in 0..300 {
+    for _ in 0..40 * sim_core::TICKS_PER_MINUTE / u64::from(sim_core::clock::TICKS_PER_STEP[3]) {
         g.start_step();
         g.end_step();
     }

@@ -223,9 +223,11 @@ impl Route {
         self.pass = trace.iter().zip(&pass).map(|(s, &p)| (s.0, p)).collect();
     }
 
-    /// Lays `pass` on it (`PassBy`): its points from `pass.from` to `pass.to` a tick apart, each
-    /// moved its share of `pass.off` to its right, facing on to the next, with no room to pull
-    /// over. False: no such stretch on it (backing up there, or past its end).
+    /// Lays `pass` on it (`PassBy`): its points from `pass.from` to `pass.to` `PASS_STEP` apart
+    /// (not a tick: facing on to the next, a tick's way out of its lane, nearly 2 m at a town's
+    /// speed, would turn its nose well ahead of the way it goes), each moved its share of
+    /// `pass.off` to its right, with no room to pull over. False: no such stretch on it (backing
+    /// up there, or past its end).
     pub(super) fn lay_leg(&mut self, pass: PassBy) -> bool {
         let n = self.points.len();
         if self.leg.is_some()
@@ -251,7 +253,7 @@ impl Route {
             }
         };
         let mut ts: Vec<f32> = (0..)
-            .map(|i| pass.from + i as f32)
+            .map(|i| pass.from + i as f32 * PASS_STEP)
             .take_while(|&t| t < pass.to)
             .collect();
         ts.push(pass.to);

@@ -1,8 +1,8 @@
 //! A car's own speed on an avenue, a motorway or a ramp (`Car::speed`, `RoadKind::fast`).
 //!
 //! Everywhere else a car keeps to its way's timing (`Legs::timed`): a tick on along it, or none
-//! (held up: it stands at once). At a town's 9 m/s that's a step of 0.6 m; at the motorway's
-//! 30 m/s, 2 m, and a car stopping from there stood at once, and one stopped behind another crept
+//! (held up: it stands at once). At a town's 9 m/s that's a step of 1.8 m; at the motorway's
+//! 30 m/s, 6 m, and a car stopping from there stood at once, and one stopped behind another crept
 //! up by turns, a tick on and a tick stood. There (and on from there till it's back at its way's
 //! speed) it has a speed of its own each tick and goes on as far along its way as that takes it:
 //! up to its way's speed, faster by `ACCEL` a second at most, and slower as it must, by `BRAKE`

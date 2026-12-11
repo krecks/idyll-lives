@@ -851,6 +851,34 @@ fn off_way(p: WayPose) -> f64 {
     best
 }
 
+#[test]
+fn at_normal_speed_a_car_goes_round_a_bend_facing_the_way_it_goes() {
+    // A step a tick, no points between (a town car at 20 ticks a second: 1.8 m a tick, round the 9 m bend a tenth of a
+    // turn a tick): on the straight line between two snapshots its nose was half a tick's turn off the way it went.
+    const SPEED: f64 = 1.8;
+    let (mut worst, mut off) = (0.0f64, 0.0f64);
+    for tick in 20..40 {
+        let (prev, curr, _) = way_at(0.0, SPEED, tick, 1);
+        let at = |r: f64| pose_on_way(prev, curr, &Way::none(), 1.0, r, 0.0);
+        for i in 0..32 {
+            let (p, q) = (
+                at(-1.0 + f64::from(i) / 32.0),
+                at(-1.0 + f64::from(i + 1) / 32.0),
+            );
+            let went = pmath::atan2(q.x - p.x, q.z - p.z);
+            let yaw = crate::characters::rig::lerp_angle(p.yaw, q.yaw, 0.5);
+            worst = worst.max(crate::characters::rig::wrap_angle(went - yaw).abs());
+            off = off.max(off_way(p));
+        }
+    }
+    assert!(
+        worst.to_degrees() < 1.0,
+        "its nose {}° off the way it goes",
+        worst.to_degrees()
+    );
+    assert!(off < 0.02, "{off} m off its way");
+}
+
 mod super_speed {
     use super::*;
     // A car's length and 2 m apart, 0.9 m a tick (as cars go at super speed: 54 m a step).
@@ -1274,7 +1302,8 @@ fn garages_match_the_golden() {
 
 #[test]
 fn a_way_is_walked_as_the_golden_has_it() {
-    for c in golden()["poses"].as_array().unwrap() {
+    let mut parts = Vec::new();
+    for (i, c) in golden()["poses"].as_array().unwrap().iter().enumerate() {
         let snap: Vec<f32> = c["pts"]
             .as_array()
             .unwrap()
@@ -1283,26 +1312,27 @@ fn a_way_is_walked_as_the_golden_has_it() {
             .collect();
         let way = way_from(&snap, snap.len() / 4);
         let p = |v: &Value| pose(num(&v["x"]), num(&v["z"]), num(&v["yaw"]));
-        for (r, out) in c["rs"]
+        let out: Vec<Value> = c["rs"]
             .as_array()
             .unwrap()
             .iter()
-            .zip(c["out"].as_array().unwrap())
-        {
-            let got = pose_on_way(
-                p(&c["prev"]),
-                p(&c["curr"]),
-                &way,
-                num(&c["steps"]),
-                num(r),
-                num(&c["ahead"]),
-            );
-            assert!(all_near(
-                &[got.x, got.z, got.yaw],
-                &[num(&out[0]), num(&out[1]), num(&out[2])]
-            ));
-        }
+            .map(|r| {
+                let got = pose_on_way(
+                    p(&c["prev"]),
+                    p(&c["curr"]),
+                    &way,
+                    num(&c["steps"]),
+                    num(r),
+                    num(&c["ahead"]),
+                );
+                // (To a millionth: the file's numbers as JSON writes them.)
+                let r = |v: f64| (v * 1e6).round() / 1e6;
+                serde_json::json!([r(got.x), r(got.z), r(got.yaw)])
+            })
+            .collect();
+        parts.push((format!("/poses/{i}/out"), Value::Array(out)));
     }
+    check_golden("crates/client/scene/tests/golden/cars.json", parts);
 }
 
 #[test]

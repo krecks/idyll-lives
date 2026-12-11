@@ -122,9 +122,9 @@
     {
       "name": "sim-social-relationships",
       "file": "crates/sim-core/src/social/relationships.rs",
-      "sha256": "c466b71f0b03e28bba7314b2054e41802a77b15f705f8267e7cbaf93d86db7e9",
-      "by": "lean-repo/sim-types",
-      "reason": "behaviour unchanged: GoalKind, Lifespan (with days_per_year) and FORMER moved to sim-types, written once for sim-core and the client; re-exported here under the same names"
+      "sha256": "db3f40cb0c8470d0c6ced86f5504c014638e281667e911543d9f21ea79fcc4ae",
+      "by": "feat/sim-20hz",
+      "reason": "minutes_to_ticks rounds instead of cutting: a save's f32 minutes came back a hair under the whole tick at 25 ticks a game minute and lost one on every load"
     },
     {
       "name": "sim-social-events",

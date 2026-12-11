@@ -223,8 +223,9 @@ pub(crate) fn park_beside(w: &mut World, c: usize) -> Option<bool> {
 }
 
 /// Room to spare (m) in `Near::reach` for how far a car may move between `cars::update` building
-/// `Near` and one looking (`drive_on` a tick on, `back_off` a tick back).
-pub(crate) const PULL_SLACK: f32 = 2.0;
+/// `Near` and one looking (`drive_on` a tick on, `back_off` a tick back): a tick at the motorway's
+/// speed, the fastest (2 m at 60 ticks a second, 6 m at 20).
+pub(crate) const PULL_SLACK: f32 = crate::travel::MOTORWAY_SPEED / DRIVE_TICKS_PER_SECOND;
 
 /// None of them (`Near::near`: their numbers have moved, so it looks at every one).
 const NO_CARS: &[([f32; 2], usize)] = &[];
@@ -423,8 +424,8 @@ pub(crate) fn in_box(boxes: &[([f32; 2], f32)], p: [f32; 2], len: f32) -> bool {
 pub(crate) const PASS_LOOK: f32 = drive_ticks(45.0);
 pub(crate) const PASS_FAR: f32 = 900.0;
 /// How far apart (ticks: a tenth of a second of drive time) a way past a standing taxi is looked
-/// along (`leg_past`, `span_by`), and how far on from where it comes up against it its middle is
-/// looked for alongside the taxi's (ticks: 4 s of drive time).
+/// along and laid (`leg_past`, `span_by`, `Route::lay_leg`), and how far on from where it comes
+/// up against it its middle is looked for alongside the taxi's (ticks: 4 s of drive time).
 pub(crate) const PASS_STEP: f32 = drive_ticks(0.1);
 pub(crate) const PASS_ALONGSIDE: usize = drive_secs(4.0) as usize;
 /// Passing a work taxi standing at the kerb in its lane (`PassBy`): how far clear of it its body
@@ -466,13 +467,17 @@ pub(crate) fn pass_share(pass: &PassBy, t: f32) -> f32 {
 /// clear for `PASS_WAIT`: it turns round, `unjam`.) The cars are looked at again as the taxis
 /// standing change (`Traffic::stand_gen`), or their ways do.
 pub(crate) fn pass_stands(w: &mut World) {
+    // (One come to its stop stands from this tick, `taxi::runs`, after this has run: seen now, a
+    // car coming up behind finds its way round a tick's driving further back (1.8 m at a town's
+    // speed), and too near to ease out a tick on it waits behind the taxi instead.)
+    let stops = crate::taxi::stops_ahead(w);
     let stands: Vec<(usize, Rect)> = w
         .cars
         .iter()
         .enumerate()
-        .filter(|(_, k)| {
+        .filter(|&(o, k)| {
             k.taxi
-                && k.standing
+                && (k.standing || k.progress >= stops[o])
                 && k.shift < park_shift(k.wid) - 1e-3
                 && k.sight == Sight::Seen
                 && matches!(k.state, CarState::Leaving | CarState::Arriving)
@@ -698,10 +703,10 @@ pub(crate) fn leg_past(w: &World, c: usize, home: bool, o: usize, taxi: &Rect) -
     let mut s = from;
     while s <= to {
         let (p, yaw0, _) = route.at(s);
-        let (q, _, _) = route.at(s + 1.0);
+        let (q, _, _) = route.at(s + PASS_STEP);
         let (a, b) = (
             shifted(p, yaw0, off * pass_share(&pass, s)),
-            shifted(q, yaw0, off * pass_share(&pass, s + 1.0)),
+            shifted(q, yaw0, off * pass_share(&pass, s + PASS_STEP)),
         );
         let r = Rect {
             at: a,

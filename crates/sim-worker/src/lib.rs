@@ -1,4 +1,4 @@
-//! The sim worker: sim-core stepped at 60 a second, whatever the frame rate. Publishes:
+//! The sim worker: sim-core stepped `TICKS_PER_SECOND` (20) times a second, whatever the frame rate. Publishes:
 //! - a render snapshot every step, into the shared triple buffer (`client_web::sab`),
 //! - a UI view at ~10 Hz,
 //! - world structure (geometry, placements) when it changes: what changed, at most every `WORLD_INTERVAL_MS`
@@ -41,7 +41,7 @@ const SUPER_SHARE: f64 = 0.8;
 /// step that is due, or nearly, goes at once (`soon`) rather than idling for it.
 const TIMER_FLOOR_MS: f64 = 4.0;
 /// Fixed-step playback's UI view, every this many ticks (a tenth of a second of the game's time at normal speed).
-const PACED_UI_TICKS: u32 = 6;
+const PACED_UI_TICKS: u32 = sim_core::TICKS_PER_SECOND / 10;
 
 /// What was under way when a panic came (it says so to the client): a save loading, a save checked.
 #[derive(Clone, Copy, PartialEq)]

@@ -19,10 +19,11 @@ use client_media::acoustics::Acoustics;
 use client_media::audio_catalog::{EVENTS, OUTSIDE, once_level};
 use client_media::audio_events::{CarLook, car_events};
 use client_media::outside_rules::{car_sound, leaves_level, nearness, town_level};
+use client_scene::object_motion::playback_rate;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-/// A car as last looked at: where, when (the frames' clock, s) and how fast it went (m/s on screen, smoothed).
+/// A car as last looked at: where, when (the snapshot's tick) and how fast it went (m/s on screen, smoothed).
 struct Seen {
     x: f64,
     z: f64,
@@ -173,7 +174,12 @@ impl Outside {
             (Some(_), Some(h)) => curr.get(at(h)).map_or(0, |v| *v as i32),
             _ => 0,
         };
-        let now = frame.now / 1000.0;
+        // (Timed by the snapshot's tick, not the frames' clock: a look sees whole steps, 50 ms apart, so the frames'
+        // time between two looks can be a step off the time the cars drove in, and the engines' pitch wobbled.)
+        let tick = curr
+            .get(layout.header.tick as usize)
+            .map_or(0.0, |&t| f64::from(t));
+        let tick_secs = 1.0 / (layout.ticks_per_second * playback_rate(curr, &layout.header));
         let mut near: Vec<(i32, f64, f64, f64, f64)> = Vec::new();
         let mut played: Vec<&'static str> = Vec::new();
         let hears = !o.still && !o.fast;
@@ -230,11 +236,11 @@ impl Outside {
             let seen = self.cars.entry(i).or_insert(Seen {
                 x,
                 z,
-                at: now,
+                at: tick,
                 speed: 0.0,
                 look,
             });
-            let dt = now - seen.at;
+            let dt = (tick - seen.at) * tick_secs;
             // (A look long ago, or a car put somewhere else: no speed to read from it.)
             let moved = (x - seen.x).hypot(z - seen.z);
             if dt > 0.02 && dt < 0.5 && moved < 40.0 {
@@ -242,7 +248,7 @@ impl Outside {
             } else if dt >= 0.5 {
                 seen.speed = 0.0;
             }
-            (seen.x, seen.z, seen.at, seen.look) = (x, z, now, look);
+            (seen.x, seen.z, seen.at, seen.look) = (x, z, tick, look);
             if n >= OUTSIDE.car.drop {
                 near.push((i, x, z, seen.speed, n));
             }

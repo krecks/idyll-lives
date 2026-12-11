@@ -1049,7 +1049,9 @@ impl Bench {
             // run's frames meet them alike whenever it starts.)
             run.from = (now / 1000.0).ceil() * 1000.0 + 1000.0;
         }
-        let tps = bridge.ready(|r| r.layout.ticks_per_second).unwrap_or(60.0);
+        let tps = bridge
+            .ready(|r| r.layout.ticks_per_second)
+            .unwrap_or(client_base::snapshot_layout::TICK_RATES.ticks_per_second);
         match &self.step {
             // What the frames before started and has not landed (a build, the street planned in slices of the
             // thread's time, a resident's look from a job) is waited for with the clock held: the next frame then

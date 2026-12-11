@@ -1044,10 +1044,11 @@ fn waits_for_a_car(w: &World, c: usize) -> Option<usize> {
 }
 
 /// A street car up Bridge Street under both carriageways, and a car along each, each over the
-/// street `offset` ticks after the street car is under it: whether any car waited for another, and
-/// how near the street car's middle came to a motorway car's (m), and whether it was on a deck
-/// then.
+/// street `offset` s of drive time after the street car is under it: whether any car waited for
+/// another, and how near the street car's middle came to a motorway car's (m), and whether it was
+/// on a deck then.
 fn under_the_bridge(make: &dyn Fn() -> World, offset: f32) -> (bool, f32, bool) {
+    let offset = sim_core::drive_ticks(offset);
     let mut w = make();
     let g = w.travel.graph.clone();
     let x = STREET_X as f32;
@@ -1058,7 +1059,7 @@ fn under_the_bridge(make: &dyn Fn() -> World, offset: f32) -> (bool, f32, bool) 
     let (z0, z1) = (za.min(zb) - 90.0, za.max(zb) + 50.0);
     let street = drill::add(&mut w, [x, z0], [x, z1], 0.0).expect("up the street");
     let mut cars = vec![street];
-    const LEAD: f32 = 90.0;
+    const LEAD: f32 = sim_core::drive_ticks(6.0);
     for side in [MOTORWAY_EAST, MOTORWAY_WEST] {
         let (z, _) = carriageway(&g, side);
         let (a, b) = along(&g, side);
@@ -1107,7 +1108,7 @@ fn nobody_stops_under_the_bridge() {
     // On the deck over the street, the motorway's cars and the street's go by each other however
     // they come: right over and under each other, nobody waits for anyone.
     let mut met = false;
-    for offset in [-6.0, -3.0, 0.0, 3.0, 6.0] {
+    for offset in [-0.4, -0.2, 0.0, 0.2, 0.4] {
         let (waited, nearest, deck) = under_the_bridge(&world, offset);
         assert!(!waited, "offset {offset}: a car waited for another");
         if nearest < 2.0 {
@@ -1117,7 +1118,7 @@ fn nobody_stops_under_the_bridge() {
     }
     assert!(met, "right over each other at least once");
     // (The same roads with the carriageways on the ground: they meet there, and wait.)
-    let held = [-6.0, -3.0, 0.0, 3.0, 6.0]
+    let held = [-0.4, -0.2, 0.0, 0.2, 0.4]
         .iter()
         .any(|&o| under_the_bridge(&without_decks, o).0);
     assert!(held, "on the ground, one waits for the other");
@@ -1350,7 +1351,11 @@ fn motorway_cars_keep_further_back_the_faster_they_go() {
         cars.iter().all(|&c| w.cars[c].shown.is_none()),
         "all through"
     );
-    assert!(fast > 100, "{fast} ticks behind another at speed");
+    // (Ticks of drive time, so as long a while at any rate of the clock.)
+    assert!(
+        fast > sim_core::drive_secs(6.5),
+        "{fast} ticks behind another at speed"
+    );
     assert_eq!(w.traffic.guarded, 0);
 }
 

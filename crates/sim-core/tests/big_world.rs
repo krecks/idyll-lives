@@ -293,11 +293,13 @@ fn big_world_benchmark() {
         steps.sort_unstable();
         let at = (steps.len() * 99 / 100).min(steps.len() - 1);
         eprintln!(
-            "{} steps of {} ticks: p99 {:.2} ms, max {:.2} ms (a step's budget at 60 a second: 16.7 ms); full detail {:.0} residents on average, {detail_most} at most",
+            "{} steps of {} ticks: p99 {:.2} ms, max {:.2} ms (a step's budget at {} a second: {:.1} ms); full detail {:.0} residents on average, {detail_most} at most",
             steps.len(),
             sim_core::clock::TICKS_PER_STEP[3],
             ms(steps[at]),
             ms(*steps.last().unwrap()),
+            sim_core::TICKS_PER_SECOND,
+            1000.0 / f64::from(sim_core::TICKS_PER_SECOND),
             detail_sum as f64 / detail_n.max(1) as f64,
         );
         ms(steps[at])
