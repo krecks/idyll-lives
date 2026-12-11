@@ -13,14 +13,19 @@ use crate::world::{
 /// Clears `sim.taxi` when the resident holds an outbound leisure taxi booking for `plot`
 /// whose visit was dropped at home.
 fn clear_outbound_taxi(sim: &mut Sim, taxis: &crate::taxi::Taxis, plot: u32) {
-    if sim.taxi.is_some_and(|b| {
+    let Some(run) = sim.taxi.and_then(|b| {
         taxis
             .runs
             .iter()
-            .any(|r| r.id == b.run && !r.home && r.place == Some(plot))
-    }) {
-        sim.taxi = None;
+            .find(|r| r.id == b.run && !r.home && r.place == Some(plot))
+    }) else {
+        return;
+    };
+    // (Not bound for its car any more either, as `taxi::release` has it: `door_for` set that.)
+    if run.car.is_some() && sim.bound_for_car == run.car {
+        sim.bound_for_car = None;
     }
+    sim.taxi = None;
 }
 
 pub(crate) fn start_task(

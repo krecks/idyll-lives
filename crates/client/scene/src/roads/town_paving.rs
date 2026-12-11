@@ -577,8 +577,27 @@ fn lay_tiles(pieces: &[PavingDraw], roads: &[RoadPlan], w: usize, d: usize) -> L
             signed.insert(k, v);
             v
         };
-        // (The tiles whose middles are in a hole, marked once for the piece.)
+        // (The tiles the outline runs through, sampled 5 cm apart: only these can be partly in it with no corner
+        // inside; a stretch shorter than that grazing a tile's corner cuts off less than a sliver.)
         let bw = (x1 - x0) as usize;
+        let mut crossed = vec![0u8; bw * (z1 - z0) as usize];
+        for (k, &a) in p.poly.iter().enumerate() {
+            let b = p.poly[(k + 1) % p.poly.len()];
+            let steps = (pmath::hypot(b[0] - a[0], b[1] - a[1]) / 0.05)
+                .ceil()
+                .max(1.0) as usize;
+            for s in 0..=steps {
+                let t = s as f64 / steps as f64;
+                let (x, z) = (
+                    (a[0] + (b[0] - a[0]) * t).floor() as i64,
+                    (a[1] + (b[1] - a[1]) * t).floor() as i64,
+                );
+                if (x0..x1).contains(&x) && (z0..z1).contains(&z) {
+                    crossed[(z - z0) as usize * bw + (x - x0) as usize] = 1;
+                }
+            }
+        }
+        // (The tiles whose middles are in a hole, marked once for the piece.)
         let mut holes = vec![0u8; bw * (z1 - z0) as usize];
         for r in &p.holes {
             let (zs, ze) = (
@@ -614,6 +633,9 @@ fn lay_tiles(pieces: &[PavingDraw], roads: &[RoadPlan], w: usize, d: usize) -> L
                     continue;
                 }
                 let cell_parts = if n == 0 {
+                    if crossed[(z - z0) as usize * bw + (x - x0) as usize] == 0 {
+                        continue;
+                    }
                     spike_parts(&p.poly, cuts, x, z)
                 } else {
                     cross_tile(
