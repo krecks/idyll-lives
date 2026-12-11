@@ -148,6 +148,7 @@ fn made(
     usage: wgpu::TextureUsages,
 ) -> wgpu::Texture {
     gpu.device.create_texture(&wgpu::TextureDescriptor {
+        texture_binding_view_dimension: None,
         label: Some(label),
         size: wgpu::Extent3d {
             width: w.max(1),
@@ -263,6 +264,7 @@ impl Post {
             })
         };
         let white = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            texture_binding_view_dimension: None,
             label: Some("white"),
             size: wgpu::Extent3d {
                 width: 1,

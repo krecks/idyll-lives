@@ -648,6 +648,7 @@ impl Water {
 /// A flow map of `size` texels (RGBA8, read clamped and linear, written by rows).
 fn flow_texture(gpu: &Gpu, (width, height): (u32, u32)) -> wgpu::Texture {
     gpu.device.create_texture(&wgpu::TextureDescriptor {
+        texture_binding_view_dimension: None,
         label: Some("water flow"),
         size: wgpu::Extent3d {
             width,
