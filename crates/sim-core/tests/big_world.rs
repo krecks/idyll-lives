@@ -99,6 +99,9 @@ fn ms(d: Duration) -> f64 {
 
 use sim_core::profile::instructions;
 
+/// A step's instructions by phase (`sim_core::profile::totals`).
+type Phases = Vec<(&'static str, u64)>;
+
 #[test]
 #[ignore]
 fn big_world_benchmark() {
@@ -211,7 +214,7 @@ fn big_world_benchmark() {
     // `INS_PHASES=<M>` (with `--features profile`): each step over that many million
     // instructions, split by phase (its first tick, its instructions, the phases' own).
     let heavy = env("INS_PHASES", 0) as u64 * 1_000_000;
-    let mut heavy_steps: Vec<(u64, u64, Vec<(&'static str, u64)>)> = Vec::new();
+    let mut heavy_steps: Vec<(u64, u64, Phases)> = Vec::new();
     let (mut detail_sum, mut detail_most, mut detail_n) = (0usize, 0usize, 0usize);
     let start_tick = w.tick;
     let mut snapshot = vec![0f32; sim_core::snapshot::CAPACITY];

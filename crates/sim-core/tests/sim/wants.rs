@@ -71,7 +71,8 @@ fn set_up(w: &mut World) {
 
 fn review(w: &mut World) {
     let day = clock::day(w.tick) + 1;
-    run_to(w, day, w.content.planner.review_hour + 0.1);
+    // (Past the review hour, over which everyone's review is spread.)
+    run_to(w, day, w.content.planner.review_hour + 1.05);
 }
 
 #[test]

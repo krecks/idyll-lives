@@ -300,6 +300,14 @@ fn schedule_work(w: &mut World, i: usize, day: u32, fresh: Option<u64>) {
     };
     // (A little early, `early`: the walk firmed up as that comes near.)
     let early = early(sim.household);
+    // A new day's first look at the way (the walk, the drive, the taxi) at their own moment of the
+    // night's first hour, not everyone's at midnight (two thirds of that step in a Big town); at
+    // once when their shift leaves no time for it.
+    let slot = clock::tick_at(day, 0.0).unwrap_or(0)
+        + clock::spread((i as u64) << 32 | u64::from(day), ticks(60.0));
+    if tick < slot && leave.saturating_sub(early + ticks(FIRM_UP_MINUTES)) > slot {
+        return;
+    }
     let leave = firm_leave(
         w,
         i,

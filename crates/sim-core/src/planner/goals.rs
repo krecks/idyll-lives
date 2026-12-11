@@ -532,7 +532,7 @@ fn ask_to_buy(w: &mut World, i: usize, day: u32) {
     }
     if !w.households[h].player {
         // Nobody to ask: they go ahead (and try again in a few days if there's no room).
-        if buy_wanted(w, i, object).is_err() {
+        if crate::profile::phase("ask_to_buy/buy_wanted", || buy_wanted(w, i, object)).is_err() {
             w.sims[i].planner.purchase = Some(PurchaseRequest {
                 object,
                 open: false,

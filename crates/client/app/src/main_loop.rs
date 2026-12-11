@@ -325,7 +325,13 @@ impl Client {
                     ),
                     memory: crate::debug::threads::memory(),
                 };
-                let sim = sim.and_then(|s| serde_json::to_value(s).ok());
+                let mut sim = sim.and_then(|s| serde_json::to_value(s).ok());
+                let [ms, most, bytes] = client_game::bridge::take_decode();
+                if let Some(s) = &mut sim {
+                    s["clientDecodeMs"] = ms.into();
+                    s["clientDecodeMaxMs"] = most.into();
+                    s["clientDecodeBytes"] = bytes.into();
+                }
                 answer(
                     &self.link,
                     Ok(crate::debug::threads::json(&client, sim, voice, llm)),

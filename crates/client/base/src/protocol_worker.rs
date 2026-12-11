@@ -111,7 +111,7 @@ pub enum ToWorker<C = Command> {
 }
 
 /// How the sim worker kept up over the last second (for the debug overlay).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SimThreadStats {
     /// Steps run in the last second, and the rate the sim aims for.
@@ -126,6 +126,21 @@ pub struct SimThreadStats {
     pub busy: f64,
     /// Size of the simulation's wasm memory, bytes.
     pub memory_bytes: f64,
+    /// Of `step_ms`: the ticks', and what went to the client after them (snapshot, world, items, ui) with its
+    /// worst; the lot meshes built for the world, mean a step and worst; the JSON said, bytes a second. Absent
+    /// while fixed-step playback holds the clock.
+    #[serde(default)]
+    pub tick_ms: f64,
+    #[serde(default)]
+    pub wire_ms: f64,
+    #[serde(default)]
+    pub wire_max_ms: f64,
+    #[serde(default)]
+    pub mesh_ms: f64,
+    #[serde(default)]
+    pub mesh_max_ms: f64,
+    #[serde(default)]
+    pub wire_bytes: f64,
 }
 
 /// What the sim worker tells the client (the JSON part; binary parts as said).
@@ -241,6 +256,23 @@ mod tests {
         let crash: ToWorker<serde_json::Value> =
             serde_json::from_str(r#"{"type":"debugCrash","what":"hang"}"#).unwrap();
         assert_eq!(crash, ToWorker::DebugCrash { what: Crash::Hang });
+    }
+
+    #[test]
+    fn stats_read_with_and_without_the_step_split() {
+        let paced = r#"{"stats":{"stats":{"stepsPerSecond":0,"targetPerSecond":60,"ticksPerSecond":0,"stepMs":0,"stepMaxMs":0,"busy":0,"memoryBytes":9}}}"#;
+        let Ok(FromWorker::Stats { stats }) = serde_json::from_str(paced) else {
+            panic!("stats without the split")
+        };
+        assert_eq!((stats.memory_bytes, stats.wire_ms), (9.0, 0.0));
+        let live = paced.replace(r#""memoryBytes":9"#, r#""memoryBytes":9,"tickMs":1.5,"wireMs":0.5,"wireMaxMs":2,"meshMs":0.1,"meshMaxMs":3,"wireBytes":800"#);
+        let Ok(FromWorker::Stats { stats }) = serde_json::from_str(&live) else {
+            panic!("stats with the split")
+        };
+        assert_eq!(
+            (stats.tick_ms, stats.mesh_max_ms, stats.wire_bytes),
+            (1.5, 3.0, 800.0)
+        );
     }
 
     #[test]

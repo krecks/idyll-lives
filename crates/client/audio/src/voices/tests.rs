@@ -824,6 +824,7 @@ fn the_simulation_falling_behind_while_speech_is_made_pauses_the_voices() {
             step_max_ms: 2.0,
             busy: 0.5,
             memory_bytes: i as f64,
+            ..SimThreadStats::default()
         });
         r.frame(16.0);
     };
