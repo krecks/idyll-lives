@@ -167,8 +167,9 @@ fn stands_its_storeys_as_the_house_does() {
 }
 
 #[test]
-fn an_unclosed_storey_with_walls_stays_in_far_versions() {
-    let (w, sd) = (20.0, 12.0);
+fn a_storey_with_walls_and_no_closed_room_yet_stays_in_far_versions() {
+    let w = 16.0;
+    let sd = 16.0;
     let mut rooms = vec![0u16; (w * sd * 2.0) as usize];
     for z in 2..10 {
         for x in 2..12 {
@@ -184,7 +185,7 @@ fn an_unclosed_storey_with_walls_stays_in_far_versions() {
     let p = planner();
     let house = [2.0, 2.0, 12.0, 10.0];
     let boxes = p.storey_boxes(&rooms, w, &layout, house, 2.0);
-    assert_eq!(boxes, vec![vec![house], vec![]]);
+    assert_eq!(boxes, vec![vec![[2.0, 2.0, 12.0, 10.0]], vec![]]);
     let plot = FarPlot {
         x: lot_with(|s| !s.hip),
         z: 10.0,
@@ -200,6 +201,7 @@ fn an_unclosed_storey_with_walls_stays_in_far_versions() {
         .map(|q| [q.from, q.to])
         .collect();
     assert_eq!(parts, vec![[0.0, 2.0 * WALL_HEIGHT]]);
+    assert!(p.roof_top(&plot) > 2.0 * WALL_HEIGHT);
 }
 
 #[test]

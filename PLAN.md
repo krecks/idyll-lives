@@ -60,12 +60,12 @@ What Living mode should feel like: a working household saves about a room's wort
   - Choose Home names a flat's floor but can't open its storey: the menus' town never opens a building (it carries ground storeys only, `crates/client/worldgen/src/town_preview.rs`).
   - In the cutaway a closed part's lid lies at the walls' stub; the back walls and partitions the cutaway leaves standing round it show their inner faces over it.
   - Build's high street is as dense as the generator's (90 % of its shops) but not in its continuous rows: Build's named shops don't go into parades along the high street first (`macro_/pieces.rs` `named_lots`).
-  - A paving outline that crosses a tile without any of its corners inside (a sharp spike) leaves that tile unpaved; partial tiles are painted cell by cell on the far map, where anti-aliasing could leave a faint seam (none seen).
+  - Partial paving tiles are painted cell by cell on the far map, where anti-aliasing could leave a faint seam (none seen).
   - Mountain towns' small, steep centres get no buildings of flats; the inn gets no flats over it and a restaurant only 8 times in 10; the leisure centre and the church have no storey above, and the hotel, school and town hall no third.
   - The built gate measures a building of flats' far box a little lighter than its dressed walls (30 of 255 against 28) and the restaurant's mansard at 19° near against 45° far; both were within the limits when the samples stood turned (baseline in `tools/art/gate-baseline.json`).
   - The dense pass's approaches along country roads into town keep their own corner rule (`dense.rs` `COUNTRY_CORNER`), apart from `road_meets`.
   - Villages with lots out along the country road into them can't be moved in step 2 (their outskirts reach the town only through them).
-  - The bench: the town view's spots are stepped home first; `cargo webbench check` still loads a page per job and sleeps fixed times; why the sun's still-caster picture is drawn again twice a sun step over the home is not looked into; the birds' poses differ run to run.
+  - The bench: the town view's spots are stepped home first; `cargo webbench check` still loads a page per job and sleeps fixed times; why the sun's still-caster picture is drawn again twice a sun step over the home is not looked into.
 - **Left open by 0.7.0** (for the owner): the money balance after faster promotions, the 30-minute late grace, only four idea toasts at once, nothing to drink for a host to serve, Big towns' rush-hour traffic (a preview), and coarse parked-car tiles.
 
 ### Open from the Rust port

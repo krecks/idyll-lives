@@ -653,10 +653,30 @@ impl<V: BirdView, A: BirdAssets> Birds<V, A> {
         a + self.rnd() * (b - a)
     }
 
-    /// Fixed-step playback: the birds' clock back to 0.
+    /// Fixed-step playback: the birds' clock back to 0, re-seeding the flock in place so runs start alike.
     pub fn restart_clock(&mut self) {
         self.clock = 0.0;
         self.frame = 0;
+        self.stats = BirdStats::default();
+        self.debug_inside.clear();
+        self.taken.fill(0);
+        if let Some(habitat) = self.habitat.as_ref() {
+            self.hour = habitat.hour;
+        }
+        self.busy = bird_activity(self.hour);
+        self.birds.clear();
+        if self.plants.is_empty() {
+            return;
+        }
+        let plants = std::mem::take(&mut self.plants);
+        let usable: [bool; 5] = std::array::from_fn(|i| {
+            self.assets.has_bird(SPECIES[i].id) && self.looks[i].as_ref().is_some_and(|l| l.drawn)
+        });
+        let view = self.habitat.as_ref().and_then(|h| h.view.clone());
+        let birds = self.populate(&plants, &usable, view.as_ref());
+        self.plants = plants;
+        self.birds = birds;
+        self.assign_slots(&usable);
     }
 
     /// The preset's birds. Returns the habitat begun again for it, if there is one (`finish_habitat` it).
