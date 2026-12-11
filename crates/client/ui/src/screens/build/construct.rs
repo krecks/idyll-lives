@@ -347,10 +347,6 @@ fn c(hex: &str) -> Color {
     rgb(words::hex(hex), 1.0)
 }
 
-fn ca(hex: u32, a: f32) -> Color {
-    rgb(hex, a)
-}
-
 /// Rough colour of each wall finish's texture, so a swatch shows what the tint does to it.
 fn wall_base(f: WallFinish) -> &'static str {
     match f {
@@ -543,9 +539,8 @@ fn tools(b: &mut Build, ui: &mut BuildUi, v: &View) {
                         }
                     });
                     if r.clicked && !active {
-                        ui.play("tab");
                         let id = t.id;
-                        ui.ask(move |h| h.set_build_tool(id));
+                        tap(ui, move |h| h.set_build_tool(id));
                     }
                 }
             });
@@ -581,10 +576,15 @@ fn body(b: &mut Build, ui: &mut BuildUi, v: &View, tool: &Tool) {
     }
 }
 
+/// A click's sound, then `f`.
+fn tap(ui: &mut BuildUi, f: impl FnOnce(&mut dyn Host) + 'static) {
+    ui.play("tab");
+    ui.ask(f);
+}
+
 /// The look in hand changes (`set`).
 fn set(ui: &mut BuildUi, change: impl FnOnce(&mut BuildLook) + 'static) {
-    ui.play("tab");
-    ui.ask(move |h| change(&mut h.game_mut().build.build_look));
+    tap(ui, move |h| change(&mut h.game_mut().build.build_look));
 }
 
 /// The chosen look's name and what it costs (`.chosen`).
@@ -660,12 +660,19 @@ fn swatch(b: &mut Build, fill: Color, words: &str) {
     let el = El::new()
         .cover()
         .center()
-        .look(Look::fill(fill, 8.0).border(1.0, ca(0, 0.08)));
+        .look(Look::fill(fill, 8.0).border(1.0, rgb(0, 0.08)));
     b.with(el, |b| {
         if !words.is_empty() {
             b.add(El::text(words, Style::new(12.0, 700), TEXT_MUTED));
         }
     });
+}
+
+/// The default covering's tile, "Auto" on it; whether it was clicked.
+fn auto_tile(b: &mut Build, v: &View, name: &str, about: &str, on: bool, w: f32) -> bool {
+    look_tile(b, v, "auto", name, Some(about), on, w, None, |b| {
+        swatch(b, rgb(0xece6d8, 1.0), "Auto")
+    })
 }
 
 /// Whether the floor covering in hand (`look.floor`: 0 the room default, else index + 1) is paving.
@@ -727,17 +734,7 @@ fn looks(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool, w: f32) {
             group(b, "Wall covering", |b| {
                 let on = look.cover == 0.0;
                 let about = "House default: siding outside, wallpaper inside";
-                if look_tile(
-                    b,
-                    v,
-                    "auto",
-                    "House default",
-                    Some(about),
-                    on,
-                    w,
-                    None,
-                    |b| swatch(b, rgb(0xece6d8, 1.0), "Auto"),
-                ) {
+                if auto_tile(b, v, "House default", about, on, w) {
                     set(ui, |l| l.cover = 0.0);
                 }
                 for (i, c) in content.wall_coverings.iter().enumerate() {
@@ -772,17 +769,7 @@ fn looks(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool, w: f32) {
             group(b, "Floor covering", |b| {
                 let on = look.floor == 0.0;
                 let about = "Room default: wood, tiles in kitchens and bathrooms, carpet in bedrooms; in the garden, takes paving up";
-                if look_tile(
-                    b,
-                    v,
-                    "auto",
-                    "Room default",
-                    Some(about),
-                    on,
-                    w,
-                    None,
-                    |b| swatch(b, rgb(0xece6d8, 1.0), "Auto"),
-                ) {
+                if auto_tile(b, v, "Room default", about, on, w) {
                     set(ui, |l| l.floor = 0.0);
                 }
                 floor_tiles(b, ui, v, w, false);
@@ -800,8 +787,8 @@ fn looks(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool, w: f32) {
                     }
                     DoorLeaf::Panel => {
                         art.fill(rect(4.0, 3.0, 16.0, 31.0, 0.0), paint)
-                            .line(rect(6.5, 6.0, 11.0, 10.0, 0.6), ca(0, 0.18), 1.0)
-                            .line(rect(6.5, 19.0, 11.0, 12.0, 0.6), ca(0, 0.18), 1.0);
+                            .line(rect(6.5, 6.0, 11.0, 10.0, 0.6), rgb(0, 0.18), 1.0)
+                            .line(rect(6.5, 19.0, 11.0, 12.0, 0.6), rgb(0, 0.18), 1.0);
                     }
                     _ => {
                         let h = if d.leaf == DoorLeaf::HalfGlass {
@@ -844,7 +831,7 @@ fn looks(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool, w: f32) {
                     Shutters::Flag(false) => None,
                 };
                 if let Some(a) = shutters {
-                    let shade = ca(0x5b6e86, a);
+                    let shade = rgb(0x5b6e86, a);
                     art.fill(rect(x0 - 4.0, y0, 3.0, y1 - y0, 0.0), shade)
                         .fill(rect(x1 + 1.0, y0, 3.0, y1 - y0, 0.0), shade);
                 }
@@ -968,8 +955,7 @@ fn looks(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool, w: f32) {
                         })
                     }) {
                         let color = roof.map_or(0.0, |x| x[1]);
-                        ui.play("tab");
-                        ui.ask(move |h| h.set_roof(i as f64, color));
+                        tap(ui, move |h| h.set_roof(i as f64, color));
                     }
                 }
             });
@@ -983,8 +969,7 @@ fn looks(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool, w: f32) {
                         })
                     }) {
                         let style = roof.map_or(0.0, |x| x[0]);
-                        ui.play("tab");
-                        ui.ask(move |h| h.set_roof(style, i as f64));
+                        tap(ui, move |h| h.set_roof(style, i as f64));
                     }
                 }
             });
@@ -1009,8 +994,7 @@ fn looks(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool, w: f32) {
                             b.icon(icon, 40.0, TEXT_MUTED);
                         }
                     }) {
-                        ui.play("tab");
-                        ui.ask(move |h| h.pick_stair(i as f64));
+                        tap(ui, move |h| h.pick_stair(i as f64));
                     }
                 }
             });
@@ -1022,8 +1006,7 @@ fn looks(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool, w: f32) {
                 if look_tile(b, v, label, label, None, mode == m, w, price, |b| {
                     b.icon(icon, 40.0, TEXT_MUTED)
                 }) {
-                    ui.play("tab");
-                    ui.ask(move |h| h.set_porch_mode(m, None));
+                    tap(ui, move |h| h.set_porch_mode(m, None));
                 }
             }
         }),
@@ -1092,7 +1075,7 @@ fn fence_art(kind: FenceKind, height: f32, col: Color, gate: bool) -> Art {
                 .collect();
             art.fill(rect(1.0, top + 1.0, 28.0, 33.0 - top, 4.0), col)
                 .fill(balls, col)
-                .fill(dots, ca(0, 0.14));
+                .fill(dots, rgb(0, 0.14));
         }
         FenceKind::Stone => {
             art.fill(rect(0.0, top, 30.0, 34.0 - top, 1.0), col).line(
@@ -1103,7 +1086,7 @@ fn fence_art(kind: FenceKind, height: f32, col: Color, gate: bool) -> Art {
                     top + 5.0,
                     29.0 - top
                 ),
-                ca(0, 0.18),
+                rgb(0, 0.18),
                 0.8,
             );
         }
@@ -1126,15 +1109,7 @@ fn settings(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool) {
     match tool {
         BuildTool::Wall | BuildTool::Room | BuildTool::Paint => {
             if !content.wall_coverings.is_empty() {
-                let price = (look.cover != 0.0)
-                    .then(|| {
-                        content
-                            .wall_coverings
-                            .get(look.cover as usize - 1)
-                            .and_then(|c| c.price)
-                    })
-                    .flatten()
-                    .unwrap_or(0.0);
+                let price = words::cover_price(content, look.cover);
                 let mut small = if price != 0.0 {
                     format!(" {} a face", cash(v, price))
                 } else {
@@ -1154,15 +1129,7 @@ fn settings(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool) {
             }
         }
         BuildTool::Floor if !content.floor_coverings.is_empty() => {
-            let price = (look.floor != 0.0)
-                .then(|| {
-                    content
-                        .floor_coverings
-                        .get(look.floor as usize - 1)
-                        .and_then(|c| c.price)
-                })
-                .flatten()
-                .unwrap_or(0.0);
+            let price = words::floor_price(content, look.floor);
             let paving = paving_in_hand(content, look.floor);
             let mut small = if price != 0.0 {
                 format!(" {} a tile", cash(v, price))
@@ -1252,8 +1219,7 @@ fn garage(b: &mut Build, ui: &mut BuildUi, v: &View) {
                 "Take down the garage".into()
             };
             if b.button(Button::new(&words)).clicked {
-                ui.play("tab");
-                ui.ask(|h| h.sell_garage());
+                tap(ui, |h| h.sell_garage());
             }
             chosen(b, "", "One garage per home");
         } else {
@@ -1271,8 +1237,7 @@ fn garage(b: &mut Build, ui: &mut BuildUi, v: &View) {
             )
             .clicked
             {
-                ui.play("tab");
-                ui.ask(|h| h.build_garage_at_drive());
+                tap(ui, |h| h.build_garage_at_drive());
             }
             chosen(
                 b,
@@ -1381,8 +1346,7 @@ fn porch_size(b: &mut Build, ui: &mut BuildUi, v: &View) {
             if by != 0.0 {
                 let mut next = size;
                 next[i] = (size[i] + by).clamp(1.0, most(mode)[i]);
-                ui.play("tab");
-                ui.ask(move |h| h.set_porch_mode(mode, Some(next)));
+                tap(ui, move |h| h.set_porch_mode(mode, Some(next)));
             }
         }
     });
@@ -1467,9 +1431,8 @@ fn blueprints(b: &mut Build, ui: &mut BuildUi, v: &View) {
                 )
                 .clicked
                 {
-                    ui.play("tab");
                     let id = bp.id.clone();
-                    ui.ask(move |h| h.build_blueprint(&id));
+                    tap(ui, move |h| h.build_blueprint(&id));
                 }
                 let delete = format!("Delete {}", bp.name);
                 if let Some(trash) = b.ui.drawings.named("icon.ui.trash")
@@ -1492,6 +1455,5 @@ fn save_blueprint(ui: &mut BuildUi, fallback: &str) {
         trimmed.to_string()
     };
     ui.blueprint_name.clear();
-    ui.play("tab");
-    ui.ask(move |h| h.save_blueprint(&name));
+    tap(ui, move |h| h.save_blueprint(&name));
 }

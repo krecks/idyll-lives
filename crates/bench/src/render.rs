@@ -15,7 +15,7 @@
 //!   --mirror-scene                              web/public/bench/mirror.json.gz: the village with a standing mirror
 //!   --jobs <file.json>                          a JSON list of command lines, one server and browser per kind
 
-use crate::browser::{self, Args, Chrome, Res, Server, eval, median, sleep, wait};
+use crate::browser::{self, Args, Chrome, Res, Server, eval, hz, median, sleep, wait};
 use chromiumoxide::page::Page;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -769,11 +769,6 @@ fn line(r: &Value) -> String {
         num(&r["fps"]),
         hz(num(&r["interval"]["p50"]))
     )
-}
-
-/// A time in ms as the rate it allows (a second over it).
-fn hz(ms: f64) -> f64 {
-    1000.0 / ms
 }
 
 fn f(x: Option<f64>, d: usize) -> String {

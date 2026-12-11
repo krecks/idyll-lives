@@ -887,34 +887,27 @@ fn flush(port: &MessagePort, core: &mut Core) {
     }
 }
 
+#[cfg(feature = "bench")]
 thread_local! {
-    /// The sim's messages' JSON read since `take_decode`: ms, the worst one's ms, bytes, and since when.
-    static DECODE: Cell<[f64; 4]> = const { Cell::new([0.0; 4]) };
+    /// The worst of the sim's messages' JSON reads since `take_decode`, ms.
+    static DECODE: Cell<f64> = const { Cell::new(0.0) };
 }
 
-/// The JSON of the sim's messages read since the last call, a second's worth: ms, the worst message's ms and bytes
-/// (what a binary wire would save on this side; `__threads`).
-pub fn take_decode() -> [f64; 3] {
-    let at = worker::now();
-    let [ms, most, bytes, since] = DECODE.with(|d| d.replace([0.0, 0.0, 0.0, at]));
-    let per = if since > 0.0 && at > since {
-        1000.0 / (at - since)
-    } else {
-        0.0
-    };
-    [ms * per, most, bytes * per]
+/// The slowest of the sim's messages' JSON reads since the last call, ms (what a binary wire would save on this
+/// side; `__threads`).
+#[cfg(feature = "bench")]
+pub fn take_decode() -> f64 {
+    DECODE.with(Cell::take)
 }
 
 /// A message's JSON and parts read: the parts in the client's memory, the shared snapshot's reader made.
 fn read_message(data: &JsValue) -> Option<(FromWorker, Parts, Option<js_sys::SharedArrayBuffer>)> {
     let (json, parts) = sab::open(data)?;
+    #[cfg(feature = "bench")]
     let at = worker::now();
     let read = serde_json::from_slice(&json);
-    let ms = worker::now() - at;
-    DECODE.with(|d| {
-        let [sum, most, bytes, since] = d.get();
-        d.set([sum + ms, most.max(ms), bytes + json.len() as f64, since]);
-    });
+    #[cfg(feature = "bench")]
+    DECODE.with(|d| d.set(d.get().max(worker::now() - at)));
     let message: FromWorker = match read {
         Ok(m) => m,
         Err(e) => {

@@ -246,14 +246,8 @@ impl Traffic {
             .any(|a| a.key == key && a.seen + 1 >= self.tick)
     }
 
-    /// Whether `key` asked for its claim this tick or the last (the car census's).
-    #[cfg(feature = "profile")]
-    pub(crate) fn asking(&self, key: u64) -> bool {
-        self.asks
-            .iter()
-            .any(|a| a.key == key && a.seen + 1 >= self.tick)
-    }
-
+    /// Whom `key` waits for its claim for (`Ask::by`): those holding claims in its way, or on the
+    /// road in it.
     pub fn waits_for(&self, key: u64) -> &[u64] {
         self.asks
             .iter()

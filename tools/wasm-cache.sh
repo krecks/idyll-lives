@@ -6,7 +6,7 @@
 #   tools/wasm-cache.sh key <pkg> the key it is kept under
 #
 # The packages build in LL_RS_PROFILE (release, the default, optimised by the native wasm-opt on PATH: `brew install
-# binaryen`, CI's tools/ci-binaryen.sh; or client-dev, as built), the client with LL_RS_FEATURES (`bench`, `dev`).
+# binaryen`, CI's tools/ci-binaryen.sh; or client-dev, as built), the client with LL_RS_FEATURES (`bench`, `dev`), the simworker with its `bench`.
 # The audio engine has no wasm-bindgen: its package is the bare module. The service worker's (sw) has wasm-bindgen's
 # classic no-modules glue: `cargo site` inlines both in the classic script `isolation-sw.js` (A-08).
 #
@@ -32,7 +32,9 @@ case "$pkg" in
   sw) crate=client-sw inputs="crates/client/sw" ;;
   audio) crate=audio-engine bindgen=0 inputs="crates/client/audio-engine crates/sound" ;;
   ml) crate=client-ml inputs=$client_inputs ;;
-  simworker) crate=sim-worker inputs="crates/sim-worker crates/sim-core/src crates/sim-core/Cargo.toml crates/client/base crates/client/web" ;;
+  simworker) crate=sim-worker inputs="crates/sim-worker crates/sim-core/src crates/sim-core/Cargo.toml crates/client/base crates/client/web"
+    # (A bench client's simulation times its wire too.)
+    if [[ ${LL_RS_FEATURES:-} == *bench* ]]; then features=bench; fi ;;
   *) echo "tools/wasm-cache.sh: no package $pkg (client, shell, sw, audio, ml or simworker)" >&2; exit 2 ;;
 esac
 out=web/.rs/pkg/$pkg

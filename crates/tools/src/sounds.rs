@@ -26,7 +26,7 @@ use client_media::outside_rules::{car_sound, leaves_level, nearness};
 use serde_json::{Value, json};
 
 use crate::ordered::Node;
-use crate::worldsample::fixed;
+use crate::worldsample::{fixed, ms_since, per_s};
 
 pub const USAGE: &str = "usage: cargo sounds [--out <folder>] [--against <folder>] | cargo sounds-time [--runs n] [--json file] [--compare file] [--min-music makes/s]";
 const RATE: f64 = 48_000.0;
@@ -760,7 +760,7 @@ fn time(args: &[String]) -> Result<i32, String> {
             v.parse::<f64>()
                 .ok()
                 .filter(|m| *m > 0.0)
-                .ok_or(format!("--max-music {v}: not a rate in makes/s"))
+                .ok_or(format!("--min-music {v}: not a rate in makes/s"))
         })
         .transpose()?;
     const FAMILIES: [&str; 8] = [
@@ -829,7 +829,7 @@ fn time(args: &[String]) -> Result<i32, String> {
         for _ in 0..runs {
             let t0 = Instant::now();
             make();
-            best = best.max(1.0 / t0.elapsed().as_secs_f64().max(1e-9));
+            best = best.max(per_s(ms_since(t0)));
         }
         timing.sounds.push((name.clone(), family, best));
     }
@@ -856,7 +856,13 @@ fn time(args: &[String]) -> Result<i32, String> {
         .and_then(|b| b["sounds"].as_array())
         .map(|a| {
             a.iter()
-                .filter_map(|s| Some((s["name"].as_str()?.to_string(), s["per_s"].as_f64()?)))
+                .filter_map(|s| {
+                    // older baselines kept the time in ms
+                    let rate = s["per_s"]
+                        .as_f64()
+                        .or_else(|| s["ms"].as_f64().map(per_s))?;
+                    Some((s["name"].as_str()?.to_string(), rate))
+                })
                 .collect()
         })
         .unwrap_or_default();

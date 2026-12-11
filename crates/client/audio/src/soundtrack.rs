@@ -13,6 +13,7 @@ use crate::made::{Maker, Want};
 use crate::wire;
 use client_base::settings::Settings;
 use client_media::audio_catalog::SOUNDTRACK_LEVEL as LEVEL;
+use sound::music::{PIECES, Style};
 
 /// Seconds to crossfade between moods or fade out into Live mode.
 const FADE: f64 = 1.2;
@@ -24,15 +25,6 @@ const LAUNCH_AHEAD: f64 = 0.025;
 const TAB_DWELL: f64 = 1.5;
 /// Minimum seconds a track must play before leaving its mood advances the rotation to the next piece.
 const ROTATE_AFTER: f64 = 15.0;
-
-const MENU_TRACKS: [&str; 3] = ["musicMenu1", "musicMenu2", "musicMenu3"];
-const NEIGHBOURHOOD_TRACKS: [&str; 3] = [
-    "musicNeighbourhood1",
-    "musicNeighbourhood2",
-    "musicNeighbourhood3",
-];
-const BUY_TRACKS: [&str; 3] = ["musicBuy1", "musicBuy2", "musicBuy3"];
-const BUILD_TRACKS: [&str; 3] = ["musicBuild1", "musicBuild2", "musicBuild3"];
 
 /// Which non-diegetic music mood the game is currently in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -56,14 +48,30 @@ impl Mood {
         }
     }
 
-    fn tracks(self) -> Option<&'static [&'static str]> {
+    /// The pieces' style this mood plays.
+    fn style(self) -> Option<Style> {
         match self {
             Mood::Silent => None,
-            Mood::Menu => Some(&MENU_TRACKS),
-            Mood::Neighbourhood => Some(&NEIGHBOURHOOD_TRACKS),
-            Mood::Buy => Some(&BUY_TRACKS),
-            Mood::Build => Some(&BUILD_TRACKS),
+            Mood::Menu => Some(Style::Menu),
+            Mood::Neighbourhood => Some(Style::Neighbourhood),
+            Mood::Buy => Some(Style::Buy),
+            Mood::Build => Some(Style::Build),
         }
+    }
+
+    /// This mood's pieces (those of its style in `PIECES`), in their order: none for `Silent`.
+    fn tracks(self) -> impl Iterator<Item = &'static str> {
+        let style = self.style();
+        PIECES
+            .iter()
+            .filter(move |p| Some(p.1) == style)
+            .map(|p| p.0)
+    }
+
+    /// The `i`th piece of a mood with pieces, round and round.
+    fn track(self, i: usize) -> &'static str {
+        let n = self.tracks().count();
+        self.tracks().nth(i % n).expect("a mood with pieces")
     }
 
     fn is_build_tab(self) -> bool {
@@ -96,6 +104,10 @@ pub struct Soundtrack {
     /// Sections done with, and the audio time its fade or its last sample is over.
     retiring: Vec<(Playing, f64)>,
     heard: bool,
+    /// The section last asked for (piece, section): its `Want` kept, as it is asked for each frame until made.
+    asking: Option<(&'static str, usize, Want)>,
+    /// When diegetic music last ducked the soundtrack to 0 (audio time), while it does.
+    ducked_at: Option<f64>,
 }
 
 impl Soundtrack {
@@ -110,18 +122,15 @@ impl Soundtrack {
         self.heard
     }
 
-    /// The first section of the piece each Build tab (Furnish, Construct) plays next, with music on: made while the
-    /// game loads (`Hub::warm`), so Build mode's music starts at once.
+    /// The first section of the piece each Build tab (Furnish, Construct) plays next, with music on: asked for once
+    /// the game's first sounds are in (`Hub::warm`, not waited for), so Build mode's music starts at once.
     pub fn ahead(&self, settings: &Settings) -> Vec<Want> {
         if !Self::audible(settings) {
             return Vec::new();
         }
         [Mood::Buy, Mood::Build]
             .into_iter()
-            .filter_map(|m| {
-                let (slot, tracks) = (m.slot()?, m.tracks()?);
-                Some(Want::music_part(tracks[self.index[slot] % tracks.len()], 0))
-            })
+            .filter_map(|m| Some(Want::music_part(m.track(self.index[m.slot()?]), 0)))
             .collect()
     }
 
@@ -160,7 +169,15 @@ impl Soundtrack {
         starts_frame: u64,
         level: f64,
     ) -> Option<Playing> {
-        let s = mixer.sound(&Want::music_part(piece, section))?;
+        let want = match &mut self.asking {
+            Some((p, n, w)) if *p == piece && *n == section => w,
+            asking => {
+                &asking
+                    .insert((piece, section, Want::music_part(piece, section)))
+                    .2
+            }
+        };
+        let s = mixer.sound(want)?;
         self.ensure_voice(mixer, s.id);
         let ahead = starts_frame.saturating_sub(mixer.frames()) as f64 / mixer.rate().max(1.0);
         let voice = mixer.play(&POOL, s, wire::MUSIC, wire::DIRECT, false, ahead, 0.0, 1.0)?;
@@ -204,6 +221,12 @@ impl Soundtrack {
             Mood::Silent
         };
         let target = if diegetic_music { 0.0 } else { LEVEL };
+        // Faded out under diegetic music: no next section made or queued (the playing one runs out), and none
+        // started, until it stops; then the piece starts again.
+        if !diegetic_music {
+            self.ducked_at = None;
+        }
+        let silent = diegetic_music && t - *self.ducked_at.get_or_insert(t) >= FADE;
 
         // Debounce rapid Furnish ↔ Construct tab flips so quick checks don't restart the soundtrack.
         let active_mood = if wanted != self.last_mood
@@ -229,13 +252,13 @@ impl Soundtrack {
 
         if active_mood != self.last_mood {
             if let Some(prev_slot) = self.last_mood.slot()
-                && let Some(prev_tracks) = self.last_mood.tracks()
                 && let Some(cur) = self.current
                 && (cur.section > 0 || t - self.track_started >= ROTATE_AFTER)
                 // (The next piece queued already moved the rotation on to it: it is not skipped unheard.)
                 && !self.queued.is_some_and(|q| q.section == 0)
             {
-                self.index[prev_slot] = (self.index[prev_slot] + 1) % prev_tracks.len();
+                self.index[prev_slot] =
+                    (self.index[prev_slot] + 1) % self.last_mood.tracks().count();
             }
             self.last_mood = active_mood;
         }
@@ -252,7 +275,7 @@ impl Soundtrack {
             self.retiring.push((cur, t + FADE * 3.0));
         }
 
-        let (Some(slot), Some(tracks)) = (active_mood.slot(), active_mood.tracks()) else {
+        let Some(slot) = active_mood.slot() else {
             return;
         };
 
@@ -270,12 +293,12 @@ impl Soundtrack {
         // Prefetch and sample-accurately schedule the next 8-bar section (or the next track in the rotation).
         if let Some(cur) = self.current {
             let ahead = cur.ends_frame.saturating_sub(now_frame) as f64 / rate;
-            if self.queued.is_none() && ahead <= PREFETCH {
+            if self.queued.is_none() && ahead <= PREFETCH && !silent {
                 let (next_piece, next_section, rotated_idx) = if cur.section + 1 < cur.sections {
                     (cur.piece, cur.section + 1, None)
                 } else {
-                    let next_idx = (self.index[slot] + 1) % tracks.len();
-                    (tracks[next_idx], 0, Some(next_idx))
+                    let next_idx = (self.index[slot] + 1) % active_mood.tracks().count();
+                    (active_mood.track(next_idx), 0, Some(next_idx))
                 };
                 // Match the current level immediately so there is zero volume dip at the section seam.
                 let starts_frame = cur.ends_frame.max(now_frame);
@@ -301,8 +324,8 @@ impl Soundtrack {
         }
 
         // Launch section 0 when starting a mood (or recovering after a stalled worker).
-        if self.current.is_none() {
-            let piece = tracks[self.index[slot] % tracks.len()];
+        if self.current.is_none() && !diegetic_music {
+            let piece = active_mood.track(self.index[slot]);
             let starts_frame = now_frame + (LAUNCH_AHEAD * rate) as u64;
             if let Some(p) = self.start(mixer, active_mood, piece, 0, starts_frame, 0.0) {
                 self.track_started = t;
@@ -510,5 +533,24 @@ mod tests {
             .find(|r| r[1] == wire::LEVEL)
             .expect("level set");
         assert_eq!(f32::from_bits(last_level[2]), 0.0);
+    }
+
+    #[test]
+    fn ducked_to_zero_it_makes_no_more_sections_and_starts_again_after() {
+        let (mut m, mut st) = stage();
+        let s = DEFAULT_SETTINGS;
+        pump_for(&mut m, &mut st, &s, Mood::Build, false, 40);
+        assert_eq!(st.section(), Some(0));
+        // Ducked for ~45 s (past section 0's end, and section 1's): only the playing section's made, then none.
+        for _ in 0..45 {
+            st.update(&mut m, true, &s, Mood::Build, true);
+            run(&mut m, 375);
+        }
+        assert!(st.queued.is_none() && st.playing().is_none());
+        assert!(!m.wanted(&Want::music_part("musicBuild1", 2)));
+        // Diegetic music over: the piece starts again.
+        pump_for(&mut m, &mut st, &s, Mood::Build, false, 40);
+        assert_eq!((st.playing(), st.section()), (Some("musicBuild1"), Some(0)));
+        assert!(st.heard());
     }
 }

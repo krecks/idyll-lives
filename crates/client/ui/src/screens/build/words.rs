@@ -377,6 +377,24 @@ pub fn floor_label(content: &Content, floor: f64) -> String {
         .map_or(String::new(), |c| c.label.clone())
 }
 
+/// What the wall covering `cover` costs a face (0: the house default, free).
+pub fn cover_price(content: &Content, cover: f64) -> f64 {
+    (cover != 0.0)
+        .then(|| content.wall_coverings.get(cover as usize - 1))
+        .flatten()
+        .and_then(|c| c.price)
+        .unwrap_or(0.0)
+}
+
+/// What the floor covering `floor` costs a tile (0: the room default, free).
+pub fn floor_price(content: &Content, floor: f64) -> f64 {
+    (floor != 0.0)
+        .then(|| content.floor_coverings.get(floor as usize - 1))
+        .flatten()
+        .and_then(|c| c.price)
+        .unwrap_or(0.0)
+}
+
 /// What tool `tool` costs with the look in hand (`BuildTools`' `price`): per metre for walls, per face for paint,
 /// per tile for floors; "" before the simulation's prices came.
 pub fn tool_price(g: &Game, content: &Content, tool: BuildTool) -> String {
@@ -407,16 +425,8 @@ pub fn tool_price(g: &Game, content: &Content, tool: BuildTool) -> String {
     };
     let p = match tool {
         BuildTool::Wall | BuildTool::Room => prices.wall,
-        BuildTool::Paint if look.cover != 0.0 => content
-            .wall_coverings
-            .get(look.cover as usize - 1)
-            .and_then(|c| c.price)
-            .unwrap_or(0.0),
-        BuildTool::Floor if look.floor != 0.0 => content
-            .floor_coverings
-            .get(look.floor as usize - 1)
-            .and_then(|c| c.price)
-            .unwrap_or(0.0),
+        BuildTool::Paint => cover_price(content, look.cover),
+        BuildTool::Floor => floor_price(content, look.floor),
         BuildTool::Fence => fence(),
         BuildTool::Gate => fence() + prices.gate.unwrap_or(0.0),
         BuildTool::Door => content

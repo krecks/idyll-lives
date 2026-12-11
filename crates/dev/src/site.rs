@@ -13,6 +13,7 @@
 //!
 //! `loader` is `cargo client-loader`: it writes `web/.rs/`, which `cargo serve` serves at `/`.
 
+use crate::download::hex;
 use regex::Regex;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -196,7 +197,7 @@ pub fn main_with(args: &[String]) -> i32 {
 ///
 /// - Builds the shell's, the client's, the sim worker's, the ML's, the audio engine's and the service worker's wasm
 ///   packages through `tools/wasm-cache.sh` (release; `dev` in the `client-dev` profile without wasm-opt, the client
-///   with its `dev` feature; `bench` the client with its `bench` and `dev` features), unless `no_build`.
+///   with its `dev` feature; `bench` the client with its `bench` and `dev` features and the sim worker with its `bench`), unless `no_build`.
 /// - Copies each module and its wasm-bindgen glue under its content hash, so the isolation service worker keeps
 ///   them across builds (its `HASHED` rule: names directly under `assets/`).
 /// - Writes the generated JavaScript, the only JavaScript the client has: one entry script a worker kind (import
@@ -725,10 +726,6 @@ pub fn minify(json: &str) -> Result<String, String> {
 
 fn json_str(s: &str) -> String {
     serde_json::to_string(s).expect("a string")
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn text(path: &Path) -> Result<String, String> {

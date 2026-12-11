@@ -9,10 +9,15 @@ use std::sync::OnceLock;
 
 /// A file under `web/public`, as text: `public_file("content/housegen.json")`.
 pub fn public_file(path: &str) -> String {
+    String::from_utf8(public_bytes(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+/// A file under `web/public`, as bytes: `public_bytes("bench/village.json.gz")`.
+pub fn public_bytes(path: &str) -> Vec<u8> {
     let file = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../../web/public")
         .join(path);
-    std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+    std::fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
 }
 
 /// A world from the fields a test gives, the rest empty (version 0, nothing on it, no meshes).

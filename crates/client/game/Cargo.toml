@@ -37,5 +37,7 @@ sim-worker = { path = "../../sim-worker" }
 unused_dependencies = "allow"
 
 [features]
+# The bench builds' timing of the sim's messages read (`__threads`).
+bench = []
 # The slow cases (a whole city made): `cargo test -p client-game --features slow-tests`.
 slow-tests = []

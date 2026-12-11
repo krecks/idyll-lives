@@ -127,8 +127,8 @@ pub struct SimThreadStats {
     /// Size of the simulation's wasm memory, bytes.
     pub memory_bytes: f64,
     /// Of `step_ms`: the ticks', and what went to the client after them (snapshot, world, items, ui) with its
-    /// worst; the lot meshes built for the world, mean a step and worst; the JSON said, bytes a second. Absent
-    /// while fixed-step playback holds the clock.
+    /// worst; the lot meshes built for the world, mean a step and worst; the JSON said, bytes a second. Timed by
+    /// the bench builds only (`sim-worker/bench`), 0 while fixed-step playback holds the clock.
     #[serde(default)]
     pub tick_ms: f64,
     #[serde(default)]

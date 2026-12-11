@@ -5,7 +5,7 @@
 //!   --state family-check  --speed 3 (0 paused … 4 super speed)  --secs 60  --warmup 5  --preset medium
 //!   --hud 1  --headless  --port 5222 | --url <u>  --out <dir> (default bench-results/profile-<time>/)
 
-use crate::browser::{self, Args, Res, eval, sleep, write};
+use crate::browser::{self, Args, Res, eval, hz, sleep, write};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -143,9 +143,9 @@ pub async fn main(args: Args) -> Res<()> {
         ),
         String::new(),
         format!(
-            "Long tasks (main thread): {}, the longest as {:.0} tasks/s",
+            "Long tasks (main thread): {}, the longest {:.0} ms",
             tasks.len(),
-            hz(task_ms.iter().copied().fold(0.0, f64::max))
+            task_ms.iter().copied().fold(0.0, f64::max)
         ),
         String::new(),
         sim_line(sims.as_array().map_or(&[][..], Vec::as_slice)),
@@ -213,11 +213,6 @@ pub async fn main(args: Args) -> Res<()> {
     }
     chrome.close().await;
     Ok(())
-}
-
-/// A time in ms as the rate it allows (a second over it).
-fn hz(ms: f64) -> f64 {
-    1000.0 / ms
 }
 
 /// The sim worker's seconds summed up: its steps against the target, a step's ticks and what went to the client after

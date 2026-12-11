@@ -72,7 +72,25 @@ mod enabled {
     thread_local! {
         static LAST: RefCell<Vec<(&'static str, Duration, u64, u64)>> = const { RefCell::new(Vec::new()) };
         static MAXES: RefCell<Vec<(&'static str, Duration, u64)>> = const { RefCell::new(Vec::new()) };
-        static TICKS: RefCell<Vec<TickRec>> = const { RefCell::new(Vec::new()) };
+        static TICKS: RefCell<std::collections::VecDeque<TickRec>> = const { RefCell::new(std::collections::VecDeque::new()) };
+    }
+
+    /// The most tick records kept (`TICKS`), the oldest dropped past it: three game days of
+    /// every tick with `TICK_ALL`.
+    const TICKS_KEPT: usize = 3 * crate::clock::TICKS_PER_DAY as usize;
+
+    /// The wall time (ms) over which a tick is kept (`tick_end`): `TICK_MS` (default 2), none
+    /// with `TICK_ALL`. Read once.
+    fn keep_over_ms() -> Option<f64> {
+        static KEEP: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
+        *KEEP.get_or_init(|| {
+            std::env::var("TICK_ALL").is_err().then(|| {
+                std::env::var("TICK_MS")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(2.0)
+            })
+        })
     }
 
     /// One tick's own phases (time, calls), the longest single call of the parts noted with
@@ -106,11 +124,7 @@ mod enabled {
         let now: Vec<_> = PHASES.with(|p| p.borrow().clone());
         let last = LAST.with(|l| std::mem::replace(&mut *l.borrow_mut(), now.clone()));
         let maxes = MAXES.with(|m| std::mem::take(&mut *m.borrow_mut()));
-        let threshold: f64 = std::env::var("TICK_MS")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(2.0);
-        if wall.as_secs_f64() * 1000.0 < threshold && std::env::var("TICK_ALL").is_err() {
+        if keep_over_ms().is_some_and(|ms| wall.as_secs_f64() * 1000.0 < ms) {
             return;
         }
         let phases = now
@@ -125,7 +139,11 @@ mod enabled {
             .filter(|e| e.2 > 0)
             .collect();
         TICKS.with(|t| {
-            t.borrow_mut().push(TickRec {
+            let mut t = t.borrow_mut();
+            if t.len() == TICKS_KEPT {
+                t.pop_front();
+            }
+            t.push_back(TickRec {
                 tick,
                 wall,
                 phases,
@@ -136,7 +154,7 @@ mod enabled {
     }
 
     pub fn take_ticks() -> Vec<TickRec> {
-        TICKS.with(|t| std::mem::take(&mut *t.borrow_mut()))
+        TICKS.with(|t| std::mem::take(&mut *t.borrow_mut()).into())
     }
 
     /// Forgets every phase so far (start a fresh measurement).

@@ -69,6 +69,10 @@ impl ShellUi {
         // New game's steps: what they asked done (Move in starts the game), the town worker's answers taken in.
         if self.shell.screen != Screen::Menu {
             self.setup = None;
+            // (`soundtrack_mood` reads this before the frame: back on the menu after a game, the menu's music.)
+            if self.shell.screen == Screen::Game {
+                self.menu_mood = client_audio::soundtrack::Mood::Menu;
+            }
         } else {
             self.menu_mood = if self.setup.is_some() {
                 client_audio::soundtrack::Mood::Neighbourhood

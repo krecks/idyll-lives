@@ -40,52 +40,6 @@ pub(super) fn hz(midi: i64) -> f64 {
     440.0 * exp2((midi - 69) as f64 / 12.0)
 }
 
-/// Unit-circle phasor returning `(cos, sin)` each sample without per-sample trig calls, enabling alias-free
-/// Chebyshev harmonic synthesis for expressive wind/string voices.
-struct Phasor {
-    re: f64,
-    im: f64,
-    c: f64,
-    s: f64,
-    count: u32,
-}
-
-impl Phasor {
-    fn new(hz: f64, rate: f64, phase: f64) -> Self {
-        let mut p = Self {
-            re: cos(phase),
-            im: sin(phase),
-            c: 1.0,
-            s: 0.0,
-            count: 0,
-        };
-        p.set(hz, rate);
-        p
-    }
-
-    fn set(&mut self, hz: f64, rate: f64) {
-        let w = (2.0 * PI * hz) / rate;
-        self.c = cos(w);
-        self.s = sin(w);
-    }
-
-    #[inline]
-    fn next_cs(&mut self) -> (f64, f64) {
-        let out = (self.re, self.im);
-        let re = self.re * self.c - self.im * self.s;
-        self.im = self.re * self.s + self.im * self.c;
-        self.re = re;
-        self.count += 1;
-        if self.count == 1024 {
-            self.count = 0;
-            let g = 1.5 - 0.5 * (self.re * self.re + self.im * self.im);
-            self.re *= g;
-            self.im *= g;
-        }
-        out
-    }
-}
-
 /// White noise as it is at 48 kHz: at a higher rate, nothing much over 22 kHz (`top`, made by `white_top`).
 fn white(r: &mut Rng, top: &mut Option<Biquad>) -> f64 {
     let w = r.next() * 2.0 - 1.0;
@@ -104,21 +58,8 @@ fn white_top(rate: f64) -> Option<Biquad> {
 #[inline]
 fn gate_env(j: usize, len: usize, attack_s: f64, release_s: f64, rate: f64) -> f64 {
     let att_n = max(1.0, attack_s * rate);
-    let att = if (j as f64) < att_n {
-        let u = j as f64 / att_n;
-        u * u * (3.0 - 2.0 * u)
-    } else {
-        1.0
-    };
-    let rem = (len - j) as f64;
     let rel_n = max(1.0, release_s * rate);
-    let rel = if rem < rel_n {
-        let u = rem / rel_n;
-        u * u * (3.0 - 2.0 * u)
-    } else {
-        1.0
-    };
-    att * rel
+    ramp(0.0, att_n, j as f64) * ramp(0.0, rel_n, (len - j) as f64)
 }
 
 /// A note's sound, as its voice plays it at `rate` (`f` Hz, held `held` s, at `level`), its noise drawn from `r`.
@@ -410,7 +351,7 @@ fn voice(v: Voice, f: f64, held: f64, level: f64, rate: f64, r: &mut Rng) -> Vec
             let secs = held + 0.20;
             let mut d = sized(secs);
             let n = d.len();
-            let mut ph = Phasor::new(f, rate, 0.0);
+            let mut ph = Osc::new(f, rate, 0.0);
             let mut vib_osc = Osc::new(5.1, rate, 0.0);
             let mut chest =
                 Biquad::with(rate, Filter::Bandpass, (1.15 * f).clamp(360.0, 640.0), 0.8);
@@ -480,7 +421,7 @@ fn voice(v: Voice, f: f64, held: f64, level: f64, rate: f64, r: &mut Rng) -> Vec
             let secs = held + 0.16;
             let mut d = sized(secs);
             let n = d.len();
-            let mut ph = Phasor::new(f, rate, 0.0);
+            let mut ph = Osc::new(f, rate, 0.0);
             let mut vib_osc = Osc::new(5.1, rate, 0.7);
             let mut chiff_bp =
                 Biquad::with(rate, Filter::Bandpass, (2.4 * f).clamp(1600.0, 3600.0), 1.4);
@@ -564,9 +505,9 @@ fn voice(v: Voice, f: f64, held: f64, level: f64, rate: f64, r: &mut Rng) -> Vec
             let secs = held + 0.75;
             let mut d = sized(secs);
             let n = d.len();
-            let mut p1 = Phasor::new(f * 0.9972, rate, 0.1);
-            let mut p2 = Phasor::new(f, rate, 1.9);
-            let mut p3 = Phasor::new(f * 1.0029, rate, 3.7);
+            let mut p1 = Osc::new(f * 0.9972, rate, 0.1);
+            let mut p2 = Osc::new(f, rate, 1.9);
+            let mut p3 = Osc::new(f * 1.0029, rate, 3.7);
             let mut lp = Biquad::with(rate, Filter::Lowpass, (2.6 * f).clamp(620.0, 1750.0), 0.7);
             let mut body = Biquad::with(rate, Filter::Bandpass, 380.0, 0.8);
             let allow_h3 = 3.0 * f < 0.41 * rate;
@@ -1141,19 +1082,11 @@ pub(super) fn master_jazz(
     let shape = |v: f32| -> f32 {
         let x = v as f64 * gain;
         // Gentle console warmth + smooth soft ceiling above 0.72 so peaks stay cleanly under 1.0.
-        let a = x.abs();
-        let y = if a <= 0.72 {
-            x
-        } else {
-            x.signum() * (0.72 + 0.25 * tanh((a - 0.72) / 0.25))
-        };
-        y as f32
+        soft_knee(x, 0.72, 0.25) as f32
     };
     for ch in [&mut left, &mut right] {
-        ch.drain(..trim_from);
-        for v in ch.iter_mut() {
-            *v = shape(*v);
-        }
+        // (Written into a new buffer past the preroll, not shifted down in place.)
+        *ch = ch[trim_from..].iter().map(|&v| shape(v)).collect();
     }
     Stereo { left, right }
 }

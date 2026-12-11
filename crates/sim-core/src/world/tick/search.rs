@@ -22,24 +22,15 @@ pub const SETTLE_TICKS: u64 = crate::TICKS_PER_MINUTE;
 /// a choice a tick. The player's household never waits.
 pub const PICK_BUDGET: u32 = 4;
 
-thread_local! {
-    static PICKS_LEFT: std::cell::Cell<u32> = const { std::cell::Cell::new(PICK_BUDGET) };
-}
-
-/// A new tick: its choices (`PICK_BUDGET`) are all left.
-pub(crate) fn begin_picks() {
-    PICKS_LEFT.set(PICK_BUDGET);
-}
-
-/// Whether a resident may choose now, counting the choice against the tick's (`PICK_BUDGET`);
-/// `own`: the player's household, who always may.
-pub(crate) fn take_pick(own: bool) -> bool {
-    let left = PICKS_LEFT.get();
+/// Whether a resident may choose now, counting the choice against the tick's choices `left`
+/// (`World::picks_left`, `PICK_BUDGET`); `own`: the player's household, who always may.
+pub(crate) fn take_pick(left: &mut u32, own: bool) -> bool {
     if own {
         return true;
     }
-    PICKS_LEFT.set(left.saturating_sub(1));
-    left > 0
+    let had = *left;
+    *left = had.saturating_sub(1);
+    had > 0
 }
 
 /// Whether `sim`'s turn may look for a way somewhere: they're choosing or starting something,
@@ -129,12 +120,20 @@ mod tests {
 
     #[test]
     fn a_tick_lets_its_budget_of_choices_through_and_the_players_always() {
-        begin_picks();
-        let others: Vec<bool> = (0..PICK_BUDGET + 2).map(|_| take_pick(false)).collect();
+        let mut left = PICK_BUDGET;
+        let others: Vec<bool> = (0..PICK_BUDGET + 2)
+            .map(|_| take_pick(&mut left, false))
+            .collect();
         assert_eq!(others.iter().filter(|&&p| p).count(), PICK_BUDGET as usize);
         assert!(!others[PICK_BUDGET as usize], "over the budget: next tick");
-        assert!(take_pick(true), "the player's household never waits");
-        begin_picks();
-        assert!(take_pick(false), "a new tick has its budget again");
+        assert!(
+            take_pick(&mut left, true),
+            "the player's household never waits"
+        );
+        left = PICK_BUDGET;
+        assert!(
+            take_pick(&mut left, false),
+            "a new tick has its budget again"
+        );
     }
 }

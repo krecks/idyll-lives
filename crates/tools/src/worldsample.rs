@@ -152,11 +152,11 @@ struct LandRow {
 }
 
 /// A time in ms as the rate it allows (a second over it).
-fn per_s(ms: f64) -> f64 {
+pub fn per_s(ms: f64) -> f64 {
     1000.0 / ms.max(1e-9)
 }
 
-fn ms_since(t: Instant) -> f64 {
+pub fn ms_since(t: Instant) -> f64 {
     t.elapsed().as_secs_f64() * 1000.0
 }
 

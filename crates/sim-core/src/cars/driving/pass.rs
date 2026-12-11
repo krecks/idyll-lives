@@ -480,14 +480,18 @@ pub(crate) fn pass_stands(w: &mut World) {
     // (One come to its stop stands from this tick, `taxi::runs`, after this has run: seen now, a
     // car coming up behind finds its way round a tick's driving further back (1.8 m at a town's
     // speed), and too near to ease out a tick on it waits behind the taxi instead.)
-    let stops = crate::taxi::stops_ahead(w);
+    let stops = if w.taxis.runs.is_empty() {
+        Vec::new()
+    } else {
+        crate::taxi::stops_ahead(w)
+    };
     let stands: Vec<(usize, Rect)> = w
         .cars
         .iter()
         .enumerate()
         .filter(|&(o, k)| {
             k.taxi
-                && (k.standing || k.progress >= stops[o])
+                && (k.standing || k.progress >= stops.get(o).copied().unwrap_or(f32::INFINITY))
                 && k.shift < park_shift(k.wid) - 1e-3
                 && k.sight == Sight::Seen
                 && matches!(k.state, CarState::Leaving | CarState::Arriving)
@@ -508,10 +512,39 @@ pub(crate) fn pass_stands(w: &mut World) {
         })
         .collect();
     // (And those about to turn left across the way on a road with no sidewalk, or waiting to:
-    // passed on their right, `leg_past`.)
-    let waiters: Vec<(usize, Rect, [f32; 2])> = (0..w.cars.len())
-        .filter_map(|o| turning_left(w, o))
-        .collect();
+    // passed on their right, `leg_past`. Looked for only if some car may go round one, or is.)
+    let waiters: Vec<(usize, Rect, [f32; 2])> = if w.cars.iter().any(|k| {
+        matches!(k.state, CarState::Leaving | CarState::Arriving)
+            && k.sight == Sight::Seen
+            && !k.standing
+            && k.pass_by.is_none_or(|p| p.off > 0.0)
+    }) {
+        (0..w.cars.len())
+            .filter_map(|o| turning_left(w, o))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    // (What a way round one must keep clear of, `leg_past`: the cars standing, and, passing on
+    // the right, those on foot.)
+    let standing: Vec<(u64, Rect)> = if stands.is_empty() && waiters.is_empty() {
+        Vec::new()
+    } else {
+        parked(&w.cars).map(|d| (d.first, d.body())).collect()
+    };
+    let walkers: Vec<Rect> = if waiters.is_empty() {
+        Vec::new()
+    } else {
+        w.sims
+            .iter()
+            .filter(|s| s.here() && s.away_until.is_none())
+            .map(|s| Rect {
+                at: s.pos,
+                yaw: 0.0,
+                half: [BODY; 2],
+            })
+            .collect()
+    };
     let now: Vec<(u64, [f32; 2])> = stands.iter().map(|(o, r)| (car_first(*o), r.at)).collect();
     if w.traffic.stand_gen == 0 || now != w.traffic.stands {
         w.traffic.stand_gen += 1;
@@ -571,7 +604,7 @@ pub(crate) fn pass_stands(w: &mut World) {
             lay = stands
                 .iter()
                 .filter(|(o, _)| *o != c)
-                .find_map(|&(o, r)| leg_past(w, c, home, o, &r, None));
+                .find_map(|&(o, r)| leg_past(w, c, home, o, &r, None, &standing, &walkers));
             if let Some(p) = lay {
                 passing.push((car_first(c), car_first(p.taxi as usize)));
             }
@@ -582,7 +615,9 @@ pub(crate) fn pass_stands(w: &mut World) {
             lay = waiters
                 .iter()
                 .filter(|(o, r, _)| *o != c && crate::travel::dist(r.at, at) < PASS_NEAR)
-                .find_map(|&(o, r, end)| leg_past(w, c, home, o, &r, Some(end)));
+                .find_map(|&(o, r, end)| {
+                    leg_past(w, c, home, o, &r, Some(end), &standing, &walkers)
+                });
             if let Some(p) = lay {
                 passing.push((car_first(c), car_first(p.taxi as usize)));
             }
@@ -641,7 +676,9 @@ pub(crate) fn pass_stands(w: &mut World) {
 /// `right`: `o` is turning left there (`turning_left`), where its turn ends: the way out is on its
 /// right, clear of it by `PASS_RIGHT`, through the box, back in over `PASS_EASE_BACK`, beside the
 /// carriageway only where that's clear (`beside_clear`) and clear of those on foot about; none for
-/// one going on where `o`'s turn goes (turning left after it, it waits behind it).
+/// one going on where `o`'s turn goes (turning left after it, it waits behind it). `standing`: the
+/// cars parked (`parked`, by their first id); `walkers`: those on foot about, for `right`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn leg_past(
     w: &World,
     c: usize,
@@ -649,6 +686,8 @@ pub(crate) fn leg_past(
     o: usize,
     taxi: &Rect,
     right: Option<[f32; 2]>,
+    standing: &[(u64, Rect)],
+    walkers: &[Rect],
 ) -> Option<PassBy> {
     let car = &w.cars[c];
     let route = &car.route.as_ref()?.1;
@@ -767,24 +806,7 @@ pub(crate) fn leg_past(
     // carriageway only where that's clear (`beside_clear`), clear of that one and of those on foot
     // about there.)
     let g = &w.travel.graph;
-    let standing: Vec<Rect> = parked(&w.cars)
-        .filter(|d| d.first != car_first(c))
-        .map(|d| d.body())
-        .collect();
-    let walkers: Vec<Rect> = match right {
-        Some(_) => w
-            .sims
-            .iter()
-            .filter(|s| s.here() && s.away_until.is_none())
-            .filter(|s| crate::travel::dist(s.pos, taxi.at) < PASS_NEAR + 10.0)
-            .map(|s| Rect {
-                at: s.pos,
-                yaw: 0.0,
-                half: [BODY; 2],
-            })
-            .collect(),
-        None => Vec::new(),
-    };
+    let me = car_first(c);
     let mut s = from;
     while s <= to {
         let (p, yaw0, _) = route.at(s);
@@ -819,15 +841,20 @@ pub(crate) fn leg_past(
             match right {
                 Some(_) => beside_clear(w, k),
                 None => g
-                    .near(k, 8.0, 1, Mode::Car)
-                    .first()
+                    .nearest(k, 8.0, Mode::Car)
                     .is_some_and(|x| x.off <= kerb_off(&g.roads[x.road as usize]) + KERB_SLACK),
             }
         });
         if !paved
-            || standing.iter().any(|o| o.gap(&r) < PASS_SIDE - 0.1)
+            || standing
+                .iter()
+                .any(|(f, o)| *f != me && o.gap(&r) < PASS_SIDE - 0.1)
             || right.is_some()
-                && (taxi.gap(&r) < GAP || walkers.iter().any(|o| o.gap(&r) < WALKER_CLEAR))
+                && (taxi.gap(&r) < GAP
+                    || walkers.iter().any(|o| {
+                        crate::travel::dist(o.at, taxi.at) < PASS_NEAR + 10.0
+                            && o.gap(&r) < WALKER_CLEAR
+                    }))
         {
             return None;
         }
@@ -914,7 +941,7 @@ fn turning_left(w: &World, c: usize) -> Option<(usize, Rect, [f32; 2])> {
         return None;
     }
     let g = &w.travel.graph;
-    let on = g.near(route.at(t).0, 8.0, 1, Mode::Car).first().copied()?;
+    let on = g.nearest(route.at(t).0, 8.0, Mode::Car)?;
     let road = &g.roads[on.road as usize];
     if road.kind.has_sidewalk() || !classic(road) {
         return None;
@@ -934,7 +961,7 @@ fn turning_left(w: &World, c: usize) -> Option<(usize, Rect, [f32; 2])> {
 /// edge, and in nobody's lot.
 fn beside_clear(w: &World, k: [f32; 2]) -> bool {
     let g = &w.travel.graph;
-    let Some(x) = g.near(k, 8.0, 1, Mode::Car).first().copied() else {
+    let Some(x) = g.nearest(k, 8.0, Mode::Car) else {
         return false;
     };
     let road = &g.roads[x.road as usize];

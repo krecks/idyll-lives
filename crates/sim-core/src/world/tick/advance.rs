@@ -348,7 +348,7 @@ impl World {
         self.tick += 1;
         let tick = self.tick;
         self.search_mark = crate::path::nodes_searched();
-        super::search::begin_picks();
+        self.picks_left = super::search::PICK_BUDGET;
 
         crate::profile::phase("partners::refresh", || crate::partners::refresh(self));
         crate::profile::phase("staff::update", || crate::staff::update(self));
@@ -405,6 +405,7 @@ impl World {
                 rooms,
                 staff,
                 paths,
+                picks_left,
                 ..
             } = self;
             let base = Ctx {
@@ -493,7 +494,7 @@ impl World {
                 sim.deferred = false;
                 #[cfg(feature = "profile")]
                 let t = std::time::Instant::now();
-                step_sim(sim, &ctx, objects, items, rng);
+                step_sim(sim, &ctx, objects, items, rng, picks_left);
                 #[cfg(feature = "profile")]
                 crate::profile::note_max("step_sim/one", t.elapsed());
             }

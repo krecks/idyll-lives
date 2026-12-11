@@ -93,7 +93,7 @@ fn own(w: &World, c: usize) -> Option<String> {
     if w.traffic.red_for(key) {
         return Some("red".into());
     }
-    if w.traffic.asking(key) {
+    if w.traffic.waiting(key) {
         return Some(format!("claim_{}", turn_of(w, c)));
     }
     if car.zebra_wait > 0 || !car.on_foot.is_empty() {
@@ -160,8 +160,8 @@ pub fn record(w: &World) {
                 };
                 if reason == "claim_left" {
                     turners_now.push((h, true));
-                    let hour = (crate::clock::total_minutes(w.tick) as u64) / 60 % 24;
-                    *census.hours.entry(hour as u32).or_default() += 1;
+                    let hour = crate::clock::hour(w.tick) as u32;
+                    *census.hours.entry(hour).or_default() += 1;
                     let me = turn_of(w, c);
                     let road = road_of(w, h);
                     if depth == 1 {

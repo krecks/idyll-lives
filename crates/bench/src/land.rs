@@ -48,11 +48,11 @@ fn spread(xs: &[f64]) -> Value {
     };
     let at = |q: f64| {
         browser::round(
-            1000.0 / s[((q * s.len() as f64) as usize).min(s.len() - 1)],
+            browser::hz(s[((q * s.len() as f64) as usize).min(s.len() - 1)]),
             1,
         )
     };
-    json!({ "n": s.len(), "median": at(0.5), "p95": at(0.95), "slowest": browser::round(1000.0 / max, 1) })
+    json!({ "n": s.len(), "median": at(0.5), "p95": at(0.95), "slowest": browser::round(browser::hz(max), 1) })
 }
 
 /// The 1 m grid points a 1 m stroke from `a` to `b` crosses, one a step along each axis: the samples it changes.

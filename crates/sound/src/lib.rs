@@ -60,15 +60,31 @@ mod tests {
     }
 
     /// The water's and the things' sounds whole (`check::whole`), the outdoors' and the music finite, at each
-    /// rate.
+    /// rate; the soundtrack's pieces as the game makes them, a section at a time (its first and last, at the
+    /// lowest and highest rates).
     #[test]
     fn every_sound_is_made_whole_at_every_rate() {
         let checked: Vec<&str> = [&water::WATER[..], &THINGS, &HOME, &EVENTS].concat();
         let once: Vec<&str> = [&water::ONCE[..], &ONCE_THINGS, &ONCE_HOME, &ONCE_EVENTS].concat();
-        let music = music::PIECES.map(|(name, _, _)| name);
+        let (soundtrack, music): (Vec<&(&str, music::Style, u32)>, Vec<_>) =
+            music::PIECES.iter().partition(|p| p.1.is_soundtrack());
+        let music: Vec<&str> = music.iter().map(|p| p.0).collect();
         let outdoors = ["carEngine", "carTyres", "town", "leaves", "rain"];
         let all: Vec<&str> = [&checked[..], &outdoors, &music].concat();
         std::thread::scope(|s| {
+            for &(kind, _, _) in soundtrack {
+                s.spawn(move || {
+                    let last = music::sections(kind).expect("sectioned") - 1;
+                    for rate in [RATES[0], RATES[RATES.len() - 1]] {
+                        for section in [0, last] {
+                            let what = format!("{kind} section {section} at {rate}");
+                            let st = music::make_section(kind, section, rate).expect(&what);
+                            finite(&what, &st.left);
+                            finite(&what, &st.right);
+                        }
+                    }
+                });
+            }
             for kind in all {
                 let (checked, once) = (&checked, &once);
                 s.spawn(move || {

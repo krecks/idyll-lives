@@ -40,8 +40,8 @@ pub fn land_world(world: &WorldStructure) -> WorldStructure {
     out
 }
 
-/// A world with nothing in it (the fields `land_world` leaves out).
-fn world_defaults() -> WorldStructure {
+/// A world with nothing in it (the fields `land_world` leaves out; a house shot's lot fills in its own).
+pub(crate) fn world_defaults() -> WorldStructure {
     let m = serde_json::json!({ "positions": [], "normals": [], "uvs": [], "indices": [] });
     serde_json::from_value(serde_json::json!({
         "version": 0, "lotVersion": 0, "mode": "living", "width": 0, "depth": 0, "objects": [], "sims": [], "households": [],

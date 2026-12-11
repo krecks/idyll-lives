@@ -11,31 +11,11 @@ use client_base::protocol_ui::SocialEvent;
 use client_base::protocol_worker::FromWorker;
 use client_base::settings::DEFAULT_SETTINGS;
 use client_base::snapshot_layout::read_layout;
+use client_base::testing::{merged_content, public_bytes};
 use client_logic::keys::KeyPress;
 use serde_json::{Value, json};
 use sim_worker::game::Game as Sim;
 use std::io::Read;
-
-fn public(path: &str) -> Vec<u8> {
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../web/public")
-        .join(path);
-    std::fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
-}
-
-fn content() -> String {
-    let text = |p: &str| String::from_utf8(public(&format!("content/{p}"))).unwrap();
-    let base = text("base.json");
-    let v: Value = serde_json::from_str(&base).unwrap();
-    let parts: Vec<String> = v["include"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|n| text(n.as_str().unwrap()))
-        .collect();
-    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
-    sim_core::merge_content(&base, &parts).unwrap()
-}
 
 /// What a click met, as the trace recorded it.
 #[derive(Default, Clone)]
@@ -105,12 +85,12 @@ impl Rig {
     /// script paused it, and paused.
     pub fn village(settings: Settings) -> Rig {
         let until = golden()["pausedAt"].as_f64().unwrap() as f32;
-        let text = content();
+        let text = merged_content();
         let mut save = String::new();
-        flate2::read::GzDecoder::new(&public("bench/village.json.gz")[..])
+        flate2::read::GzDecoder::new(&public_bytes("bench/village.json.gz")[..])
             .read_to_string(&mut save)
             .unwrap();
-        let mut sim = Sim::from_save(&text, &save).unwrap_or_else(|e| panic!("{}", e.message));
+        let mut sim = Sim::from_save(text, &save).unwrap_or_else(|e| panic!("{}", e.message));
         let layout_json = sim.snapshot_layout();
         let layout = read_layout(&layout_json).unwrap();
         // The worker's start (`sim-worker/src/lib.rs`): the first UI view carries the save's own speed, then the
@@ -131,7 +111,7 @@ impl Rig {
         let catalog = core.ready.as_ref().unwrap().catalog.clone();
         let session = Session::new(
             Start {
-                content: Rc::new(Content::new(&text).unwrap()),
+                content: Rc::new(Content::new(text).unwrap()),
                 catalog,
                 saved_speed,
                 household: String::new(),

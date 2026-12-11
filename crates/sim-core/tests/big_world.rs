@@ -277,7 +277,7 @@ fn big_world_benchmark() {
     slowest.sort_unstable_by(|a, b| b.cmp(a));
     let from = w.tick - ticks;
     let at = |t: usize| {
-        let m = sim_core::clock::total_minutes(from + t as u64) as u32 % (24 * 60);
+        let m = sim_core::clock::minute_of_day(from + t as u64) as u32;
         format!("{:02}:{:02}", m / 60, m % 60)
     };
     // `SLOW=<ticks/s>`: every tick slower than that, with its game time.
@@ -314,10 +314,7 @@ fn big_world_benchmark() {
         .max_by_key(|&(_, d)| d)
         .unwrap_or((0, Duration::ZERO));
     let worst_rate = hour_ticks as f64 / worst.as_secs_f64().max(1e-9);
-    let worst_at = sim_core::clock::total_minutes(start_tick + worst_hour as u64 * hour_ticks)
-        as u32
-        % (24 * 60)
-        / 60;
+    let worst_at = sim_core::clock::hour(start_tick + worst_hour as u64 * hour_ticks) as u32;
     eprintln!("slowest game hour {worst_at:02}:00: {worst_rate:.0} ticks/s");
     let step_p99 = if steps.is_empty() {
         0.0
@@ -400,9 +397,7 @@ fn big_world_benchmark() {
     #[cfg(feature = "profile")]
     eprint!("{}", sim_core::cars::census::report());
     for (h, d) in hourly.iter().enumerate() {
-        let at = sim_core::clock::total_minutes(start_tick + h as u64 * hour_ticks) as u32
-            % (24 * 60)
-            / 60;
+        let at = sim_core::clock::hour(start_tick + h as u64 * hour_ticks) as u32;
         eprintln!(
             "hour {h} ({at:02}:00): {:.0} ticks/s",
             hour_ticks as f64 / d.as_secs_f64()
@@ -413,16 +408,17 @@ fn big_world_benchmark() {
         let mut slow = sim_core::profile::take_ticks();
         eprintln!("slow ticks recorded: {}", slow.len());
         let hm = |t: u64| {
-            let m = sim_core::clock::total_minutes(t) as u32;
-            format!("d{} {:02}:{:02}", m / (24 * 60), m % (24 * 60) / 60, m % 60)
+            let m = sim_core::clock::minute_of_day(t) as u32;
+            format!("d{} {:02}:{:02}", sim_core::clock::day(t), m / 60, m % 60)
         };
         // (How many slow ticks fell in each game hour.)
         let mut by_hour = std::collections::BTreeMap::<String, (usize, f64)>::new();
         for r in &slow {
-            let m = sim_core::clock::total_minutes(r.tick) as u32;
-            let e = by_hour
-                .entry(format!("d{} {:02}h", m / (24 * 60), m % (24 * 60) / 60))
-                .or_default();
+            let (d, h) = (
+                sim_core::clock::day(r.tick),
+                sim_core::clock::hour(r.tick) as u32,
+            );
+            let e = by_hour.entry(format!("d{d} {h:02}h")).or_default();
             e.0 += 1;
             e.1 += r.wall.as_secs_f64();
         }

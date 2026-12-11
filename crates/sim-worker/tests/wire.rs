@@ -4,37 +4,17 @@
 use client_base::protocol_build::ItemPlacement;
 use client_base::protocol_ui::{Catalog, SocialEvent, SocialOption, UiUpdate};
 use client_base::protocol_world::WorldUpdate;
+use client_base::testing::{merged_content, public_bytes};
 use serde_json::Value;
 use sim_worker::game::Game;
 use std::io::Read;
 
-fn public(path: &str) -> Vec<u8> {
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../web/public")
-        .join(path);
-    std::fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
-}
-
-fn content() -> String {
-    let text = |p: &str| String::from_utf8(public(&format!("content/{p}"))).unwrap();
-    let base = text("base.json");
-    let v: Value = serde_json::from_str(&base).unwrap();
-    let parts: Vec<String> = v["include"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|n| text(n.as_str().unwrap()))
-        .collect();
-    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
-    sim_core::merge_content(&base, &parts).unwrap()
-}
-
 fn village() -> Game {
     let mut save = String::new();
-    flate2::read::GzDecoder::new(&public("bench/village.json.gz")[..])
+    flate2::read::GzDecoder::new(&public_bytes("bench/village.json.gz")[..])
         .read_to_string(&mut save)
         .unwrap();
-    Game::from_save(&content(), &save).unwrap_or_else(|e| panic!("{}", e.message))
+    Game::from_save(merged_content(), &save).unwrap_or_else(|e| panic!("{}", e.message))
 }
 
 /// Numbers as f64 (JSON has one number type; serde_json keeps 1 and 1.0 apart), nulls dropped from objects (an

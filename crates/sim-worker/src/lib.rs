@@ -14,7 +14,7 @@
 
 pub mod game;
 
-use client_base::protocol_worker::{Crash, ToWorker};
+use client_base::protocol_worker::{Crash, SimThreadStats, ToWorker};
 use client_base::snapshot_layout::{SnapshotLayout, read_layout};
 use client_web::sab::{self, Shared, Writer};
 use game::{Game, Mesh};
@@ -64,9 +64,31 @@ thread_local! {
     /// The step's callback (for timers and `soon`), and `soon`'s channel: a message to itself runs it as the next
     /// task without a timer's least wait (the client's messages are tasks too, and get their turn).
     static STEP: RefCell<Option<(js_sys::Function, web_sys::MessageChannel)>> = const { RefCell::new(None) };
-    /// Over the stats' second: the lot meshes' build ms and worst, and the JSON bytes said (what a binary wire
-    /// would be judged by, `stats`).
-    static WIRE: Cell<[f64; 3]> = const { Cell::new([0.0; 3]) };
+    /// The bench builds' timing over the stats' second (`stats`).
+    #[cfg(feature = "bench")]
+    static WIRE: Cell<Wire> = Cell::default();
+}
+
+/// Of the steps' busy time: the ticks', and what went to the client after them (snapshot, world, items, ui) with its
+/// worst; the lot meshes' build ms and worst; the JSON bytes said (what a binary wire would be judged by).
+#[cfg(feature = "bench")]
+#[derive(Clone, Copy, Default)]
+struct Wire {
+    tick_ms: f64,
+    wire_ms: f64,
+    wire_max_ms: f64,
+    mesh_ms: f64,
+    mesh_max_ms: f64,
+    bytes: f64,
+}
+
+#[cfg(feature = "bench")]
+fn note(f: impl FnOnce(&mut Wire)) {
+    WIRE.with(|w| {
+        let mut v = w.get();
+        f(&mut v);
+        w.set(v);
+    });
 }
 
 fn now() -> f64 {
@@ -80,10 +102,8 @@ fn scope() -> DedicatedWorkerGlobalScope {
 /// Says `json` (and `parts`) to the client.
 fn say(json: &str, parts: &[JsValue]) {
     PORT.with(|port| {
-        WIRE.with(|w| {
-            let [mesh, most, bytes] = w.get();
-            w.set([mesh, most, bytes + json.len() as f64]);
-        });
+        #[cfg(feature = "bench")]
+        note(|w| w.bytes += json.len() as f64);
         if let Some(port) = &*port.borrow()
             && let Err(err) = sab::post(port, json.as_bytes(), parts)
         {
@@ -131,7 +151,8 @@ fn failed(request_id: f64, message: &str) {
     );
 }
 
-fn stats(stats: Value) {
+fn stats(stats: SimThreadStats) {
+    let stats = serde_json::to_value(stats).expect("stats are numbers");
     say(&wire(json!({ "type": "stats", "stats": stats }), &[]), &[]);
 }
 
@@ -153,10 +174,6 @@ struct Clock {
     ticks: u32,
     busy_ms: f64,
     max_ms: f64,
-    /// Of `busy_ms`: the ticks', and what went to the client after them (snapshot, world, items, ui), mean and worst.
-    tick_ms: f64,
-    wire_ms: f64,
-    wire_max_ms: f64,
 }
 
 enum Next {
@@ -592,12 +609,14 @@ impl Sim {
                     uvs,
                     indices,
                 } = {
+                    #[cfg(feature = "bench")]
                     let at = now();
                     let mesh = g.build_mesh(kind, r);
-                    let ms = now() - at;
-                    WIRE.with(|w| {
-                        let [sum, most, bytes] = w.get();
-                        w.set([sum + ms, most.max(ms), bytes]);
+                    #[cfg(feature = "bench")]
+                    note(|w| {
+                        let ms = now() - at;
+                        w.mesh_ms += ms;
+                        w.mesh_max_ms = w.mesh_max_ms.max(ms);
                     });
                     mesh
                 };
@@ -660,10 +679,11 @@ impl Sim {
         if self.frame_paced {
             let at = now();
             if at - clock.last_stats >= STATS_INTERVAL_MS {
-                stats(
-                    json!({ "stepsPerSecond": 0, "targetPerSecond": 1000.0 / step_ms, "ticksPerSecond": 0,
-                    "stepMs": 0, "stepMaxMs": 0, "busy": 0, "memoryBytes": memory_bytes() }),
-                );
+                stats(SimThreadStats {
+                    target_per_second: 1000.0 / step_ms,
+                    memory_bytes: memory_bytes(),
+                    ..Default::default()
+                });
                 clock.last_stats = at;
                 (clock.steps, clock.ticks, clock.busy_ms, clock.max_ms) = (0, 0, 0.0, 0.0);
             }
@@ -684,6 +704,7 @@ impl Sim {
         }
         let super_step = clock.ticks > before;
         g.end_step();
+        #[cfg(feature = "bench")]
         let ticked = now();
         self.sim_steps += 1;
         self.publish(false);
@@ -696,30 +717,41 @@ impl Sim {
         clock.steps += 1;
         clock.busy_ms += at - start;
         clock.max_ms = clock.max_ms.max(at - start);
-        clock.tick_ms += ticked - start;
-        clock.wire_ms += at - ticked;
-        clock.wire_max_ms = clock.wire_max_ms.max(at - ticked);
+        #[cfg(feature = "bench")]
+        note(|w| {
+            w.tick_ms += ticked - start;
+            w.wire_ms += at - ticked;
+            w.wire_max_ms = w.wire_max_ms.max(at - ticked);
+        });
         if at - clock.last_stats >= STATS_INTERVAL_MS {
             let span = at - clock.last_stats;
-            let [mesh, mesh_most, bytes] = WIRE.with(|w| w.replace([0.0; 3]));
-            stats(json!({
-                "stepsPerSecond": f64::from(clock.steps) * 1000.0 / span,
-                "targetPerSecond": 1000.0 / step_ms,
-                "ticksPerSecond": f64::from(clock.ticks) * 1000.0 / span,
-                "stepMs": clock.busy_ms / f64::from(clock.steps),
-                "stepMaxMs": clock.max_ms,
-                "busy": clock.busy_ms / span,
-                "memoryBytes": memory_bytes(),
-                "tickMs": clock.tick_ms / f64::from(clock.steps),
-                "wireMs": clock.wire_ms / f64::from(clock.steps),
-                "wireMaxMs": clock.wire_max_ms,
-                "meshMs": mesh / f64::from(clock.steps),
-                "meshMaxMs": mesh_most,
-                "wireBytes": bytes * 1000.0 / span,
-            }));
+            let steps = f64::from(clock.steps);
+            let s = SimThreadStats {
+                steps_per_second: steps * 1000.0 / span,
+                target_per_second: 1000.0 / step_ms,
+                ticks_per_second: f64::from(clock.ticks) * 1000.0 / span,
+                step_ms: clock.busy_ms / steps,
+                step_max_ms: clock.max_ms,
+                busy: clock.busy_ms / span,
+                memory_bytes: memory_bytes(),
+                ..Default::default()
+            };
+            #[cfg(feature = "bench")]
+            let s = {
+                let w = WIRE.with(Cell::take);
+                SimThreadStats {
+                    tick_ms: w.tick_ms / steps,
+                    wire_ms: w.wire_ms / steps,
+                    wire_max_ms: w.wire_max_ms,
+                    mesh_ms: w.mesh_ms / steps,
+                    mesh_max_ms: w.mesh_max_ms,
+                    wire_bytes: w.bytes * 1000.0 / span,
+                    ..s
+                }
+            };
+            stats(s);
             clock.last_stats = at;
             (clock.steps, clock.ticks, clock.busy_ms, clock.max_ms) = (0, 0, 0.0, 0.0);
-            (clock.tick_ms, clock.wire_ms, clock.wire_max_ms) = (0.0, 0.0, 0.0);
         }
         clock.next += step_ms;
         // (Steps due by now run at once: those of at most MAX_BACKLOG_MS.)
@@ -865,9 +897,6 @@ fn start(
             ticks: 0,
             busy_ms: 0.0,
             max_ms: 0.0,
-            tick_ms: 0.0,
-            wire_ms: 0.0,
-            wire_max_ms: 0.0,
         });
         !old.looping
     });

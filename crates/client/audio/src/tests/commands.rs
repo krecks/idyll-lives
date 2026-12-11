@@ -177,8 +177,11 @@ fn big_sounds_that_do_not_fit_together_take_turns_and_no_upload_is_refused() {
             1.0,
         )
         .expect("voice");
+    // (The soundtrack's pieces are made a section at a time, never whole.)
+    let soundtrack: Vec<&str> = client_media::audio_catalog::soundtrack_pieces().collect();
     let kinds: Vec<&str> = MUSIC
         .iter()
+        .filter(|k| !soundtrack.contains(k))
         .chain(THINGS.iter().take(30))
         .copied()
         .collect();

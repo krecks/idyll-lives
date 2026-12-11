@@ -5,33 +5,13 @@ use client_base::protocol_build::ItemPlacement;
 use client_base::protocol_ui::UiUpdate;
 use client_base::protocol_worker::FromWorker;
 use client_base::protocol_world::WorldUpdate;
+use client_base::testing::merged_content;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use sim_worker::game::Game;
 use sim_worker::wire;
 use std::collections::BTreeMap;
 use std::time::Instant;
-
-fn public(path: &str) -> Vec<u8> {
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../web/public")
-        .join(path);
-    std::fs::read(&file).unwrap()
-}
-
-fn content() -> String {
-    let text = |p: &str| String::from_utf8(public(&format!("content/{p}"))).unwrap();
-    let base = text("base.json");
-    let v: Value = serde_json::from_str(&base).unwrap();
-    let parts: Vec<String> = v["include"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|n| text(n.as_str().unwrap()))
-        .collect();
-    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
-    sim_core::merge_content(&base, &parts).unwrap()
-}
 
 fn ms(t: Instant) -> f64 {
     t.elapsed().as_secs_f64() * 1000.0
@@ -225,8 +205,8 @@ fn postcard_against_json() {
     let secs: f64 = std::env::var("SECS").map_or(20.0, |s| s.parse().unwrap());
     let side: i32 = std::env::var("WATCH").map_or(780, |s| s.parse().unwrap());
     let save = std::fs::read_to_string(&state).unwrap();
-    let world =
-        sim_worker::game::load_save(&content(), &save).unwrap_or_else(|e| panic!("{}", e.message));
+    let world = sim_worker::game::load_save(merged_content(), &save)
+        .unwrap_or_else(|e| panic!("{}", e.message));
     let home = world
         .households
         .iter()

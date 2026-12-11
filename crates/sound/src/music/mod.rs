@@ -15,6 +15,9 @@ mod voices;
 
 use crate::dsp::m::*;
 use crate::dsp::*;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 /// A piece's style.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -29,7 +32,8 @@ pub enum Style {
 }
 
 impl Style {
-    pub(super) fn is_soundtrack(self) -> bool {
+    /// One of the non-diegetic soundtrack's (streamed in sections, `make_section`).
+    pub fn is_soundtrack(self) -> bool {
         matches!(
             self,
             Style::Menu | Style::Neighbourhood | Style::Buy | Style::Build
@@ -455,7 +459,16 @@ pub fn sections(kind: &str) -> Option<usize> {
 /// preceding bars so note tails, body filters, and studio reverb carry seamlessly across section boundaries.
 pub fn make_section(kind: &str, section: usize, rate: f64) -> Option<Stereo> {
     let (style, seed) = soundtrack_piece(kind)?;
-    let piece = score(style, seed);
+    thread_local! {
+        // A piece's score, written once for all its sections (a stream asks for them one by one).
+        static SCORES: RefCell<HashMap<(Style, u32), Rc<Score>>> = RefCell::default();
+    }
+    let piece = SCORES.with_borrow_mut(|scores| {
+        scores
+            .entry((style, seed))
+            .or_insert_with(|| Rc::new(score(style, seed)))
+            .clone()
+    });
     let bar_start = section * jazz::SECTION_BARS;
     if bar_start >= piece.bars {
         return None;
@@ -655,14 +668,23 @@ mod tests {
         }
     }
 
+    /// The soundtrack's pieces (the game streams them in sections, never whole).
+    fn soundtrack() -> impl Iterator<Item = &'static str> {
+        PIECES.iter().filter(|p| p.1.is_soundtrack()).map(|p| p.0)
+    }
+
+    /// A piece as the game plays it: a soundtrack piece's second section, any other whole.
+    fn played(kind: &str, rate: f64) -> Stereo {
+        match sections(kind) {
+            Some(_) => make_section(kind, 1, rate),
+            None => make(kind, rate),
+        }
+        .unwrap()
+    }
+
     #[test]
     fn jazz_sections_stitch_seamlessly_across_boundaries() {
-        for kind in [
-            "musicMenu1",
-            "musicNeighbourhood1",
-            "musicBuy1",
-            "musicBuild1",
-        ] {
+        for kind in soundtrack() {
             let count = sections(kind).expect("sectioned");
             assert!(count >= 9, "{kind}: {count} sections");
             let s0 = make_section(kind, 0, RATE).unwrap();
@@ -744,7 +766,7 @@ mod tests {
         for (kind, style, seed) in PIECES {
             let s = score(style, seed);
             assert!(seconds(&s) >= 30.0);
-            assert!(make(kind, 8000.0).is_some());
+            assert!(!played(kind, 8000.0).left.is_empty());
             let scored = style
                 .is_soundtrack()
                 .then(|| s.bars.div_ceil(jazz::SECTION_BARS));
@@ -764,7 +786,8 @@ mod tests {
 
     #[test]
     fn each_pieces_seam_is_no_bigger_a_step_than_the_steps_inside_it() {
-        for (kind, _, _) in PIECES {
+        // (A soundtrack piece's seams are its sections': `jazz_sections_stitch_seamlessly_across_boundaries`.)
+        for (kind, _, _) in PIECES.iter().filter(|p| !p.1.is_soundtrack()) {
             let s = make(kind, RATE).unwrap();
             for ch in [&s.left, &s.right] {
                 let (inside, seam) = steps(ch);
@@ -838,9 +861,9 @@ mod tests {
     #[test]
     fn each_piece_sounds_the_same_at_44_1_and_96_khz() {
         for (kind, _, _) in PIECES {
-            let at48 = centroid(&make(kind, RATE).unwrap(), RATE);
+            let at48 = centroid(&played(kind, RATE), RATE);
             for rate in [44100.0, 96000.0] {
-                let c = centroid(&make(kind, rate).unwrap(), rate);
+                let c = centroid(&played(kind, rate), rate);
                 println!("{kind} at {rate}: centroid {c:.0} Hz, at 48 kHz {at48:.0}");
                 assert!(
                     (c / at48 - 1.0).abs() < 0.1,

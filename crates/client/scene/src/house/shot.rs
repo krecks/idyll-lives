@@ -4,6 +4,7 @@
 
 use super::{HouseLooks, HousePlan, HousePlanner, StoreyBuild};
 use crate::geometry::Geo;
+use crate::nature::render_data::world_defaults;
 use crate::street::fences::plan_fences;
 use client_base::content_types_b::FenceStyleDef;
 use client_base::protocol_build::{Axis, FenceEdge, FenceKind};
@@ -115,14 +116,15 @@ pub fn piece_plan(p: Piece, looks: &HouseLooks) -> Option<HousePlan> {
         }
         Piece::Fence(_) | Piece::Gate(_) => return None,
     }
-    let none = json!({ "positions": [], "normals": [], "uvs": [], "indices": [] });
-    let world: WorldStructure = serde_json::from_value(json!({
-        "version": 0, "lotVersion": 0, "mode": "living", "width": SIDE, "depth": SIDE, "objects": [], "sims": [],
-        "households": [], "plots": [plot], "exits": [], "rooms": rooms, "walls": walls, "openings": openings,
-        "diagonals": [], "meta": null,
-        "meshes": { "walls": none, "wallsLow": none, "floors": none },
-    }))
-    .ok()?;
+    let world = WorldStructure {
+        width: SIDE,
+        depth: SIDE,
+        plots: vec![serde_json::from_value(plot).ok()?],
+        rooms,
+        walls: serde_json::from_value(walls.into()).ok()?,
+        openings: serde_json::from_value(openings.into()).ok()?,
+        ..world_defaults()
+    };
     let mut planner = HousePlanner::new();
     planner.set_looks(looks.clone());
     let view = ViewRect {

@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-use crate::worldsample::fixed;
+use crate::worldsample::{fixed, per_s};
 use client_base::js::number_to_string as num;
 use client_worldgen::flats::{
     FlatUnit, FlatsTemplate, flat_name, flats_template, floors_id, over_id, place_floors, turner,
@@ -1115,19 +1115,19 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
     );
     println!(
         "  buildings of flats made at {} a second (median; 90%: {}, slowest {}), {} made at {} a second overall",
-        fixed(1000.0 / at_share(0.5).max(1e-9), 0),
-        fixed(1000.0 / at_share(0.9).max(1e-9), 0),
-        fixed(1000.0 / at_share(1.0).max(1e-9), 0),
+        fixed(per_s(at_share(0.5)), 0),
+        fixed(per_s(at_share(0.9)), 0),
+        fixed(per_s(at_share(1.0)), 0),
         build_ms.len(),
         fixed(
-            build_ms.len() as f64 * 1000.0 / build_ms.iter().sum::<f64>().max(1e-9),
+            build_ms.len() as f64 * per_s(build_ms.iter().sum::<f64>()),
             0
         )
     );
-    if timing && 1000.0 / at_share(0.5).max(1e-9) < 1000.0 / 15.0 {
+    if timing && per_s(at_share(0.5)) < per_s(15.0) {
         problems.push(format!(
             "buildings of flats are made at {} a second (median), under 67",
-            fixed(1000.0 / at_share(0.5).max(1e-9), 0)
+            fixed(per_s(at_share(0.5)), 0)
         ));
     }
     if !flat_prices.is_empty() {

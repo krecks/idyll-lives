@@ -36,18 +36,18 @@ fn piece_mesh(
     piece: Piece,
     material: &dyn Fn(&str) -> Option<client_base::assets_types::MaterialEntry>,
 ) -> Option<usize> {
-    let (mut vertices, mut indices) = (Vec::new(), Vec::new());
     let plan = match built {
-        // A fence as the lot draws its fences: plain, in its vertices' colours.
+        // A fence as the lot draws its fences: plain, in its vertices' colours, turned as `face_the_camera` turns.
         Built::Fence(geo) => {
             let slot = scene.surface(client_render::lot::Surface::plain(1.0, 0.0));
-            vertices = super::house::vertices(geo, slot, [1.0; 4], None);
-            indices = geo.idx().to_vec();
-            face_the_camera(&mut vertices);
+            let turn = Some((WALL_MIDDLE, 0.8 * YAW));
+            let vertices = super::house::vertices(geo, slot, [1.0; 4], turn);
+            let indices = geo.idx().to_vec();
             return scene.mesh(client_render::lot::Kind::Opaque, vertices, indices);
         }
         Built::House(plan) => plan,
     };
+    let (mut vertices, mut indices) = (Vec::new(), Vec::new());
     // The house's parts as they stand, and each leaf turned shut about its pivot as the lot places it.
     let house = plan.parts.iter().map(|p| (p, None));
     let leaves =

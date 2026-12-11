@@ -10,7 +10,7 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 # The bench builds' window.__* hooks.
-bench = []
+bench = ["client-game/bench"]
 # The dev pages and debug modules, left out of the release.
 dev = ["client-render/dev"]
 

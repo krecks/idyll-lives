@@ -208,8 +208,7 @@ const EARLY_MOST: f32 = 0.0;
 /// called home from a visit minutes after getting there: Foundryside, seed base 1.) Not for
 /// school: its day starts for every pupil at once anyway.
 pub(crate) fn early(household: u32) -> u64 {
-    let h = (u64::from(household) + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 32;
-    h % (ticks(EARLY_MOST) + 1)
+    crate::clock::spread(u64::from(household), ticks(EARLY_MOST) + 1)
 }
 
 /// How long `i`'s way to work takes (`Commute`), worked out when they first need it and when they

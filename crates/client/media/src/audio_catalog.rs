@@ -30,11 +30,24 @@ pub struct LoopDef {
 const MUSIC_LEVEL: f64 = 0.235;
 /// The non-diegetic soundtrack's level (menu, neighbourhood, Build mode), shared by the catalog and `Soundtrack`.
 pub const SOUNDTRACK_LEVEL: f64 = 0.19;
+/// The loop of each soundtrack piece (`soundtrack_pieces`), which `LOOPS` leaves out.
+static SOUNDTRACK: LoopDef = LoopDef {
+    level: SOUNDTRACK_LEVEL,
+    drift: None,
+};
+
+/// The non-diegetic soundtrack's pieces (`sound::music::PIECES` of its styles), each played at `SOUNDTRACK_LEVEL`.
+pub fn soundtrack_pieces() -> impl Iterator<Item = &'static str> {
+    sound::music::PIECES
+        .iter()
+        .filter(|p| p.1.is_soundtrack())
+        .map(|p| p.0)
+}
 
 /// The loops of things in use, by the key the content names them with (`sound`, `sounds`, `ambient`). `music` is
 /// whichever piece suits the hour and the dancing (`pieceAt`); a thing can name a piece of its own (`musicSlow`
-/// for a gramophone's waltz).
-pub const LOOPS: [(&str, LoopDef); 69] = [
+/// for a gramophone's waltz). The soundtrack's pieces are not here (`loop_def` has them).
+pub const LOOPS: [(&str, LoopDef); 57] = [
     (
         "sizzle",
         LoopDef {
@@ -151,90 +164,6 @@ pub const LOOPS: [(&str, LoopDef); 69] = [
         "musicSlow",
         LoopDef {
             level: MUSIC_LEVEL,
-            drift: None,
-        },
-    ),
-    (
-        "musicMenu1",
-        LoopDef {
-            level: SOUNDTRACK_LEVEL,
-            drift: None,
-        },
-    ),
-    (
-        "musicMenu2",
-        LoopDef {
-            level: SOUNDTRACK_LEVEL,
-            drift: None,
-        },
-    ),
-    (
-        "musicMenu3",
-        LoopDef {
-            level: SOUNDTRACK_LEVEL,
-            drift: None,
-        },
-    ),
-    (
-        "musicNeighbourhood1",
-        LoopDef {
-            level: SOUNDTRACK_LEVEL,
-            drift: None,
-        },
-    ),
-    (
-        "musicNeighbourhood2",
-        LoopDef {
-            level: SOUNDTRACK_LEVEL,
-            drift: None,
-        },
-    ),
-    (
-        "musicNeighbourhood3",
-        LoopDef {
-            level: SOUNDTRACK_LEVEL,
-            drift: None,
-        },
-    ),
-    (
-        "musicBuy1",
-        LoopDef {
-            level: SOUNDTRACK_LEVEL,
-            drift: None,
-        },
-    ),
-    (
-        "musicBuy2",
-        LoopDef {
-            level: SOUNDTRACK_LEVEL,
-            drift: None,
-        },
-    ),
-    (
-        "musicBuy3",
-        LoopDef {
-            level: SOUNDTRACK_LEVEL,
-            drift: None,
-        },
-    ),
-    (
-        "musicBuild1",
-        LoopDef {
-            level: SOUNDTRACK_LEVEL,
-            drift: None,
-        },
-    ),
-    (
-        "musicBuild2",
-        LoopDef {
-            level: SOUNDTRACK_LEVEL,
-            drift: None,
-        },
-    ),
-    (
-        "musicBuild3",
-        LoopDef {
-            level: SOUNDTRACK_LEVEL,
             drift: None,
         },
     ),
@@ -520,9 +449,17 @@ pub const LOOPS: [(&str, LoopDef); 69] = [
     ),
 ];
 
-/// The loop of `name` (`LOOPS[name]`).
+/// The loop of `name` (`LOOPS[name]`, or a soundtrack piece's).
 pub fn loop_def(name: &str) -> Option<&'static LoopDef> {
-    LOOPS.iter().find(|(k, _)| *k == name).map(|(_, d)| d)
+    LOOPS
+        .iter()
+        .find(|(k, _)| *k == name)
+        .map(|(_, d)| d)
+        .or_else(|| {
+            soundtrack_pieces()
+                .any(|k| k == name)
+                .then_some(&SOUNDTRACK)
+        })
 }
 
 /// Which piece the music is (`crates/sound/src/music.rs` makes them): a dance while someone dances; else a slow one from `evening` o'clock
@@ -913,6 +850,7 @@ pub fn every_sound() -> Vec<Listed> {
     for name in LOOPS
         .iter()
         .map(|(k, _)| *k)
+        .chain(soundtrack_pieces())
         .chain(ONCE_LEVEL.iter().map(|(k, _)| *k))
     {
         if !things.contains(&name) {
@@ -929,17 +867,15 @@ pub fn every_sound() -> Vec<Listed> {
             continue;
         }
         if MUSIC.contains(&name) {
-            let when = match name {
-                "musicFolk" => "by day".to_string(),
-                "musicDance" => "while someone dances".to_string(),
-                "musicMenu1" | "musicMenu2" | "musicMenu3" => "on the main menu".to_string(),
-                "musicNeighbourhood1" | "musicNeighbourhood2" | "musicNeighbourhood3" => {
-                    "in neighbourhood and town setup".to_string()
-                }
-                "musicBuy1" | "musicBuy2" | "musicBuy3" => "in Build › Furnish mode".to_string(),
-                "musicBuild1" | "musicBuild2" | "musicBuild3" => {
-                    "in Build › Construct and Land mode".to_string()
-                }
+            use sound::music::{PIECES, Style};
+            let style = PIECES.iter().find(|p| p.0 == name).map(|p| p.1);
+            let when = match style {
+                Some(Style::Folk) => "by day".to_string(),
+                Some(Style::Dance) => "while someone dances".to_string(),
+                Some(Style::Menu) => "on the main menu".to_string(),
+                Some(Style::Neighbourhood) => "in neighbourhood and town setup".to_string(),
+                Some(Style::Buy) => "in Build › Furnish mode".to_string(),
+                Some(Style::Build) => "in Build › Construct and Land mode".to_string(),
                 _ => format!(
                     "from {} to {} o'clock",
                     client_base::js::number_to_string(PLAYLIST.evening),

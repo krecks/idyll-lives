@@ -1499,7 +1499,7 @@ fn rate_stats(s: Value) -> Value {
     if s.is_null() {
         return s;
     }
-    let hz = |k: &str| round(1000.0 / s[k].as_f64().unwrap_or(f64::NAN).max(1e-9), 2);
+    let hz = |k: &str| round(browser::hz(s[k].as_f64().unwrap_or(f64::NAN)), 2);
     json!({ "n": s["n"], "min": hz("max"), "mean": hz("mean"), "median": hz("median"), "p95": hz("p95"), "p99": hz("p99"), "max": hz("min") })
 }
 

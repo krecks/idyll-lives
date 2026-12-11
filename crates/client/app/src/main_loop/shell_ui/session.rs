@@ -171,14 +171,8 @@ impl ShellUi {
     /// Non-diegetic soundtrack mood for the current screen/mode.
     pub fn soundtrack_mood(&self) -> client_audio::soundtrack::Mood {
         match self.shell.screen {
-            Screen::Menu => {
-                if self.setup.is_some() {
-                    client_audio::soundtrack::Mood::Neighbourhood
-                } else {
-                    client_audio::soundtrack::Mood::Menu
-                }
-            }
-            Screen::Loading => self.menu_mood,
+            // (As the last frame left it: the menu's, or a New game's setup's.)
+            Screen::Menu | Screen::Loading => self.menu_mood,
             Screen::Game if self.build_seen.0 => self.build_mood,
             Screen::Game => client_audio::soundtrack::Mood::Silent,
         }
