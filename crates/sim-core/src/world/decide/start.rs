@@ -10,6 +10,24 @@ use crate::world::{
     taxi_from_home, unfit, upper_barred, walk_route,
 };
 
+/// Clears `sim.taxi` when the resident holds an outbound leisure taxi booking for `plot`
+/// whose visit was dropped at home.
+fn clear_outbound_taxi(sim: &mut Sim, taxis: &crate::taxi::Taxis, plot: u32) {
+    let Some(run) = sim.taxi.and_then(|b| {
+        taxis
+            .runs
+            .iter()
+            .find(|r| r.id == b.run && !r.home && r.place == Some(plot))
+    }) else {
+        return;
+    };
+    // (Not bound for its car any more either, as `taxi::release` has it: `door_for` set that.)
+    if run.car.is_some() && sim.bound_for_car == run.car {
+        sim.bound_for_car = None;
+    }
+    sim.taxi = None;
+}
+
 pub(crate) fn start_task(
     sim: &mut Sim,
     task: Task,
@@ -75,6 +93,7 @@ pub(crate) fn start_task(
             }) && leisure_eta(sim, ctx, objects, plot)
                 .is_some_and(|eta| ctx.plots[plot as usize].open_for(ctx.day, ctx.minute) < eta))
     {
+        clear_outbound_taxi(sim, ctx.taxis, plot);
         return;
     }
     // An outing of their own choosing weighed by car that they'd walk after all (the car taken
@@ -91,6 +110,7 @@ pub(crate) fn start_task(
         {
             sim.visiting = None;
         }
+        clear_outbound_taxi(sim, ctx.taxis, plot);
         return;
     }
     // Off somewhere else from where they left their bike out (`Sim::bike_parked`): to work, or
@@ -667,6 +687,9 @@ pub(crate) fn start_task(
     let Some(waypoints) = waypoints else {
         if let Some(seat) = sim.use_seat.take() {
             objects[seat as usize].release(sim.id);
+        }
+        if let TaskKind::Visit { plot } = task.kind {
+            clear_outbound_taxi(sim, ctx.taxis, plot);
         }
         return;
     };

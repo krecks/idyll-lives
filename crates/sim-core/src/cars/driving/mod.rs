@@ -72,6 +72,8 @@ pub(crate) fn update(w: &mut World) {
                 } = &mut *w;
                 cars[c].route = None;
                 cars[c].riders.clear();
+                // (Back home: no longer turned round on its way out, or `settle` lays that again.)
+                cars[c].detour = None;
                 cars[c].settle(exits, Some(travel));
             }
             let car = &mut w.cars[c];

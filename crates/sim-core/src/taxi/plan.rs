@@ -363,6 +363,7 @@ pub(crate) fn update(w: &mut World) {
         return;
     }
     crate::profile::phase("taxi::update/note_still", || note_still(w));
+    drop_shut_visits(w);
     if w.tick.is_multiple_of(TICKS_PER_MINUTE) {
         crate::profile::phase("taxi::update/plan", || plan(w));
         let booking = crate::profile::start();

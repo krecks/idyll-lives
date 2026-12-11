@@ -485,6 +485,15 @@ impl World {
         Some(flat.unwrap_or(lot))
     }
 
+    /// Whether tile `(x, z)` is at `home`: `world::at_home` with whether the tile is in a
+    /// building's stair hall (`Halls::at`).
+    pub(crate) fn tile_at_home(&self, home: Option<u32>, x: i32, z: i32) -> bool {
+        self.plot_at(x, z).is_some_and(|p| {
+            let hall = self.halls.at(p, x, self.ground_z(z)).is_some();
+            crate::world::at_home(&self.plots, home, p, hall)
+        })
+    }
+
     /// Finds the flats' stair hall in each public place with flats over it (`path::Halls`): the
     /// room on the ground in at the flats' street door (their `entry`), when it is not the place's
     /// own (its `entry` is elsewhere). Rooms change with walls, so with them (`refresh_rooms`).

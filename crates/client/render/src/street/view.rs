@@ -142,7 +142,7 @@ impl Street {
             .town
             .town_houses(self.focus)
             .into_iter()
-            .map(|(chunk, plot, pad, far, dress)| {
+            .map(|(chunk, plot, pad, far, dress, tower_end)| {
                 let look = planner.far_look(&far);
                 TownLotHouse {
                     id: plot.id,
@@ -161,6 +161,7 @@ impl Street {
                     hours: dress.as_ref().and_then(|d| d.hours.clone()),
                     flats: dress.as_ref().is_some_and(|d| d.flats),
                     look: dress.map(|d| d.look),
+                    tower_end,
                 }
             })
             .collect();

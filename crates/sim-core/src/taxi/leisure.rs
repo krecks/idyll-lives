@@ -702,3 +702,12 @@ pub(crate) fn moved_halts(w: &mut World, c: usize, at: &dyn Fn(f32) -> f32) {
         run.progress = progress;
     }
 }
+
+/// Replaces the halt tick positions of taxi `c`'s run with `at`, returning the previous ones.
+pub(crate) fn swap_halts(w: &mut World, c: usize, at: Vec<f32>) -> Option<Vec<f32>> {
+    w.taxis
+        .runs
+        .iter_mut()
+        .find(|r| r.car == Some(c as u32))
+        .map(|run| std::mem::replace(&mut run.at, at))
+}

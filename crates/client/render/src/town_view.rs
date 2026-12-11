@@ -517,6 +517,7 @@ mod tests {
             seed: 0.25,
             accent: 0.75,
             chunk: None,
+            tower_end: None,
         }
     }
 

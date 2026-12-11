@@ -569,3 +569,31 @@ fn its_look_changed_plans_only_its_chunk_again() {
         .collect();
     assert_eq!(changed, vec![chunk_at(MX, MZ)]);
 }
+
+#[test]
+fn a_church_tower_stands_at_the_same_end_far_off_as_near() {
+    // Rotate the building so its front faces -x (side 3) or +x (side 2): near puts the tower over
+    // the door; far (`tower_of` / `far_chunk` / `town_houses`) must choose the same end.
+    for (door_x, facing) in [(5, 1.0), (22, 3.0)] {
+        let mut town = real_town_json();
+        town["openings"] = json!([{ "axis": "v", "x": door_x, "z": 12, "kind": "door" }]);
+        town["meta"]["facing"] = json!([facing]);
+        // Every look index: some seeds would put the tower at the opposite end if the door were ignored.
+        for look_ix in 0..8 {
+            town["meta"]["lotLooks"] =
+                json!({ "0": { "use": "church", "storeys": 1, "roof": "gable", "look": look_ix } });
+            let w = world(&town);
+            let (planner, base, opts) = (HousePlanner::new(), StreetBase::new(&w), options());
+            let mut street = TownStreet::new(&planner, &w, &base, &opts, Mode::Game, None);
+            let id = chunk_at(MX, MZ);
+            let plan = street.chunk(id, NO_FOCUS);
+            let near_t = &plan.buildings.iter().find(|(t, _)| at(t)).unwrap().0;
+            let near_tower = tower_of(near_t);
+            let houses = street.town_houses(NO_FOCUS);
+            let end = houses.iter().find(|h| h.1.id == BUILDING).unwrap().5;
+            assert_eq!(end, near_t.tower_end);
+            let expected_sign = if door_x == 5 { -1.0 } else { 1.0 };
+            assert!((near_tower.cx - near_t.cx) * expected_sign > 0.0);
+        }
+    }
+}

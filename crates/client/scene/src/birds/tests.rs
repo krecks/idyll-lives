@@ -742,3 +742,38 @@ fn a_flight_curve_runs_from_its_first_point_to_its_last() {
     assert_eq!(flight::bezier(&p, 0.0), [0.0, 1.0, 2.0]);
     assert_eq!(flight::bezier(&p, 1.0), [3.0, 4.0, 5.0]);
 }
+
+#[test]
+fn restart_clock_resets_bird_poses_after_different_settling_runs() {
+    let lot = lot();
+    let (mut a, _) = birds_with(numbers(11), false);
+    let (mut b, _) = birds_with(numbers(99), false);
+    a.set_habitat(lot.habitat(lot.all(), 9.0));
+    b.set_habitat(lot.habitat(lot.all(), 9.0));
+
+    let mut settle = frame([26.0, 14.0, 6.0], vec![], vec![], vec![], 0);
+    settle.dt = 1.0 / 60.0;
+    settle.hour = 9.0;
+    for _ in 0..10 {
+        a.update(&settle);
+    }
+    settle.hour = 11.0;
+    for _ in 0..300 {
+        b.update(&settle);
+    }
+
+    a.dice = numbers(7);
+    b.dice = numbers(7);
+    a.restart_clock();
+    b.restart_clock();
+
+    settle.hour = 9.0;
+    for _ in 0..180 {
+        a.update(&settle);
+        b.update(&settle);
+    }
+    assert_eq!(a.debug().birds, b.debug().birds);
+    assert_eq!(a.debug().stats, b.debug().stats);
+    a.dispose();
+    b.dispose();
+}

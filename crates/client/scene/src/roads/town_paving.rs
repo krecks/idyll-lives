@@ -577,8 +577,27 @@ fn lay_tiles(pieces: &[PavingDraw], roads: &[RoadPlan], w: usize, d: usize) -> L
             signed.insert(k, v);
             v
         };
-        // (The tiles whose middles are in a hole, marked once for the piece.)
+        // (The tiles the outline runs through, sampled 5 cm apart: only these can be partly in it with no corner
+        // inside; a stretch shorter than that grazing a tile's corner cuts off less than a sliver.)
         let bw = (x1 - x0) as usize;
+        let mut crossed = vec![0u8; bw * (z1 - z0) as usize];
+        for (k, &a) in p.poly.iter().enumerate() {
+            let b = p.poly[(k + 1) % p.poly.len()];
+            let steps = (pmath::hypot(b[0] - a[0], b[1] - a[1]) / 0.05)
+                .ceil()
+                .max(1.0) as usize;
+            for s in 0..=steps {
+                let t = s as f64 / steps as f64;
+                let (x, z) = (
+                    (a[0] + (b[0] - a[0]) * t).floor() as i64,
+                    (a[1] + (b[1] - a[1]) * t).floor() as i64,
+                );
+                if (x0..x1).contains(&x) && (z0..z1).contains(&z) {
+                    crossed[(z - z0) as usize * bw + (x - x0) as usize] = 1;
+                }
+            }
+        }
+        // (The tiles whose middles are in a hole, marked once for the piece.)
         let mut holes = vec![0u8; bw * (z1 - z0) as usize];
         for r in &p.holes {
             let (zs, ze) = (
@@ -601,11 +620,7 @@ fn lay_tiles(pieces: &[PavingDraw], roads: &[RoadPlan], w: usize, d: usize) -> L
                 let n = corner[k] + corner[k + 1] + corner[k + cw] + corner[k + cw + 1];
                 let i = z as usize * w + x as usize;
                 let holed = holes[(z - z0) as usize * bw + (x - x0) as usize] == 1;
-                if n == 0
-                    || whole[i] == Tile::STONE
-                    || (whole[i] != 0 && code == Tile::YARD)
-                    || holed
-                {
+                if whole[i] == Tile::STONE || (whole[i] != 0 && code == Tile::YARD) || holed {
                     continue;
                 }
                 if n == 4 {
@@ -617,30 +632,40 @@ fn lay_tiles(pieces: &[PavingDraw], roads: &[RoadPlan], w: usize, d: usize) -> L
                 if whole[i] != 0 {
                     continue;
                 }
-                let poly = cross_tile(
-                    x as f64,
-                    z as f64,
-                    [at(x, z), at(x + 1, z), at(x + 1, z + 1), at(x, z + 1)],
-                );
-                let Some(poly) = poly else { continue };
-                // (Cut along a tile's own sides, it is whole after all.)
-                if area(&poly) > 1.0 - SLIVER {
-                    whole[i] = code;
-                    codes[i] = code;
-                    parts.remove(&i);
-                    continue;
-                }
-                let list = parts.entry(i).or_default();
-                if !list.iter().any(|q| {
-                    q.len() == poly.len()
-                        && q.iter()
-                            .zip(&poly)
-                            .all(|(c, o)| c[0] == o[0] && c[1] == o[1])
-                }) {
-                    list.push(poly);
-                }
-                if codes[i] != Tile::STONE {
-                    codes[i] = code;
+                let cell_parts = if n == 0 {
+                    if crossed[(z - z0) as usize * bw + (x - x0) as usize] == 0 {
+                        continue;
+                    }
+                    spike_parts(&p.poly, cuts, x, z)
+                } else {
+                    cross_tile(
+                        x as f64,
+                        z as f64,
+                        [at(x, z), at(x + 1, z), at(x + 1, z + 1), at(x, z + 1)],
+                    )
+                    .into_iter()
+                    .collect()
+                };
+                for poly in cell_parts {
+                    // (Cut along a tile's own sides, it is whole after all.)
+                    if area(&poly) > 1.0 - SLIVER {
+                        whole[i] = code;
+                        codes[i] = code;
+                        parts.remove(&i);
+                        break;
+                    }
+                    let list = parts.entry(i).or_default();
+                    if !list.iter().any(|q| {
+                        q.len() == poly.len()
+                            && q.iter()
+                                .zip(&poly)
+                                .all(|(c, o)| c[0] == o[0] && c[1] == o[1])
+                    }) {
+                        list.push(poly);
+                    }
+                    if codes[i] != Tile::STONE {
+                        codes[i] = code;
+                    }
                 }
             }
         }
@@ -726,6 +751,115 @@ fn cross_tile(x: f64, z: f64, v: [f64; 4]) -> Option<Poly> {
         }
     }
     (out.len() >= 3 && area(&out) > SLIVER).then_some(out)
+}
+
+/// The convex parts of a tile (`x`, `z`) covered by `poly` (less `cuts`) when none of the tile's corners are inside.
+fn spike_parts(poly: &[[f64; 2]], cuts: &[Poly], x: i64, z: i64) -> Vec<Poly> {
+    let clipped = dedup_poly(&clip_rect(
+        poly,
+        x as f64,
+        z as f64,
+        x as f64 + 1.0,
+        z as f64 + 1.0,
+    ));
+    if clipped.len() < 3 || area(&clipped) <= SLIVER {
+        return Vec::new();
+    }
+    let parts = if is_convex(&clipped) {
+        vec![clipped]
+    } else {
+        earcut(&clipped)
+    };
+    parts
+        .into_iter()
+        .filter(|q| {
+            let [cx, cz] = centroid(q);
+            !cuts.iter().any(|c| pmath::inside(c, cx, cz))
+        })
+        .collect()
+}
+
+fn dedup_poly(poly: &[[f64; 2]]) -> Poly {
+    let mut out: Poly = Vec::with_capacity(poly.len());
+    for &p in poly {
+        if out
+            .last()
+            .is_none_or(|q| (p[0] - q[0]).abs() > 1e-12 || (p[1] - q[1]).abs() > 1e-12)
+        {
+            out.push(p);
+        }
+    }
+    if out.len() > 1
+        && (out[0][0] - out[out.len() - 1][0]).abs() <= 1e-12
+        && (out[0][1] - out[out.len() - 1][1]).abs() <= 1e-12
+    {
+        out.pop();
+    }
+    out
+}
+
+fn cross2(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+}
+
+fn is_convex(poly: &[[f64; 2]]) -> bool {
+    let n = poly.len();
+    if n < 3 {
+        return false;
+    }
+    let (mut pos, mut neg) = (false, false);
+    for i in 0..n {
+        let c = cross2(poly[i], poly[(i + 1) % n], poly[(i + 2) % n]);
+        if c > 1e-12 {
+            pos = true;
+        } else if c < -1e-12 {
+            neg = true;
+        }
+        if pos && neg {
+            return false;
+        }
+    }
+    true
+}
+
+fn earcut(poly: &[[f64; 2]]) -> Vec<Poly> {
+    let mut pts = poly.to_vec();
+    ccw(&mut pts);
+    let mut out = Vec::new();
+    while pts.len() > 3 {
+        let n = pts.len();
+        let mut clipped = false;
+        for i in 0..n {
+            let (prev, curr, next) = (pts[(i + n - 1) % n], pts[i], pts[(i + 1) % n]);
+            if cross2(prev, curr, next) >= -1e-12 {
+                continue;
+            }
+            let blocked = pts.iter().enumerate().any(|(k, &p)| {
+                if k == (i + n - 1) % n || k == i || k == (i + 1) % n {
+                    return false;
+                }
+                cross2(prev, curr, p) <= 0.0
+                    && cross2(curr, next, p) <= 0.0
+                    && cross2(next, prev, p) <= 0.0
+            });
+            if !blocked {
+                let tri = vec![prev, curr, next];
+                if area(&tri) > SLIVER {
+                    out.push(tri);
+                }
+                pts.remove(i);
+                clipped = true;
+                break;
+            }
+        }
+        if !clipped {
+            break;
+        }
+    }
+    if pts.len() == 3 && area(&pts) > SLIVER {
+        out.push(pts);
+    }
+    out
 }
 
 /// The area of outline `poly` (m²).

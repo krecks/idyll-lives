@@ -528,13 +528,7 @@ fn a_slanted_outline_is_paved_along_its_line_not_in_steps_of_a_tile_its_edge_til
     let p = t.paving();
     let laid = p.laid(W, STOREY);
     let (tiles, parts) = (&laid.codes, &laid.parts);
-    let area = |q: &[[f64; 2]]| {
-        (0..q.len())
-            .map(|k| q[k][0] * q[(k + 1) % q.len()][1] - q[(k + 1) % q.len()][0] * q[k][1])
-            .sum::<f64>()
-            .abs()
-            / 2.0
-    };
+    let area = |q: &[[f64; 2]]| client_worldgen::footprints::signed_area2(q).abs() / 2.0;
     // The tiles the line crosses are laid in part, and each part's corners off its tile's are on the line.
     let off = |x: f64, z: f64| ((x - 26.0) * 7.0 - (z - 8.0) * 4.0).abs() / 7.0_f64.hypot(4.0);
     let mut cut = 0;
@@ -568,6 +562,54 @@ fn a_slanted_outline_is_paved_along_its_line_not_in_steps_of_a_tile_its_edge_til
         assert!((paved - (31.0 - x0)).abs() < 0.02);
     }
     assert!(cut >= 7);
+}
+
+#[test]
+fn a_sharp_spike_crossing_a_tile_with_no_corners_inside_still_paves_its_part() {
+    let mut t = real_town();
+    let paving = t.meta.paving.as_mut().unwrap();
+    // Convex spike crossing (27, 4) and (27, 5) without enclosing any tile corner.
+    let spike = vec![[27.2, 4.2], [27.8, 4.2], [27.5, 5.8]];
+    // Concave chevron inside (29, 4) with no tile corner inside.
+    let chevron = vec![
+        [29.15, 4.15],
+        [29.85, 4.15],
+        [29.75, 4.85],
+        [29.5, 4.45],
+        [29.25, 4.85],
+    ];
+    // Spike wholly inside a green cut stays unpaved.
+    let cut_spike = vec![[31.2, 4.2], [31.8, 4.2], [31.5, 5.8]];
+    t.meta.greens.get_or_insert_with(Vec::new).push(vec![
+        [31.0, 4.0],
+        [32.0, 4.0],
+        [32.0, 6.0],
+        [31.0, 6.0],
+    ]);
+    for poly in [spike, chevron.clone(), cut_spike] {
+        paving.push(PavedPiece {
+            kind: PavedKind::Centre,
+            poly,
+            plot: None,
+        });
+    }
+    let p = t.paving();
+    let laid = p.laid(W, STOREY);
+    let area = |q: &[[f64; 2]]| client_worldgen::footprints::signed_area2(q).abs() / 2.0;
+    assert_eq!(laid.codes[4 * W + 27], Tile::STONE);
+    assert_eq!(laid.codes[5 * W + 27], Tile::STONE);
+    assert_eq!(p.mask(W, STOREY, true)[5 * W + 27], 1);
+    assert_eq!(p.mask(W, STOREY, false)[5 * W + 27], 1);
+    let a4: f64 = laid.parts[&(4 * W + 27)].iter().map(|q| area(q)).sum();
+    let a5: f64 = laid.parts[&(5 * W + 27)].iter().map(|q| area(q)).sum();
+    assert!((a4 + a5 - 0.5 * 0.6 * 1.6).abs() < 1e-9);
+
+    assert_eq!(laid.codes[4 * W + 29], Tile::STONE);
+    let chevron_area: f64 = laid.parts[&(4 * W + 29)].iter().map(|q| area(q)).sum();
+    assert!((chevron_area - area(&chevron)).abs() < 1e-9);
+
+    assert_eq!(laid.codes[4 * W + 31], 0);
+    assert_eq!(laid.codes[5 * W + 31], 0);
 }
 
 #[test]

@@ -1394,6 +1394,7 @@ fn house_samples(plan: &Plan, c: &Content) -> Result<Vec<Sample>, String> {
             look: None,
             hours: None,
             flats: false,
+            tower_end: None,
         },
         &|_, _| 0.0,
         false,

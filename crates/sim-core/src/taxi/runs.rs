@@ -134,7 +134,25 @@ pub(super) fn run_on(w: &mut World, k: usize) -> bool {
         run.kerbs = kerbs;
     }
     let c = w.taxis.runs[k].car.expect("in town") as usize;
-    let next = w.taxis.runs[k].next as usize;
+    let run = &mut w.taxis.runs[k];
+    // Skip any halt we haven't started standing at whose riders were all cancelled (e.g. a
+    // shut place dropped at home).
+    if run.since == 0 {
+        while (run.next as usize) < run.at.len() {
+            let h = run.next;
+            let active = run.stops.iter().any(|st| {
+                (st.state == StopState::Aboard && run.drop_halt(st) == Some(h))
+                    || (run.picks_up()
+                        && matches!(st.state, StopState::Booked | StopState::Boarding)
+                        && run.pickup_halt(st) == h)
+            });
+            if active {
+                break;
+            }
+            run.next += 1;
+        }
+    }
+    let next = run.next as usize;
     let ticks = w.cars[c].taxi_ticks();
     if next < w.taxis.runs[k].at.len() {
         let stop_at = w.taxis.runs[k]
@@ -897,6 +915,42 @@ pub(super) fn close_home_runs(w: &mut World) {
             }
         }
         let _ = route;
+    }
+}
+
+/// Releases outbound leisure bookings whose destination is now shut (before the rider boards)
+/// and syncs stops whose rider dropped their booking (e.g. when a visit is dropped at home).
+pub(super) fn drop_shut_visits(w: &mut World) {
+    let tick = w.tick;
+    let mut drop_sims: Vec<usize> = Vec::new();
+    for run in &mut w.taxis.runs {
+        let shut = !run.home
+            && run.place.is_some_and(|p| {
+                w.plots
+                    .get(p as usize)
+                    .is_some_and(|pl| !pl.open_at_tick(tick))
+            });
+        for (s, st) in run.stops.iter_mut().enumerate() {
+            if st.state != StopState::Booked {
+                continue;
+            }
+            let booked = w.sims.get(st.sim as usize).is_some_and(|x| {
+                x.here()
+                    && x.taxi
+                        == Some(Booking {
+                            run: run.id,
+                            stop: s as u8,
+                        })
+            });
+            if !booked {
+                st.state = StopState::Done;
+            } else if shut {
+                drop_sims.push(st.sim as usize);
+            }
+        }
+    }
+    for i in drop_sims {
+        release(w, i, false);
     }
 }
 

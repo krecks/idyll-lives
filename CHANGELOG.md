@@ -2,6 +2,14 @@
 
 All notable changes to Idyll Lives. Versions follow [semantic versioning](https://semver.org); each release is a git tag `vX.Y.Z`.
 
+## 0.11.1 — 2026-12-11
+
+- **Traffic no longer locks where a lane leaves a street:** a car pulling out and a taxi turning in no longer wait for each other for good (on the island town Kelpness the queue had grown to about 30 cars by mid-morning). A car that gives up turning round drives on from where it stands, and after a load it is in the same spot.
+- **Taxis:** a taxi booked for a visit that was called off at home (the place had shut) no longer comes and waits outside.
+- **Childcare:** a parent using the shared things of their building of flats no longer counts as leaving the children home alone.
+- **The town from afar matches it up close:** a church's tower stands at the same end far off as near (it could jump ends as the lot came into view), a storey with walls but no closed room yet no longer drops out of the far houses, and a thin spike of paving across a tile is now paved.
+- **Under the hood:** the birds settle the same way on every run, so the benchmarks compare like with like; duplicated code found in review is gone. Nothing else changes in play.
+
 ## 0.11.0 — 2026-12-10
 
 - **Weather:** from the second day on, overcast spells and rain come and go over the hours; the sky greys, rain streaks fall and the rain is heard outdoors. The weather follows the game's clock, so a game shows the same weather each time it is played. The first day stays clear.

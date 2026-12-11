@@ -441,7 +441,11 @@ impl HalfDay {
                     let hour = sim_core::clock::hour(w.tick);
                     let work = sim
                         .current()
-                        .is_some_and(|a| matches!(a.task.kind, TaskKind::Work));
+                        .is_some_and(|a| matches!(a.task.kind, TaskKind::Work))
+                        || sim
+                            .queue()
+                            .next()
+                            .is_some_and(|t| matches!(t.kind, TaskKind::Work));
                     // (Come in someone else's car: they go when its driver does.)
                     let passenger = w.cars.iter().any(|c| {
                         c.trip.is_some_and(|t| t.driver != sim.id) && c.riders.contains(&sim.id)
