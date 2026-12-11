@@ -564,7 +564,7 @@ impl Tree {
     /// How far the node's content reaches past its box, to the right and down: how far it can scroll.
     pub fn overflow(&self, node: NodeId) -> [f32; 2] {
         let layout = self.taffy.layout(node).expect("the node");
-        let reach = layout.scrollable_overflow_rect;
+        let reach = layout.scrollable_overflow_rect.rect();
         let across = layout.size.width - layout.border.left - layout.border.right;
         let down = layout.size.height - layout.border.top - layout.border.bottom;
         [
