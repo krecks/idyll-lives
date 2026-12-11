@@ -386,8 +386,8 @@ mod tests {
         assert_eq!(
             TICK_RATES,
             TickRates {
-                ticks_per_second: 60.0,
-                ticks_per_minute: 75.0,
+                ticks_per_second: 20.0,
+                ticks_per_minute: 25.0,
                 drive_scale: 4.0
             }
         );
@@ -437,9 +437,10 @@ mod tests {
     #[test]
     fn a_ticks_day_and_time_are_the_sims_clock() {
         assert_eq!(tick_clock(0.0), (1.0, 8.0 * 60.0));
-        let tick = (5.0 * 1440.0 + 9.0 * 60.0 + 40.0 - 8.0 * 60.0) * 75.0;
+        let per_minute = TICK_RATES.ticks_per_minute;
+        let tick = (5.0 * 1440.0 + 9.0 * 60.0 + 40.0 - 8.0 * 60.0) * per_minute;
         assert_eq!(tick_clock(tick), (6.0, 9.0 * 60.0 + 40.0));
-        assert_eq!(tick_clock(16.0 * 60.0 * 75.0), (2.0, 0.0));
+        assert_eq!(tick_clock(16.0 * 60.0 * per_minute), (2.0, 0.0));
     }
 
     #[test]

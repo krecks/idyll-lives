@@ -263,7 +263,10 @@ fn the_cars_driving_by_are_heard_nearest_first_and_a_door_shut_sounds_once() {
     snap.car(0, 2.0, 5.0, 10.0, 0.0);
     snap.car(1, 1.0, 12.0, 11.0, 1.0);
     let mut now = 1000.0;
+    // (At normal speed, a tenth of a second's ticks a look: the cars' speed is timed by them.)
+    snap.curr[sim_core::snapshot::header::SPEED] = 1.0;
     for i in 0..60 {
+        snap.curr[sim_core::snapshot::header::TICK] = (i * sim_core::TICKS_PER_SECOND / 10) as f32;
         snap.car(0, 2.0, 5.0 + f32::from(i as u8) * 1.0, 10.0, 0.0);
         // The parked car's door shuts at the thirtieth look.
         snap.car(1, 1.0, 12.0, 11.0, if i < 30 { 1.0 } else { 0.0 });

@@ -1046,3 +1046,23 @@ fn paused_those_left_as_posed_are_drawn_as_when_everyone_is_posed_every_frame() 
     // (Most of them left as posed while paused: not those lying down, holding a thing in hand or stepping in.)
     assert!(left_posed * 2 < all_posed, "{left_posed} of {all_posed}");
 }
+
+#[test]
+fn a_walker_turning_a_corner_between_two_snapshots_is_drawn_round_it() {
+    use crate::characters::rig::{corner_between, on_way};
+    use std::f64::consts::FRAC_PI_2;
+    // A step at 10× (0.75 m): up +z 0.4 m to the corner, then 0.35 m along +x, facing each leg as they walk it.
+    let (a, c) = ([0.0, 0.0, 0.0], [0.35, 0.4, FRAC_PI_2]);
+    let b = corner_between(a, c).expect("a corner");
+    assert!(b[0].abs() < 1e-9 && (b[1] - 0.4).abs() < 1e-9, "{b:?}");
+    for i in 0..=10 {
+        let [x, z] = on_way(a[0], a[1], b[0], b[1], c[0], c[1], f64::from(i) / 10.0);
+        assert!(
+            x.abs() < 1e-9 || (z - 0.4).abs() < 1e-9,
+            "({x}, {z}) off the legs"
+        );
+    }
+    // (Straight on: no corner; facing away from each other: the lines meet behind them, none either.)
+    assert_eq!(corner_between(a, [0.0, 0.75, 0.0]), None);
+    assert_eq!(corner_between(a, [0.35, 0.4, -FRAC_PI_2]), None);
+}

@@ -154,11 +154,14 @@
 //! 43 = the road hierarchy: a road may be an avenue, one of a motorway's carriageways or a ramp
 //! (`openWorld.roads[].kind`: `avenue`, `motorway`, `ramp`) and one-way (`oneway`: 1 along its
 //! points, -1 against them; left out when two-way), and a road's end may merge into another
-//! (`meta.roads[].ends`: `merge`). A town without them saves as it did. No file older than this
-//! opens (`OLDEST_SAVE_VERSION`: the game says it is too old and removes it); none is migrated.
+//! (`meta.roads[].ends`: `merge`). A town without them saves as it did.
 //! A town holds up to 256 servers (`staff::MAX_STAFF`, 128 before); nothing of them is saved.
 //! Still 43: how long until each accident can happen to a resident again (`sims[].accidents`, game
 //! minutes by accident id), left out when none is waiting, so a file without it has none waiting.
+//! 44 = the clock runs 20 ticks a real second and 25 a game minute (60 and 75 before): what is
+//! saved in ticks (`tick`, `since`, `madeAt`, a car's progress, …) would run three times as long in
+//! an older file. No file older than this opens (`OLDEST_SAVE_VERSION`: the game says it is too old
+//! and removes it); none is migrated.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -181,10 +184,10 @@ mod pack;
 mod read;
 mod write;
 
-pub const SAVE_VERSION: u32 = 43;
+pub const SAVE_VERSION: u32 = 44;
 /// The oldest save version this build opens: older files are refused, none migrated (until 1.0 a
 /// change of format leaves the saves before it behind).
-pub const OLDEST_SAVE_VERSION: u32 = 43;
+pub const OLDEST_SAVE_VERSION: u32 = 44;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -444,12 +444,13 @@ pub enum Misfit {
 
 // ---- The simulation's clock and limits, which the client keeps time and checks by ----
 
-/// Fixed simulation rate in ticks per real second (at normal speed; 20 before 0.7.0).
-pub const TICKS_PER_SECOND: u32 = 60;
-/// Ticks in a game minute (20 before 0.7.0): a game minute is a second and a quarter at normal
-/// speed, a game day 30 real minutes. The clock counts these whole ticks (see `clock.rs`); `MINUTES_PER_TICK`
-/// is only for durations.
-pub const TICKS_PER_MINUTE: u64 = 75;
+/// Fixed simulation rate in ticks per real second (at normal speed; 60 from 0.7.0 to 0.11.1, 20
+/// before).
+pub const TICKS_PER_SECOND: u32 = 20;
+/// Ticks in a game minute (75 from 0.7.0 to 0.11.1, 20 before): a game minute is a second and a
+/// quarter at normal speed, a game day 30 real minutes. The clock counts these whole ticks (see
+/// `clock.rs`); `MINUTES_PER_TICK` is only for durations.
+pub const TICKS_PER_MINUTE: u64 = 25;
 /// How many times as fast as real time the traffic's clock runs (drive time): a vehicle's speed of
 /// so many m a second is so many m a second of drive time, `DRIVE_SCALE` times that a real second,
 /// and everything that times how vehicles move and take turns (a route's timing, look-aheads,

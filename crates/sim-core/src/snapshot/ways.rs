@@ -8,7 +8,7 @@
 use std::collections::VecDeque;
 
 /// Real steps back a car's way is kept for (`TRAIL_STEPS`): a frame drawn this many steps after
-/// the one before (some 10 frames a second at 60 steps a second) still draws its cars along
+/// the one before (some 3 frames a second at 20 steps a second) still draws its cars along
 /// their way; a longer one draws them on the straight line from the snapshot before, as ever.
 pub const TRAIL_STEPS: u32 = 6;
 /// Most points of one car's way in a snapshot (`car::TRAIL_LEN`), and of all of them together

@@ -336,6 +336,8 @@ pub(crate) fn drive_on(w: &mut World, c: usize) {
         return;
     }
     let tick = w.tick;
+    // (How far on it may go this tick at most, short of a claim it waits for: `may_go`.)
+    let mut cap = None;
     // (Turning round, it backs up as it stands, pulled over as far as it was: that's the room it
     // found clear, `turn_round`.)
     if !w.cars[c].outside() && !turning {
@@ -357,16 +359,45 @@ pub(crate) fn drive_on(w: &mut World, c: usize) {
         });
         match whom {
             Some(whom) if !whom.is_empty() => {
+                // (Its line still ahead within the tick: on up to it first, not standing up to a
+                // tick's driving short of it.)
+                let line = route
+                    .zebras
+                    .iter()
+                    .map(|z| z.at)
+                    .filter(|&a| a > t + 1e-3 && a < t + 1.0)
+                    .fold(f32::INFINITY, f32::min);
                 let car = &mut cars[c];
                 car.zebra_wait = car.zebra_wait.saturating_add(1);
                 car.on_foot = whom;
-                return;
+                if !line.is_finite() {
+                    return;
+                }
+                cap = Some(line - t);
             }
             Some(_) => {}
             None => cars[c].zebra_wait = 0,
         }
         let route = cars[c].route(exits, Some(travel), home);
-        if !traffic.may_go(tick, key, u32::from(home), &route.claims, t, t + 1.0) {
+        let to = cap.map_or(t + 1.0, |k| t + k);
+        if !traffic.may_go(tick, key, u32::from(home), &route.claims, t, to) {
+            let tag = u32::from(home);
+            let from = route
+                .claims
+                .iter()
+                .enumerate()
+                .find(|&(k, x)| x.from < to && t < x.to && !traffic.holds_part(key, tag, k))
+                .map(|(_, x)| x.from)
+                // (Not on over a zebra's stop line short of it: at the line, it looks for those
+                // stepping onto it, `zebra_yield`.)
+                .map(|from| {
+                    route
+                        .zebras
+                        .iter()
+                        .map(|z| z.at)
+                        .filter(|&a| a > t + 1e-3)
+                        .fold(from, f32::min)
+                });
             cars[c].at_red = traffic.red_for(key);
             // (Waiting for its claim: for one in its way that waits for it in turn, on the road
             // or for a claim of its own, as one in its way on the road, so that the later of them
@@ -381,7 +412,12 @@ pub(crate) fn drive_on(w: &mut World, c: usize) {
                         || traffic.waits_for(k).contains(&key)
                 })
                 .or(cars[c].waits_for);
-            return;
+            // (The claim it waits for begins within the tick: on up to its start (the stop line),
+            // not standing up to a tick's driving short of it, nearly 2 m at a town's speed.)
+            match from {
+                Some(from) if from > t + 1e-3 => cap = Some(from - t),
+                _ => return,
+            }
         }
     }
     // (Pulled over further than it has room on: back towards its lane first. Not turning round:
@@ -417,6 +453,7 @@ pub(crate) fn drive_on(w: &mut World, c: usize) {
         }
     }
     let step = eased.as_ref().map_or(1.0, |e| e.step);
+    let step = cap.map_or(step, |k: f32| step.min(k));
     if let Some(e) = eased.as_ref().filter(|e| e.step <= 0.0) {
         let car = &mut w.cars[c];
         car.speed = Some(0.0);

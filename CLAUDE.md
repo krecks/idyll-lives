@@ -9,7 +9,7 @@ and [docs/playing.md](docs/playing.md) (what the game does).
 ## Crates
 
 - `crates/sim-core` — all game rules: needs, AI, pathfinding, town, traffic, social life, saves, geometry. No browser.
-- `crates/sim-worker` — sim-core in its web worker at 60 steps/s, the shared snapshot and the wire.
+- `crates/sim-worker` — sim-core in its web worker at 20 steps/s, the shared snapshot and the wire.
 - `crates/sound` — every sound, synthesised. `crates/voice` — phonemes and voice shaping for residents' speech.
 - `crates/client/base` · `logic` · `scene` · `worldgen` · `media` — the client's engine-free ground: maths, content and
   save shapes, scene logic, world generation, sound and voice rules.

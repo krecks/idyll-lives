@@ -1467,7 +1467,11 @@ fn a_car_faces_the_way_it_goes_round_a_corner() {
     let mut t = 1.0;
     let mut worst = 0.0f32;
     while t < route.ticks() {
-        let (p, yaw, _) = route.at(t);
+        // (The way it goes over a tick against the way it faces half way through it: at the
+        // tick's end its nose is ahead of that chord of the bend by half the tick's turn, the
+        // more the longer a tick.)
+        let p = route.at(t).0;
+        let yaw = route.at(t - 0.5).1;
         let (dx, dz) = (p[0] - was[0], p[1] - was[1]);
         if dx.hypot(dz) > 1e-3 {
             worst = worst.max(wrap_angle(dx.atan2(dz) - yaw).abs());

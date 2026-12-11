@@ -685,23 +685,42 @@ pub fn clamp_build(b: Option<f64>) -> f64 {
 /// Puts `pl` `k` (0..1) of the way from (`ax`, `az`) to (`cx`, `cz`), round the corner (`bx`, `bz`) on the way (NaN: straight).
 #[allow(clippy::too_many_arguments)]
 pub fn along_way(pl: &mut Placement, ax: f64, az: f64, bx: f64, bz: f64, cx: f64, cz: f64, k: f64) {
+    [pl.x, pl.z] = on_way(ax, az, bx, bz, cx, cz, k);
+}
+
+/// The point `k` (0..1) of the way from (`ax`, `az`) to (`cx`, `cz`), round the corner (`bx`, `bz`) on the way (NaN:
+/// straight).
+pub fn on_way(ax: f64, az: f64, bx: f64, bz: f64, cx: f64, cz: f64, k: f64) -> [f64; 2] {
     if bx.is_nan() {
-        pl.x = lerp(ax, cx, k);
-        pl.z = lerp(az, cz, k);
-        return;
+        return [lerp(ax, cx, k), lerp(az, cz, k)];
     }
     let a = (bx - ax).hypot(bz - az);
     let b = (cx - bx).hypot(cz - bz);
     let s = k * (a + b);
     if s <= a {
         let u = if a > 0.0 { s / a } else { 1.0 };
-        pl.x = lerp(ax, bx, u);
-        pl.z = lerp(az, bz, u);
+        [lerp(ax, bx, u), lerp(az, bz, u)]
     } else {
         let v = if b > 0.0 { (s - a) / b } else { 1.0 };
-        pl.x = lerp(bx, cx, v);
-        pl.z = lerp(bz, cz, v);
+        [lerp(bx, cx, v), lerp(bz, cz, v)]
     }
+}
+
+/// The corner a walker turned between two snapshots, `a` and `c` ([x, z, yaw]): walking, they face along the leg they
+/// are on, so it is where the line on from `a` the way they faced meets the line back from `c` the way they face. None:
+/// hardly a turn (under some 6°), or the lines don't meet between them.
+pub fn corner_between(a: [f64; 3], c: [f64; 3]) -> Option<[f64; 2]> {
+    let (ux, uz) = (a[2].sin(), a[2].cos());
+    let (vx, vz) = (c[2].sin(), c[2].cos());
+    let cross = ux * vz - uz * vx;
+    if cross.abs() < 0.1 {
+        return None;
+    }
+    let (dx, dz) = (c[0] - a[0], c[1] - a[1]);
+    // (a + s·u = c - r·v.)
+    let s = (dx * vz - dz * vx) / cross;
+    let r = (ux * dz - uz * dx) / cross;
+    (s > 0.0 && r > 0.0 && s + r < 3.0 * dx.hypot(dz)).then(|| [a[0] + s * ux, a[1] + s * uz])
 }
 
 /// The rotation of `m` (the scale taken out, `y` negated when mirrored) as a quaternion (x, y, z, w).
