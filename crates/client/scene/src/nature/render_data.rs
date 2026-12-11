@@ -10,21 +10,31 @@
 use super::grass::{GrassField, land_grass, town_grass};
 use super::{Growth, LandscapeLayout, ground_depth};
 use crate::land_bake::bake_land;
+use client_base::protocol_town::PlotInfo;
 use client_base::protocol_world::WorldStructure;
 use client_worldgen::land::Land as HeightField;
 
 /// What of a world the land is laid out from: its size, its lots, its meta (seed, landscape, roads, zones) and its
 /// junctions. The town's own contents (rooms, walls, furniture: millions of tiles in a big world) stay with the client:
-/// the town's lawn mask is made there (`with_town_grass`).
+/// the town's lawn mask is made there (`with_town_grass`). Neither the versions nor what a lot's house is (its walls'
+/// box, front door, roof, storeys): the land reads none of them (a lot's way in is found from its rectangle and the
+/// roads, `surface_plots`), and the client keeps the land made from this JSON (`land_parts`), so a wall or door
+/// built leaves it the same land.
 pub fn land_world(world: &WorldStructure) -> WorldStructure {
     let mut out = world_defaults();
-    out.version = world.version;
-    out.lot_version = world.lot_version;
     out.mode = world.mode;
     out.width = world.width;
     out.depth = world.depth;
     out.storey_depth = world.storey_depth;
-    out.plots = world.plots.clone();
+    out.plots = (world.plots.iter())
+        .map(|p| PlotInfo {
+            entry: None,
+            house: None,
+            roof: None,
+            storeys: None,
+            ..p.clone()
+        })
+        .collect();
     out.meta = world.meta.clone();
     out.junctions = world.junctions.clone();
     out

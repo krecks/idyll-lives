@@ -134,3 +134,34 @@ fn a_world_with_a_relief_grid_the_workers_terrain_is_the_pages() {
             > 40.0
     );
 }
+
+/// A wall or door built changes the world's versions and its lot's house (its walls' box, front door, roof, storeys),
+/// not its land: the job's input stays the same bytes, so the land made from it is kept (`land_parts`) rather than made
+/// again on every Build mode edit. And the land made without the house is the land made with it.
+#[test]
+fn an_edit_to_the_lot_leaves_the_land_the_same() {
+    let world = island_world();
+    assert!(!world.plots.is_empty());
+    let mut edited = world.clone();
+    edited.version += 1.0;
+    edited.lot_version += 1.0;
+    for (k, p) in edited.plots.iter_mut().enumerate() {
+        let k = k as f64;
+        (p.entry, p.house) = (
+            Some([p.x + 1.5, p.z]),
+            Some([p.x, p.z, p.x + 4.0 + k, p.z + 3.0]),
+        );
+        (p.roof, p.storeys) = (Some([1.0, 2.0]), Some(2.0));
+    }
+    let bytes = |w: &WorldStructure| serde_json::to_vec(&land_world(w)).unwrap();
+    assert_eq!(bytes(&world), bytes(&edited));
+    // (The edited world's own plots in the job's input: the same grass.)
+    let mut with_house = serde_json::to_value(land_world(&edited)).unwrap();
+    with_house["plots"] = serde_json::to_value(&edited.plots).unwrap();
+    let with_house = serde_json::to_vec(&with_house).unwrap();
+    assert_ne!(with_house, bytes(&edited));
+    assert_eq!(
+        grass_job(&with_house).unwrap(),
+        grass_job(&bytes(&edited)).unwrap()
+    );
+}

@@ -272,6 +272,26 @@ fn the_land_shade_jobs_tiles_are_the_clients() {
     assert!(!Tiles::new(&page, [150.0, 350.0]).shade_from(&shaded[..shaded.len() - 1]));
 }
 
+/// The `land-shade` job reads no lot's house (`land_world` leaves it out so a wall built keeps the land): the same tiles
+/// with every plot's walls' box, front door, roof and storeys given.
+#[test]
+fn the_land_shade_job_reads_no_house() {
+    let mut world = plain();
+    for p in &mut world.plots {
+        (p.entry, p.house) = (
+            Some([p.x + 1.5, p.z]),
+            Some([p.x, p.z, p.x + 4.0, p.z + 3.0]),
+        );
+        (p.roof, p.storeys) = (Some([1.0, 2.0]), Some(2.0));
+    }
+    let land = client_scene::nature::render_data::land_world(&world);
+    let mut with_house = serde_json::to_value(&land).unwrap();
+    with_house["plots"] = serde_json::to_value(&world.plots).unwrap();
+    let job =
+        |v: &serde_json::Value| crate::ground::shade_job(&serde_json::to_vec(v).unwrap()).unwrap();
+    assert_eq!(job(&with_house), job(&serde_json::to_value(&land).unwrap()));
+}
+
 /// A ground kept for another lot on the same land (`Ground::unattached`, a focus switch) is the one made for that
 /// lot's slots and pad: its tiles, pads and mask as made afresh.
 #[test]

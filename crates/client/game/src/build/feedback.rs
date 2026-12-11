@@ -87,26 +87,42 @@ fn n(v: f64) -> String {
     client_base::js::number_to_string(v)
 }
 
-fn edge_key(a: EdgeAxis, x: f64, z: f64) -> String {
-    format!("{}:{}:{}", axis_name(a), n(x), n(z))
+/// A number as `n` tells numbers apart (0 and -0 alike, every NaN alike), as a key: the whole town's edges are keyed
+/// on every edit, and formatting them took a frame of 130 ms.
+fn num(v: f64) -> u64 {
+    if v == 0.0 {
+        0
+    } else if v.is_nan() {
+        f64::NAN.to_bits()
+    } else {
+        v.to_bits()
+    }
 }
 
-/// The edges of a world by `axis:x:z:kind`, in the order they were first met.
-fn edges(w: &World) -> Vec<(String, (EdgeAxis, f64, f64))> {
-    let mut map: Vec<(String, (EdgeAxis, f64, f64))> = Vec::new();
-    let mut at: HashMap<String, usize> = HashMap::new();
-    let mut set = |k: String, v: (EdgeAxis, f64, f64)| match at.get(&k) {
+/// An edge by axis, x and z (`num`).
+type EdgeKey = (&'static str, u64, u64);
+
+fn edge_key(a: EdgeAxis, x: f64, z: f64) -> EdgeKey {
+    (axis_name(a), num(x), num(z))
+}
+
+/// An edge and what stands on it, by key and as placed.
+type Edge = ((EdgeKey, &'static str), (EdgeAxis, f64, f64));
+
+/// The edges of a world by axis, x, z and kind, in the order they were first met.
+fn edges(w: &World) -> Vec<Edge> {
+    let mut map: Vec<Edge> = Vec::new();
+    let mut at: HashMap<(EdgeKey, &'static str), usize> = HashMap::new();
+    let mut set = |k: (EdgeKey, &'static str), v: (EdgeAxis, f64, f64)| match at.get(&k) {
         Some(&i) => map[i].1 = v,
         None => {
-            at.insert(k.clone(), map.len());
+            at.insert(k, map.len());
             map.push((k, v));
         }
     };
     for e in w.walls.iter() {
-        set(
-            format!("{}:wall", edge_key(wall(e.axis), e.x, e.z)),
-            (wall(e.axis), e.x, e.z),
-        );
+        let a = wall(e.axis);
+        set((edge_key(a, e.x, e.z), "wall"), (a, e.x, e.z));
     }
     for o in w.openings.iter() {
         let kind = match o.kind {
@@ -115,7 +131,7 @@ fn edges(w: &World) -> Vec<(String, (EdgeAxis, f64, f64))> {
         };
         let a = wall(o.edge.axis);
         set(
-            format!("{}:{kind}", edge_key(a, o.edge.x, o.edge.z)),
+            (edge_key(a, o.edge.x, o.edge.z), kind),
             (a, o.edge.x, o.edge.z),
         );
     }
@@ -126,7 +142,7 @@ fn edges(w: &World) -> Vec<(String, (EdgeAxis, f64, f64))> {
             client_base::protocol_build::OpeningKind::Window => "window",
         };
         let a = diag(d.axis);
-        set(format!("{}:{kind}", edge_key(a, d.x, d.z)), (a, d.x, d.z));
+        set((edge_key(a, d.x, d.z), kind), (a, d.x, d.z));
     }
     for f in w.fences.iter().flat_map(|f| f.iter()) {
         let kind = match f.kind {
@@ -134,46 +150,53 @@ fn edges(w: &World) -> Vec<(String, (EdgeAxis, f64, f64))> {
             client_base::protocol_build::FenceKind::Gate => "gate",
         };
         let a = wall(f.axis);
-        set(format!("{}:{kind}", edge_key(a, f.x, f.z)), (a, f.x, f.z));
+        set((edge_key(a, f.x, f.z), kind), (a, f.x, f.z));
     }
     map
 }
 
+/// What an edge looks like, as `form:style` would say it: a wall's or diagonal's form (a fence's kind) and its style
+/// (a wall's none).
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Head {
+    Form(u64),
+    Kind(&'static str),
+}
+
+type Shape = (Head, Option<u64>);
+
+/// An edge's coverings, its two faces' (`num`).
+type Faces = Option<[u64; 2]>;
+
 /// Looks by edge: coverings (painting), and form and style (rebuilt or replaced in place).
-fn looks(w: &World) -> (HashMap<String, String>, Vec<(String, String)>) {
+#[allow(clippy::type_complexity)]
+fn looks(w: &World) -> (HashMap<EdgeKey, Faces>, Vec<(EdgeKey, Shape)>) {
     let mut faces = HashMap::new();
-    let mut shape: Vec<(String, String)> = Vec::new();
-    let mut at: HashMap<String, usize> = HashMap::new();
-    let mut set = |k: String, v: String| match at.get(&k) {
+    let mut shape: Vec<(EdgeKey, Shape)> = Vec::new();
+    let mut at: HashMap<EdgeKey, usize> = HashMap::new();
+    let mut set = |k: EdgeKey, v: Shape| match at.get(&k) {
         Some(&i) => shape[i].1 = v,
         None => {
-            at.insert(k.clone(), shape.len());
+            at.insert(k, shape.len());
             shape.push((k, v));
         }
     };
-    let faces_of =
-        |f: Option<[f64; 2]>| f.map_or(String::new(), |[a, b]| format!("{},{}", n(a), n(b)));
+    let faces_of = |f: Option<[f64; 2]>| f.map(|f| f.map(num));
+    let form = |f: Option<f64>| Head::Form(num(f.unwrap_or(0.0)));
     for e in w.walls.iter() {
         let k = edge_key(wall(e.axis), e.x, e.z);
-        faces.insert(k.clone(), faces_of(e.faces));
-        set(k, format!("{}:", n(e.form.unwrap_or(0.0))));
+        faces.insert(k, faces_of(e.faces));
+        set(k, (form(e.form), None));
     }
     for d in w.diagonals.iter().flat_map(|d| d.iter()) {
         let k = edge_key(diag(d.axis), d.x, d.z);
-        faces.insert(k.clone(), faces_of(d.faces));
-        set(
-            k,
-            format!(
-                "{}:{}",
-                n(d.form.unwrap_or(0.0)),
-                d.style.map_or(String::new(), n)
-            ),
-        );
+        faces.insert(k, faces_of(d.faces));
+        set(k, (form(d.form), d.style.map(num)));
     }
     for o in w.openings.iter() {
         set(
             edge_key(wall(o.edge.axis), o.edge.x, o.edge.z),
-            format!("0:{}", n(o.style.unwrap_or(0.0))),
+            (form(None), Some(num(o.style.unwrap_or(0.0)))),
         );
     }
     for f in w.fences.iter().flat_map(|f| f.iter()) {
@@ -183,7 +206,7 @@ fn looks(w: &World) -> (HashMap<String, String>, Vec<(String, String)>) {
         };
         set(
             edge_key(wall(f.axis), f.x, f.z),
-            format!("{kind}:{}", n(f.style.unwrap_or(0.0))),
+            (Head::Kind(kind), Some(num(f.style.unwrap_or(0.0)))),
         );
     }
     (faces, shape)
@@ -304,20 +327,17 @@ pub fn edit_feedback(prev: &World, next: &World) -> (Vec<BuildEffect>, Option<&'
     } else {
         (edges(prev), edges(next))
     };
-    let was_keys: HashSet<&String> = was.iter().map(|(k, _)| k).collect();
-    let now_keys: HashSet<&String> = now.iter().map(|(k, _)| k).collect();
-    let built: Vec<&(String, (EdgeAxis, f64, f64))> =
-        now.iter().filter(|(k, _)| !was_keys.contains(k)).collect();
-    let torn: Vec<&(String, (EdgeAxis, f64, f64))> =
-        was.iter().filter(|(k, _)| !now_keys.contains(k)).collect();
+    let was_keys: HashSet<_> = was.iter().map(|(k, _)| k).collect();
+    let now_keys: HashSet<_> = now.iter().map(|(k, _)| k).collect();
+    let built: Vec<_> = now.iter().filter(|(k, _)| !was_keys.contains(k)).collect();
+    let torn: Vec<_> = was.iter().filter(|(k, _)| !now_keys.contains(k)).collect();
     for (_, e) in built.iter().take(MAX_EDIT_EDGES) {
         effects.push(effect(BuildEffectKind::Build, edge_rect(*e), None));
     }
     // A door or window replacing a wall shows up as both; only the new opening needs dust.
-    let edge = |k: &str| k[..k.rfind(':').unwrap_or(k.len())].to_string();
-    let rebuilt: HashSet<String> = built.iter().map(|(k, _)| edge(k)).collect();
-    for (k, e) in torn.iter().take(MAX_EDIT_EDGES) {
-        if !rebuilt.contains(&edge(k)) {
+    let rebuilt: HashSet<EdgeKey> = built.iter().map(|((k, _), _)| *k).collect();
+    for ((k, _), e) in torn.iter().take(MAX_EDIT_EDGES) {
+        if !rebuilt.contains(k) {
             effects.push(effect(BuildEffectKind::Remove, edge_rect(*e), None));
         }
     }
@@ -329,23 +349,21 @@ pub fn edit_feedback(prev: &World, next: &World) -> (Vec<BuildEffect>, Option<&'
     if !same_lot {
         let (faces_was, shape_was) = looks(prev);
         let (faces_now, shape_now) = looks(next);
-        let was_shape: HashMap<&String, &String> = shape_was.iter().map(|(k, v)| (k, v)).collect();
+        let was_shape: HashMap<&EdgeKey, &Shape> = shape_was.iter().map(|(k, v)| (k, v)).collect();
         // (Walls that became a door or window already have their dust.)
-        let restyled: Vec<&String> = shape_now
+        let restyled: Vec<&EdgeKey> = shape_now
             .iter()
             .filter(|(k, v)| !rebuilt.contains(k) && was_shape.get(k).is_some_and(|w| *w != v))
             .map(|(k, _)| k)
             .collect();
-        for k in restyled.iter().take(MAX_EDIT_EDGES) {
-            let mut parts = k.split(':');
-            let a = match parts.next() {
-                Some("h") => EdgeAxis::H,
-                Some("v") => EdgeAxis::V,
-                Some("dp") => EdgeAxis::Dp,
+        for &&(axis, x, z) in restyled.iter().take(MAX_EDIT_EDGES) {
+            let a = match axis {
+                "h" => EdgeAxis::H,
+                "v" => EdgeAxis::V,
+                "dp" => EdgeAxis::Dp,
                 _ => EdgeAxis::Dn,
             };
-            let x: f64 = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0.0);
-            let z: f64 = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+            let (x, z) = (f64::from_bits(x), f64::from_bits(z));
             effects.push(effect(BuildEffectKind::Build, edge_rect((a, x, z)), None));
         }
         if !restyled.is_empty() {
@@ -362,9 +380,8 @@ pub fn edit_feedback(prev: &World, next: &World) -> (Vec<BuildEffect>, Option<&'
         w.floors
             .iter()
             .flat_map(|f| f.iter())
-            .map(|f| f.map(n).join(":"))
+            .map(|f| f.map(num))
             .collect::<Vec<_>>()
-            .join(",")
     };
     if !same(&prev.floors, &next.floors) && floor_key(prev) != floor_key(next) {
         sounds.insert("paint");
@@ -438,4 +455,31 @@ pub fn edit_feedback(prev: &World, next: &World) -> (Vec<BuildEffect>, Option<&'
         "upgrade", "place", "sell", "build", "remove", "paint", "rotate",
     ];
     (effects, order.into_iter().find(|s| sounds.contains(s)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{n, num};
+
+    // The keys tell two numbers apart exactly when their text (`n`, as the feedback once keyed them) does.
+    #[test]
+    fn a_key_is_the_same_where_the_text_is() {
+        let vs = [
+            0.0,
+            -0.0,
+            1.0,
+            -1.0,
+            0.5,
+            608.0,
+            1e21,
+            1.5e-7,
+            f64::NAN,
+            f64::INFINITY,
+        ];
+        for a in vs {
+            for b in vs {
+                assert_eq!(num(a) == num(b), n(a) == n(b), "{a} {b}");
+            }
+        }
+    }
 }
