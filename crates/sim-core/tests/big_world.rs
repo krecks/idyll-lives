@@ -94,6 +94,25 @@ fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1000.0
 }
 
+/// Instructions this process has retired so far (macOS: `proc_pid_rusage`'s `ri_instructions`):
+/// a step's work as a count a busy machine doesn't change (within 0.2 % under load, where its time
+/// varied 4×). 0 elsewhere.
+#[cfg(target_os = "macos")]
+fn instructions() -> u64 {
+    unsafe extern "C" {
+        fn proc_pid_rusage(pid: i32, flavor: i32, buffer: *mut u64) -> i32;
+    }
+    // (`struct rusage_info_v4`, flavor 4: 37 words, `ri_instructions` the 32nd.)
+    let mut info = [0u64; 37];
+    let ok = unsafe { proc_pid_rusage(std::process::id() as i32, 4, info.as_mut_ptr()) };
+    if ok == 0 { info[31] } else { 0 }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn instructions() -> u64 {
+    0
+}
+
 #[test]
 #[ignore]
 fn big_world_benchmark() {
@@ -201,11 +220,14 @@ fn big_world_benchmark() {
     // (Each game hour's time, and with WATCH each step's and how many were at full detail.)
     let mut hourly = vec![Duration::ZERO; hours as usize];
     let mut steps: Vec<Duration> = Vec::new();
+    // (Each step's instructions and its first tick, with WATCH.)
+    let mut step_ins: Vec<(u64, u64)> = Vec::new();
     let (mut detail_sum, mut detail_most, mut detail_n) = (0usize, 0usize, 0usize);
     let start_tick = w.tick;
     let mut snapshot = vec![0f32; sim_core::snapshot::CAPACITY];
     while w.tick - start_tick < ticks {
         let before = w.tick;
+        let ins = instructions();
         let t = Instant::now();
         if watch.is_some() {
             w.advance();
@@ -214,10 +236,12 @@ fn big_world_benchmark() {
             w.tick_once();
         }
         let dt = t.elapsed();
+        let ins = instructions() - ins;
         ticking += dt;
         let ran = (w.tick - before).max(1);
         if watch.is_some() {
             steps.push(dt);
+            step_ins.push((ins, before));
             let full = (0..w.sims.len())
                 .filter(|&i| w.sims[i].here() && w.full_detail(i))
                 .count();
@@ -302,6 +326,36 @@ fn big_world_benchmark() {
         );
         ms(steps[at])
     };
+    // A step's work in instructions (what to compare builds by: unlike its time, a busy machine
+    // doesn't change it). `INS_TOP=<n>`: the n steps with the most, with their game time.
+    if step_ins.iter().any(|s| s.0 > 0) {
+        let mut sorted: Vec<u64> = step_ins.iter().map(|s| s.0).collect();
+        sorted.sort_unstable();
+        let q = |f: f64| {
+            sorted[((sorted.len() as f64 * f) as usize).min(sorted.len() - 1)] as f64 / 1e6
+        };
+        eprintln!(
+            "step instructions (M): total {:.0}, median {:.1}, p99 {:.1}, p99.9 {:.1}, max {:.1}",
+            sorted.iter().sum::<u64>() as f64 / 1e6,
+            q(0.5),
+            q(0.99),
+            q(0.999),
+            q(1.0),
+        );
+        let top = env("INS_TOP", 0);
+        if top > 0 {
+            let mut most = step_ins.clone();
+            most.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+            for (ins, tick) in most.iter().take(top) {
+                eprintln!(
+                    "  {:.1} M at {} (tick {})",
+                    *ins as f64 / 1e6,
+                    at((tick - from) as usize),
+                    tick
+                );
+            }
+        }
+    }
     // (One line for scripts: ticks/s, the slowest hour's, its hour, a step's p99 ms, full detail on
     // average and at most.)
     eprintln!(
