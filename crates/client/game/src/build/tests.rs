@@ -622,3 +622,101 @@ fn the_eyedropper_takes_a_walls_covering() {
     let (_, cover) = pick(&mut b, far, &mut rig.session.game);
     assert_eq!(cover, 0.0, "{far:?}");
 }
+
+// The Floor tool lays paving in the garden and floors in the rooms, as the simulation takes them: a drag along a row of
+// the home with paving offers the garden's tiles only, priced, and the simulation lays every one; with a floor, the
+// room's only. Upstairs, outside the rooms, it offers nothing.
+#[test]
+fn the_floor_tool_paves_the_garden_and_floors_the_rooms_as_the_simulation_does() {
+    let mut rig = village();
+    let world = rig.session.world.clone().unwrap();
+    let content = rig.session.content.clone();
+    let mut b = BuildBuy::new(content.clone());
+    b.set_structure(&world);
+    let first = |outdoor: bool| {
+        let i = content
+            .floor_coverings
+            .iter()
+            .position(|f| f.outdoor == outdoor);
+        i.unwrap() as f64 + 1.0
+    };
+    let (paving, floor) = (first(true), first(false));
+    let game = &mut rig.session.game;
+    game.place.storey = 0.0;
+    set(
+        game,
+        &json!({ "mode": "build", "buildTab": "build", "buildTool": "floor" }),
+    );
+    let h = b.home(game).unwrap();
+    // A row of the home with rooms and garden in it.
+    let row = |z: f64| (0..h.w as usize).map(move |i| (h.x + i as f64, z));
+    let z = (0..h.d as usize)
+        .map(|i| h.z + i as f64)
+        .find(|&z| row(z).any(|(x, z)| b.indoors(x, z)) && row(z).any(|(x, z)| !b.indoors(x, z)))
+        .expect("a row with a room and garden");
+    let (x0, x1) = (h.x + 0.5, h.x + h.w - 0.5);
+    let drag = |b: &mut BuildBuy, game: &mut Game, covering: f64| {
+        game.build.build_look.floor = covering;
+        let mut out = Vec::new();
+        b.press(Some([x0, z + 0.5]), [0.0, 0.0], game, &mut out);
+        b.hover(Some([x1, z + 0.5]), None, [0.0, 0.0], game, &mut out);
+        let shown = b.preview.floor.clone().map(|f| f.0).unwrap_or_default();
+        let cost = game.build.build_cost;
+        b.release(Some([x1, z + 0.5]), true, game, &mut out);
+        (shown, cost, out)
+    };
+    let (shown, cost, out) = drag(&mut b, game, paving);
+    let garden: Vec<[f64; 2]> = row(z)
+        .filter(|&(x, z)| !b.indoors(x, z))
+        .map(|(x, z)| [x, z])
+        .collect();
+    assert_eq!(shown, garden, "the garden's tiles of the row");
+    let price = content.floor_coverings[paving as usize - 1].price.unwrap();
+    assert!(
+        game.place.creative || cost == price * garden.len() as f64,
+        "{cost}"
+    );
+    let (indoor, ..) = drag(&mut b, game, floor);
+    assert!(
+        !indoor.is_empty() && indoor.iter().all(|t| b.indoors(t[0], t[1])),
+        "{indoor:?}"
+    );
+    // The paving sent is laid, every tile of it.
+    for e in out {
+        let Effect::Send(c) = e else { panic!("{e:?}") };
+        rig.session.command(c);
+    }
+    rig.pump();
+    let laid = rig.session.world.clone().unwrap();
+    let floors: &[[f64; 3]] = laid.floors.as_deref().map_or(&[], |v| v);
+    for [x, z] in &garden {
+        assert!(floors.contains(&[*x, *z, paving]), "{x},{z} not paved");
+    }
+    // Upstairs: no garden to pave.
+    let game = &mut rig.session.game;
+    assert!(
+        world.storeys.unwrap_or(1.0) > 1.0,
+        "the village builds upstairs"
+    );
+    game.place.storey = 1.0;
+    let up = b.home(game).unwrap();
+    let outside = (0..(up.w * up.d) as usize)
+        .map(|i| {
+            (
+                up.x + (i % up.w as usize) as f64,
+                up.z + (i / up.w as usize) as f64,
+            )
+        })
+        .find(|&(x, z)| !b.indoors(x, z))
+        .unwrap();
+    game.build.build_look.floor = paving;
+    let mut out = Vec::new();
+    b.hover(
+        Some([outside.0 + 0.5, outside.1 + 0.5]),
+        None,
+        [0.0, 0.0],
+        game,
+        &mut out,
+    );
+    assert!(b.preview.floor.is_none(), "upstairs at {outside:?}");
+}

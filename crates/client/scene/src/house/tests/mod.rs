@@ -4,6 +4,7 @@ mod chamfers;
 mod far_near;
 mod golden;
 mod gutters;
+mod paving;
 mod porch;
 mod roof_area;
 mod roof_shapes;

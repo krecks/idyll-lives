@@ -194,7 +194,7 @@ mod tests {
     use client_base::testing::{self, check_golden};
     use serde_json::{Value, json};
 
-    const FLOOR_FINISHES: [&str; 17] = [
+    const FLOOR_FINISHES: [&str; 21] = [
         "wood",
         "whitewash",
         "tile",
@@ -212,6 +212,10 @@ mod tests {
         "encaustic",
         "sisal",
         "laminate",
+        "flagstone",
+        "slabs",
+        "hexagons",
+        "gravel",
     ];
 
     fn coverings() -> Vec<(String, String)> {

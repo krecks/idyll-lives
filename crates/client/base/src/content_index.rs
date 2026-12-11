@@ -769,7 +769,7 @@ mod tests {
                 c.wall_coverings.len(),
                 c.floor_coverings.len()
             ),
-            (5, 25, 30)
+            (5, 25, 39)
         );
     }
 

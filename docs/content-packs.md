@@ -470,7 +470,8 @@ Build mode's looks are top-level arrays, appended like objects, so a pack can ad
 
 ```json
 "wallCoverings": [{ "id": "mypack.tealPaint", "label": "Teal paint", "finish": "plaster", "color": "#5E9C96", "price": 0 }],
-"floorCoverings": [{ "id": "mypack.cherry", "label": "Cherry boards", "finish": "wood", "color": "#B9785A", "price": 8 }],
+"floorCoverings": [{ "id": "mypack.cherry", "label": "Cherry boards", "finish": "wood", "color": "#B9785A", "price": 8 },
+                   { "id": "mypack.pinkGravel", "label": "Pink gravel", "finish": "gravel", "color": "#E8C8C0", "price": 3, "outdoor": true }],
 "doorStyles": [{ "id": "mypack.barn", "label": "Barn door", "leaf": "oak", "price": 240 }],
 "windowStyles": [{ "id": "mypack.slim", "label": "Slim", "panes": "bar", "sill": 0.6, "head": 2.3, "inset": 0.3, "shutters": false, "price": 110 }]
 ```
@@ -478,7 +479,8 @@ Build mode's looks are top-level arrays, appended like objects, so a pack can ad
 | Field | Meaning |
 |---|---|
 | `price` | Wall covering: per wall face covered. Floor covering: per floor tile. Door / window: per door or window (replacing one with another style costs the new style's price). |
-| `finish` | Wall covering texture: `plaster`, `wallpaper`, `siding`, `brick`, `wood`, `stone` or `tile`; floor covering: `wood`, `whitewash`, `tile`, `carpet` (soft: what a mop or a broom leaves, `cleans`), `stone`, `parquet` (herringbone oak), `checker` (black and white tiles), `hex` (a white hexagon mosaic), `terrazzo`, `marble`, `cork`, `lino` (sheet linoleum), `concrete` (polished), `pavers` (herringbone brick), `encaustic` (Victorian hall tiles), `sisal` (woven matting, soft like a carpet) or `laminate`. `color` tints it (wood, parquet, hex, lino, cork and sisal are light and neutral: give them their colour; checker, terrazzo, marble, concrete, pavers and encaustic have their own, white keeps them). |
+| `finish` | Wall covering texture: `plaster`, `wallpaper`, `siding`, `brick`, `wood`, `stone` or `tile`; floor covering: `wood`, `whitewash`, `tile`, `carpet` (soft: what a mop or a broom leaves, `cleans`), `stone`, `parquet` (herringbone oak), `checker` (black and white tiles), `hex` (a white hexagon mosaic), `terrazzo`, `marble`, `cork`, `lino` (sheet linoleum), `concrete` (polished), `pavers` (herringbone brick), `encaustic` (Victorian hall tiles), `sisal` (woven matting, soft like a carpet), `laminate`, and the garden paths' looks for paving: `flagstone`, `slabs` (concrete), `hexagons` (hexagonal pavers) and `gravel`. `color` tints it (wood, parquet, hex, lino, cork and sisal are light and neutral: give them their colour; checker, terrazzo, marble, concrete, pavers, encaustic and the paths' looks have their own, white keeps them). |
+| `outdoor` | Floor covering: `true` makes it paving, listed under Paving in the Floor tool and laid only outdoors, on the garden of a house's lot on the ground storey; the rest go only indoors. Default `false`. A wall built round paving keeps it as the room's floor. |
 | `leaf`, `color` | Door: `panel` (painted; without `color`, front doors take the house's accent colour), `oak`, `halfGlass` or `glass` (`color` paints the frame). |
 | `panes`, `sill`, `head`, `inset`, `shutters` | Window: glazing bars (`cross`, `grid`, `bar`, `transom`, `none`), opening bottom and top (m, walls are 2.8 m), wall left either side of the glazing (m, of the 1 m edge), shutters outside (`true`, `false`, or `"house"`: if the house's style has them). |
 

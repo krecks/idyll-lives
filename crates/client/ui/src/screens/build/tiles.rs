@@ -102,11 +102,24 @@ pub(super) fn picture(
     dim: bool,
     shown: bool,
 ) -> bool {
-    let Some(uv) = (v.picture)(&def.model) else {
-        ui.pictures.push((
-            def.model.clone(),
-            def.footprint.map_or([1.0, 1.0], |f| [f.0, f.1]),
-        ));
+    let footprint = def.footprint.map_or([1.0, 1.0], |f| [f.0, f.1]);
+    picture_of(b, ui, v, &def.model, footprint, width, dim, shown)
+}
+
+/// `picture` of the model `model` (an item's, or a floor covering's `floor_key`) on `footprint`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn picture_of(
+    b: &mut Build,
+    ui: &mut BuildUi,
+    v: &View,
+    model: &str,
+    footprint: [f64; 2],
+    width: f32,
+    dim: bool,
+    shown: bool,
+) -> bool {
+    let Some(uv) = (v.picture)(model) else {
+        ui.pictures.push((model.to_string(), footprint));
         return false;
     };
     let side = (width - 8.0).min(TILE - 8.0);
@@ -117,6 +130,8 @@ pub(super) fn picture(
             uv,
         },
         color: if dim { [0.6, 0.6, 0.6, 1.0] } else { [1.0; 4] },
+        // (A floor covering's picture fills its square: rounded as its swatch was.)
+        radius: 8.0,
         ..Look::NONE
     };
     b.add(if shown {

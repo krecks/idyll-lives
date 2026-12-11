@@ -4776,7 +4776,16 @@
     {"id": "encaustic.hall", "label": "Victorian hall tiles", "finish": "encaustic", "color": "#FFFFFF", "price": 12},
     {"id": "sisal.natural", "label": "Sisal matting", "finish": "sisal", "color": "#FFFFFF", "price": 5},
     {"id": "laminate.oak", "label": "Oak laminate", "finish": "laminate", "color": "#FFFFFF", "price": 3},
-    {"id": "laminate.grey", "label": "Grey laminate", "finish": "laminate", "color": "#C9C7C2", "price": 3}
+    {"id": "laminate.grey", "label": "Grey laminate", "finish": "laminate", "color": "#C9C7C2", "price": 3},
+    {"id": "paving.brick.red", "label": "Red brick paving", "finish": "pavers", "color": "#FFFFFF", "price": 9, "outdoor": true},
+    {"id": "paving.brick.buff", "label": "Buff brick paving", "finish": "pavers", "color": "#F2DDB0", "price": 9, "outdoor": true},
+    {"id": "paving.brick.blue", "label": "Blue brick paving", "finish": "pavers", "color": "#8C8C96", "price": 10, "outdoor": true},
+    {"id": "paving.flagstone", "label": "Flagstones", "finish": "flagstone", "color": "#FFFFFF", "price": 8, "outdoor": true},
+    {"id": "paving.slate", "label": "Slate paving", "finish": "flagstone", "color": "#9AA2AA", "price": 10, "outdoor": true},
+    {"id": "paving.slabs", "label": "Concrete slabs", "finish": "slabs", "color": "#FFFFFF", "price": 5, "outdoor": true},
+    {"id": "paving.hexagons", "label": "Hexagonal pavers", "finish": "hexagons", "color": "#FFFFFF", "price": 7, "outdoor": true},
+    {"id": "paving.gravel.light", "label": "Light gravel", "finish": "gravel", "color": "#FFFFFF", "price": 3, "outdoor": true},
+    {"id": "paving.gravel.dark", "label": "Dark gravel", "finish": "gravel", "color": "#8E8880", "price": 3, "outdoor": true}
   ],
   "doorStyles": [
     {"id": "panel", "label": "Painted panel", "leaf": "panel", "price": 150},

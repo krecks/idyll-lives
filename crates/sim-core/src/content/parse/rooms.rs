@@ -175,4 +175,7 @@ pub(crate) struct BuildStyleRaw {
     /// How it's drawn (a floor covering's `wood`, `tile`, `carpet`...; see `BuildStyle::soft`).
     #[serde(default)]
     pub(crate) finish: Option<String>,
+    /// A floor covering laid outdoors only (see `BuildStyle::outdoor`).
+    #[serde(default)]
+    pub(crate) outdoor: bool,
 }

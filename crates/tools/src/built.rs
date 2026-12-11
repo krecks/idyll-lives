@@ -1106,7 +1106,8 @@ fn world_of(plan: &Plan, ox: f64, c: &Content) -> Result<WorldStructure, String>
     let mut laid = vec![];
     if plan.each {
         let mut finishes: Vec<&str> = vec![];
-        for f in &c.floor_coverings {
+        // (Indoor finishes only: the rooms take no paving.)
+        for f in c.floor_coverings.iter().filter(|f| !f.outdoor) {
             let name = f.finish.as_str();
             if !finishes.contains(&name) {
                 finishes.push(name);

@@ -475,7 +475,7 @@ impl BuildMode {
     }
 
     /// A covering laid for real on the house's surfaces (`keys` of its faces or floors) where its material has a
-    /// slot in the lot; false where it cannot.
+    /// slot in the lot: the keys it was laid on (none where it cannot; a garden tile not paved yet has no surface).
     fn laid(
         &mut self,
         gpu: &Gpu,
@@ -483,8 +483,10 @@ impl BuildMode {
         floors: bool,
         keys: &[String],
         cover: f64,
-    ) -> bool {
-        let Some(m) = &self.made else { return false };
+    ) -> Vec<String> {
+        let Some(m) = &self.made else {
+            return Vec::new();
+        };
         let mut planner = HousePlanner::new();
         planner.set_looks(m.looks.clone());
         let Some(plan) = planner.build(
@@ -496,28 +498,28 @@ impl BuildMode {
                 ..Default::default()
             },
         ) else {
-            return false;
+            return Vec::new();
         };
         let list = if floors {
             &plan.surfaces.floors
         } else {
             &plan.surfaces.faces
         };
-        let geos: Vec<&Geo> = list
+        let (on, geos): (Vec<String>, Vec<&Geo>) = list
             .iter()
             .filter(|(k, _)| keys.contains(k))
-            .map(|(_, g)| g)
-            .collect();
+            .map(|(k, g)| (k.clone(), g))
+            .unzip();
         let laid = if floors {
             planner.floor_preview(&geos, cover)
         } else {
             planner.cover_preview(&geos, cover)
         };
         let Some(part) = laid.and_then(|p| self.part(&p, None)) else {
-            return false;
+            return Vec::new();
         };
         self.add(gpu, lot, vec![part]);
-        true
+        on
     }
 
     /// One of Build mode's pictures (the module's list).
@@ -633,7 +635,7 @@ impl BuildMode {
                     .iter()
                     .map(|f| format!("h:{}:{}:{}", f.x, f.z, f.side))
                     .collect();
-                if cover == 0.0 || !self.laid(gpu, lot, false, &keys, cover) {
+                if cover == 0.0 || self.laid(gpu, lot, false, &keys, cover).is_empty() {
                     let colour = self
                         .made
                         .as_ref()
@@ -668,7 +670,7 @@ impl BuildMode {
                     .collect();
                 let floor = if name == "floor" { 0.0 } else { 1.0 };
                 let keys: Vec<String> = tiles.iter().map(|[x, z]| format!("{x}:{z}")).collect();
-                if floor == 0.0 || !self.laid(gpu, lot, true, &keys, floor) {
+                if floor == 0.0 || self.laid(gpu, lot, true, &keys, floor).is_empty() {
                     let colour = self
                         .made
                         .as_ref()
@@ -876,7 +878,7 @@ impl BuildMode {
                 .iter()
                 .map(|f| format!("{}:{}:{}:{}", axis_key(f.axis), f.x, f.z, f.side))
                 .collect();
-            if *cover == 0.0 || !self.laid(gpu, lot, false, &keys, *cover) {
+            if *cover == 0.0 || self.laid(gpu, lot, false, &keys, *cover).is_empty() {
                 let c = self.made.as_ref().and_then(|m| {
                     let i = (*cover as usize).checked_sub(1)?;
                     m.looks.coverings.get(i).map(|c| c.color.clone())
@@ -887,12 +889,22 @@ impl BuildMode {
         self.interact.floor = None;
         if let Some((tiles, cover)) = &p.floor {
             let keys: Vec<String> = tiles.iter().map(|[x, z]| format!("{x}:{z}")).collect();
-            if *cover == 0.0 || !self.laid(gpu, lot, true, &keys, *cover) {
+            let laid = if *cover == 0.0 {
+                Vec::new()
+            } else {
+                self.laid(gpu, lot, true, &keys, *cover)
+            };
+            // (The film on the rest: a garden tile with no paving yet has no floor to lay it on.)
+            let rest: Vec<[f64; 2]> = (tiles.iter().zip(&keys))
+                .filter(|(_, k)| !laid.contains(k))
+                .map(|(t, _)| *t)
+                .collect();
+            if !rest.is_empty() {
                 let c = self.made.as_ref().and_then(|m| {
                     let i = (*cover as usize).checked_sub(1)?;
                     m.looks.floors.get(i).map(|c| c.color.clone())
                 });
-                self.interact.floor = Some((tiles.clone(), colour(c)));
+                self.interact.floor = Some((rest, colour(c)));
             }
         }
         self.interact.garage = p.garage.clone();

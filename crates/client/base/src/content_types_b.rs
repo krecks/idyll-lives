@@ -213,8 +213,9 @@ pub struct FenceStyleDef {
     pub price: Opt<f64>,
 }
 
-/// The finishes a floor covering may have: each a texture of its own.
-pub const FLOOR_FINISHES: [&str; 17] = [
+/// The finishes a floor covering may have: each a texture of its own (the last four the town's garden paths', for
+/// paving).
+pub const FLOOR_FINISHES: [&str; 21] = [
     "wood",
     "whitewash",
     "tile",
@@ -232,6 +233,10 @@ pub const FLOOR_FINISHES: [&str; 17] = [
     "encaustic",
     "sisal",
     "laminate",
+    "flagstone",
+    "slabs",
+    "hexagons",
+    "gravel",
 ];
 
 /// A floor covering (Build mode's Floor tool): a finish (texture) tinted with a colour. Price per tile.
@@ -245,6 +250,9 @@ pub struct FloorCoveringDef {
     pub color: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price: Opt<f64>,
+    /// Paving: laid only outdoors (on the ground storey's garden), as the rest only indoors.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outdoor: bool,
 }
 
 /// `DoorStyleDef.leaf`.

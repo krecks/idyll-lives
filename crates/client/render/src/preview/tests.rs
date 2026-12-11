@@ -412,6 +412,149 @@ fn item_pictures_draw_into_the_atlas() {
     assert_eq!(crate::pipelines::made_in_play(), 0);
 }
 
+/// Coverings' pictures (floors, walls, the roof), built as the app builds them (`items::patch` with the maps'
+/// `cargo assets` copies): each fills its cell with its pattern, not one flat colour, and carries its tint (walnut's
+/// boards darker and redder than oak's, the dark gravel darker than the light). `PREVIEW_SHOT=<dir>` keeps each picture there.
+#[test]
+fn covering_pictures_show_the_covering() {
+    let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../web");
+    let Ok(index) = std::fs::read_to_string(web.join(".assets/out/optimized.json")) else {
+        eprintln!("skipped: no `cargo assets` copies");
+        return;
+    };
+    let copies = crate::assets::textures::entries(&index).expect("the GPU-ready maps");
+    let Some(mut b) = items_bench() else {
+        return;
+    };
+    let registry = assets();
+    let finish = |key: &str| -> Option<client_base::assets_types::MaterialEntry> {
+        let entry = registry.get(key, client_base::assets_types::AssetType::Material)?;
+        serde_json::from_value(serde_json::to_value(entry).ok()?).ok()
+    };
+    use client_base::content_types_b::WallFinish;
+    let floor = |f: &str, c: &str| items::floor_key(f, c).expect("a finish");
+    let floors = [
+        ("brick-pavers", floor("pavers", "#FFFFFF")),
+        ("light-gravel", floor("gravel", "#FFFFFF")),
+        ("dark-gravel", floor("gravel", "#8E8880")),
+        ("chequer-tiles", floor("checker", "#FFFFFF")),
+        ("oak-boards", floor("wood", "#C5D2EA")),
+        ("walnut-boards", floor("wood", "#9C7458")),
+        // Walls' and the roof's coverings come the same way.
+        ("brick-wall", items::wall_key(WallFinish::Brick, "#FFFFFF")),
+        (
+            "blue-siding",
+            items::wall_key(WallFinish::Siding, "#7F9AB8"),
+        ),
+        ("slate-roof", items::roof_key("#5C626A")),
+    ];
+    let keys: Vec<String> = floors
+        .iter()
+        .map(|(_, m)| items::thumb_key(m, Shading::Soft))
+        .collect();
+    for (k, (_, model)) in keys.iter().zip(&floors) {
+        b.work
+            .queue
+            .request(k, model, [1.0; 2], Priority::Now, None);
+    }
+    let mut cells = Vec::new();
+    for f in 0..20 {
+        if let Some(w) = b.work.queue.take_next() {
+            let (surface, color) = items::patch_of(&w.model).expect("a covering's key");
+            let mut scene = crate::lot::Scene::default();
+            let t = items::patch(&mut scene, surface, color, finish).expect("a patch");
+            let maps: Vec<_> = scene
+                .maps()
+                .into_iter()
+                .map(|name| {
+                    let copy = copies
+                        .iter()
+                        .find(|e| name.ends_with(&e.source))
+                        .unwrap_or_else(|| panic!("{name}: no copy"));
+                    let file = std::fs::read(web.join(".assets/out").join(&copy.copy)).unwrap();
+                    (name, Rc::new(crate::assets::ktx2::read(&file).unwrap()))
+                })
+                .collect();
+            assert!(!maps.is_empty(), "{}: textured", w.model);
+            let ok = b
+                .studio
+                .load(
+                    &b.renderer.gpu,
+                    &b.layouts,
+                    &b.set,
+                    scene,
+                    Some(t),
+                    &maps,
+                    w.footprint,
+                )
+                .is_ok();
+            b.work.loaded(&w.key, ok);
+        }
+        b.work.plan(&mut b.renderer.budget);
+        let (work, studio) = (&mut b.work, &mut b.studio);
+        b.renderer.frame(f as f64 * 16.7, 0.0, |frame| {
+            work.frame(frame, studio);
+        });
+        cells.extend(b.work.queue.answers());
+    }
+    assert_eq!(cells.len(), floors.len(), "{cells:?}");
+    let a = &mut b.work.atlas;
+    let pixels = read(&b.renderer.gpu, &a.texture, a.px * a.cols, a.px * a.rows);
+    // Each picture's pixels (RGBA), by the order asked.
+    let px = a.px as usize;
+    let mut cell_pixels = |key: &str| -> Vec<[u8; 4]> {
+        let cell = a.get(key).expect("drawn");
+        let (c, r) = (
+            usize::from(cell.index) % a.cols as usize,
+            usize::from(cell.index) / a.cols as usize,
+        );
+        let w = px * a.cols as usize;
+        (0..px * px)
+            .map(|i| {
+                let at = ((r * px + i / px) * w + c * px + i % px) * 4;
+                std::array::from_fn(|k| pixels[at + k])
+            })
+            .collect()
+    };
+    let mut means = Vec::new();
+    for (key, (name, _)) in keys.iter().zip(&floors) {
+        let cell = cell_pixels(key);
+        let flat: Vec<u8> = cell.iter().flatten().copied().collect();
+        save(&format!("floor-{name}"), px as u32, px as u32, &flat);
+        assert!(
+            cell.iter().all(|p| p[3] == 255),
+            "{name}: all floor, no rim"
+        );
+        let n = cell.len() as f64;
+        let mean: [f64; 3] =
+            std::array::from_fn(|k| cell.iter().map(|p| f64::from(p[k])).sum::<f64>() / n);
+        let luma =
+            |p: &[u8; 4]| 0.3 * f64::from(p[0]) + 0.59 * f64::from(p[1]) + 0.11 * f64::from(p[2]);
+        let m = cell.iter().map(luma).sum::<f64>() / n;
+        let spread = (cell.iter().map(|p| (luma(p) - m).powi(2)).sum::<f64>() / n).sqrt();
+        // (A swatch's one colour spreads by under a level; boards' grain is the faintest pattern, about 5.)
+        assert!(spread > 3.0, "{name}: patterned, spread {spread:.1}");
+        means.push(mean);
+    }
+    let [_, light, dark, _, oak, walnut, ..] = &means[..] else {
+        unreachable!()
+    };
+    let sum = |m: &[f64; 3]| m.iter().sum::<f64>();
+    assert!(
+        sum(dark) < 0.8 * sum(light),
+        "dark gravel {dark:?}, light {light:?}"
+    );
+    assert!(
+        sum(walnut) < 0.8 * sum(oak),
+        "walnut {walnut:?}, oak {oak:?}"
+    );
+    assert!(
+        walnut[0] / walnut[2] > oak[0] / oak[2],
+        "walnut redder: {walnut:?}, oak {oak:?}"
+    );
+    assert_eq!(crate::pipelines::made_in_play(), 0);
+}
+
 /// The creator's stage: a look on row 0 drawn into the stage's picture, standing on its frosted disc over a
 /// transparent rim, then at rest drawing nothing; the colour stage turns a sofa.
 #[test]

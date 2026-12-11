@@ -12,6 +12,7 @@
 mod boards;
 mod planner;
 mod roof;
+pub mod shot;
 pub mod slanted;
 mod street;
 pub mod windowless;
@@ -190,13 +191,18 @@ pub fn finish_material(f: WallFinish) -> &'static str {
     }
 }
 
-/// The surface of each floor-covering finish: the first five the house's own surfaces, the rest a texture set each.
+/// The surface of each floor-covering finish: the first five the house's own surfaces, the paving's the town's garden
+/// paths', the rest a texture set each.
 pub fn floor_material(finish: &str) -> Option<String> {
     Some(match finish {
         "wood" | "whitewash" => m::FLOOR_WOOD.to_string(),
         "tile" => m::FLOOR_TILE.to_string(),
         "carpet" => m::FLOOR_CARPET.to_string(),
         "stone" => m::STONE.to_string(),
+        "flagstone" => "material.path.flagstone".into(),
+        "slabs" => "material.path.concrete".into(),
+        "hexagons" => "material.path".into(),
+        "gravel" => "material.path.gravel".into(),
         f if FLOOR_FINISHES.contains(&f) => format!("material.floor.{f}"),
         _ => return None,
     })
@@ -287,6 +293,9 @@ fn shade(hex: &str, k: f64) -> String {
 
 /// How far a covering preview lies off the surface it covers (m).
 const PROUD: f64 = 0.004;
+/// How high the garden's paving (a floor covering outdoors) lies over the ground: over the garden paths, so a patio
+/// laid across one shows.
+const PAVING_Y: f64 = crate::roads::paving::PATH_Y + 0.006;
 
 /// Build-mode looks from content: wall coverings, floors, door, window and roof styles (indices as in the structure).
 #[derive(Clone, Debug, Default)]

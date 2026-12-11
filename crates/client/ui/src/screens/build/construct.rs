@@ -3,7 +3,9 @@
 //! leaf, glazing, fence kind, roof shape, staircase, porch piece), the blueprints; in the dock's head the tool's
 //! how-to and, at the right, the look chosen and the tool's settings.
 
-use super::tiles::{GAP, TILE, category_chip, columns, picture, price_tag, price_words, tile_el};
+use super::tiles::{
+    GAP, TILE, category_chip, columns, picture, picture_of, price_tag, price_words, tile_el,
+};
 use super::*;
 use crate::kit::Field;
 use crate::kit::path::{Drawing, circle, rect};
@@ -13,6 +15,7 @@ use client_base::content_types_b::{DoorLeaf, FenceKind, Panes, RoofShape, Shutte
 use client_logic::flat_build::flat_refuses;
 use client_logic::game_state::{BuildLook, BuildTool, PorchMode};
 use client_logic::place::{Lots, plot_info};
+use client_render::preview::items::{Piece, floor_key, piece_key, roof_key, wall_key};
 
 /// A tool of the toolbar.
 pub(super) struct Tool {
@@ -130,7 +133,7 @@ pub(super) const TOOLS: [(&str, &[Tool]); 5] = [
                 "icon.ui.floor",
                 "",
                 "Click a tile, or drag over several · Shift-click: a whole room",
-                "Floors go inside rooms; every tile can have its own.",
+                "Floors go inside rooms, paving in the garden; every tile can have its own.",
             ),
         ],
     ),
@@ -381,6 +384,10 @@ fn floor_base(f: &str) -> &'static str {
         "encaustic" => "#9A5A44",
         "sisal" => "#C8B286",
         "laminate" => "#C4A27C",
+        "flagstone" => "#938D80",
+        "slabs" => "#97938A",
+        "hexagons" => "#A99C86",
+        "gravel" => "#A89B88",
         _ => "#FFFFFF",
     }
 }
@@ -434,6 +441,10 @@ fn head(b: &mut Build, ui: &mut BuildUi, v: &View, tool: &Tool) {
     b.with(row, |b| {
         b.add(El::text(tool.label, Style::new(12.0, 700), BUILD).fixed());
         let mut hint = tool.hint.to_string();
+        // Paving lies tile by tile in the garden: no room for a Shift-click to fill.
+        if tool.id == BuildTool::Floor && paving_in_hand(v.content, v.game.build.build_look.floor) {
+            hint = hint.replace(" · Shift-click: a whole room", "");
+        }
         if draws {
             hint += " · Esc or right-click cancels";
         }
@@ -657,6 +668,52 @@ fn swatch(b: &mut Build, fill: Color, words: &str) {
     });
 }
 
+/// Whether the floor covering in hand (`look.floor`: 0 the room default, else index + 1) is paving.
+fn paving_in_hand(content: &Content, floor: f64) -> bool {
+    floor >= 1.0
+        && content
+            .floor_coverings
+            .get(floor as usize - 1)
+            .is_some_and(|f| f.outdoor)
+}
+
+/// A look's tile's face (the tile `key`'s): the picture of `model` as the house draws it (a covering's patch, a door,
+/// a window, a roof), `stand_in` until the picture comes (or for good, without a model).
+fn real(
+    b: &mut Build,
+    ui: &mut BuildUi,
+    v: &View,
+    (model, key): (Option<&str>, &str),
+    w: f32,
+    stand_in: impl FnOnce(&mut Build),
+) {
+    let shown = b.rect(b.id_of(key)).is_some();
+    if !model.is_some_and(|m| picture_of(b, ui, v, m, [1.0, 1.0], w, false, shown)) {
+        stand_in(b);
+    }
+}
+
+/// The floor coverings' tiles: the paving's (`outdoor`) or the rooms'.
+fn floor_tiles(b: &mut Build, ui: &mut BuildUi, v: &View, w: f32, outdoor: bool) {
+    let floor = v.game.build.build_look.floor;
+    for (i, f) in v.content.floor_coverings.iter().enumerate() {
+        if f.outdoor != outdoor {
+            continue;
+        }
+        let n = (i + 1) as f64;
+        let fill = rgb(words::multiply(floor_base(&f.finish), &f.color), 1.0);
+        let price = Some((f.price.unwrap_or(0.0), ""));
+        let model = floor_key(&f.finish, &f.color);
+        if look_tile(b, v, &f.id, &f.label, None, floor == n, w, price, |b| {
+            real(b, ui, v, (model.as_deref(), &f.id), w, |b| {
+                swatch(b, fill, "")
+            })
+        }) {
+            set(ui, move |l| l.floor = n);
+        }
+    }
+}
+
 /// The tool's looks as tiles: coverings, styles, the roof's shapes and colours, staircases, porch pieces.
 fn looks(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool, w: f32) {
     let g = v.game;
@@ -687,6 +744,7 @@ fn looks(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool, w: f32) {
                     let n = (i + 1) as f64;
                     let fill = rgb(words::multiply(wall_base(c.finish), &c.color), 1.0);
                     let price = Some((c.price.unwrap_or(0.0), ""));
+                    let model = wall_key(c.finish, &c.color);
                     if look_tile(
                         b,
                         v,
@@ -696,18 +754,24 @@ fn looks(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool, w: f32) {
                         look.cover == n,
                         w,
                         price,
-                        |b| swatch(b, fill, ""),
+                        |b| real(b, ui, v, (Some(&model), &c.id), w, |b| swatch(b, fill, "")),
                     ) {
                         set(ui, move |l| l.cover = n);
                     }
                 }
             })
         }
+        // One list at a time, as the head's Indoor | Paving says (the covering in hand): the paving would otherwise sit
+        // under every room floor, out of sight.
+        BuildTool::Floor
+            if !content.floor_coverings.is_empty() && paving_in_hand(content, look.floor) =>
+        {
+            group(b, "Paving", |b| floor_tiles(b, ui, v, w, true));
+        }
         BuildTool::Floor if !content.floor_coverings.is_empty() => {
             group(b, "Floor covering", |b| {
                 let on = look.floor == 0.0;
-                let about =
-                    "Room default: wood, tiles in kitchens and bathrooms, carpet in bedrooms";
+                let about = "Room default: wood, tiles in kitchens and bathrooms, carpet in bedrooms; in the garden, takes paving up";
                 if look_tile(
                     b,
                     v,
@@ -721,25 +785,8 @@ fn looks(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool, w: f32) {
                 ) {
                     set(ui, |l| l.floor = 0.0);
                 }
-                for (i, f) in content.floor_coverings.iter().enumerate() {
-                    let n = (i + 1) as f64;
-                    let fill = rgb(words::multiply(floor_base(&f.finish), &f.color), 1.0);
-                    let price = Some((f.price.unwrap_or(0.0), ""));
-                    if look_tile(
-                        b,
-                        v,
-                        &f.id,
-                        &f.label,
-                        None,
-                        look.floor == n,
-                        w,
-                        price,
-                        |b| swatch(b, fill, ""),
-                    ) {
-                        set(ui, move |l| l.floor = n);
-                    }
-                }
-            })
+                floor_tiles(b, ui, v, w, false);
+            });
         }
         BuildTool::Door if !content.door_styles.is_empty() => group(b, "Door style", |b| {
             for (i, d) in content.door_styles.iter().enumerate() {
@@ -772,8 +819,11 @@ fn looks(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool, w: f32) {
                 art.fill(circle(17.5, 20.0, 1.0), c("#C9AC6A"));
                 let price = d.price.or(prices.as_ref().map(|p| p.door)).unwrap_or(0.0);
                 let on = look.door == i as f64;
+                let model = piece_key(Piece::Door(i));
                 if look_tile(b, v, &d.id, &d.label, None, on, w, Some((price, "")), |b| {
-                    art.fill_tile(b, &format!("build.door.{i}"), w)
+                    real(b, ui, v, (Some(&model), &d.id), w, |b| {
+                        art.fill_tile(b, &format!("build.door.{i}"), w)
+                    })
                 }) {
                     set(ui, move |l| l.door = i as f64);
                 }
@@ -826,8 +876,11 @@ fn looks(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool, w: f32) {
                 }
                 let price = s.price.or(prices.as_ref().map(|p| p.window)).unwrap_or(0.0);
                 let on = look.window == i as f64;
+                let model = piece_key(Piece::Window(i));
                 if look_tile(b, v, &s.id, &s.label, None, on, w, Some((price, "")), |b| {
-                    art.fill_tile(b, &format!("build.window.{i}"), w)
+                    real(b, ui, v, (Some(&model), &s.id), w, |b| {
+                        art.fill_tile(b, &format!("build.window.{i}"), w)
+                    })
                 }) {
                     set(ui, move |l| l.window = i as f64);
                 }
@@ -850,6 +903,11 @@ fn looks(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool, w: f32) {
                     let unit = if gate { "" } else { "/m" };
                     let name = format!("build.{}.{i}", if gate { "gate" } else { "fence" });
                     let on = look.fence == i as f64;
+                    let model = piece_key(if gate {
+                        Piece::Gate(i)
+                    } else {
+                        Piece::Fence(i)
+                    });
                     if look_tile(
                         b,
                         v,
@@ -859,7 +917,11 @@ fn looks(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool, w: f32) {
                         on,
                         w,
                         Some((price, unit)),
-                        |b| art.fill_tile(b, &name, w),
+                        |b| {
+                            real(b, ui, v, (Some(&model), &f.id), w, |b| {
+                                art.fill_tile(b, &name, w)
+                            })
+                        },
                     ) {
                         set(ui, move |l| l.fence = i as f64);
                     }
@@ -899,8 +961,11 @@ fn looks(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool, w: f32) {
                         }
                     };
                     // (The roof's colour is the mask's tint: the drawing's name does not depend on it.)
+                    let model = piece_key(Piece::Roof(i, roof.map_or(0, |x| x[1] as usize)));
                     if look_tile(b, v, &r.id, &r.label, None, on, w, None, |b| {
-                        art.fill_tile(b, &format!("build.roof.{i}"), w)
+                        real(b, ui, v, (Some(&model), &r.id), w, |b| {
+                            art.fill_tile(b, &format!("build.roof.{i}"), w)
+                        })
                     }) {
                         let color = roof.map_or(0.0, |x| x[1]);
                         ui.play("tab");
@@ -911,8 +976,11 @@ fn looks(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool, w: f32) {
             group(b, "Roof colour", |b| {
                 for (i, r) in content.roof_colors.iter().enumerate() {
                     let on = roof.is_some_and(|x| x[1] == i as f64);
+                    let model = roof_key(&r.color);
                     if look_tile(b, v, &r.id, &r.label, None, on, w, None, |b| {
-                        swatch(b, c(&r.color), "")
+                        real(b, ui, v, (Some(&model), &r.id), w, |b| {
+                            swatch(b, c(&r.color), "")
+                        })
                     }) {
                         let style = roof.map_or(0.0, |x| x[0]);
                         ui.play("tab");
@@ -1095,15 +1163,31 @@ fn settings(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool) {
                 })
                 .flatten()
                 .unwrap_or(0.0);
-            let small = format!(
-                "{} · Shift: the whole room",
-                if price != 0.0 {
-                    format!(" {} a tile", cash(v, price))
-                } else {
-                    String::new()
-                }
-            );
+            let paving = paving_in_hand(content, look.floor);
+            let mut small = if price != 0.0 {
+                format!(" {} a tile", cash(v, price))
+            } else {
+                String::new()
+            };
+            if !paving {
+                small += " · Shift: the whole room";
+            }
             chosen(b, &words::floor_label(content, look.floor), &small);
+            // Paving goes only outdoors and the floors only indoors: the covering in hand says which tiles a drag
+            // lays, so the switch picks a covering of the other kind (the first paving; the room default).
+            if let Some(first) = content.floor_coverings.iter().position(|f| f.outdoor) {
+                let mut at = usize::from(paving);
+                if b.segmented_at(
+                    "Floor kind",
+                    &[("Indoor", false), ("Paving", false)],
+                    &mut at,
+                    false,
+                    12.5,
+                ) {
+                    let floor = if at == 1 { first as f64 + 1.0 } else { 0.0 };
+                    set(ui, move |l| l.floor = floor);
+                }
+            }
         }
         BuildTool::Roof if !content.roof_styles.is_empty() => {
             let name = match home_roof(v) {
