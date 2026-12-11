@@ -20,7 +20,7 @@ client-media = { path = "../media" }
 # The CPU path's maths, the same on every machine (check:voice pins its samples); already in the lock.
 libm = "0.2"
 # The weights' incremental SHA-256 (section 5): already in the lock.
-sha2 = "0.10"
+sha2 = "0.11"
 voice = { path = "../../voice" }
 wasm-bindgen = "=0.2.130"
 serde.workspace = true
@@ -62,7 +62,7 @@ web-sys = { version = "0.3", features = [
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "webgpu", "wgsl"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "wgsl"] }
-pollster = "0.4"
+pollster = "1"
 [target.'cfg(target_os = "macos")'.dependencies]
 wgpu = { version = "30.0.1", default-features = false, features = ["metal"] }
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -73,7 +73,7 @@ wgpu = { version = "30.0.1", default-features = false, features = ["dx12", "vulk
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 client-base = { path = "../base", features = ["test-support"] }
 # The tokenizer's oracle: ours must give its ids on the prompt corpus. Native only.
-tokenizers = { version = "0.22", default-features = false, features = ["onig"] }
+tokenizers = { version = "0.23", default-features = false, features = ["onig"] }
 
 # Some dependencies are declared before the code that uses them.
 [lints.cargo]

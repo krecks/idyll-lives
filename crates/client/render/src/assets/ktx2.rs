@@ -81,7 +81,7 @@ pub fn read(bytes: &[u8]) -> Result<Ktx2, String> {
         let data = if scheme == 2 {
             // (Room for exactly the level's size: a frame longer than that is an error, not an allocation.)
             let mut out = Vec::with_capacity(size);
-            ruzstd::FrameDecoder::new()
+            ruzstd::decoding::FrameDecoder::new()
                 .decode_all_to_vec(source, &mut out)
                 .map_err(|e| format!("level {level}: zstd: {e}"))?;
             out

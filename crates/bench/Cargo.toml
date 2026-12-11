@@ -17,7 +17,7 @@ serde_json.workspace = true
 chromiumoxide = "0.9"
 # A second DevTools connection for the workers' sessions (chromiumoxide addresses none but a page's); already in the
 # lock through chromiumoxide.
-async-tungstenite = { version = "0.32", features = ["tokio-runtime"] }
+async-tungstenite = { version = "0.35", features = ["tokio-runtime"] }
 flate2 = "1"
 futures = "0.3"
 libc = "0.2"

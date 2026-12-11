@@ -257,7 +257,7 @@ fn tasks(d: &Dirs) -> Result<Vec<Task>, String> {
         }
         hash.update(if leaves { "foliage" } else { "" });
         hash.update(&bytes);
-        let key = format!("{:x}", hash.finalize())[..24].to_string();
+        let key = crate::download::hex(hash.finalize())[..24].to_string();
         tasks.push(Task {
             cached: d.cache.join(format!("{key}.{}", extension(&out))),
             rel: rel.clone(),
