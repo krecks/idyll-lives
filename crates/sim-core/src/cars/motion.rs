@@ -465,7 +465,13 @@ impl Car {
         out.claim(self.len, self.wid, travel);
         self.out_ticks = out.ticks();
         self.by_motorway = out.by_motorway;
-        self.route = Some((false, out));
+        self.route = self
+            .detour
+            .filter(|d| !d.home)
+            .zip(roads)
+            .and_then(|(d, t)| self.detoured(exits, t, false, &d, &out))
+            .map(|r| (false, r))
+            .or(Some((false, out)));
     }
 
     /// The drive between the end of town and work, each way (ticks): `OFF_MAP_TICKS`, or

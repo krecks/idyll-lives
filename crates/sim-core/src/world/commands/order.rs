@@ -11,7 +11,7 @@ impl World {
         if !self.lot.in_bounds(tx, tz) {
             return Err(Error::new("move target is off the lot"));
         }
-        crate::life::check_cover_at(self, sim as usize, self.plot_at(tx, tz))
+        crate::life::check_cover_tile(self, sim as usize, tx, tz)
     }
 
     /// Carries out `Command::MoveTo`.
@@ -100,7 +100,7 @@ impl World {
         }
         // Walking over to someone out of the house (in the park, say).
         let (tx, tz) = t.tile();
-        crate::life::check_cover_at(self, sim as usize, self.plot_at(tx, tz))?;
+        crate::life::check_cover_tile(self, sim as usize, tx, tz)?;
         self.enqueue(sim, TaskKind::Social { target, social })?;
         Ok(())
     }
@@ -155,7 +155,7 @@ impl World {
         self.sim(sim)?;
         self.check_open(sim as usize, plot)?;
         // Not leaving a baby home alone with no money for a babysitter.
-        crate::life::check_cover_at(self, sim as usize, Some(plot))?;
+        crate::life::check_cover_at(self, sim as usize, Some(plot), false)?;
         self.enqueue(sim, TaskKind::Visit { plot })?;
         Ok(())
     }

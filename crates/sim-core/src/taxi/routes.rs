@@ -376,6 +376,13 @@ pub(super) fn route_of(
     route_via(w, k, None)
 }
 
+/// The plain route and halt ticks of taxi `c` as planned (without any turn-round detour).
+pub(crate) fn plain_route(w: &World, c: usize) -> Option<(crate::cars::Route, Vec<f32>)> {
+    let k = w.taxis.runs.iter().position(|r| r.car == Some(c as u32))?;
+    let (route, at, _, _) = route_of(w, k)?;
+    Some((route, at))
+}
+
 /// `route_of`, coming in by the way out `by` (a point of `World::exits`) if one is given.
 pub(super) fn route_via(
     w: &World,

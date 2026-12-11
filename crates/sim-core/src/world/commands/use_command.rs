@@ -272,11 +272,10 @@ impl World {
             )));
         }
         // Something in a public place or at someone else's: not leaving a baby home alone.
-        crate::life::check_cover_at(
-            self,
-            sim as usize,
-            self.object_plot.get(object as usize).copied().flatten(),
-        )?;
+        let o = &self.objects[object as usize];
+        let plot = self.object_plot.get(object as usize).copied().flatten();
+        let hall = plot.is_some_and(|p| self.halls.at(p, o.x, self.ground_z(o.z)).is_some());
+        crate::life::check_cover_at(self, sim as usize, plot, hall)?;
         self.enqueue(
             sim,
             TaskKind::Use {

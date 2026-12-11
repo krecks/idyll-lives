@@ -43,6 +43,7 @@ fn house(shape: RoofKind, parts: Vec<FarPart>, pad: f64, storeys: f64) -> TownLo
         look: None,
         hours: None,
         flats: false,
+        tower_end: None,
     }
 }
 fn hours() -> Hours {
@@ -280,6 +281,7 @@ fn with_a_look_drawn_from_it_as_tall_as_its_real_storeys_lit_by_its_hours() {
         look: None,
         hours: None,
         flats: false,
+        tower_end: None,
     };
     let plain = &lot_building(&h, &flat, true)[0];
     close(plain.top, 3.0, 6);

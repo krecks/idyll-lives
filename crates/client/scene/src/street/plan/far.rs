@@ -120,6 +120,15 @@ impl<'a> TownStreet<'a> {
         out
     }
 
+    /// The end (`-1.0` / `1.0`) a church's tower stands at on plot `plot_id`, matching its dressed near version.
+    pub fn church_tower_end(&self, plot_id: f64, dress: Option<&LotDress>) -> Option<f64> {
+        let dress =
+            dress.filter(|d| d.look.use_ == client_base::protocol_town::BuildingUse::Church)?;
+        let l = self.plots.iter().find(|l| l.info.id == plot_id)?;
+        l.info.house?;
+        self.lot_building(l, dress).tower_end
+    }
+
     fn far_plot(&self, l: &PlotLayout) -> FarPlot {
         let garage = if l.base == Kind::House && !self.dresses.iter().any(|(p, _)| *p == l.info.id)
         {

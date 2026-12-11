@@ -133,6 +133,7 @@ fn the_town_views_buildings_match_the_golden() {
             look: de(&h["look"]),
             hours: de(&h["hours"]),
             flats: false,
+            tower_end: None,
         };
         let up: Vec<Value> = lot_building(&house, &slope, true)
             .iter()

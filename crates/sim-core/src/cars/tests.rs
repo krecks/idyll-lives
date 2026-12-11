@@ -2082,3 +2082,102 @@ fn a_taxi_parked_beside_the_road_is_not_turned_round() {
     w.cars[0].shift = park_shift(w.cars[0].wid);
     assert_eq!(turn_round(&w, 0).err(), Some("no room"));
 }
+
+#[test]
+fn a_car_that_gave_up_its_turn_round_loads_at_the_same_spot() {
+    let road: Vec<String> = (0..=99).map(|x| format!("[{x}.5,30]")).collect();
+    let town = format!(
+        r#"{{"width":100,"depth":60,
+            "exits":[{{"x":0.5,"z":30,"kind":"road"}},{{"x":99.5,"z":30,"kind":"road"}}],
+            "roads":[{{"points":[{}],"width":7,"kind":"street","ends":["out","out"]}}],
+            "plots":[{{"name":"Home","x":10,"z":10,"w":10,"d":10,"entry":[15.5,19.5]}}],
+            "households":[{{"name":"Ash","plot":0,"player":true}}],
+            "objects":[],"sims":[]}}"#,
+        road.join(",")
+    );
+    let mut w = World::from_json(CONTENT, &town, 1).unwrap();
+    let mut k = car([15.5, 22.0], 0.0, 30.0);
+    k.household = 0;
+    k.state = CarState::Leaving;
+    let plain = Route::on_roads(&k, &w.exits, &w.travel, false).expect("plain way");
+    let rp = w.travel.graph.near([60.0, 30.0], ROAD_REACH, 1, Mode::Car)[0];
+    let d = Detour {
+        home: false,
+        from: plain.ticks() * 0.6,
+        back: plain.ticks() * 0.2,
+        avoid: rp.edge,
+        same: false,
+        mouth: None,
+    };
+    k.route = Some((false, plain));
+    w.cars = vec![k];
+    turned_round(&mut w, 0, d);
+    // Advance halfway along the backing-up segment, then give up the turn round.
+    w.cars[0].progress = 5.0;
+    let at_give_up = w.cars[0].route.as_ref().unwrap().1.at(5.0).0;
+    assert!(give_up_turn(&mut w, 0));
+    let after_give_up = w.cars[0].route.as_ref().unwrap().1.at(w.cars[0].progress).0;
+    assert!(
+        crate::travel::dist(at_give_up, after_give_up) < 0.3,
+        "stays where it stood: {at_give_up:?} vs {after_give_up:?}"
+    );
+    let saved = w.save_json();
+    let mut loaded = World::from_save_json(CONTENT, &saved).unwrap();
+    let prog = loaded.cars[0].progress;
+    let at_load = loaded.cars[0]
+        .route(&loaded.exits, Some(&loaded.travel), false)
+        .at(prog)
+        .0;
+    assert!(
+        crate::travel::dist(after_give_up, at_load) < 0.3,
+        "loads at the same spot: {after_give_up:?} vs {at_load:?}"
+    );
+}
+
+#[test]
+fn a_car_at_the_end_of_its_reverse_segment_can_give_up_its_turn_round() {
+    let road: Vec<String> = (0..=99).map(|x| format!("[{x}.5,30]")).collect();
+    let town = format!(
+        r#"{{"width":100,"depth":60,
+            "exits":[{{"x":0.5,"z":30,"kind":"road"}},{{"x":99.5,"z":30,"kind":"road"}}],
+            "roads":[{{"points":[{}],"width":7,"kind":"street","ends":["out","out"]}}],
+            "plots":[{{"name":"Home","x":10,"z":10,"w":10,"d":10,"entry":[15.5,19.5]}}],
+            "households":[{{"name":"Ash","plot":0,"player":true}}],
+            "objects":[],"sims":[]}}"#,
+        road.join(",")
+    );
+    let mut w = World::from_json(CONTENT, &town, 1).unwrap();
+    let mut k = car([15.5, 22.0], 0.0, 30.0);
+    k.household = 0;
+    k.state = CarState::Leaving;
+    let plain = Route::on_roads(&k, &w.exits, &w.travel, false).expect("plain way");
+    let rp = w.travel.graph.near([60.0, 30.0], ROAD_REACH, 1, Mode::Car)[0];
+    let d = Detour {
+        home: false,
+        from: plain.ticks() * 0.6,
+        back: plain.ticks() * 0.2,
+        avoid: rp.edge,
+        same: false,
+        mouth: None,
+    };
+    k.route = Some((false, plain));
+    w.cars = vec![k];
+    turned_round(&mut w, 0, d);
+    // Position the car on the final tick of its reverse stretch (`at(t).2 && !at(t + 1).2`).
+    let end_rev = {
+        let r = &w.cars[0].route.as_ref().unwrap().1;
+        let first_fwd = r.points.iter().find(|p| !p.3).unwrap().2;
+        (first_fwd - 0.5).max(1.0)
+    };
+    w.cars[0].progress = end_rev;
+    {
+        let r = &w.cars[0].route.as_ref().unwrap().1;
+        assert!(r.at(end_rev).2 && !r.at(end_rev + 1.0).2);
+    }
+    assert!(give_up_turn(&mut w, 0));
+    let r = &w.cars[0].route.as_ref().unwrap().1;
+    assert!(
+        !r.at(w.cars[0].progress).2,
+        "advances onto forward segment so it is not stuck at the reverse boundary"
+    );
+}
