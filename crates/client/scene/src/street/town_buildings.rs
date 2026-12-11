@@ -196,6 +196,7 @@ pub struct TownBuilding {
     pub seed: f64,
     pub accent: f64,
     pub chunk: Option<f64>,
+    pub tower_end: Option<f64>,
 }
 
 /// A far lot's house as the street has it (`TownStreet::town_houses`) and how it looks (`HousePlanner::far_look`).
@@ -213,6 +214,7 @@ pub struct TownLotHouse {
     pub look: Option<LotLook>,
     pub hours: Option<Hours>,
     pub flats: bool,
+    pub tower_end: Option<f64>,
 }
 
 fn hex(h: &str) -> [f64; 3] {
@@ -353,7 +355,7 @@ pub fn church_tower(t: &TownBuilding, end: Option<f64>) -> Tower {
 
 /// Church `t`'s tower far off: a box of its walls on its floor, the spire's unit roof on it.
 pub fn tower_of(t: &TownBuilding) -> TownBuilding {
-    let Tower { x0, tw, top, tip } = church_tower(t, None);
+    let Tower { x0, tw, top, tip } = church_tower(t, t.tower_end);
     let along = x0 + tw / 2.0;
     TownBuilding {
         roof: RoofKind::Spire,
@@ -451,6 +453,7 @@ pub fn lot_look_building(
         seed: hash2(index * 31.0 + 5.0, real),
         accent: hash2(index * 17.0 + 3.0, look.look),
         chunk: None,
+        tower_end: None,
     }
 }
 
@@ -563,6 +566,7 @@ pub fn lot_building(
     if let Some(look) = &house.look {
         let t = TownBuilding {
             chunk: Some(house.chunk),
+            tower_end: house.tower_end,
             ..lot_look_building(
                 house.r#box,
                 look,
@@ -633,6 +637,7 @@ pub fn lot_building(
                 seed: hash2(house.id, 11.0),
                 accent: 0.0,
                 chunk: None,
+                tower_end: None,
             }
         })
         .collect()

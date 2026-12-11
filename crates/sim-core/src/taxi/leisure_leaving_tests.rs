@@ -268,3 +268,54 @@ fn a_rider_left_at_the_kerb_is_booked_again_whatever_the_stop_says() {
         assert_eq!(w.taxis.runs[0].stops[0].state, StopState::Done);
     }
 }
+
+#[test]
+fn a_taxi_booked_for_a_visit_dropped_at_home_when_the_place_shuts_does_not_come_and_wait() {
+    let content = CONTENT.replace(
+        r#""economy""#,
+        r#""bondPresets":{"friends":{"friendship":80}},"economy""#,
+    );
+    let points: Vec<String> = (0..200)
+        .map(|k| format!("[{},30]", 0.5 + k as f32))
+        .collect();
+    let town = format!(
+        r#"{{"width":200,"depth":60,
+        "exits":[{{"x":0.5,"z":30,"kind":"road"}},{{"x":199.5,"z":30,"kind":"road"}}],
+        "roads":[{{"points":[{}],"width":7,"kind":"street","ends":["out","out"]}}],
+        "plots":[{{"name":"Home","x":20,"z":8,"w":16,"d":18,"entry":[28.5,25.5]}},
+                 {{"name":"Park","x":140,"z":8,"w":16,"d":18,"entry":[148.5,25.5],"public":true,"hours":{{"open":480,"close":481,"days":127}}}}],
+        "households":[{{"name":"Ash","plot":0,"player":true}}],
+        "objects":[{{"def":"chair","x":145,"z":15,"rot":0}}],
+        "sims":[{{"name":"Ada","household":0,"x":28.5,"z":18.5}}]}}"#,
+        points.join(",")
+    );
+    let mut w = World::from_json(&content, &town, 1).unwrap();
+    w.autonomy = false;
+    let tick = w.tick;
+    let run: Run = serde_json::from_value(serde_json::json!({
+        "id": 7,
+        "place": 1,
+        "group": [0, 0],
+        "enter": tick + 2 * TICKS_PER_MINUTE,
+        "dueOut": 0,
+        "depart": 0,
+        "stops": [{"sim": 0, "plot": 0, "due": tick + 10 * TICKS_PER_MINUTE, "leave": tick + TICKS_PER_MINUTE, "state": "booked"}]
+    }))
+    .unwrap();
+    w.taxis.runs.push(run);
+    w.sims[0].taxi = Some(Booking { run: 7, stop: 0 });
+    // Advance past 08:01 so the park shuts while Ada is still at home waiting for the taxi.
+    for _ in 0..=TICKS_PER_MINUTE {
+        w.tick_once();
+    }
+    assert!(w.sims[0].taxi.is_none(), "booking cleared when place shut");
+    assert!(
+        w.taxis.runs.is_empty() || w.taxis.runs[0].stops[0].state == StopState::Done,
+        "stop cancelled"
+    );
+    // Advancing past `enter` does not spawn a taxi or wait at the kerb.
+    for _ in 0..2 * TICKS_PER_MINUTE {
+        w.tick_once();
+    }
+    assert!(w.taxis.runs.is_empty(), "cancelled taxi run never comes");
+}

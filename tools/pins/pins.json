@@ -143,9 +143,9 @@
     {
       "name": "sim-lifecycle-arrival",
       "file": "crates/sim-core/src/lifecycle/arrival.rs",
-      "sha256": "35a3efca74b71f25bc8403a7cb7d8c7c0542e9186a25d48958ce7e8348130a2e",
-      "by": "audit",
-      "reason": "audit (PR #132, owner asked to merge), behaviour unchanged: the beds test runs last in the newcomer's home search (the noon hitch in a big town)."
+      "sha256": "81c9ba34fa9b96ed22a06fa94697c180badb55ac0dfb5afa009ceb4128957862",
+      "by": "fix/quick-open-points",
+      "reason": "lifecycle::arrive checks w.is_home(plot) itself instead of relying only on callers"
     },
     {
       "name": "sim-lifecycle-babies",

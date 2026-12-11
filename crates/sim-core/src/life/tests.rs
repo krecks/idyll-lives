@@ -466,3 +466,52 @@ fn what_a_baby_home_alone_holds_a_place_at_is_what_a_scan_of_every_object_finds(
         "a babysitter for her"
     );
 }
+
+#[test]
+fn a_flat_parent_using_the_buildings_shared_yard_is_still_at_home_for_childcare() {
+    let town = r#"{"width":14,"depth":14,
+        "plots":[{"name":"Court","x":0,"z":0,"w":12,"d":12,"public":false,"kind":"flats"},
+                 {"name":"Park","x":12,"z":0,"w":2,"d":12,"public":true},
+                 {"name":"Flat 1","x":1,"z":1,"w":6,"d":6,"public":false,"kind":"flat","of":0,"storey":0}],
+        "households":[{"name":"Ash","plot":2,"player":true,"funds":0}],
+        "objects":[{"def":"fridge","x":9,"z":9},{"def":"crib","x":2,"z":2}],
+        "sims":[{"name":"Ada","household":0,"x":3.5,"z":3.5,"age":30},
+                {"name":"Cleo","household":0,"x":2.5,"z":2.5,"age":0.5},
+                {"name":"Ben","household":0,"x":13.0,"z":1.0,"age":32}]}"#;
+    let mut w = World::from_json(NURSERY, town, 1).unwrap();
+    // Shared fridge in the building's yard (plot 0) is allowed, while going to the park (plot 1) is refused.
+    assert!(
+        w.apply(Command::Use {
+            sim: 0,
+            object: 0,
+            interaction: 0,
+        })
+        .is_ok(),
+        "using the building's shared fridge doesn't leave the baby alone"
+    );
+    assert!(
+        w.apply(Command::MoveTo {
+            sim: 0,
+            x: 9.5,
+            z: 9.5,
+        })
+        .is_ok(),
+        "walking into the building's shared yard doesn't leave the baby alone"
+    );
+    assert!(
+        w.apply(Command::Visit { sim: 0, plot: 1 }).is_err(),
+        "leaving the building for the park with a baby alone is still refused"
+    );
+    // Standing in the shared yard still counts Ada as at home for childcare checks.
+    w.sims[0].pos = [9.5, 9.5];
+    assert!(
+        super::homebound(&w, 0).is_some(),
+        "parent in shared yard is still home"
+    );
+    // A second grown-up standing in the shared yard covers for the baby too.
+    w.sims[2].pos = [9.5, 9.5];
+    assert!(
+        super::homebound(&w, 0).is_none(),
+        "second adult in shared yard covers baby"
+    );
+}

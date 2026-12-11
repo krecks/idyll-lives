@@ -236,34 +236,116 @@ pub(crate) fn backing_ground(c: usize, car: &Car) -> Option<(u64, Vec<Rect>)> {
     (!path.is_empty()).then_some((car_first(c), path))
 }
 
+/// Where `pos` stands along `plain` within `d`'s `[back, from]` backing stretch, as a `Detour`
+/// rebased onto `plain` so a save+load reproduces the exact same route and spot.
+fn along_plain(plain: &Route, d: &Detour, pos: [f32; 2]) -> Option<Detour> {
+    if !(d.back < d.from && d.from <= plain.ticks()) {
+        return None;
+    }
+    let mut best = d.back;
+    let mut best_d = f32::INFINITY;
+    let mut s = d.back;
+    while s <= d.from {
+        let dist = crate::travel::dist(plain.at(s).0, pos);
+        if dist < best_d {
+            best_d = dist;
+            best = s;
+        }
+        s += 0.5;
+    }
+    let lo = (best - 0.5).max(d.back);
+    let hi = (best + 0.5).min(d.from);
+    let mut s = lo;
+    while s <= hi {
+        let dist = crate::travel::dist(plain.at(s).0, pos);
+        if dist < best_d {
+            best_d = dist;
+            best = s;
+        }
+        s += 0.05;
+    }
+    let dist_from = crate::travel::dist(plain.at(d.from).0, pos);
+    if dist_from < best_d {
+        best_d = dist_from;
+        best = d.from;
+    }
+    if best_d > 0.25 {
+        return None;
+    }
+    let back = (best - GIVE_UP_BACK).max(0.0);
+    let from = best.max(back + GIVE_UP_BACK);
+    (from <= plain.ticks()).then_some(Detour {
+        from,
+        back,
+        mouth: None,
+        ..*d
+    })
+}
+
 /// Car `c`, turning round (backing up along the way it came, `Detour`), gives it up where it
 /// stands: it goes on from there as the way it turned round to would from a turn round there,
-/// round the stretch it was held up on if there's another way, else on along it (`turned_round`;
-/// as one turned round twice, after a load it is where that way has it then). `unjam`: a ring
-/// none of whose cars can turn round. Whether it did.
+/// round the stretch it was held up on if there's another way, else on along it (`turned_round`).
+/// When the car was on its first turn-round from its plain way, `here` is rebased onto that plain
+/// way so saving and loading places it at the same spot. `unjam`: a ring none of whose cars can
+/// turn round. Whether it did.
 pub(crate) fn give_up_turn(w: &mut World, c: usize) -> bool {
     let car = &w.cars[c];
     let (Some(d), Some((_, r))) = (car.detour, car.route.as_ref()) else {
         return false;
     };
     let t = car.progress;
-    if d.mouth.is_some() || t < 1.0 || !r.at(t + 1.0).2 {
+    if d.mouth.is_some() || t < 1.0 || !(r.at(t).2 || r.at(t + 1.0).2) {
         return false;
     }
-    // (A turn round no further back than where it stands: `Route::detour` wants one back at all.)
-    let here = Detour {
-        from: t,
-        back: t - GIVE_UP_BACK,
-        mouth: None,
-        ..d
+    let pos = r.at(t).0;
+    // Try rebasing onto the car's plain route so save+load reconstructs the exact same route.
+    let plain = if car.taxi {
+        crate::taxi::plain_route(w, c)
+    } else if !w.travel.graph.is_empty() {
+        Route::on_roads(car, &w.exits, &w.travel, d.home).map(|r| (r, Vec::new()))
+    } else {
+        None
     };
-    turned_round(w, c, here);
-    let car = &mut w.cars[c];
-    let gave_up = car.detour == Some(here);
+    let mut gave_up = false;
+    if let Some((plain_r, plain_at)) = plain
+        && let Some(here_plain) = along_plain(&plain_r, &d, pos)
+    {
+        let old_route = w.cars[c].route.replace((d.home, plain_r));
+        let old_at = w.cars[c]
+            .taxi
+            .then(|| crate::taxi::swap_halts(w, c, plain_at))
+            .flatten();
+        turned_round(w, c, here_plain);
+        if w.cars[c].detour == Some(here_plain) {
+            gave_up = true;
+        } else {
+            w.cars[c].route = old_route;
+            if let Some(at) = old_at {
+                crate::taxi::swap_halts(w, c, at);
+            }
+        }
+    }
+    if !gave_up {
+        // (Fallback for cars already turned round twice or off the plain way.)
+        let here = Detour {
+            from: t,
+            back: t - GIVE_UP_BACK,
+            mouth: None,
+            ..d
+        };
+        turned_round(w, c, here);
+        gave_up = w.cars[c].detour == Some(here);
+    }
     if gave_up {
-        // (Its new way begins where it stands, as `turn_round_by` has a turned car's.)
+        // (Its new way begins where it stands, as `turn_round_by` has a turned car's, at the
+        // start of its forward segment so it is no longer stuck at the reverse boundary.)
+        let car = &mut w.cars[c];
         let tick = w.tick;
-        car.progress = 0.01;
+        car.progress = car
+            .route
+            .as_ref()
+            .and_then(|(_, r)| r.points.iter().find(|p| !p.3).map(|p| p.2))
+            .unwrap_or(0.01);
         car.let_by = None;
         car.unhold();
         car.stall = (car.progress, tick);

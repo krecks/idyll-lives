@@ -842,11 +842,12 @@ fn a_lot_with_flats_is_no_home_without_kinds() {
     for p in town["plots"].as_array_mut().unwrap() {
         p.as_object_mut().unwrap().remove("kind");
     }
-    let w = World::from_json(&shipped_content(), &town.to_string(), 1).unwrap();
+    let mut w = World::from_json(&shipped_content(), &town.to_string(), 1).unwrap();
     assert!(w.plots.iter().all(|p| p.kind.is_none()), "no kinds");
     assert!(!w.plots[0].public && w.lots().len() == 1);
     assert!(!w.is_home(0), "Mill Court's hall and yard");
     assert!(w.flats().iter().all(|f| w.is_home(f.id)), "its flats");
+    assert!(!crate::lifecycle::arrive(&mut w, 0), "refuses non-home lot");
 }
 
 #[test]

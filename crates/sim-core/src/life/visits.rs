@@ -13,7 +13,7 @@ fn carer_home(w: &World, h: usize, plot: u32, except: Option<usize>) -> bool {
             && s.away_until.is_none()
             && !leaving_home(w, s)
             && s.adult(&w.content)
-            && w.plot_at(s.tile().0, s.tile().1) == Some(plot)
+            && w.tile_at_home(Some(plot), s.tile().0, s.tile().1)
     };
     let found = w.household_sims(h as u32).any(carer);
     debug_assert_eq!(found, (0..w.sims.len()).any(carer));
@@ -46,7 +46,7 @@ pub(crate) fn no_cover_for(w: &World, i: usize) -> Option<usize> {
     let plot = w.households[s.household as usize].plot?;
     let home = s.away_until.is_none()
         && s.visiting.is_none()
-        && w.plot_at(s.tile().0, s.tile().1) == Some(plot);
+        && w.tile_at_home(Some(plot), s.tile().0, s.tile().1);
     home.then(|| stays_home_for(w, i)).flatten()
 }
 
@@ -74,12 +74,30 @@ pub(crate) fn check_cover(w: &World, i: usize) -> Result<(), crate::Error> {
 }
 
 /// Refuses a player's order that takes `i` to `plot` (None: off every plot) when that's away
-/// from home and would leave a baby alone there (`check_cover`); orders at home go ahead.
-pub(crate) fn check_cover_at(w: &World, i: usize, plot: Option<u32>) -> Result<(), crate::Error> {
-    if plot != w.households[w.sims[i].household as usize].plot {
-        check_cover(w, i)
-    } else {
+/// from home (`world::at_home`) and would leave a baby alone there (`check_cover`); orders at
+/// home go ahead.
+pub(crate) fn check_cover_at(
+    w: &World,
+    i: usize,
+    plot: Option<u32>,
+    hall: bool,
+) -> Result<(), crate::Error> {
+    let home = w.households[w.sims[i].household as usize].plot;
+    if plot.is_some_and(|p| crate::world::at_home(&w.plots, home, p, hall)) {
         Ok(())
+    } else {
+        check_cover(w, i)
+    }
+}
+
+/// Refuses a player's order that takes `i` to tile `(x, z)` when that's away from home and would
+/// leave a baby alone there (`check_cover`).
+pub(crate) fn check_cover_tile(w: &World, i: usize, x: i32, z: i32) -> Result<(), crate::Error> {
+    let home = w.households[w.sims[i].household as usize].plot;
+    if w.tile_at_home(home, x, z) {
+        Ok(())
+    } else {
+        check_cover(w, i)
     }
 }
 
@@ -96,8 +114,9 @@ pub(crate) fn minding_baby(sim: &Sim, ctx: &Ctx) -> bool {
         return false;
     };
     let me = sim.id as usize;
-    let at_home =
-        |b: &SimBrief| b.here && !b.away && b.household == sim.household && b.plot == Some(home);
+    let at_home = |b: &SimBrief| {
+        b.here && !b.away && b.household == sim.household && b.at_home(ctx.plots, Some(home))
+    };
     // (Only their household's: `Ctx::members`.)
     let theirs = ctx.members.of(sim.household);
     let minding = at_home(&ctx.briefs[me])

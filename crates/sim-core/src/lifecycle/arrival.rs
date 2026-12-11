@@ -34,6 +34,9 @@ pub(super) fn pick<'a, T>(rng: &mut crate::rng::Rng, list: &'a [T]) -> Option<&'
 /// look by the web). Never strangers: only those who belong together share a bedroom
 /// (`privacy::room_claimants`).
 pub fn arrive(w: &mut World, plot: u32) -> bool {
+    if !w.is_home(plot) {
+        return false;
+    }
     let content = &w.content;
     let beds = beds(w, plot);
     let grown = grown_stage(w);

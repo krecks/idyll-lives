@@ -274,11 +274,30 @@ impl<'a> TownStreet<'a> {
         }
     }
 
+    /// Which end (`-1.0` / `1.0`) a church's tower stands over when its front door faces an end,
+    /// matching `lot_dressed`.
+    fn church_end(&self, l: &PlotLayout, t: &TownBuilding) -> Option<f64> {
+        let (fx, fz) = if l.turned {
+            (-l.front, 0.0)
+        } else {
+            (0.0, l.front)
+        };
+        let door = self.front_doors(l, fx, fz).into_iter().next()?;
+        match crate::street::building_dress::front_side(
+            t,
+            Some([door[0] + fx * 6.0, door[1] + fz * 6.0]),
+        ) {
+            3 => Some(-1.0),
+            2 => Some(1.0),
+            _ => None,
+        }
+    }
+
     /// A lot with a look as drawn closed (`lot_look_building` on its walls' box).
     pub(super) fn lot_building(&self, l: &PlotLayout, dress: &LotDress) -> TownBuilding {
         let [x0, z0, x1, z1] = l.info.house.unwrap();
         let pad = self.pad_of(l);
-        TownBuilding {
+        let mut t = TownBuilding {
             chunk: Some(Self::plot_chunk(l)),
             ..lot_look_building(
                 [x0 - T, z0 - T, x1 + T, z1 + T],
@@ -289,7 +308,11 @@ impl<'a> TownStreet<'a> {
                 dress.hours.as_ref(),
                 dress.flats,
             )
+        };
+        if dress.look.use_ == client_base::protocol_town::BuildingUse::Church {
+            t.tower_end = self.church_end(l, &t);
         }
+        t
     }
 
     /// `lot_building` dressed: its door where the lot's own front door is, the flats' where the next one is.

@@ -1023,7 +1023,7 @@ pub fn dress_building(
         } else if door.is_some() && front == 2 {
             Some(1.0)
         } else {
-            None
+            t.tower_end
         };
         let tower = church_tower(t, end);
         let (x0, tw, tower_top, tip) = (tower.x0, tower.tw, tower.top, tower.tip);
