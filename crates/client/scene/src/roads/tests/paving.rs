@@ -528,13 +528,7 @@ fn a_slanted_outline_is_paved_along_its_line_not_in_steps_of_a_tile_its_edge_til
     let p = t.paving();
     let laid = p.laid(W, STOREY);
     let (tiles, parts) = (&laid.codes, &laid.parts);
-    let area = |q: &[[f64; 2]]| {
-        (0..q.len())
-            .map(|k| q[k][0] * q[(k + 1) % q.len()][1] - q[(k + 1) % q.len()][0] * q[k][1])
-            .sum::<f64>()
-            .abs()
-            / 2.0
-    };
+    let area = |q: &[[f64; 2]]| client_worldgen::footprints::signed_area2(q).abs() / 2.0;
     // The tiles the line crosses are laid in part, and each part's corners off its tile's are on the line.
     let off = |x: f64, z: f64| ((x - 26.0) * 7.0 - (z - 8.0) * 4.0).abs() / 7.0_f64.hypot(4.0);
     let mut cut = 0;
@@ -601,13 +595,7 @@ fn a_sharp_spike_crossing_a_tile_with_no_corners_inside_still_paves_its_part() {
     }
     let p = t.paving();
     let laid = p.laid(W, STOREY);
-    let area = |q: &[[f64; 2]]| {
-        (0..q.len())
-            .map(|k| q[k][0] * q[(k + 1) % q.len()][1] - q[(k + 1) % q.len()][0] * q[k][1])
-            .sum::<f64>()
-            .abs()
-            / 2.0
-    };
+    let area = |q: &[[f64; 2]]| client_worldgen::footprints::signed_area2(q).abs() / 2.0;
     assert_eq!(laid.codes[4 * W + 27], Tile::STONE);
     assert_eq!(laid.codes[5 * W + 27], Tile::STONE);
     assert_eq!(p.mask(W, STOREY, true)[5 * W + 27], 1);

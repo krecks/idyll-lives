@@ -6,6 +6,11 @@ impl Route {
         self.points.last().map_or(0.0, |p| p.2)
     }
 
+    /// Where it stops backing up (ticks): its first point going forward.
+    pub(crate) fn first_forward(&self) -> Option<f32> {
+        self.points.iter().find(|p| !p.3).map(|p| p.2)
+    }
+
     /// Its level `t` ticks along (`layers`: the ground but where it says).
     pub(crate) fn layer_at(&self, t: f32) -> crate::travel::Layer {
         self.layers.at(t).unwrap_or(crate::travel::Layer::GROUND)

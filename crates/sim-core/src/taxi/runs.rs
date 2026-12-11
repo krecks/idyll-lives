@@ -134,24 +134,25 @@ pub(super) fn run_on(w: &mut World, k: usize) -> bool {
         run.kerbs = kerbs;
     }
     let c = w.taxis.runs[k].car.expect("in town") as usize;
-    let mut next = w.taxis.runs[k].next as usize;
+    let run = &mut w.taxis.runs[k];
     // Skip any halt we haven't started standing at whose riders were all cancelled (e.g. a
     // shut place dropped at home).
-    while next < w.taxis.runs[k].at.len() && w.taxis.runs[k].since == 0 {
-        let run = &w.taxis.runs[k];
-        let active = run.stops.iter().any(|st| {
-            let h = next as u32;
-            (st.state == StopState::Aboard && run.drop_halt(st) == Some(h))
-                || (run.picks_up()
-                    && matches!(st.state, StopState::Booked | StopState::Boarding)
-                    && run.pickup_halt(st) == h)
-        });
-        if active {
-            break;
+    if run.since == 0 {
+        while (run.next as usize) < run.at.len() {
+            let h = run.next;
+            let active = run.stops.iter().any(|st| {
+                (st.state == StopState::Aboard && run.drop_halt(st) == Some(h))
+                    || (run.picks_up()
+                        && matches!(st.state, StopState::Booked | StopState::Boarding)
+                        && run.pickup_halt(st) == h)
+            });
+            if active {
+                break;
+            }
+            run.next += 1;
         }
-        w.taxis.runs[k].next += 1;
-        next += 1;
     }
+    let next = run.next as usize;
     let ticks = w.cars[c].taxi_ticks();
     if next < w.taxis.runs[k].at.len() {
         let stop_at = w.taxis.runs[k]
@@ -927,7 +928,7 @@ pub(super) fn drop_shut_visits(w: &mut World) {
             && run.place.is_some_and(|p| {
                 w.plots
                     .get(p as usize)
-                    .is_some_and(|pl| pl.hours.is_some() && !pl.open_at_tick(tick))
+                    .is_some_and(|pl| !pl.open_at_tick(tick))
             });
         for (s, st) in run.stops.iter_mut().enumerate() {
             if st.state != StopState::Booked {

@@ -142,9 +142,8 @@ impl Street {
             .town
             .town_houses(self.focus)
             .into_iter()
-            .map(|(chunk, plot, pad, far, dress)| {
+            .map(|(chunk, plot, pad, far, dress, tower_end)| {
                 let look = planner.far_look(&far);
-                let tower_end = l.town.church_tower_end(plot.id, dress.as_ref());
                 TownLotHouse {
                     id: plot.id,
                     chunk,

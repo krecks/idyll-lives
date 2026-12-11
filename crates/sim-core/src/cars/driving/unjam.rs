@@ -242,33 +242,27 @@ fn along_plain(plain: &Route, d: &Detour, pos: [f32; 2]) -> Option<Detour> {
     if !(d.back < d.from && d.from <= plain.ticks()) {
         return None;
     }
-    let mut best = d.back;
-    let mut best_d = f32::INFINITY;
-    let mut s = d.back;
-    while s <= d.from {
-        let dist = crate::travel::dist(plain.at(s).0, pos);
-        if dist < best_d {
-            best_d = dist;
-            best = s;
+    // The nearest tick to `pos` from `lo` to `hi` in `step`s, and how near.
+    let nearest = |lo: f32, hi: f32, step: f32| {
+        let (mut best, mut s) = ((lo, f32::INFINITY), lo);
+        while s <= hi {
+            let dist = crate::travel::dist(plain.at(s).0, pos);
+            if dist < best.1 {
+                best = (s, dist);
+            }
+            s += step;
         }
-        s += 0.5;
-    }
-    let lo = (best - 0.5).max(d.back);
-    let hi = (best + 0.5).min(d.from);
-    let mut s = lo;
-    while s <= hi {
-        let dist = crate::travel::dist(plain.at(s).0, pos);
-        if dist < best_d {
-            best_d = dist;
-            best = s;
-        }
-        s += 0.05;
-    }
-    let dist_from = crate::travel::dist(plain.at(d.from).0, pos);
-    if dist_from < best_d {
-        best_d = dist_from;
-        best = d.from;
-    }
+        best
+    };
+    let coarse = nearest(d.back, d.from, 0.5);
+    let fine = nearest(
+        (coarse.0 - 0.5).max(d.back),
+        (coarse.0 + 0.5).min(d.from),
+        0.05,
+    );
+    let (best, best_d) = [fine, nearest(d.from, d.from, 1.0)]
+        .into_iter()
+        .fold(coarse, |a, b| if b.1 < a.1 { b } else { a });
     if best_d > 0.25 {
         return None;
     }
@@ -344,7 +338,7 @@ pub(crate) fn give_up_turn(w: &mut World, c: usize) -> bool {
         car.progress = car
             .route
             .as_ref()
-            .and_then(|(_, r)| r.points.iter().find(|p| !p.3).map(|p| p.2))
+            .and_then(|(_, r)| r.first_forward())
             .unwrap_or(0.01);
         car.let_by = None;
         car.unhold();

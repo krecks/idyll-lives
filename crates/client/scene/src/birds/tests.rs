@@ -767,12 +767,10 @@ fn restart_clock_resets_bird_poses_after_different_settling_runs() {
     a.restart_clock();
     b.restart_clock();
 
-    let mut fixed = frame([26.0, 14.0, 6.0], vec![], vec![], vec![], 0);
-    fixed.dt = 1.0 / 60.0;
-    fixed.hour = 9.0;
+    settle.hour = 9.0;
     for _ in 0..180 {
-        a.update(&fixed);
-        b.update(&fixed);
+        a.update(&settle);
+        b.update(&settle);
     }
     assert_eq!(a.debug().birds, b.debug().birds);
     assert_eq!(a.debug().stats, b.debug().stats);

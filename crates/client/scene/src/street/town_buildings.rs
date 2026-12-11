@@ -336,11 +336,12 @@ pub struct Tower {
     pub tip: f64,
 }
 
-pub fn church_tower(t: &TownBuilding, end: Option<f64>) -> Tower {
+/// At `t.tower_end` (over its door), else at the end its seed picks.
+pub fn church_tower(t: &TownBuilding) -> Tower {
     let (w, d) = (t.w / 2.0, t.d / 2.0);
     let tw = f64::min(f64::min(2.0 * d * 0.55, 4.2), 2.0 * w * 0.4);
     let top = t.top + t.rise + 3.5;
-    let e = end.unwrap_or(if h(t.seed, 29.0, 0.0) < 0.5 {
+    let e = t.tower_end.unwrap_or(if h(t.seed, 29.0, 0.0) < 0.5 {
         -1.0
     } else {
         1.0
@@ -355,7 +356,7 @@ pub fn church_tower(t: &TownBuilding, end: Option<f64>) -> Tower {
 
 /// Church `t`'s tower far off: a box of its walls on its floor, the spire's unit roof on it.
 pub fn tower_of(t: &TownBuilding) -> TownBuilding {
-    let Tower { x0, tw, top, tip } = church_tower(t, t.tower_end);
+    let Tower { x0, tw, top, tip } = church_tower(t);
     let along = x0 + tw / 2.0;
     TownBuilding {
         roof: RoofKind::Spire,

@@ -87,11 +87,12 @@ impl<'a> TownStreet<'a> {
         Some((key, geo))
     }
 
-    /// Every lot's house the far LOD draws, with its chunk, pad and far plot.
+    /// Every lot's house the far LOD draws, with its chunk, pad, far plot and a church's tower end (as near).
+    #[allow(clippy::type_complexity)]
     pub fn town_houses(
         &mut self,
         focus: f64,
-    ) -> Vec<(f64, PlotInfo, f64, FarPlot, Option<LotDress>)> {
+    ) -> Vec<(f64, PlotInfo, f64, FarPlot, Option<LotDress>, Option<f64>)> {
         let by = self.plots_by_chunk().to_vec();
         let mut out = Vec::new();
         for (chunk, list) in by {
@@ -108,25 +109,21 @@ impl<'a> TownStreet<'a> {
                     .iter()
                     .find(|(p, _)| *p == l.info.id)
                     .map(|(_, d)| d.clone());
+                let tower_end = dress
+                    .as_ref()
+                    .filter(|d| d.look.use_ == client_base::protocol_town::BuildingUse::Church)
+                    .and_then(|d| self.lot_building(l, d).tower_end);
                 out.push((
                     chunk as f64,
                     l.info.clone(),
                     self.pad_of(l),
                     self.far_plot(l),
                     dress,
+                    tower_end,
                 ));
             }
         }
         out
-    }
-
-    /// The end (`-1.0` / `1.0`) a church's tower stands at on plot `plot_id`, matching its dressed near version.
-    pub fn church_tower_end(&self, plot_id: f64, dress: Option<&LotDress>) -> Option<f64> {
-        let dress =
-            dress.filter(|d| d.look.use_ == client_base::protocol_town::BuildingUse::Church)?;
-        let l = self.plots.iter().find(|l| l.info.id == plot_id)?;
-        l.info.house?;
-        self.lot_building(l, dress).tower_end
     }
 
     fn far_plot(&self, l: &PlotLayout) -> FarPlot {

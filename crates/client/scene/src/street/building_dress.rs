@@ -1018,14 +1018,7 @@ pub fn dress_building(
 
     // ---- a church's tower and spire at one end ----
     if use_ == BuildingUse::Church {
-        let end = if door.is_some() && front == 3 {
-            Some(-1.0)
-        } else if door.is_some() && front == 2 {
-            Some(1.0)
-        } else {
-            t.tower_end
-        };
-        let tower = church_tower(t, end);
+        let tower = church_tower(t);
         let (x0, tw, tower_top, tip) = (tower.x0, tower.tw, tower.top, tower.tip);
         d.walls[STONE].color(&colour, 1.0).r#box(
             x0,

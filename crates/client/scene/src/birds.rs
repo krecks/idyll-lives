@@ -669,14 +669,10 @@ impl<V: BirdView, A: BirdAssets> Birds<V, A> {
             return;
         }
         let plants = std::mem::take(&mut self.plants);
-        let usable: [bool; 5] = std::array::from_fn(|i| {
-            self.assets.has_bird(SPECIES[i].id) && self.looks[i].as_ref().is_some_and(|l| l.drawn)
+        self.finish_habitat(HabitatJob {
+            ticket: self.ticket,
+            plants,
         });
-        let view = self.habitat.as_ref().and_then(|h| h.view.clone());
-        let birds = self.populate(&plants, &usable, view.as_ref());
-        self.plants = plants;
-        self.birds = birds;
-        self.assign_slots(&usable);
     }
 
     /// The preset's birds. Returns the habitat begun again for it, if there is one (`finish_habitat` it).

@@ -2083,8 +2083,8 @@ fn a_taxi_parked_beside_the_road_is_not_turned_round() {
     assert_eq!(turn_round(&w, 0).err(), Some("no room"));
 }
 
-#[test]
-fn a_car_that_gave_up_its_turn_round_loads_at_the_same_spot() {
+/// A car leaving along a straight street, turned round back along it.
+fn turned_round_on_a_straight_road() -> World {
     let road: Vec<String> = (0..=99).map(|x| format!("[{x}.5,30]")).collect();
     let town = format!(
         r#"{{"width":100,"depth":60,
@@ -2112,6 +2112,12 @@ fn a_car_that_gave_up_its_turn_round_loads_at_the_same_spot() {
     k.route = Some((false, plain));
     w.cars = vec![k];
     turned_round(&mut w, 0, d);
+    w
+}
+
+#[test]
+fn a_car_that_gave_up_its_turn_round_loads_at_the_same_spot() {
+    let mut w = turned_round_on_a_straight_road();
     // Advance halfway along the backing-up segment, then give up the turn round.
     w.cars[0].progress = 5.0;
     let at_give_up = w.cars[0].route.as_ref().unwrap().1.at(5.0).0;
@@ -2136,37 +2142,11 @@ fn a_car_that_gave_up_its_turn_round_loads_at_the_same_spot() {
 
 #[test]
 fn a_car_at_the_end_of_its_reverse_segment_can_give_up_its_turn_round() {
-    let road: Vec<String> = (0..=99).map(|x| format!("[{x}.5,30]")).collect();
-    let town = format!(
-        r#"{{"width":100,"depth":60,
-            "exits":[{{"x":0.5,"z":30,"kind":"road"}},{{"x":99.5,"z":30,"kind":"road"}}],
-            "roads":[{{"points":[{}],"width":7,"kind":"street","ends":["out","out"]}}],
-            "plots":[{{"name":"Home","x":10,"z":10,"w":10,"d":10,"entry":[15.5,19.5]}}],
-            "households":[{{"name":"Ash","plot":0,"player":true}}],
-            "objects":[],"sims":[]}}"#,
-        road.join(",")
-    );
-    let mut w = World::from_json(CONTENT, &town, 1).unwrap();
-    let mut k = car([15.5, 22.0], 0.0, 30.0);
-    k.household = 0;
-    k.state = CarState::Leaving;
-    let plain = Route::on_roads(&k, &w.exits, &w.travel, false).expect("plain way");
-    let rp = w.travel.graph.near([60.0, 30.0], ROAD_REACH, 1, Mode::Car)[0];
-    let d = Detour {
-        home: false,
-        from: plain.ticks() * 0.6,
-        back: plain.ticks() * 0.2,
-        avoid: rp.edge,
-        same: false,
-        mouth: None,
-    };
-    k.route = Some((false, plain));
-    w.cars = vec![k];
-    turned_round(&mut w, 0, d);
+    let mut w = turned_round_on_a_straight_road();
     // Position the car on the final tick of its reverse stretch (`at(t).2 && !at(t + 1).2`).
     let end_rev = {
         let r = &w.cars[0].route.as_ref().unwrap().1;
-        let first_fwd = r.points.iter().find(|p| !p.3).unwrap().2;
+        let first_fwd = r.first_forward().unwrap();
         (first_fwd - 0.5).max(1.0)
     };
     w.cars[0].progress = end_rev;

@@ -435,7 +435,7 @@ impl Car {
             p.1 = had.at(d.from).1;
         }
         r.claim(self.len, self.wid, Some(travel));
-        let back = r.points.iter().find(|p| !p.3).map_or(0.0, |p| p.2);
+        let back = r.first_forward().unwrap_or(0.0);
         r.claims.retain(|k| k.to > back);
         for k in &mut r.claims {
             k.from = k.from.max(back);
@@ -465,13 +465,14 @@ impl Car {
         out.claim(self.len, self.wid, travel);
         self.out_ticks = out.ticks();
         self.by_motorway = out.by_motorway;
-        self.route = self
+        // (Turned round on the way out, `unjam`: that way again, as `route` would make it.)
+        let route = self
             .detour
             .filter(|d| !d.home)
             .zip(roads)
             .and_then(|(d, t)| self.detoured(exits, t, false, &d, &out))
-            .map(|r| (false, r))
-            .or(Some((false, out)));
+            .unwrap_or(out);
+        self.route = Some((false, route));
     }
 
     /// The drive between the end of town and work, each way (ticks): `OFF_MAP_TICKS`, or
@@ -502,7 +503,7 @@ impl Car {
             route.claim(len, wid, Some(travel));
             // (Turned round: none backing up out of the way it came, as `detoured` has them.)
             if turned && route.points.first().is_some_and(|p| p.3) {
-                let back = route.points.iter().find(|p| !p.3).map_or(0.0, |p| p.2);
+                let back = route.first_forward().unwrap_or(0.0);
                 route.claims.retain(|k| k.to > back);
                 for k in &mut route.claims {
                     k.from = k.from.max(back);

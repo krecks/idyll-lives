@@ -751,14 +751,8 @@ fn spike_parts(poly: &[[f64; 2]], cuts: &[Poly], x: i64, z: i64) -> Vec<Poly> {
     parts
         .into_iter()
         .filter(|q| {
-            if area(q) <= SLIVER {
-                return false;
-            }
-            if cuts.is_empty() {
-                return true;
-            }
             let [cx, cz] = centroid(q);
-            !cuts.iter().any(|c| in_outline(c, cx, cz))
+            !cuts.iter().any(|c| pmath::inside(c, cx, cz))
         })
         .collect()
 }
@@ -844,19 +838,6 @@ fn earcut(poly: &[[f64; 2]]) -> Vec<Poly> {
         out.push(pts);
     }
     out
-}
-
-fn in_outline(poly: &[[f64; 2]], x: f64, z: f64) -> bool {
-    let mut inside = false;
-    let mut j = poly.len() - 1;
-    for i in 0..poly.len() {
-        let ([xi, zi], [xj, zj]) = (poly[i], poly[j]);
-        if (zi > z) != (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi {
-            inside = !inside;
-        }
-        j = i;
-    }
-    inside
 }
 
 /// The area of outline `poly` (m²).
