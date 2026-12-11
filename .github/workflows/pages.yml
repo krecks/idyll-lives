@@ -108,7 +108,7 @@ jobs:
 
       # The voice model and the language model fetched (each file's SHA-256 checked), then the client's model packs
       # (`cargo ml-pack`; crates/client/ml/src/service.rs pins their size and SHA-256): only the gzipped packs and the
-      # tokenizer's table ship, the unpacked .llpk (344 MB) not.
+      # tokenizer's table ship, neither the unpacked .llpk (344 MB) nor the packs' inputs (`cargo site` drops them).
       - name: Voice model and language model
         run: |
           cargo fetch-voice
@@ -131,7 +131,7 @@ jobs:
       - name: Rust client size budgets
         run: tools/ci-wasm-size.sh
 
-      # Pages publishes at most 1 GB; the voice and language models are most of it.
+      # Pages publishes at most 1 GB; the voice and language model packs are most of it (their inputs are left out of the site).
       - name: Site size
         run: |
           du -h --apparent-size --max-depth=1 web/.site | sort -h

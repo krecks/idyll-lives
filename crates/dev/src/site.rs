@@ -92,6 +92,31 @@ const BUNDLE_DEV: &str = "bundle.json?v=dev";
 const DATA_DIRS: [&str; 2] = ["assets", "content"];
 /// The folders of `public/` a bench site leaves out (290 MB a bench never asks for).
 const BENCH_LEFT_OUT: [&str; 2] = ["llm", "voice"];
+/// What `cargo fetch-voice`, `cargo fetch-llm` and `cargo ml-pack` read to make the packs, below `public/`: the
+/// client downloads the packs (`llm/lfm2.5-350m/model.llpkz` and `tokenizer.lltk`, `voice/supertonic-3/tts.llpkz`,
+/// `voice/en-us.lexz`: `ml::service`) and none of these (302 MB), so the site leaves them out.
+const PACK_INPUTS: [&str; 20] = [
+    "llm/lfm2.5-350m/model_q4.onnx",
+    "llm/lfm2.5-350m/model_q4.onnx_dataz",
+    "llm/lfm2.5-350m/tokenizer.json",
+    "llm/lfm2.5-350m/tokenizer_config.json",
+    "voice/supertonic-3/duration_predictor.onnxz",
+    "voice/supertonic-3/text_encoder.onnxz",
+    "voice/supertonic-3/vector_estimator.onnxz",
+    "voice/supertonic-3/vocoder.onnxz",
+    "voice/supertonic-3/tts.json",
+    "voice/supertonic-3/unicode_indexer.json",
+    "voice/supertonic-3/F1.json",
+    "voice/supertonic-3/F2.json",
+    "voice/supertonic-3/F3.json",
+    "voice/supertonic-3/F4.json",
+    "voice/supertonic-3/F5.json",
+    "voice/supertonic-3/M1.json",
+    "voice/supertonic-3/M2.json",
+    "voice/supertonic-3/M3.json",
+    "voice/supertonic-3/M4.json",
+    "voice/supertonic-3/M5.json",
+];
 /// How `loader` builds: the `client-dev` profile without wasm-opt and the client's `dev` feature (`dev`), the client's
 /// `bench` feature (with `dev`), or the packages taken as they are in `web/.rs/pkg/` (`build` false).
 #[derive(Clone, Copy, Debug, Default)]
@@ -346,6 +371,7 @@ pub fn build(root: &Path, out: &Path, opts: Loader, source: bool) -> Result<Stri
     }
     let left_out: &[&str] = if opts.bench { &BENCH_LEFT_OUT } else { &[] };
     copy_tree(&public, out, left_out)?;
+    drop_pack_inputs(out)?;
     let site_assets = out.join("assets");
     if !source {
         copy_tree(&assets_out, &site_assets, &[])?;
@@ -606,6 +632,19 @@ fn copy_tree(from: &Path, to: &Path, skip: &[&str]) -> Result<(), String> {
     Ok(())
 }
 
+/// The site without the packs' inputs (`PACK_INPUTS`; a file that is not there, as in a bench site, is fine).
+fn drop_pack_inputs(site: &Path) -> Result<(), String> {
+    for file in PACK_INPUTS {
+        let path = site.join(file);
+        match std::fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("{}: {e}", path.display())),
+        }
+    }
+    Ok(())
+}
+
 /// Every file below `dir` (none when it is not there), dot files left out, in name order.
 fn files_below(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut out = Vec::new();
@@ -807,6 +846,25 @@ mod tests {
             sw.contains("const MODULE = 'AGFzbQ==';")
                 && sw.ends_with("wasm_bindgen.sw_main(BUILD);\n")
         );
+    }
+
+    #[test]
+    fn the_packs_inputs_are_dropped_and_the_packs_kept() {
+        let dir = std::env::temp_dir().join(format!("site-inputs-{}", std::process::id()));
+        let keep = [
+            "llm/lfm2.5-350m/model.llpkz",
+            "voice/supertonic-3/tts.llpkz",
+            "voice/en-us.lexz",
+        ];
+        for f in PACK_INPUTS.iter().chain(&keep) {
+            std::fs::create_dir_all(dir.join(f).parent().unwrap()).unwrap();
+            std::fs::write(dir.join(f), b"x").unwrap();
+        }
+        drop_pack_inputs(&dir).unwrap();
+        drop_pack_inputs(&dir).unwrap(); // (again: nothing left is no error)
+        assert!(PACK_INPUTS.iter().all(|f| !dir.join(f).exists()));
+        assert!(keep.iter().all(|f| dir.join(f).exists()));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
