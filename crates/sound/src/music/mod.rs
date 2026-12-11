@@ -849,26 +849,4 @@ mod tests {
             }
         }
     }
-
-    #[test]
-    fn tmp_fingerprint() {
-        fn h(s: &Stereo) -> u64 {
-            let mut x = 0xcbf29ce484222325u64;
-            for v in s.left.iter().chain(&s.right) {
-                x = (x ^ u64::from(v.to_bits())).wrapping_mul(0x100000001b3);
-            }
-            x
-        }
-        let mut out = String::new();
-        for (kind, _, _) in PIECES {
-            out += &format!("make {kind} {:016x}\n", h(&make(kind, 22050.0).unwrap()));
-            if let Some(n) = sections(kind) {
-                out += &format!("sections {kind} {n}\n");
-                for i in 0..n {
-                    out += &format!("section {kind} {i} {:016x}\n", h(&make_section(kind, i, 22050.0).unwrap()));
-                }
-            }
-        }
-        std::fs::write(std::env::var("FP_OUT").unwrap(), out).unwrap();
-    }
 }

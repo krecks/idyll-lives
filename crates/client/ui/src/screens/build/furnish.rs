@@ -2,6 +2,7 @@
 //! categories over a grid of item pictures with their prices; what an item is worth on pointing; the item in hand
 //! and the owned thing picked on the lot get a card of their own above the dock (`detail.rs`).
 
+use super::tiles::{GAP, TILE, category_chip, columns, picture, price_tag, tile_el};
 use super::*;
 use crate::kit::Field;
 use client_base::content_types_a::ObjectDef;
@@ -9,21 +10,7 @@ use client_logic::buy_catalog::{Resident, collection_of, lovers_of, percent};
 
 const ALL: &str = "";
 const OTHER: &str = "·other";
-/// A tile and the gap between tiles.
-const TILE: f32 = 96.0;
-const GAP: f32 = 8.0;
 const HOVER_W: f32 = 290.0;
-
-/// `hsl(h s% l%)` as a colour.
-pub(super) fn hsl(h: f32, s: f32, l: f32) -> Color {
-    let (s, l) = (s / 100.0, l / 100.0);
-    let a = s * l.min(1.0 - l);
-    let f = |n: f32| {
-        let k = (n + h / 30.0) % 12.0;
-        l - a * (k - 3.0).min(9.0 - k).clamp(-1.0, 1.0)
-    };
-    [f(0.0), f(8.0), f(4.0), 1.0]
-}
 
 /// The categories the catalog shows: the content's, and "Other" for items whose category is not listed.
 fn categories(ui: &mut BuildUi, content: &Content) -> Rc<Vec<(String, String, Option<String>)>> {
@@ -55,12 +42,6 @@ fn category_of<'a>(content: &'a Content, def: &'a ObjectDef) -> &'a str {
         Some(id) if content.buy_categories.iter().any(|c| c.id == *id) => id.as_str(),
         _ => OTHER,
     }
-}
-
-/// Each category's backdrop hue for its pictures (golden-angle steps from a warm start).
-fn hue(cats: &[(String, String, Option<String>)], id: &str) -> f32 {
-    let i = cats.iter().position(|c| c.0 == id).unwrap_or(0) as f64;
-    ((i * 137.5 + 28.0) % 360.0).round() as f32
 }
 
 /// The household's residents as `loversOf` reads them.
@@ -107,9 +88,12 @@ fn owned(ui: &mut BuildUi, g: &Game, def: &str) -> usize {
     if ui.owned.0 != Some(generation) {
         let mut counts = HashMap::new();
         if let Some(home) = g.place.home_area {
-            for o in g.place.objects.iter().filter(|o| {
-                o.x >= home.x && o.z >= home.z && o.x < home.x + home.w && o.z < home.z + home.d
-            }) {
+            for o in g
+                .place
+                .objects
+                .iter()
+                .filter(|o| home.contains(o.x, o.z, 0.0))
+            {
                 *counts.entry(o.def.clone()).or_insert(0) += 1;
             }
         }
@@ -333,7 +317,7 @@ fn head(b: &mut Build, ui: &mut BuildUi, v: &View, list: &[usize]) {
     b.with(
         El::row()
             .key("search")
-            .w(220.0)
+            .w(196.0)
             .min_w(120.0)
             .align(AlignItems::CENTER),
         |b| {
@@ -388,37 +372,11 @@ fn body(
                 );
             for (id, label, icon) in entries {
                 let active = ui.category == id;
-                let h = hue(cats, id);
-                let el = El::row()
-                    .key(id)
-                    .gap(5.0)
-                    .h(28.0)
-                    .pad_ltrb(3.0, 0.0, 7.0, 0.0)
-                    .fixed()
-                    .align(AlignItems::CENTER)
-                    .bg(if active { ACCENT_SOFT } else { CLEAR }, RADIUS_PILL)
-                    .access(Kind::Button, label)
-                    .role("tab")
-                    .attr("aria-selected", if active { "true" } else { "false" })
-                    .tip(label)
-                    .sense(FOCUSABLE);
-                let r = b.with(el, |b| {
-                    let (fill, ink) = match (active, id.is_empty()) {
-                        (true, _) => (ACCENT, TEXT_INVERSE),
-                        (false, true) => (ACCENT_SOFT, ACCENT),
-                        (false, false) => (hsl(h, 38.0, 92.0), hsl(h, 32.0, 42.0)),
-                    };
-                    b.with(
-                        El::row().size(20.0, 20.0).center().fixed().bg(fill, 6.0),
-                        |b| {
-                            b.icon(icon.unwrap_or("icon.ui.buy"), 14.0, ink);
-                        },
-                    );
-                    b.add(El::text(
-                        label,
-                        Style::new(11.5, 650),
-                        if active { ACCENT } else { TEXT_MUTED },
-                    ));
+                let r = category_chip(b, id, icon.unwrap_or("icon.ui.buy"), label, active, |el| {
+                    el.role("tab")
+                        .attr("aria-selected", if active { "true" } else { "false" })
+                        .tip(label)
+                        .sense(FOCUSABLE)
                 });
                 if r.clicked && !active {
                     ui.play("tab");
@@ -427,25 +385,14 @@ fn body(
                 }
             }
         });
-        grid(b, ui, v, cats, list);
+        grid(b, ui, v, list);
     });
 }
 
 /// The tiles in rows, only those near the window built (`rows`): their pictures are asked for as they come in view.
-fn grid(
-    b: &mut Build,
-    ui: &mut BuildUi,
-    v: &View,
-    cats: &[(String, String, Option<String>)],
-    list: &[usize],
-) {
+fn grid(b: &mut Build, ui: &mut BuildUi, v: &View, list: &[usize]) {
     let g = v.game;
-    let id = b.id_of(("items", ui.category.as_str()));
-    let width = b
-        .rect(id)
-        .map_or(b.canvas()[0] - 2.0 * EDGE - 20.0, |r| r[2] - 6.0);
-    let cols = (((width + GAP) / (TILE + GAP)).floor() as usize).max(1);
-    let tile_w = (width - GAP * (cols - 1) as f32) / cols as f32;
+    let (cols, tile_w) = columns(b, b.id_of(("items", ui.category.as_str())));
     let rows = list.len().div_ceil(cols);
     if list.is_empty() {
         let el = El::row()
@@ -487,15 +434,7 @@ fn grid(
         b.with(El::row().key("row").gap(GAP).h(TILE), |b| {
             for &idx in list.iter().skip(r * cols).take(cols) {
                 let def = &v.content.shop[idx];
-                let t = tile(
-                    b,
-                    ui,
-                    v,
-                    def,
-                    hue(cats, category_of(v.content, def)),
-                    tile_w,
-                    &residents,
-                );
+                let t = tile(b, ui, v, def, tile_w, &residents);
                 if t.hovered || t.focused {
                     hovered = t.rect.map(|rect| (def.id.clone(), rect));
                 }
@@ -521,7 +460,6 @@ fn tile(
     ui: &mut BuildUi,
     v: &View,
     def: &ObjectDef,
-    hue: f32,
     width: f32,
     residents: &[Resident],
 ) -> Response {
@@ -540,11 +478,6 @@ fn tile(
         .is_some_and(|p| p.def == def.id && p.object_id.is_none());
     let count = owned(ui, g, &def.id);
     let lovers = lovers_of(v.content, def, residents);
-    let price_words = if g.place.creative {
-        "Free".to_string()
-    } else {
-        cash(v, price)
-    };
     let mut label = format!(
         "{}, {}",
         def.name,
@@ -558,26 +491,11 @@ fn tile(
         label += &format!(", {} short", cash(v, short));
     }
     let id = b.id_of(def.id.as_str());
-    let (over, held) = b.held(id);
-    let lift = b.tween_of(id, "lift", f32::from(u8::from(over && !held)), FAST);
-    let mut look = Look {
-        paint: crate::layout::Paint::Radial {
-            to: hsl(hue, 24.0, 90.0),
-        },
-        color: hsl(hue, 48.0, 98.0),
-        radius: 12.0,
-        ..Look::NONE
-    }
-    .shadow(if over { SHADOW_MD } else { SHADOW_SM });
-    if active {
-        look = look.border(2.0, ACCENT);
-    }
-    let mut el = El::new()
-        .key(def.id.as_str())
-        .size(width, TILE)
-        .fixed()
-        .look(look)
-        .shift(0.0, -3.0 * lift)
+    let shell = tile_el(b, def.id.as_str(), id, width, active);
+    // A tile scrolled back into view is built anew; its picture, kept in the atlas, shows at once (the fade is for
+    // one that comes while the tile is shown).
+    let shown = b.rect(id).is_some();
+    let mut el = shell
         .access(Kind::Button, "")
         .named(&label)
         .class("card")
@@ -586,34 +504,12 @@ fn tile(
         el = el.attr("aria-disabled", "true");
     }
     let r = b.with(el, |b| {
-        let picture = (v.picture)(&def.model);
         let pad = El::new()
             .absolute(Some(4.0), Some(4.0), Some(4.0), Some(4.0))
             .center()
             .opacity(if affordable { 1.0 } else { 0.55 });
-        b.with(pad, |b| match picture {
-            Some(uv) => {
-                let side = (width - 8.0).min(TILE - 8.0);
-                let mut img = El::new().size(side, side).fixed();
-                img.look = Look {
-                    paint: crate::layout::Paint::Image {
-                        id: PICTURES_IMAGE,
-                        uv,
-                    },
-                    color: if affordable {
-                        [1.0; 4]
-                    } else {
-                        [0.6, 0.6, 0.6, 1.0]
-                    },
-                    ..Look::NONE
-                };
-                b.add(img.enter(Move::FADE.over(SLOW)));
-            }
-            None => {
-                ui.pictures.push((
-                    def.model.clone(),
-                    def.footprint.map_or([1.0, 1.0], |f| [f.0, f.1]),
-                ));
+        b.with(pad, |b| {
+            if !picture(b, ui, v, def, width, !affordable, shown) {
                 let glyph = ui.summary(v.content, &def.id).and_then(|s| {
                     s.boosts.first().map(|b| b.need.icon.clone()).or_else(|| {
                         s.trains
@@ -640,7 +536,7 @@ fn tile(
                 .min_w(18.0)
                 .pad_ltrb(4.0, 2.0, 4.0, 0.0)
                 .centered()
-                .look(Look::fill(rgb(0xffffff, 0.85), RADIUS_PILL).shadow(SHADOW_SM))
+                .look(Look::fill(GLASS_STRONG, RADIUS_PILL).shadow(SHADOW_SM))
                 .role("img")
                 .named(name);
             b.add(el);
@@ -661,7 +557,7 @@ fn tile(
                 .absolute(None, Some(5.0), Some(5.0), None)
                 .size(18.0, 18.0)
                 .center()
-                .look(Look::fill(rgb(0xffffff, 0.85), RADIUS_PILL).shadow(SHADOW_SM))
+                .look(Look::fill(GLASS_STRONG, RADIUS_PILL).shadow(SHADOW_SM))
                 .role("img")
                 .named(&name);
             b.with(el, |b| b.icon("build.heart", 11.0, LOVE));
@@ -673,18 +569,7 @@ fn tile(
                 .bg(ACCENT, RADIUS_PILL);
             b.add(el);
         }
-        let el = El::text(
-            &price_words,
-            Style::new(10.0, 700),
-            if affordable { GOOD } else { BAD },
-        )
-        .absolute(None, None, Some(4.0), Some(4.0))
-        .h(16.0)
-        .pad_xy(5.0, 0.0)
-        .look(Look::fill(rgb(0xffffff, 0.82), RADIUS_PILL))
-        .tabular()
-        .leading(1.6);
-        b.add(el);
+        price_tag(b, v, price, "");
     });
     if r.clicked {
         if affordable {
@@ -935,8 +820,7 @@ fn hover_card(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, at: [f
         {
             b.with(El::row().key("chips").gap(4.0).wrap().w_full(), |b| {
                 if !lovers.is_empty() {
-                    chip(
-                        b,
+                    b.chip(
                         &lovers.join(" & "),
                         Some("build.heart"),
                         rgb(0xc2405f, 1.0),
@@ -946,8 +830,7 @@ fn hover_card(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, at: [f
                 for t in &info.trains {
                     let s = v.content.skill(&t.skill);
                     let label = s.map_or(t.skill.as_str(), |s| s.label.as_str());
-                    chip(
-                        b,
+                    b.chip(
                         &format!("Trains {label}"),
                         s.map(|s| s.icon.as_str()),
                         ACCENT,
@@ -957,8 +840,7 @@ fn hover_card(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, at: [f
                 for id in &info.better_with {
                     let s = v.content.skill(id);
                     let label = s.map_or(id.as_str(), |s| s.label.as_str());
-                    chip(
-                        b,
+                    b.chip(
                         &format!("Better with {label}"),
                         s.map(|s| s.icon.as_str()),
                         rgb(0x9a6a10, 1.0),
@@ -966,8 +848,7 @@ fn hover_card(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, at: [f
                     );
                 }
                 for f in &feelings {
-                    chip(
-                        b,
+                    b.chip(
                         &f.label,
                         f.icon.as_deref(),
                         rgb(0x8a44ad, 1.0),
@@ -975,7 +856,7 @@ fn hover_card(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, at: [f
                     );
                 }
                 if let Some(c) = collection {
-                    chip(b, &c.label, Some(c.icon.as_str()), TEXT_MUTED, HAIRLINE);
+                    b.chip(&c.label, Some(c.icon.as_str()), TEXT_MUTED, HAIRLINE);
                 }
             });
         }

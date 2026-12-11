@@ -92,6 +92,8 @@ pub enum Ask {
     /// Settings > Interface > Game state: play this pasted state; copy the game's.
     LoadState(String),
     CopyState,
+    /// The performance overlay's Save debug report (as F8).
+    Report,
 }
 
 /// The voice model as Settings > Voices shows it (`voiceStatus`): the app's, each frame.
@@ -366,6 +368,15 @@ pub(crate) fn ago(s: &Shell, at: f64) -> String {
         .unwrap_or_else(|| s.date.map_or_else(String::new, |date| date(at)))
 }
 
+/// What lies over any screen, New game's steps too: the performance overlay (F3) and the toasts.
+pub fn over_all(b: &mut Build, s: &mut Shell) {
+    if s.settings.show_fps && !s.perf.is_empty() {
+        over::perf(b, &s.perf, &mut s.asks);
+    }
+    let now = b.now();
+    over::toasts(b, s, now);
+}
+
 /// The shell's screens for this frame.
 pub fn screen(b: &mut Build, s: &mut Shell) {
     let now = b.now();
@@ -383,10 +394,7 @@ pub fn screen(b: &mut Build, s: &mut Shell) {
             }
         }
     }
-    if s.settings.show_fps && !s.perf.is_empty() {
-        over::perf(b, &s.perf, s.screen == Screen::Game);
-    }
-    over::toasts(b, s, now);
+    over_all(b, s);
     match s.overlay {
         Some(Overlay::Load) => {
             if b.modal("Load game", 640.0, |b| load::load(b, s)) {

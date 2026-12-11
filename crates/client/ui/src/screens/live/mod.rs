@@ -466,7 +466,7 @@ pub fn hud(b: &mut Build, h: &mut Hud, v: &View) {
         top_bar::top_bar(b, h, v);
         if live {
             crate::screens::town::side(b, h, v);
-            place_pill(b, h);
+            place_pill(b, h, v);
             strip::strip(b, h, v);
             sim_panel::panel(b, h, v);
             feed::journal(b, h, v);
@@ -480,9 +480,27 @@ pub fn hud(b: &mut Build, h: &mut Hud, v: &View) {
     });
 }
 
-/// Live: where the camera is, under the top bar.
-fn place_pill(b: &mut Build, h: &Hud) {
+/// Live: where the camera is, under the top bar — only shown when looking away from home so the home viewport stays
+/// unobstructed (the top-left island already names your household).
+fn place_pill(b: &mut Build, h: &Hud, v: &View) {
     if h.place.is_empty() {
+        return;
+    }
+    let [x, z] = v.picture.target;
+    // (By the home's plot, where the camera is: a flat's `home_area` is in lot tiles, its storey's rows down the lot.)
+    let g = v.game;
+    let home = g
+        .people
+        .home_plot()
+        .and_then(|p| g.place.plots.iter().find(|i| i.id == p))
+        .map(|p| client_logic::game_state::Area {
+            x: p.x,
+            z: p.z,
+            w: p.w,
+            d: p.d,
+        })
+        .or(g.place.home_area);
+    if home.is_some_and(|home| home.contains(x, z, 6.0)) {
         return;
     }
     let canvas = b.canvas();
@@ -597,9 +615,13 @@ pub(crate) fn portrait_on(
     }
     b.with(el, |b| match portrait {
         Some(uv) => {
+            // A face drawn while this one is shown fades in; one built again (a panel, card or list it is in made
+            // anew) with its picture already drawn shows it at once.
+            let shown = b.rect(b.id()).is_some();
             // (Inside the ring.)
             let side = if ring.is_some() { size - 4.0 } else { size };
-            let mut img = El::new().size(side, side).fixed();
+            // (Keyed apart from the initials, so a picture that comes is a new element and fades in.)
+            let mut img = El::new().key("face").size(side, side).fixed();
             img.look = crate::layout::Look {
                 paint: crate::layout::Paint::Image {
                     id: PORTRAITS_IMAGE,
@@ -609,7 +631,11 @@ pub(crate) fn portrait_on(
                 radius: side / 2.0,
                 ..crate::layout::Look::NONE
             };
-            b.add(img.enter(crate::kit::Move::FADE.over(260.0)));
+            b.add(if shown {
+                img.enter(crate::kit::Move::FADE.over(260.0))
+            } else {
+                img
+            });
         }
         None => {
             let initials: String = name

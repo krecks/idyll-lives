@@ -65,23 +65,23 @@ impl TownStreet<'_> {
             cells: Vec::new(),
             rank: None,
         };
-        if !has_sidewalks(Some(road)) {
+        let Some(kerb) = self.kerb(r, side) else {
             return out;
-        }
+        };
         let ground_fn = self
             .levels
             .as_ref()
             .map(|lv| move |x: f64, z: f64| lv.at(x, z));
         let ground: Option<&dyn Fn(f64, f64) -> f64> =
             ground_fn.as_ref().map(|g| g as &dyn Fn(f64, f64) -> f64);
-        let kerb = Kerb::new(road, r, side, &self.walk_stops, &self.cuts);
         let row = self.kerb_fronts(&kerb, row_ids, focus);
         let mouths = self.kerb_mouths(r, side, &kerb);
         let keep = world
             .pull_over_streets
             .iter()
             .flatten()
-            .find(|b| b.road == r as f64)
+            // (The town file numbers its roads in the whole list; `r` counts the streets alone.)
+            .find(|b| self.base.roads_at[r].is_some_and(|at| b.road == at as f64))
             .map(|b| b.keep);
         let kerb_d = match keep {
             None => SIDEWALK - KERB - 0.3,

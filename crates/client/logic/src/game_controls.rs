@@ -85,6 +85,8 @@ pub trait GameControls {
     fn set_mode(&mut self, mode: GameMode);
     /// Build mode on a tab: Furnish (the catalog), Build (the last tool), Home or Land.
     fn set_build_tab(&mut self, tab: BuildTab);
+    /// Build mode on the tab it was left on; from Land (Build's or one left on it), the tab Land was opened from.
+    fn open_build(&mut self);
     /// Build mode: start placing a new object from the catalog.
     fn start_placing(&mut self, def: &str);
     /// Build mode: pick up an owned object to move it.

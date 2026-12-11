@@ -122,69 +122,82 @@ fn the_workweek_moves_as_the_sims() {
 
 /// The HUD built headless over a game: the selectors the tools read are in the mirror (`.hud-root`,
 /// `.speeds button[aria-pressed]`), and a quiet HUD builds nothing inside its root.
-#[test]
-fn the_hud_shows_in_the_mirror() {
-    let content = content();
-    let mut game = story_game();
-    game.people.household = "Novak".into();
-    let (town_hud, town_map, settings) = (
-        TownHud::default(),
-        TownMap::default(),
-        client_base::settings::Settings {
-            hide_hud_while_watching: true,
-            ..client_base::settings::DEFAULT_SETTINGS
-        },
-    );
-    let none = |_: f64, _: f64, _: f64| None;
-    let nobody = |_: f64| None;
-    let flat = |_: f64, _: f64| 0.0;
+/// Attribute `key` of mirror node `n` ("" without it).
+fn attr(n: &crate::a11y::Node, key: &str) -> String {
+    n.attrs
+        .iter()
+        .find(|a| a.0 == key)
+        .map(|a| a.1.clone())
+        .unwrap_or_default()
+}
+
+/// One frame of the HUD over `game`, the camera on `target`, on a 1280 × 720 canvas: the mirror's nodes.
+fn hud_frame(
+    ui: &mut Ui,
+    hud: &mut Hud,
+    game: &Game,
+    content: &Content,
+    settings: &client_base::settings::Settings,
+    target: [f64; 2],
+    now: f64,
+) -> Vec<crate::a11y::Node> {
     let picture = Picture {
-        target: [0.0, 0.0],
+        target,
         radius: 30.0,
         blend: 0.0,
-        project: &none,
-        spot: &nobody,
-        ground: &flat,
+        project: &|_, _, _| None,
+        spot: &|_| None,
+        ground: &|_, _| 0.0,
         portrait: &|_| None,
         scale: 1.0,
         canvas: [1280.0, 720.0],
     };
-    let mut ui = Ui::new(crate::text::tests::text());
-    let mut hud = Hud::default();
+    let view = View {
+        game,
+        content,
+        town_hud: &TownHud::default(),
+        town_map: &TownMap::default(),
+        settings,
+        picture: &picture,
+        filters: [true; 5],
+    };
     let canvas = Canvas {
         width: 1280.0,
         height: 720.0,
         ratio: 1.0,
     };
-    let frame = |ui: &mut Ui, h: &mut Hud, game: &Game, now: f64| {
-        let view = View {
-            game,
-            content: &content,
-            town_hud: &town_hud,
-            town_map: &town_map,
-            settings: &settings,
-            picture: &picture,
-            filters: [true; 5],
-        };
-        ui.invalidate();
-        ui.frame(now, canvas, || 0.0, &mut |b| super::hud(b, h, &view));
-        ui.tree.nodes(1.0)
+    ui.invalidate();
+    ui.frame(now, canvas, || 0.0, &mut |b| super::hud(b, hud, &view));
+    ui.tree.nodes(1.0)
+}
+
+#[test]
+fn the_hud_shows_in_the_mirror() {
+    let content = content();
+    let mut game = story_game();
+    game.people.household = "Novak".into();
+    let settings = client_base::settings::Settings {
+        hide_hud_while_watching: true,
+        ..client_base::settings::DEFAULT_SETTINGS
     };
-    let nodes = frame(&mut ui, &mut hud, &game, 0.0);
-    let class = |n: &crate::a11y::Node| {
-        n.attrs
-            .iter()
-            .find(|a| a.0 == "class")
-            .map(|a| a.1.clone())
-            .unwrap_or_default()
-    };
+    let mut ui = Ui::new(crate::text::tests::text());
+    let mut hud = Hud::default();
+    let nodes = hud_frame(
+        &mut ui,
+        &mut hud,
+        &game,
+        &content,
+        &settings,
+        [0.0, 0.0],
+        0.0,
+    );
     let root = nodes
         .iter()
-        .find(|n| class(n) == "hud-root")
+        .find(|n| attr(n, "class") == "hud-root")
         .expect(".hud-root");
     let speeds = nodes
         .iter()
-        .find(|n| class(n) == "segmented speeds")
+        .find(|n| attr(n, "class") == "segmented speeds")
         .expect(".speeds");
     let buttons: Vec<(String, String)> = nodes
         .iter()
@@ -205,27 +218,30 @@ fn the_hud_shows_in_the_mirror() {
     let pressed: Vec<String> = nodes
         .iter()
         .filter(|n| n.parent == speeds.id)
-        .map(|n| {
-            n.attrs
-                .iter()
-                .find(|a| a.0 == "aria-pressed")
-                .map_or(String::new(), |a| a.1.clone())
-        })
+        .map(|n| attr(n, "aria-pressed"))
         .collect();
     // (The game's speed is 1: the second button is down, the others up.)
     assert_eq!(pressed, ["false", "true", "false", "false", "false"]);
     assert!(
         nodes
             .iter()
-            .any(|n| n.parent != root.id || class(n) == "bar live")
+            .any(|n| n.parent != root.id || attr(n, "class") == "bar live")
     );
     // Quiet: watching, the setting on, the mouse still: the root holds nothing.
     game.live.watching = true;
-    let nodes = frame(&mut ui, &mut hud, &game, 100.0);
+    let nodes = hud_frame(
+        &mut ui,
+        &mut hud,
+        &game,
+        &content,
+        &settings,
+        [0.0, 0.0],
+        100.0,
+    );
     assert_eq!(hud.counts.quiet_builds, 1);
     let root = nodes
         .iter()
-        .find(|n| class(n) == "hud-root quiet")
+        .find(|n| attr(n, "class") == "hud-root quiet")
         .expect(".hud-root.quiet");
     assert!(!nodes.iter().any(|n| n.parent == root.id));
 }
@@ -302,4 +318,132 @@ fn town_map_filters_and_centers_on_home() {
     let nodes = ui.tree.nodes(1.0);
     assert!(nodes.iter().any(|n| n.name == "The Ruizs"));
     assert!(nodes.iter().any(|n| n.name == "My home"));
+}
+
+#[test]
+fn place_pill_hides_at_home_and_view_island_frames_house() {
+    let content = content();
+    let mut game = story_game();
+    game.people.household = "Novak".into();
+    game.place.home_area = Some(client_logic::game_state::Area {
+        x: 10.0,
+        z: 10.0,
+        w: 20.0,
+        d: 20.0,
+    });
+    let settings = client_base::settings::DEFAULT_SETTINGS;
+    let mut build_at = |target: [f64; 2], mode: GameMode| {
+        game.live.mode = mode;
+        let mut hud = Hud {
+            place: "The Novaks · Fairbury".into(),
+            ..Hud::default()
+        };
+        let mut ui = Ui::new(crate::text::tests::text());
+        hud_frame(&mut ui, &mut hud, &game, &content, &settings, target, 0.0)
+    };
+    // At home: place pill is hidden to keep the viewport clear, and Frame house is in the view island.
+    let at_home = build_at([20.0, 20.0], GameMode::Live);
+    assert!(!at_home.iter().any(|n| attr(n, "class") == "place"));
+    assert!(
+        at_home
+            .iter()
+            .any(|n| attr(n, "aria-label") == "Frame house")
+    );
+    // Away from home: place pill appears to orient the player.
+    let away = build_at([90.0, 90.0], GameMode::Live);
+    assert!(away.iter().any(|n| attr(n, "class") == "place"));
+    // Build mode: compact Resume Live mode pill replaces the speed controls.
+    let in_build = build_at([20.0, 20.0], GameMode::Build);
+    assert!(in_build.iter().any(|n| n.name == "Resume Live mode"));
+}
+
+/// The mode switch reads Live | Build | Land: Land is Build's Land tab, selected while it is open, and Build from it
+/// asks for the tab Land was opened from.
+#[test]
+fn the_mode_switch_has_live_build_and_land() {
+    use client_logic::game_state::BuildTab;
+    let content = content();
+    let settings = client_base::settings::DEFAULT_SETTINGS;
+    let mut rec = crate::screens::build::tests::Rec::default();
+    rec.game.live.mode = GameMode::Build;
+    rec.game.build.build_tab = BuildTab::Home;
+    let mut ui = Ui::new(crate::text::tests::text());
+    let mut hud = Hud::default();
+    // The switch's tabs, each with whether it is selected; and a press on `name`, run on `rec`.
+    let mut look = |rec: &mut crate::screens::build::tests::Rec, press: Option<&str>| {
+        let nodes = hud_frame(
+            &mut ui, &mut hud, &rec.game, &content, &settings, [0.0; 2], 0.0,
+        );
+        if let Some(name) = press {
+            let n = nodes.iter().find(|n| n.name == name).expect(name);
+            let [x, y, w, h] = n.rect;
+            let (x, y) = (x + w / 2.0, y + h / 2.0);
+            ui.pointer(crate::kit::Pointer::Move, x, y, -1);
+            ui.pointer(crate::kit::Pointer::Down, x, y, 0);
+            ui.pointer(crate::kit::Pointer::Up, x, y, 0);
+            hud_frame(
+                &mut ui, &mut hud, &rec.game, &content, &settings, [0.0; 2], 0.0,
+            );
+            hud.run(rec);
+        }
+        let group = nodes.iter().find(|n| attr(n, "aria-label") == "Mode");
+        let group = group.expect("the mode switch");
+        nodes
+            .iter()
+            .filter(|n| n.parent == group.id && attr(n, "role") == "tab")
+            .map(|n| (n.name.clone(), attr(n, "aria-selected")))
+            .collect::<Vec<_>>()
+    };
+    let tabs = |on: &str| ["Live", "Build", "Land"].map(|m| (m.to_string(), (m == on).to_string()));
+    assert_eq!(look(&mut rec, None), tabs("Build"));
+    look(&mut rec, Some("Land"));
+    assert_eq!(rec.calls, ["set_build_tab (Land,)"]);
+    // (The session picks the tab Build opens on, from Land the one Land was opened from: `land_and_build_keys`.)
+    rec.game.build.build_tab = BuildTab::Land;
+    rec.calls.clear();
+    assert_eq!(look(&mut rec, None), tabs("Land"));
+    look(&mut rec, Some("Build"));
+    assert_eq!(rec.calls, ["open_build"]);
+    rec.calls.clear();
+    look(&mut rec, Some("Live"));
+    assert_eq!(rec.calls, ["set_mode (Live,)"]);
+}
+
+#[test]
+fn a_face_built_again_shows_its_portrait_at_once() {
+    let canvas = Canvas {
+        width: 800.0,
+        height: 600.0,
+        ratio: 1.0,
+    };
+    let uv = Some([0.0, 0.0, 0.1, 0.1]);
+    let fading = |ui: &Ui| {
+        (ui.runs.iter())
+            .filter(|r| {
+                matches!(
+                    ui.tree.element(r.node).look.paint,
+                    crate::layout::Paint::Image {
+                        id: PORTRAITS_IMAGE,
+                        ..
+                    }
+                )
+            })
+            .count()
+    };
+    let mut ui = Ui::new(crate::text::tests::text());
+    let face = |ui: &mut Ui, now: f64, key: &str, uv: Option<[f32; 4]>| {
+        ui.invalidate();
+        ui.frame(now, canvas, || 0.0, &mut |b| {
+            b.with(El::column().key(key), |b| {
+                portrait(b, uv, "Ada Lovelace", None, 40.0)
+            });
+        });
+    };
+    // Initials first; the picture comes while the face is shown: it fades in.
+    face(&mut ui, 0.0, "card", None);
+    face(&mut ui, 16.0, "card", uv);
+    assert!(fading(&ui) > 0, "a picture that comes fades in");
+    // The card made anew (another key: nothing of it kept) with its picture drawn already: no fade.
+    face(&mut ui, 1000.0, "other card", uv);
+    assert_eq!(fading(&ui), 0, "a picture already drawn shows at once");
 }

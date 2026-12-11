@@ -37,7 +37,7 @@ A home-building game with a living simulation that runs entirely in the browser:
 
 ### Startup performance
 - The renderer (device, pipelines, cached meshes, landscape) is owned by a long-lived game host and reused across sessions; sessions only swap world contents.
-- The latest save is prepared in the background once the main menu has settled, so Continue is a fade. A new game fetches every file the viewed house needs on its loading screen before the world is built; the rest of the town and the catalog stream in the background (`crates/client/logic/src/stream_plan.rs`).
+- The latest save is prepared in the background once the main menu has settled, so Continue is a fade. A new game fetches every file the viewed house needs on its loading screen before the world is built; the rest of the town and the catalog stream in the background (`crates/client/logic/src/stream_plan.rs`). The loading screen also waits (up to 5 s once the home is drawn) for the game's first sounds: each Build tab's next piece of music, the lot's loops and the rooms' echoes (`Hub::warm`).
 - The content, house templates and manifests arrive in one `bundle.json`; the service worker keeps the build's hashed files for returning players. Pipelines are created while the player is still in a menu.
 
 ### Languages

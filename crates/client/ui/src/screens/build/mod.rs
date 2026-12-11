@@ -14,10 +14,11 @@ mod detail;
 mod furnish;
 mod home;
 mod studio;
+mod tiles;
 pub mod words;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use crate::a11y::Kind;
 use crate::kit::theme::*;
@@ -41,11 +42,8 @@ use std::rc::Rc;
 pub const PICTURES_IMAGE: u32 = 0x4000_0001;
 pub const STAGE_IMAGE: u32 = 0x4000_0002;
 
-/// Build mode's own colour (`--build` on the Construct tab).
-const BUILD: Color = rgb(0xc9772b, 1.0);
-const BUILD_SOFT: Color = rgb(0xc9772b, 0.14);
 const LOVE: Color = rgb(0xe0607e, 1.0);
-/// The dock's body (`--dock-body`).
+/// The dock's body under its head, the same on every tab (Furnish's category chips and two rows of tiles).
 const DOCK_BODY: f32 = 240.0;
 /// The room the top bar takes (`--top`).
 const TOP: f32 = 80.0;
@@ -299,7 +297,7 @@ impl BuildUi {
         out.extend(
             construct::TOOLS
                 .iter()
-                .flat_map(|t| t.iter())
+                .flat_map(|t| t.1.iter())
                 .map(|t| t.icon.to_string()),
         );
         out.extend(content.buy_categories.iter().filter_map(|c| c.icon.clone()));
@@ -386,7 +384,7 @@ pub fn build_mode(b: &mut Build, ui: &mut BuildUi, v: &View, now: f64) {
                     .align(AlignItems::CENTER)
                     .class("hint");
                 b.with(row, |b| {
-                    b.add(El::text("Land", Style::new(12.0, 700), rgb(0x3f8f5a, 1.0)).fixed());
+                    b.add(El::text("Land", Style::new(12.0, 700), LAND).fixed());
                     b.add(El::text(paid, SMALL, TEXT).fixed());
                     b.add(
                         El::text(
@@ -502,7 +500,7 @@ fn dock(
         .absolute(Some((canvas[0] - width) / 2.0), None, None, Some(EDGE))
         .w(width)
         .max_h(canvas[1] - EDGE - TOP)
-        .pad_ltrb(10.0, 8.0, 10.0, 10.0)
+        .pad_ltrb(12.0, 10.0, 12.0, 10.0)
         .gap(if folded { 0.0 } else { 8.0 })
         .look(glass())
         .role("region")
@@ -511,8 +509,12 @@ fn dock(
         .sense(sense::CLICK | sense::HOVER)
         .enter(Move::RISE);
     let response = b.with(el, |b| {
-        b.with(El::row().key("header").gap(10.0).min_h(32.0).align(AlignItems::CENTER), |b| {
-            tabs(b, ui, g);
+        // (As high as Furnish's search field, so every tab's head is.)
+        b.with(El::row().key("header").gap(10.0).min_h(40.0).align(AlignItems::CENTER), |b| {
+            // (Land is a mode of its own, reached from the top bar: Build's tabs aren't its.)
+            if !land {
+                tabs(b, ui, g);
+            }
             b.with(El::row().key("head").gap(8.0).grow().min_w(0.0).align(AlignItems::CENTER), |b| {
                 head(b, ui)
             });
@@ -540,7 +542,13 @@ fn dock(
             });
         });
         if !folded {
-            b.with(El::column().key("drawer").w_full(), |b| body(b, ui));
+            if land {
+                // (Land's brushes as tall as they are: no Build tab to switch to, so no room to keep.)
+                b.with(El::column().key("drawer").w_full(), |b| body(b, ui));
+            } else {
+                // Every tab's body in the same room, so switching tabs doesn't move the dock: more scrolls, less leaves space.
+                b.scroll(El::column().key("drawer").w_full().h(DOCK_BODY), |b| body(b, ui));
+            }
         }
     });
     // A first-use tip, above the dock until it is dismissed.
@@ -564,9 +572,10 @@ fn dock(
     response.rect
 }
 
-/// The dock's tabs (`BuildTabs`): a narrow dock shows the icons alone.
+/// The dock's tabs (`BuildTabs`): a narrow dock shows the icons alone. Land is reached from the top bar's
+/// mode switch instead.
 fn tabs(b: &mut Build, ui: &mut BuildUi, g: &Game) {
-    const TABS: [(BuildTab, &str, &str, &str); 4] = [
+    const TABS: [(BuildTab, &str, &str, &str); 3] = [
         (
             BuildTab::Furnish,
             "icon.ui.buy",
@@ -585,12 +594,6 @@ fn tabs(b: &mut Build, ui: &mut BuildUi, g: &Game) {
             "Home",
             "Home (O): the rooms and how they're doing, what's broken, and the family",
         ),
-        (
-            BuildTab::Land,
-            "build.land",
-            "Land",
-            "Land (G): shape the world: raise and lower the ground, make ponds and rivers, plant woods, raise mountains",
-        ),
     ];
     let narrow = b.canvas()[0] - 2.0 * EDGE < 820.0;
     let group = El::row()
@@ -604,7 +607,12 @@ fn tabs(b: &mut Build, ui: &mut BuildUi, g: &Game) {
     b.with(group, |b| {
         for (tab, icon, label, tip) in TABS {
             let active = g.build.build_tab == tab;
-            let ink = if active { ACCENT } else { TEXT_MUTED };
+            let tab_accent = if tab == BuildTab::Build {
+                BUILD
+            } else {
+                ACCENT
+            };
+            let ink = if active { tab_accent } else { TEXT_MUTED };
             let mut el = El::row()
                 .key(label)
                 .gap(6.0)
@@ -699,22 +707,6 @@ fn cash(v: &View, amount: f64) -> String {
     money(amount, &v.content.economy.currency)
 }
 
-/// A small chip of words (`.chip`) with an icon before them.
-fn chip(b: &mut Build, words: &str, icon: Option<&str>, ink: Color, fill: Color) {
-    let el = El::row()
-        .gap(4.0)
-        .pad_xy(7.0, 2.0)
-        .fixed()
-        .align(AlignItems::CENTER)
-        .bg(fill, RADIUS_PILL);
-    b.with(el, |b| {
-        if let Some(icon) = icon.filter(|i| !i.is_empty()) {
-            b.icon(icon, 11.0, ink);
-        }
-        b.add(El::text(words, Style::new(11.0, 600), ink));
-    });
-}
-
 /// The tag beside the pointer over the lot (`BuyFx`): what a click does and costs, red where it can't; it shakes
 /// when a placing is refused.
 fn tag(b: &mut Build, ui: &mut BuildUi, v: &View, at: [f32; 2], now: f64) {
@@ -739,9 +731,20 @@ fn tag(b: &mut Build, ui: &mut BuildUi, v: &View, at: [f32; 2], now: f64) {
         .key("tag")
         .absolute(Some(at[0] + 18.0 + shake), Some(at[1] + 14.0), None, None)
         .gap(1.0)
-        .pad_xy(9.0, 6.0)
+        .pad_xy(10.0, 6.0)
         .fixed()
-        .look(Look::fill(fill, RADIUS_SM).shadow(SHADOW_SM))
+        .look(
+            Look::fill(fill, RADIUS_SM)
+                .border(
+                    1.0,
+                    if t.bad {
+                        crate::paint::faded(BAD, 0.35)
+                    } else {
+                        GLASS_BORDER
+                    },
+                )
+                .shadow(SHADOW_SM),
+        )
         .role("status")
         .named(
             &[Some(t.text.as_str()), t.sub.as_deref(), t.keys.as_deref()]
@@ -804,15 +807,15 @@ fn floats(b: &mut Build, ui: &BuildUi, v: &View, now: f64) {
     }
 }
 
-/// A white row of a tool's looks (`.row`).
+/// A surface row for a tool's looks (`.row`).
 fn row(b: &mut Build, key: &str, inside: impl FnOnce(&mut Build)) {
     let el = El::row()
         .key(key)
         .gap(10.0)
         .pad_xy(10.0, 8.0)
         .align(AlignItems::CENTER)
+        .w_full()
         .min_w(0.0)
-        .wrap()
-        .bg(SURFACE, RADIUS_SM);
+        .look(Look::fill(SURFACE, RADIUS_SM).border(1.0, HAIRLINE));
     b.with(el, inside);
 }

@@ -22,6 +22,10 @@ use client_media::outside_rules::{car_sound, leaves_level, nearness, town_level}
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+/// The town's and the leaves' loops (`world::FIRST`, made while the game loads).
+pub const TOWN: &str = "town";
+pub const LEAVES: &str = "leaves";
+
 /// A car as last looked at: where, when (the frames' clock, s) and how fast it went (m/s on screen, smoothed).
 struct Seen {
     x: f64,
@@ -149,7 +153,7 @@ impl Outside {
         // The town, from above.
         let town = town_level(radius, o.day) * o.under;
         if (town > 0.0 || self.town.is_some()) && self.town.is_none() {
-            self.town = Self::bed(mixer, rand, "town");
+            self.town = Self::bed(mixer, rand, TOWN);
         }
         if let Some(v) = self.town {
             mixer.level(v, town, FADE);
@@ -159,7 +163,7 @@ impl Outside {
         let gust = view.gust(target[0], target[2]);
         let leaves = leaves_level(gust, radius, acoustics.inside()) * o.under;
         if self.leaves.is_none() {
-            self.leaves = Self::bed(mixer, rand, "leaves");
+            self.leaves = Self::bed(mixer, rand, LEAVES);
         }
         if let Some(v) = self.leaves {
             mixer.level(v, leaves, FADE);

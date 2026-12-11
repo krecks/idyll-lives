@@ -138,11 +138,7 @@ fn body(b: &mut Build, ui: &mut BuildUi, v: &View, rooms: &[&RoomView]) {
         .place
         .objects
         .iter()
-        .filter(|o| {
-            o.wear.unwrap_or(0.0) >= 1.0
-                && home
-                    .is_some_and(|h| o.x >= h.x && o.z >= h.z && o.x < h.x + h.w && o.z < h.z + h.d)
-        })
+        .filter(|o| o.wear.unwrap_or(0.0) >= 1.0 && home.is_some_and(|h| h.contains(o.x, o.z, 0.0)))
         .collect();
     let members: Vec<_> = g
         .people

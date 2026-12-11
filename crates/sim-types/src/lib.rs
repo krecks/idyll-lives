@@ -273,6 +273,14 @@ impl Layer {
     pub fn mounted(self) -> bool {
         self != Layer::Floor
     }
+
+    /// Whether a thing on this layer turns freely by default (content `freeRotation` unset): on a surface always;
+    /// else 1×1 (`one_tile`) things but on a wall (it hangs square to it), filling one (its back on it) or reaching
+    /// over a tile beside it (`overhang`: its tiles turn in quarter turns). Bigger things keep to the grid: turned
+    /// between, they would stand over tiles not theirs. The simulation and Build mode both ask this.
+    pub fn turns_freely(self, one_tile: bool, fills_wall: bool, overhang: bool) -> bool {
+        self == Layer::Surface || self != Layer::Wall && one_tile && !fills_wall && !overhang
+    }
 }
 
 /// What kind of thing is ridden (content `vehicle.kind`): how the rider is drawn on it.

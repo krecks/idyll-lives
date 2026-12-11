@@ -227,6 +227,16 @@ impl Lot {
         }
     }
 
+    /// Flag `bit` of placement `placement`'s instances set or cleared (a shading package's: `rooms::flags::WALLS_UP`).
+    pub fn set_placement_flag(&mut self, placement: usize, bit: u32, on: bool) {
+        for &id in self.placed.get(placement).into_iter().flatten() {
+            if self.core.instances.set_flag(id, bit, on) {
+                self.core.draws.flags_changed(id);
+                self.drawn = None;
+            }
+        }
+    }
+
     /// The ground dug away over `rect` (x0, z0, x1, z1; None: nothing) above `DIG_BELOW` (`applyDig`): the land's
     /// tiles and slabs, the lawn and its blades, the stand-in under them. `under`: the basement is in view, inside
     /// `rect` is underground (its light worked out each frame: `under_light`), and the picture's grade and bloom are

@@ -883,3 +883,25 @@ fn the_village_plays() {
     assert!(rig.session.osw_objects().as_array().unwrap().len() > 100);
     assert_eq!(rig.session.osw_build()["tab"], "furnish");
 }
+
+/// Land is a mode of its own on the top bar: G opens it, B goes back to the Build tab it was opened from (also
+/// into a Build left on Land), and G or B again goes back to Live.
+#[test]
+fn land_and_build_keys() {
+    use crate::state::BuildTab;
+    let mut rig = Rig::village(Rig::quiet());
+    let at = |rig: &Rig| (rig.session.game.live.mode, rig.session.game.build.build_tab);
+    rig.key("o");
+    assert_eq!(at(&rig), (GameMode::Build, BuildTab::Home));
+    rig.key("g");
+    assert_eq!(at(&rig), (GameMode::Build, BuildTab::Land));
+    rig.key("b");
+    assert_eq!(at(&rig), (GameMode::Build, BuildTab::Home));
+    rig.key("b");
+    assert_eq!(at(&rig).0, GameMode::Live);
+    rig.key("g");
+    rig.key("g");
+    assert_eq!(at(&rig), (GameMode::Live, BuildTab::Land));
+    rig.key("b");
+    assert_eq!(at(&rig), (GameMode::Build, BuildTab::Home));
+}

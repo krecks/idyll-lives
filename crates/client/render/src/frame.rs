@@ -110,9 +110,9 @@ pub struct Gate {
     covered_frames: u32,
     /// Frames someone waits for (drawn whatever else holds).
     forced: u32,
-    /// Water flows in view: the scene at this interval (ms) even when nothing else changed.
-    flow: Option<f64>,
-    last_flow: f64,
+    /// Water flows in view: the scene every refresh even when nothing else changed (the frame rate cap the player
+    /// set paces it, as it does any frame).
+    flow: bool,
     /// `holdStillFrames` (off: every refresh draws the scene, `?snapshot=0`).
     hold_still: bool,
 }
@@ -128,8 +128,7 @@ impl Gate {
             covered: false,
             covered_frames: 0,
             forced: 0,
-            flow: None,
-            last_flow: f64::NEG_INFINITY,
+            flow: false,
             hold_still,
         }
     }
@@ -155,22 +154,24 @@ impl Gate {
         self.forced = self.forced.max(n);
     }
 
-    /// Water flows in view at `hz` (None: it does not).
-    pub fn flow(&mut self, hz: Option<f64>) {
-        self.flow = hz.filter(|hz| *hz > 0.0).map(|hz| 1000.0 / hz);
+    /// Water flows in view (or no longer).
+    pub fn flow(&mut self, on: bool) {
+        self.flow = on;
     }
 
     fn scene_wanted(&self) -> bool {
         self.scene != self.drawn_scene && (!self.covered || self.covered_frames > 0)
     }
 
-    /// What the refresh at `now` draws; `jobs`: a budgeted job would run.
-    pub fn decide(&self, now: f64, jobs: bool) -> Option<Kind> {
-        let flows = !self.covered && self.flow.is_some_and(|every| now - self.last_flow >= every);
-        if self.forced > 0 || !self.hold_still || self.scene_wanted() || flows || jobs {
-            Some(Kind::Scene)
+    /// What the refresh at `now` draws, and whether a scene is for the flowing water alone (the view otherwise
+    /// held: the performance overlay says so); `jobs`: a budgeted job would run.
+    pub fn decide(&self, jobs: bool) -> Option<(Kind, bool)> {
+        let flows = !self.covered && self.flow;
+        let held = self.forced == 0 && self.hold_still && !self.scene_wanted() && !jobs;
+        if flows || !held {
+            Some((Kind::Scene, held))
         } else if self.interface != self.drawn_interface {
-            Some(Kind::Interface)
+            Some((Kind::Interface, false))
         } else {
             None
         }
@@ -181,17 +182,16 @@ impl Gate {
         self.forced > 0
             || !self.hold_still
             || self.scene_wanted()
-            || (!self.covered && self.flow.is_some())
+            || (!self.covered && self.flow)
             || jobs
             || self.interface != self.drawn_interface
     }
 
-    fn drawn(&mut self, kind: Kind, now: f64) {
+    fn drawn(&mut self, kind: Kind) {
         self.drawn_interface = self.interface;
         if kind == Kind::Scene {
             self.drawn_scene = self.scene;
             self.forced = self.forced.saturating_sub(1);
-            self.last_flow = now;
             if self.covered {
                 self.covered_frames = self.covered_frames.saturating_sub(1);
             }
@@ -458,7 +458,8 @@ impl Renderer {
             return true;
         }
         let now = self.fixed.unwrap_or(now);
-        let Some(kind) = self.gate.decide(now, self.budget.any_due(now)) else {
+        let jobs_due = self.budget.any_due(now);
+        let Some((kind, water_only)) = self.gate.decide(jobs_due) else {
             // Waiting for a job's slot or the water's next frame: nothing to draw yet.
             self.stats.held += 1;
             return self.wants_frame();
@@ -505,7 +506,8 @@ impl Renderer {
         }
         self.timing
             .submitted(&self.gpu.queue, submitted, self.gpu.hooks.now);
-        self.gate.drawn(kind, now);
+        self.gate.drawn(kind);
+        self.stats.water += u64::from(water_only);
         self.stats.drawn(since, (self.gpu.hooks.now)() - cpu_start);
         self.wants_frame()
     }
@@ -618,17 +620,17 @@ mod tests {
     #[test]
     fn gate_holds_a_still_view() {
         let mut g = Gate::new(true);
-        assert_eq!(g.decide(0.0, false), Some(Kind::Scene));
-        g.drawn(Kind::Scene, 0.0);
+        assert_eq!(g.decide(false), Some((Kind::Scene, false)));
+        g.drawn(Kind::Scene);
         assert!(!g.wants(false));
-        assert_eq!(g.decide(1.0, false), None);
+        assert_eq!(g.decide(false), None);
         g.interface_changed();
-        assert_eq!(g.decide(2.0, false), Some(Kind::Interface));
-        g.drawn(Kind::Interface, 2.0);
+        assert_eq!(g.decide(false), Some((Kind::Interface, false)));
+        g.drawn(Kind::Interface);
         assert!(!g.wants(false));
         // A budgeted job wanted keeps refreshes coming; one due draws the scene.
         assert!(g.wants(true));
-        assert_eq!(g.decide(3.0, true), Some(Kind::Scene));
+        assert_eq!(g.decide(true), Some((Kind::Scene, false)));
         // `?snapshot=0`: every refresh draws.
         assert!(Gate::new(false).wants(false));
     }
@@ -636,33 +638,35 @@ mod tests {
     #[test]
     fn gate_behind_a_menu_and_water() {
         let mut g = Gate::new(true);
-        g.drawn(Kind::Scene, 0.0);
+        g.drawn(Kind::Scene);
         g.cover(true);
-        for f in 0..HOLD_FRAMES {
+        for _ in 0..HOLD_FRAMES {
             g.scene_changed();
-            assert_eq!(g.decide(f64::from(f), false), Some(Kind::Scene));
-            g.drawn(Kind::Scene, f64::from(f));
+            assert_eq!(g.decide(false), Some((Kind::Scene, false)));
+            g.drawn(Kind::Scene);
         }
         g.scene_changed();
         assert!(!g.wants(false));
         // The interface still draws, alone; a waiter still gets the scene.
         g.interface_changed();
-        assert_eq!(g.decide(5.0, false), Some(Kind::Interface));
-        g.drawn(Kind::Interface, 5.0);
+        assert_eq!(g.decide(false), Some((Kind::Interface, false)));
+        g.drawn(Kind::Interface);
         g.force(1);
-        assert_eq!(g.decide(6.0, false), Some(Kind::Scene));
-        g.drawn(Kind::Scene, 6.0);
+        assert_eq!(g.decide(false), Some((Kind::Scene, false)));
+        g.drawn(Kind::Scene);
         assert!(!g.wants(false));
         // Uncovered, the change held back draws.
         g.scene_changed();
         g.cover(false);
-        assert_eq!(g.decide(7.0, false), Some(Kind::Scene));
-        g.drawn(Kind::Scene, 7.0);
-        // Water at 30 Hz: frames keep being asked for, the scene draws every 33 ms.
-        g.flow(Some(30.0));
+        assert_eq!(g.decide(false), Some((Kind::Scene, false)));
+        g.drawn(Kind::Scene);
+        // Water flowing: frames keep being asked for, the scene draws every refresh.
+        g.flow(true);
         assert!(g.wants(false));
-        assert_eq!(g.decide(20.0, false), None);
-        assert_eq!(g.decide(41.0, false), Some(Kind::Scene));
+        assert_eq!(g.decide(true), Some((Kind::Scene, false)));
+        assert_eq!(g.decide(false), Some((Kind::Scene, true)));
+        g.drawn(Kind::Scene);
+        assert_eq!(g.decide(false), Some((Kind::Scene, true)));
     }
 
     #[test]

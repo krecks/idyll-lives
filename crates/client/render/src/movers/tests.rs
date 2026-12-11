@@ -222,6 +222,42 @@ fn a_car_standing_on_new_games_stage_is_drawn_where_laid_and_the_simulations_on_
     assert!(poses.cars[0].near);
 }
 
+#[test]
+fn a_car_on_the_ground_dug_away_over_the_basement_is_drawn_neither_near_nor_in_the_town_view() {
+    let layout = sim_layout();
+    let f = layout.car.clone().unwrap();
+    // The simulation's one car, row 0, parked in the drive at (10, 20); one more standing on the stage at (30, 20).
+    let mut snap = vec![0.0f32; layout.capacity as usize];
+    snap[layout.header.car_count.unwrap() as usize] = 1.0;
+    let o = car_row_at(&layout, 0).unwrap();
+    for (at, v) in [(f.shown, 1.0), (f.x, 10.0), (f.z, 20.0)] {
+        snap[o + at as usize] = v as f32;
+    }
+    let car = |x: f64| CarInfo {
+        body: 1.0,
+        paint: 2.0,
+        age: None,
+        x,
+        z: 20.0,
+        yaw: 0.0,
+    };
+    let mut poses = CarPoses::default();
+    poses.build(&[car(10.0)]);
+    poses.stand(&[car(30.0)], Vec::new());
+    poses.set_view(None, 10.0, 20.0);
+    let drawn = |p: &CarPoses| p.cars.iter().map(|c| (c.shown, c.near)).collect::<Vec<_>>();
+    poses.pose(&snap, &snap, &layout, 1.0, 1.0, 0.0);
+    assert_eq!(drawn(&poses), [(1, true), (1, true)]);
+    // The basement in view: the ground over both dug away, neither drawn (not left to the town view either).
+    poses.hidden = Some([0.0, 0.0, 40.0, 40.0]);
+    poses.pose(&snap, &snap, &layout, 1.0, 1.0, 0.0);
+    assert_eq!(drawn(&poses), [(0, false), (0, false)]);
+    // The ground storey in view again.
+    poses.hidden = None;
+    poses.pose(&snap, &snap, &layout, 1.0, 1.0, 0.0);
+    assert_eq!(drawn(&poses), [(1, true), (1, true)]);
+}
+
 /// A car door shut sits at its hinge on the car's side; opened, its rear edge swings out from the side, the hinge
 /// staying put, on either side.
 #[test]

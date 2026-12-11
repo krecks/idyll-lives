@@ -839,7 +839,8 @@ impl Engine {
             // (Kept for the sends: the source is not needed again this quantum.)
             self.src[0][j] = (pl + pr) * 0.5;
         }
-        if route != PLACED || bus == EFFECTS as usize {
+        // (Only the voices' and the world's buses have rooms: the music's has none to send to.)
+        if route != PLACED || bus == EFFECTS as usize || bus > ROOMED {
             return;
         }
         for (size, (s0, s1)) in send.into_iter().enumerate() {

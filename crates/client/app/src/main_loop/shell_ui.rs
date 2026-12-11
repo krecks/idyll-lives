@@ -87,6 +87,11 @@ const PLAYING_MS: f64 = 5000.0;
 const PREPARE_AFTER_MS: f64 = host::PREPARE_AFTER_MS;
 /// How long the loading screen waits for the whole town to settle before taking the menu still (ms).
 const STILL_SETTLE_MAX_MS: f64 = 20_000.0;
+/// The longest the loading screen stays up for the game's first sounds once its lot is drawn (ms): a slow machine
+/// plays without them, as they come.
+const SOUNDS_WAIT_MS: f64 = 5_000.0;
+/// How often the performance overlay (F3) reads its numbers (ms).
+const PERF_EVERY_MS: f64 = 250.0;
 
 fn param<'a>(url: &'a str, key: &str) -> Option<&'a str> {
     let (_, query) = url.split_once('?')?;
@@ -267,8 +272,13 @@ pub struct ShellUi {
     autosaved_at: f64,
     autosave_at: f64,
     told_at: f64,
-    /// The lot's first picture: frames since (the loading screen goes after a couple).
+    /// The lot's first picture: frames since (the loading screen goes after a couple), and when (ms).
     since_shown: u32,
+    shown_at: Option<f64>,
+    /// When the performance overlay's numbers were last read (ms).
+    perf_at: f64,
+    /// The renderer's frames drawn and drawn for the water alone at that read (`perf_rows`).
+    perf_seen: [u64; 2],
     keys: Vec<String>,
     /// The HUD over the game: its state, what it was last built from (the game's groups' generations and the
     /// town's choice), whether its icons were asked for, the session's pause menu as last seen.
@@ -429,6 +439,9 @@ impl ShellUi {
             autosave_at: f64::INFINITY,
             told_at: f64::NEG_INFINITY,
             since_shown: 0,
+            shown_at: None,
+            perf_at: 0.0,
+            perf_seen: [0; 2],
             keys,
             hud: Hud::default(),
             hud_from: 0,

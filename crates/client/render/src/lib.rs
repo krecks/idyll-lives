@@ -35,3 +35,9 @@ pub mod town_view;
 pub mod units;
 pub mod water;
 pub mod world;
+
+/// Whether (x, z) stands inside `r` (x0, z0, x1, z1, game space, edges out): the ground dug away over a basement in
+/// view, which the plants, cars and rides on it go with.
+pub(crate) fn in_rect(r: [f64; 4], x: f64, z: f64) -> bool {
+    x > r[0] && x < r[2] && z > r[1] && z < r[3]
+}

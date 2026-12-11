@@ -271,24 +271,28 @@ pub fn report() {
             let sent: js_sys::Promise = fetch
                 .call2(&global, &"/__debug/report".into(), &init)?
                 .dyn_into()?;
-            // (No dev server: no JSON, or no `path` in it.)
+            // (No dev server: refused, no JSON, or no `path` in it.)
             let r: web_sys::Response = JsFuture::from(sent).await?.dyn_into()?;
+            if !r.ok() {
+                return Ok(JsValue::UNDEFINED);
+            }
             Reflect::get(&JsFuture::from(r.json()?).await?, &"path".into())
         };
         // (Without one, the published site, the player keeps it: a download to attach to an issue.)
         let text = match kept.await.map(|p| p.as_string()) {
             Ok(Some(path)) => format!("Debug report saved: {path}"),
+            // (The client stopped without one, a trap with no panic first: an empty file is nothing to attach.)
+            _ if body.is_empty() => {
+                "Couldn't save a debug report: the game stopped before making one".into()
+            }
             _ => {
                 let time = String::from(js_sys::Date::new_0().to_iso_string());
-                let name = format!(
-                    "idyll-lives-report-{}.json",
-                    time.get(..19).unwrap_or(&time).replace(['T', ':'], "-")
-                );
+                let (name, said) = client_web::worker::report_download(&time);
                 let window = web_sys::window();
                 match window.as_ref().and_then(|w| Some((w, w.document()?))) {
-                    Some((w, d)) if channel::download(w, &d, &name, &body).is_ok() => format!(
-                        "Debug report saved: {name} in your downloads; attach it to an issue at github.com/krecks/idyll-lives/issues"
-                    ),
+                    Some((w, d)) if channel::download(w, &d, &name, &body).is_ok() => {
+                        format!("Debug report saved: {said}")
+                    }
                     _ => "Couldn't save the debug report".into(),
                 }
             }

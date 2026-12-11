@@ -306,6 +306,8 @@ pub struct PopTarget {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlacedObject {
     pub id: f64,
+    /// Its storey.
+    pub storey: f64,
     /// Its storey's floor (plus `lift`).
     pub y0: f64,
     pub min_x: f64,
@@ -808,6 +810,7 @@ impl LotObjects {
                 );
                 self.placed.push(PlacedObject {
                     id: o.id,
+                    storey: k,
                     y0,
                     min_x: px,
                     min_z: pz,
@@ -1106,8 +1109,15 @@ impl LotObjects {
     }
 
     /// Things on a wall go with their wall: all with walls down (`down`), and in cutaway those on the walls that drop
-    /// (`bits`). `keep`: one that stays shown (held in build mode).
-    pub fn cut_wall_items(&mut self, bits: u32, down: bool, keep: Option<f64>) -> ShadowsMoved {
+    /// (`bits`), on the storey in view (`storey`: those under it stand with their walls up, `storeys::walls_up`).
+    /// `keep`: one that stays shown (held in build mode).
+    pub fn cut_wall_items(
+        &mut self,
+        bits: u32,
+        down: bool,
+        storey: f64,
+        keep: Option<f64>,
+    ) -> ShadowsMoved {
         let mut moved = ShadowsMoved::No;
         for i in 0..self.placed.len() {
             let p = &self.placed[i];
@@ -1116,7 +1126,8 @@ impl LotObjects {
                 continue;
             }
             let (id, pop) = (p.id as i64, p.pop);
-            let hide = down || bits & cut != 0;
+            let up = client_base::storeys::walls_up(p.storey, storey);
+            let hide = !up && (down || bits & cut != 0);
             match (hide, self.wall_hidden.get(&id).copied()) {
                 (true, None) => {
                     let m = self.motion.hooks.row(pop.matrices, pop.index);
@@ -1915,14 +1926,20 @@ mod tests {
 
         let cabinet = lot.matrix(1.0).unwrap();
         assert_eq!(
-            lot.cut_wall_items(CUT::PosZ, false, None),
+            lot.cut_wall_items(CUT::PosZ, false, 0.0, None),
             ShadowsMoved::Now
         );
         assert_eq!(&lot.matrix(1.0).unwrap()[..12], &[0.0; 12]);
         assert!(lot.wall_item_hidden(1.0));
         assert_eq!(
-            lot.cut_wall_items(CUT::NegX, false, None),
+            lot.cut_wall_items(CUT::NegX, false, 0.0, None),
             ShadowsMoved::Now
+        );
+        assert_eq!(lot.matrix(1.0).unwrap(), cabinet);
+        // With the storey above in view its wall stands, cut away or down, and it with it.
+        assert_eq!(
+            lot.cut_wall_items(CUT::PosZ, true, 1.0, None),
+            ShadowsMoved::No
         );
         assert_eq!(lot.matrix(1.0).unwrap(), cabinet);
 

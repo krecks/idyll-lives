@@ -1,9 +1,9 @@
 //! What lies over the game: the stream pill, the performance overlay's rows and the toasts.
 
-use super::Shell;
+use super::{Ask, Shell};
 use crate::a11y::Kind;
 use crate::kit::theme::*;
-use crate::kit::{Build, El, Move};
+use crate::kit::{Build, Button, El, Move, Tone};
 use crate::layout::Motion;
 use crate::layout::taffy::{AlignItems, Dimension, JustifyContent};
 use crate::paint::rgb;
@@ -90,22 +90,16 @@ pub(super) fn stream(b: &mut Build, s: &Shell, now: f64) {
     });
 }
 
-/// The performance overlay: rows of a label and its value. In a game it sits top-left below the bar so it
-/// doesn't cover the story feed, journal, or town map on the right.
-pub(super) fn perf(b: &mut Build, rows: &[(String, String)], in_game: bool) {
-    let (left, right) = if in_game {
-        (Some(EDGE), None)
-    } else {
-        (None, Some(EDGE))
-    };
+/// The performance overlay: rows of a label and its value, top right on every screen, and Save debug report (as F8).
+/// (It takes the pointer, for its button: the scene under it is not pointed at through it.)
+pub(super) fn perf(b: &mut Build, rows: &[(String, String)], asks: &mut Vec<Ask>) {
     let panel = El::column()
         .key("perf")
         .w(300.0)
         .gap(2.0)
         .pad(12.0)
-        .absolute(left, Some(EDGE + 56.0), right, None)
+        .absolute(None, Some(EDGE + 56.0), Some(EDGE), None)
         .look(glass())
-        .through()
         .class("perf");
     b.with(panel, |b| {
         for (i, (label, value)) in rows.iter().enumerate() {
@@ -128,6 +122,18 @@ pub(super) fn perf(b: &mut Build, rows: &[(String, String)], in_game: bool) {
                 },
             );
         }
+        b.with(El::row().key("report").margin(0.0, 8.0, 0.0, 0.0), |b| {
+            if b.button(
+                Button::new("Save debug report")
+                    .small()
+                    .tone(Tone::Ghost)
+                    .wide(),
+            )
+            .clicked
+            {
+                asks.push(Ask::Report);
+            }
+        });
     });
 }
 

@@ -96,8 +96,6 @@ pub(crate) struct CleanRaw {
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct ObjectRulesRaw {
-    /// Catalog categories whose 1×1 objects turn freely.
-    pub(crate) free_rotation: Option<Vec<String>>,
     pub(crate) wear: WearRaw,
     pub(crate) repair: RepairRaw,
     pub(crate) set_up: SetUpRaw,

@@ -12,6 +12,11 @@ pub const TEXT_MUTED: Color = rgb(0x5a6274, 1.0);
 pub const TEXT_INVERSE: Color = [1.0; 4];
 pub const ACCENT: Color = rgb(0x5b7cfa, 1.0);
 pub const ACCENT_SOFT: Color = rgb(0x5b7cfa, 0.14);
+/// Build / Construct mode accent.
+pub const BUILD: Color = rgb(0xc9772b, 1.0);
+pub const BUILD_SOFT: Color = rgb(0xc9772b, 0.14);
+/// Land shaping accent.
+pub const LAND: Color = rgb(0x3f8f5a, 1.0);
 pub const GOOD: Color = rgb(0x4fbf85, 1.0);
 pub const WARN: Color = rgb(0xf0b54a, 1.0);
 pub const BAD: Color = rgb(0xec6a5c, 1.0);

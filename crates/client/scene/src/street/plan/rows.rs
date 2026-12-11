@@ -135,7 +135,7 @@ impl<'a> TownStreet<'a> {
 
     /// Where the taxi rank at the end of road `r`'s row on `side` would stand, if there's room.
     fn rank_spot(&self, r: usize, side: i8, row_ids: &[usize]) -> Option<[f64; 2]> {
-        let kerb = Kerb::new(self.road(r), r, side, &self.walk_stops, &self.cuts);
+        let kerb = self.kerb(r, side)?;
         let spans: Vec<(f64, f64)> = row_ids
             .iter()
             .map(|&i| {

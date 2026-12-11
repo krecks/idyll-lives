@@ -98,7 +98,7 @@ pub(super) fn strip(b: &mut Build, h: &mut Hud, v: &View) {
         });
     let r = b.scroll_x(section, |b| {
         if !g.people.occupied() {
-            let r = card(b, "empty", false, false, 230.0, |b| {
+            let r = card(b, "empty", false, false, 230.0, |b, _| {
                 b.with(
                     El::row()
                         .gap(10.0)
@@ -159,124 +159,159 @@ pub(super) fn strip(b: &mut Build, h: &mut Hud, v: &View) {
             let need = low(v, s);
             let away = s.plot != home;
             let active = g.people.inspected == Some(s.id);
+            let following = g.people.follow == Some(s.id);
+            let walking = g.people.walking == Some(s.id);
             let id = s.id;
-            let title = format!(
-                "{} · {now}: look closer (Tab). Double-click to follow.",
-                s.name
-            );
+            let title = format!("{} · {now}: inspect (Tab). Double-click to follow.", s.name);
             let place = where_(v, s, home);
-            if let Some(r) = card(b, ("sim", id as i64), active, away, 200.0, |b| {
-                let mut main = None;
-                let show_follow = away && s.away_until.is_none() && g.people.follow != Some(id);
-                b.with(El::row().gap(4.0).align(AlignItems::CENTER), |b| {
-                    let r = b.with(
-                        El::row()
-                            .key("main")
-                            .gap(10.0)
-                            .grow()
-                            .min_w(0.0)
-                            .access(Kind::Button, &s.name)
-                            .class("main")
-                            .tip(&title)
-                            .sense(sense::CLICK | sense::HOVER | sense::FOCUS),
-                        |b| {
-                            face(b, v, s.id, &s.name, Some(need_ink(s.mood)), 38.0);
-                            b.with(El::column().min_w(0.0).grow(), |b| {
-                                b.add(
-                                    El::text(
-                                        &s.name,
-                                        Style {
-                                            line: 1.25,
-                                            ..Style::new(13.0, 650)
+            let can_follow = s.away_until.is_none();
+            if let Some(r) = card(
+                b,
+                ("sim", id as i64),
+                active,
+                away,
+                206.0,
+                |b, card_hovered| {
+                    let mut main = None;
+                    let show_follow = can_follow && (following || away || card_hovered);
+                    b.with(El::row().gap(4.0).align(AlignItems::CENTER), |b| {
+                        let r = b.with(
+                            El::row()
+                                .key("main")
+                                .gap(10.0)
+                                .grow()
+                                .min_w(0.0)
+                                .align(AlignItems::CENTER)
+                                .access(Kind::Button, &s.name)
+                                .class("main")
+                                .tip(&title)
+                                .sense(sense::CLICK | sense::HOVER | sense::FOCUS),
+                            |b| {
+                                face(b, v, s.id, &s.name, Some(need_ink(s.mood)), 40.0);
+                                b.with(El::column().gap(1.0).min_w(0.0).grow(), |b| {
+                                    b.with(
+                                        El::row().gap(5.0).align(AlignItems::CENTER).min_w(0.0),
+                                        |b| {
+                                            b.add(
+                                                El::text(
+                                                    &s.name,
+                                                    Style {
+                                                        line: 1.2,
+                                                        ..Style::new(13.0, 700)
+                                                    },
+                                                    TEXT_STRONG,
+                                                )
+                                                .cut()
+                                                .access(Kind::Box, &s.name)
+                                                .class("name"),
+                                            );
+                                            if walking {
+                                                b.add(
+                                                    El::text(
+                                                        "Walking",
+                                                        Style::new(10.0, 650),
+                                                        ACCENT,
+                                                    )
+                                                    .pad_xy(6.0, 1.0)
+                                                    .bg(ACCENT_SOFT, RADIUS_PILL)
+                                                    .fixed(),
+                                                );
+                                            }
                                         },
-                                        TEXT_STRONG,
-                                    )
-                                    .cut()
-                                    .access(Kind::Box, &s.name)
-                                    .class("name"),
-                                );
-                                b.add(
-                                    El::text(
-                                        &now,
-                                        Style {
-                                            line: 1.25,
-                                            ..Style::new(11.5, 400)
-                                        },
-                                        TEXT,
-                                    )
-                                    .cut()
-                                    .access(Kind::Box, &now)
-                                    .class("doing"),
-                                );
-                                b.add(
-                                    El::text(
-                                        &place,
-                                        Style {
-                                            line: 1.25,
-                                            ..Style::new(11.5, 400)
-                                        },
-                                        TEXT_MUTED,
-                                    )
-                                    .cut()
-                                    .access(Kind::Box, &place)
-                                    .class("where"),
-                                );
-                            });
-                            if let Some((label, icon)) = need {
-                                b.with(
-                                    El::new()
-                                        .size(24.0, 24.0)
-                                        .fixed()
-                                        .center()
-                                        .bg(faded(BAD, 0.14), 12.0)
-                                        .tip(&format!("{label} is low"))
-                                        .sense(sense::HOVER),
-                                    |b| b.icon(icon, 14.0, BAD),
-                                );
+                                    );
+                                    b.add(
+                                        El::text(
+                                            &now,
+                                            Style {
+                                                line: 1.25,
+                                                ..Style::new(11.5, 500)
+                                            },
+                                            TEXT,
+                                        )
+                                        .cut()
+                                        .access(Kind::Box, &now)
+                                        .class("doing"),
+                                    );
+                                    // Only show location when away from home, avoiding repetitive "Home" lines.
+                                    if away {
+                                        b.add(
+                                            El::text(
+                                                &place,
+                                                Style {
+                                                    line: 1.2,
+                                                    ..Style::new(11.0, 400)
+                                                },
+                                                TEXT_MUTED,
+                                            )
+                                            .cut()
+                                            .access(Kind::Box, &place)
+                                            .class("where"),
+                                        );
+                                    }
+                                });
+                                if let Some((label, icon)) = need {
+                                    b.with(
+                                        El::new()
+                                            .size(24.0, 24.0)
+                                            .fixed()
+                                            .center()
+                                            .bg(faded(BAD, 0.14), 12.0)
+                                            .tip(&format!("{label} is low"))
+                                            .sense(sense::HOVER),
+                                        |b| b.icon(icon, 14.0, BAD),
+                                    );
+                                }
+                            },
+                        );
+                        main = Some(r);
+                        if show_follow {
+                            let follow_tip = if following {
+                                format!("Stop following {}", s.name)
+                            } else {
+                                format!("Follow {}", s.name)
+                            };
+                            if super::tool(
+                                b,
+                                "icon.ui.follow",
+                                "Follow",
+                                &follow_tip,
+                                following,
+                                Some(following),
+                                false,
+                                26.0,
+                            )
+                            .clicked
+                            {
+                                h.act(move |p| p.follow(if following { None } else { Some(id) }));
                             }
-                        },
-                    );
-                    main = Some(r);
-                    if show_follow
-                        && super::tool(
-                            b,
-                            "icon.ui.follow",
-                            "Follow",
-                            &format!("Follow {}", s.name),
-                            false,
-                            None,
-                            false,
-                            26.0,
-                        )
-                        .clicked
-                    {
-                        h.act(move |p| p.follow(Some(id)));
+                        }
+                    });
+                    timeline(b, h, v, s, 5.0, false);
+                    if let Some(a) = action.filter(|a| a.active) {
+                        b.with(
+                            El::new()
+                                .key("progress")
+                                .absolute(Some(0.0), None, Some(0.0), Some(0.0))
+                                .h(3.0)
+                                .clip()
+                                .through(),
+                            |b| {
+                                b.add(
+                                    El::new()
+                                        .h(3.0)
+                                        .style(|st| {
+                                            st.size.width = Dimension::percent(
+                                                a.progress.clamp(0.0, 1.0) as f32,
+                                            )
+                                        })
+                                        .bg(ACCENT, 0.0),
+                                );
+                            },
+                        );
                     }
-                });
-                timeline(b, h, v, s, 5.0, false);
-                if let Some(a) = action.filter(|a| a.active) {
-                    b.with(
-                        El::new()
-                            .key("progress")
-                            .absolute(Some(0.0), None, Some(0.0), Some(0.0))
-                            .h(3.0)
-                            .clip()
-                            .through(),
-                        |b| {
-                            b.add(
-                                El::new()
-                                    .h(3.0)
-                                    .style(|st| {
-                                        st.size.width =
-                                            Dimension::percent(a.progress.clamp(0.0, 1.0) as f32)
-                                    })
-                                    .bg(ACCENT, 0.0),
-                            );
-                        },
-                    );
-                }
-                main
-            }) {
+                    main
+                },
+            ) {
                 if r.double {
                     h.act(move |p| p.follow(Some(id)));
                 } else if r.clicked {
@@ -293,7 +328,7 @@ pub(super) fn strip(b: &mut Build, h: &mut Hud, v: &View) {
                     .gap(4.0)
                     .pad(6.0)
                     .look(look)
-                    .sense(sense::CLICK)
+                    .sense(sense::CLICK | sense::HOVER)
                     .tip("Guests")
                     .access(Kind::Box, "")
                     .class("guests glass"),
@@ -325,14 +360,14 @@ pub(super) fn strip(b: &mut Build, h: &mut Hud, v: &View) {
     }
 }
 
-/// One card of the strip (`.card.glass`).
+/// One card of the strip (`.card.glass`); `inside` is told whether the pointer is over the card.
 fn card<R: Default>(
     b: &mut Build,
     key: impl std::hash::Hash,
     active: bool,
     away: bool,
     basis: f32,
-    inside: impl FnOnce(&mut Build) -> R,
+    inside: impl FnOnce(&mut Build, bool) -> R,
 ) -> R {
     let mut look = glass();
     look.radius = RADIUS_MD;
@@ -351,7 +386,7 @@ fn card<R: Default>(
             .style(|st| st.flex_basis = Dimension::length(basis))
             .look(look)
             .opacity(if away { 0.82 } else { 1.0 })
-            .sense(sense::CLICK)
+            .sense(sense::CLICK | sense::HOVER)
             .access(Kind::Box, "")
             .class(match (active, away) {
                 (true, true) => "card glass active away",
@@ -360,7 +395,14 @@ fn card<R: Default>(
                 (false, false) => "card glass",
             })
             .clip(),
-        |b| out = inside(b),
+        |b| {
+            // (By the pointer in its rect, not `held`: over the main row or the follow button, they are what's hovered.)
+            let [x, y] = b.pointer();
+            let hovered = b
+                .rect(b.id())
+                .is_some_and(|r| crate::layout::inside(r, x, y));
+            out = inside(b, hovered);
+        },
     );
     out
 }

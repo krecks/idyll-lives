@@ -789,20 +789,11 @@ pub(super) fn parse<'a, 'r>(load: &mut Ctx<'a, 'r>) -> Result<Parsed, Error> {
                 )));
             }
         }
-        // Things on a wall hang square to it; things on a surface always turn.
-        let turns = obj.free_rotation.unwrap_or_else(|| {
-            layer == Layer::Surface
-                || layer != Layer::Wall
-                    && obj.footprint == [1, 1]
-                    && obj.category.as_ref().is_some_and(|c| {
-                        load.raw
-                            .object_rules
-                            .free_rotation
-                            .iter()
-                            .flatten()
-                            .any(|f| f == c)
-                    })
-        });
+        let turns = obj.free_rotation.unwrap_or(layer.turns_freely(
+            obj.footprint == [1, 1],
+            obj.fills_wall,
+            !obj.overhang.is_empty(),
+        ));
         // (Its shade's tiles turn with it in quarter turns: turned between, it would hang over one not kept for it.)
         if turns && !obj.overhang.is_empty() {
             return Err(Error::new(format!(

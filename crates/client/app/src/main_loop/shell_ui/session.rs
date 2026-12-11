@@ -299,6 +299,7 @@ impl ShellUi {
         self.still_taking = false;
         self.held = false;
         self.since_shown = 0;
+        self.shown_at = None;
         self.autosave_at = f64::INFINITY;
         self.shell.to_menu();
         self.tell_playing(None);

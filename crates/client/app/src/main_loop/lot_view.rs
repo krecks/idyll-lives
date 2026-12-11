@@ -380,7 +380,7 @@ pub struct LotView {
     /// The street round the lot (made with the first view), the cutaway it was last cut by, the snapshot's
     /// weekday, `?stream=1` (today's `STREAM_FLAG`: the street streamed round the camera in any world).
     street: Option<Rc<RefCell<client_render::street::Street>>>,
-    street_cut: Option<(u32, bool)>,
+    street_cut: Option<(u32, bool, bool)>,
     weekday: f64,
     stream_flag: bool,
     /// The files still to stream ranked by where the camera is, at every watch (a game's: `stream_rank`).
@@ -527,8 +527,9 @@ pub struct LotView {
     /// fires and screens, the ring, the birds, the camera's flights and the hand's ghost held still.
     pub reduced_motion: bool,
     daylight: Option<f32>,
-    /// The look bits and walls down the things on the walls were last cut by (None: not yet, a new lot).
-    cut: Option<(u32, bool)>,
+    /// The look bits and walls down the things on the walls were last cut by, and the storey in view then (None: not
+    /// yet, a new lot).
+    cut: Option<((u32, bool), f64)>,
     /// The lamps lighting and those crossing rooms (`lamps::Lit`), as last sent up.
     lit: (u32, u32),
     #[cfg(feature = "bench")]

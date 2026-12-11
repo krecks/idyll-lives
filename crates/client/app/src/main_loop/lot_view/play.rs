@@ -1255,6 +1255,17 @@ impl LotView {
         self.game = Some(g);
     }
 
+    /// A debug report, as F8 in the game (the performance overlay's button).
+    pub fn report(&mut self) {
+        let Some(mut g) = self.game.take() else {
+            return;
+        };
+        g.session.at(g.clock);
+        client_game::state::GameControls::debug_report(&mut g.session, "");
+        self.perform(&mut g, None);
+        self.game = Some(g);
+    }
+
     /// A menu holds the game, or lets go of it (the shell's screens); false without a session yet.
     pub(super) fn play_paused(&mut self, paused: bool) -> bool {
         let Some(mut g) = self.game.take() else {

@@ -245,8 +245,8 @@ impl Street {
             // (By day the pools add black: not drawn at all.)
             lot.side_tint(&pools, pool, 0);
             lot.side_hidden(&pools, g <= 0.0);
-            let (bits, down) = self.cut;
-            self.cut_lot(lot, bits, down);
+            let (bits, down, whole) = self.cut;
+            self.cut_lot(lot, bits, down, whole);
             // The lit window glass: a warm sheen once the lamps are on.
             let w = ((lamps - 0.35) / 0.5).clamp(0.0, 1.0);
             let k = w * w * 1.6;

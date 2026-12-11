@@ -461,6 +461,9 @@ pub struct Contents {
     /// each placed there (`set_away`).
     rides: HashMap<i64, (usize, f64, f64)>,
     away: HashMap<i64, (usize, [f64; 3])>,
+    /// The ground dug away over a basement in view (x0, z0, x1, z1): the rides left out on it are out of sight, as
+    /// the things on the ground storey are (`set_storey`), not hanging over the pit (`dig`).
+    dug: Option<[f64; 4]>,
     /// Off-lot ride home placements kept in `of_thing` when `patch_objects` rebuilds placed objects.
     ride_of_thing: Vec<(i64, usize)>,
     /// Cached built models (`"{model}|{contact}"`), contact shadow grids, and rest props templates on `Lot`.
@@ -641,6 +644,7 @@ impl Contents {
             held: None,
             rides,
             away: HashMap::new(),
+            dug: None,
             ride_of_thing,
             models: by_model,
             contacts,
@@ -970,7 +974,7 @@ impl Contents {
     }
 
     /// The town's rides left out by a place their riders are visiting (id: where and which way, on `ground`'s
-    /// height there) drawn there, those no longer left out taken away.
+    /// height there) drawn there (out of sight on the ground `dug`), those no longer left out taken away.
     pub fn set_away(
         &mut self,
         lot: &mut Lot,
@@ -996,17 +1000,33 @@ impl Contents {
             let q = quat_yaw_pitch_roll(at.yaw + turn, 0.0, 0.0);
             compose(size, size, size, &q, at.x, ground(at.x, at.z), at.z, &mut m);
             let m32 = m.map(|v| v as f32);
-            match self.away.get_mut(id) {
+            let p = match self.away.get_mut(id) {
                 Some((p, s)) => {
                     lot.set_placement(*p, &m32);
                     *s = spot;
+                    *p
                 }
                 None => {
                     let p = lot.add_placement(template, &m32, DRAWN);
                     self.away.insert(*id, (p, spot));
+                    p
                 }
-            }
+            };
+            lot.set_veiled(p, self.dug_at(spot));
         }
+    }
+
+    /// The rides left out standing inside `rect` (x0, z0, x1, z1, game space; None: nowhere) kept out of sight, now
+    /// and as they are left out later (`set_away`): the ground dug away over a basement in view.
+    pub fn dig(&mut self, lot: &mut Lot, rect: Option<[f32; 4]>) {
+        self.dug = rect.map(|r| r.map(f64::from));
+        for &(p, spot) in self.away.values() {
+            lot.set_veiled(p, self.dug_at(spot));
+        }
+    }
+
+    fn dug_at(&self, [x, _, z]: [f64; 3]) -> bool {
+        self.dug.is_some_and(|r| crate::in_rect(r, x, z))
     }
 
     /// The placement of copy `i` of matrix buffer `buffer` (for picking: the thing's body).

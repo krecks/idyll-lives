@@ -17,8 +17,11 @@ use std::collections::HashMap;
 
 /// The cut walls' stub height (m).
 pub const WALL_STUB: f32 = 0.35;
-/// The instance flags of the dig (bits 8 and up are the shading packages'; `cutaway.wgsl`).
+/// The instance flags of the cutaway and the dig (bits 8 and up are the shading packages'; `cutaway.wgsl`).
 pub mod flags {
+    /// A house draw kept whole whatever the wall mode: a storey under the one in view (`storeys::walls_up`), or the
+    /// street's share of the lot under it.
+    pub const WALLS_UP: u32 = 1 << 17;
     /// A landscape draw dug away over the basement (above the dig's height).
     pub const DIG: u32 = 1 << 8;
     /// Dug away at any height (the water's sheet).

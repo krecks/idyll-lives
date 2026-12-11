@@ -216,8 +216,8 @@ impl Street {
             porches: lamps,
             swings,
         });
-        let (bits, down) = self.cut;
-        self.cut_lot(lot, bits, down);
+        let (bits, down, whole) = self.cut;
+        self.cut_lot(lot, bits, down, whole);
         if self.lot_hidden {
             self.show_lot(lot, false);
         }
@@ -230,8 +230,8 @@ impl Street {
         let Some(l) = &self.lot_share else { return };
         if on {
             lot.side_hidden(&l.added.instances, false);
-            let (bits, down) = self.cut;
-            self.cut_lot(lot, bits, down);
+            let (bits, down, whole) = self.cut;
+            self.cut_lot(lot, bits, down, whole);
         } else {
             lot.side_hidden(&l.added.instances, true);
         }
@@ -365,11 +365,17 @@ impl Street {
         swung
     }
 
-    /// The cutaway (the look bits it drops walls for, or all walls `down`): the viewed lot's porch lamps go with their
-    /// wall, as the porch's canopy does in the shader; its pools only at night, and none while the lot's share is
-    /// hidden (`show_lot`: `set_light` shows every pool at nightfall, the lot's over the basement's pit too).
-    pub fn cut_lot(&mut self, lot: &mut Lot, bits: u32, down: bool) {
-        self.cut = (bits, down);
+    /// The cutaway (the look bits it drops walls for, or all walls `down`; none of it `whole`, as under an upper
+    /// storey in view): the viewed lot's porch lamps go with their wall, as the porch's canopy does in the shader; its
+    /// pools only at night, and none while the lot's share is hidden (`show_lot`: `set_light` shows every pool at
+    /// nightfall, the lot's over the basement's pit too).
+    pub fn cut_lot(&mut self, lot: &mut Lot, bits: u32, down: bool, whole: bool) {
+        self.cut = (bits, down, whole);
+        // (Whole: its canopies and garage stand whole in the shader too.)
+        if let Some(l) = &self.lot_share {
+            let ids = l.added.instances.iter().map(|&id| (id, whole));
+            lot.side_flags(ids, crate::rooms::flags::WALLS_UP);
+        }
         let night = self.lamps > 0.3;
         if let Some(l) = self.lot_share.as_ref().filter(|_| self.lot_hidden) {
             lot.side_hidden(&l.pools, true);
@@ -377,7 +383,7 @@ impl Street {
         if let Some(l) = self.lot_share.as_ref().filter(|_| !self.lot_hidden) {
             lot.side_hidden(&l.pools, !night);
             for (look, ids) in &l.porches {
-                let gone = down || bits & look != 0;
+                let gone = !whole && (down || bits & look != 0);
                 let lit: Vec<u32> = ids
                     .iter()
                     .copied()

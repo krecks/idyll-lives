@@ -490,13 +490,13 @@ impl ObjectInstance {
     }
 
     /// Which way a Sim in `slot` faces (`Sim::yaw`): its place's facing (content `places`), else
-    /// the way the object faces.
+    /// the way the object faces, its free turn included (a chair turned 30° is sat on facing that way).
     pub fn slot_yaw(&self, content: &Content, slot: usize) -> f32 {
-        match content.objects[self.def].places.get(slot) {
-            // Kept within a half turn either way, as every yaw is (a place's facing on a turned object can add up past one).
-            Some(p) => wrap_angle(self.angle() + p.facing),
-            None => self.yaw(),
-        }
+        // Kept within a half turn either way, as every yaw is (a turn or a place's facing can add up past one).
+        wrap_angle(match content.objects[self.def].places.get(slot) {
+            Some(p) => self.angle() + p.facing,
+            None => self.angle(),
+        })
     }
 
     /// Which way it faces, its free turn included (radians; see `yaw`).

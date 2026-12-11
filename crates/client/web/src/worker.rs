@@ -572,3 +572,17 @@ pub fn activated(window: &web_sys::Window) -> bool {
     !get(&navigator, "userActivation").is_undefined()
         && navigator.user_activation().has_been_active()
 }
+
+/// Where players report problems.
+pub const ISSUES: &str = "github.com/krecks/idyll-lives/issues";
+
+/// The file a debug report is downloaded as without the dev server, made at `iso` (`2026-12-11T10:04:05.123Z`):
+/// `idyll-lives-report-2026-12-11-10-04-05.json`; and what the player is told of it.
+pub fn report_download(iso: &str) -> (String, String) {
+    let name = format!(
+        "idyll-lives-report-{}.json",
+        iso.get(..19).unwrap_or(iso).replace(['T', ':'], "-")
+    );
+    let said = format!("{name} in your downloads; attach it to an issue at {ISSUES}");
+    (name, said)
+}

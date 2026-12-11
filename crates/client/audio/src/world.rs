@@ -24,7 +24,7 @@ use crate::feed::{Frame, Game, View, WorldView};
 use crate::footsteps::Footsteps;
 use crate::lifecycle::Lifecycle;
 use crate::made::{Maker, Want};
-use crate::outside::{Look, Outside};
+use crate::outside::{LEAVES, Look, Outside, TOWN};
 use crate::wire;
 use client_base::content_index::Content;
 use client_base::protocol_build::ObjectPlacement;
@@ -49,8 +49,16 @@ const TICK_MS: f64 = 100.0;
 pub const STALE_MS: f64 = 2000.0;
 /// Seconds for a loop to fade in or out.
 pub const FADE: f64 = 0.4;
-/// The sounds of things happening made before they're wanted (doors and curtains: any moment).
-const AHEAD: [&str; 3] = ["doorOpen", "doorClose", "curtain"];
+/// The sounds of things happening made before they're wanted (doors and curtains: any moment); made while the game
+/// loads too (`Hub::warm`).
+pub const AHEAD: [&str; 3] = ["doorOpen", "doorClose", "curtain"];
+const BED: &str = "bed";
+const CRICKETS: &str = "crickets";
+const RAIN: &str = "rain";
+const ROOM_TONE: &str = "roomTone";
+/// The loops a lot is heard with from its first frame (the outdoors' bed and crickets, the rain, the room tone, the
+/// town, the leaves): made while the game loads (`Hub::warm`).
+pub const FIRST: [&str; 6] = [BED, CRICKETS, RAIN, ROOM_TONE, TOWN, LEAVES];
 /// Seconds into `doorClose` it is started: its leaf meets the frame 0.2 s in (after the swing's air), as the drawn leaf comes shut.
 const DOOR_SHUT_AT: f64 = 0.18;
 
@@ -700,16 +708,16 @@ impl WorldSound {
             rooms: [0.0; 3],
         };
         if self.bed.is_none() {
-            self.bed = self.bed(mixer, "bed", wire::PLACED);
+            self.bed = self.bed(mixer, BED, wire::PLACED);
         }
         if self.crickets.is_none() {
-            self.crickets = self.bed(mixer, "crickets", wire::PLACED);
+            self.crickets = self.bed(mixer, CRICKETS, wire::PLACED);
         }
         if weather.rain > 0.01 && self.rain.is_none() {
-            self.rain = self.bed(mixer, "rain", wire::PLACED);
+            self.rain = self.bed(mixer, RAIN, wire::PLACED);
         }
         if self.room_tone.is_none() {
-            self.room_tone = self.bed(mixer, "roomTone", wire::PANNED);
+            self.room_tone = self.bed(mixer, ROOM_TONE, wire::PANNED);
         }
         if let Some(v) = self.bed {
             mixer.level(
@@ -1253,6 +1261,13 @@ fn play_once<P: Port, M: Maker>(
 mod objects_tests {
     use super::*;
     use crate::tests::scene::content;
+
+    #[test]
+    fn the_first_sounds_are_all_made() {
+        for kind in FIRST.iter().chain(&AHEAD) {
+            assert!(Want::sound(kind).make(8000.0).is_some(), "{kind}");
+        }
+    }
 
     fn thing(id: f64, def: &str, x: f64, open: bool) -> Rc<ObjectPlacement> {
         Rc::new(

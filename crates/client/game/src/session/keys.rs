@@ -254,12 +254,15 @@ impl Session {
                     }
                 }
             }
-            // B toggles Build mode (V: straight to its catalog), L back to Live.
-            "b" | "B" => self.set_mode(if mode == GameMode::Build {
-                GameMode::Live
-            } else {
-                GameMode::Build
-            }),
+            // B toggles Build mode (V: straight to its catalog), L back to Live. Land is a mode of its own
+            // (G), so B from there, or into a Build left on Land, opens the tab Land was opened from.
+            "b" | "B" => {
+                if mode == GameMode::Build && !self.land_tab() {
+                    self.set_mode(GameMode::Live);
+                } else {
+                    self.open_build();
+                }
+            }
             "v" | "V" => {
                 self.game.live.buy_filter = None;
                 if self.game.furnishing() {

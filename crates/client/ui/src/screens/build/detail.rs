@@ -48,20 +48,20 @@ pub(super) fn detail(
         .w_full()
         .min_h(0.0);
     b.with(col, |b| {
-        // The turntable: shorter for things owned, taller for the one just picked in the catalog.
+        // The turntable: compact for owned items so quick actions & colours stay immediately accessible.
         let width: f32 = 316.0;
         let aspect = if owned.is_some() {
-            2.6
+            3.2
         } else if in_hand {
-            1.15
+            1.2
         } else {
             1.45
         };
-        let height = (width / aspect).min((room - 220.0).max(64.0));
+        let height = (width / aspect).min((room - 240.0).max(64.0));
         turntable(b, ui, v, def, colors.as_ref(), height);
         b.with(El::row().key("head").gap(8.0).w_full(), |b| {
             b.with(El::column().gap(1.0).grow().min_w(0.0), |b| {
-                b.add(El::text(&def.name, Style::new(14.0, 650), TEXT_STRONG).wrapped());
+                b.add(El::text(&def.name, Style::new(14.5, 700), TEXT_STRONG).wrapped());
                 if let Some(c) = category_words(content, def) {
                     b.eyebrow(&c);
                 }
@@ -106,14 +106,15 @@ pub(super) fn detail(
                 BAD,
             ));
         }
+        // Surface quick actions right under the header for owned items so Move/Rotate/Sell never need scrolling.
+        if let Some(o) = owned {
+            owned_block(b, ui, v, def, o);
+        }
         // The rest scrolls when the card is short of room.
         let body = El::column().key("body").gap(6.0).w_full().min_h(0.0);
         b.scroll(body, |b| {
             if let Some(d) = &def.description {
                 b.add(El::text(d, SMALL, TEXT_MUTED).wrapped().leading(1.35));
-            }
-            if let Some(o) = owned {
-                owned_block(b, ui, v, def, o);
             }
             let lovers = lovers_of(content, def, &residents(g));
             let collection = collection_of(content, def);
@@ -122,8 +123,7 @@ pub(super) fn detail(
                     if !lovers.is_empty() {
                         let names: Vec<&str> = lovers.iter().map(String::as_str).collect();
                         let who = words::and_list(&names, ", ", " & ");
-                        chip(
-                            b,
+                        b.chip(
                             &format!("{who} will love it"),
                             Some("build.heart"),
                             rgb(0xc2405f, 1.0),
@@ -131,8 +131,7 @@ pub(super) fn detail(
                         );
                     }
                     if let Some(c) = collection {
-                        chip(
-                            b,
+                        b.chip(
                             &format!("{} collection", c.label),
                             Some(c.icon.as_str()),
                             TEXT_MUTED,
@@ -285,8 +284,7 @@ pub(super) fn detail(
                 b.add(El::text("TRAINS", EYEBROW, TEXT_MUTED));
                 b.with(El::row().key("trains").gap(4.0).wrap().w_full(), |b| {
                     for t in &info.trains {
-                        chip(
-                            b,
+                        b.chip(
                             &label(&t.skill),
                             skill(&t.skill).map(|s| s.icon.as_str()),
                             ACCENT,
@@ -311,8 +309,7 @@ pub(super) fn detail(
                                 words::js_num(lv)
                             );
                         }
-                        chip(
-                            b,
+                        b.chip(
                             &words,
                             skill(s).map(|s| s.icon.as_str()),
                             rgb(0x9a6a10, 1.0),
@@ -330,8 +327,7 @@ pub(super) fn detail(
                             words +=
                                 &format!(" · needs {} {}", label(s), words::js_num(f.min_skill));
                         }
-                        chip(
-                            b,
+                        b.chip(
                             &words,
                             f.icon.as_deref(),
                             rgb(0x8a44ad, 1.0),
@@ -448,7 +444,7 @@ fn owned_block(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, o: &O
 
 /// A small button (`.btn.small`): whether it was clicked.
 fn small(b: &mut Build, words: &str, tone: Tone, tip: &str) -> bool {
-    let mut button = Button::new(words).tone(tone);
+    let mut button = Button::new(words).small().tone(tone);
     if !tip.is_empty() {
         button = button.tip(tip);
     }

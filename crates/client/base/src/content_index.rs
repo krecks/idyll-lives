@@ -1,6 +1,6 @@
 //! The content index and its rules.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use crate::content_types_a::*;
 use crate::content_types_b::*;
@@ -81,7 +81,6 @@ pub struct Content {
     /// Interaction tags that count as sleep (`dayRhythm.sleepTags`; sim-core `DayRhythm::sleep_tags`): a bed is what has one.
     pub sleep_tags: Vec<String>,
     item_by_id: HashMap<String, usize>,
-    free_rotation: HashSet<String>,
     /// Raw JSON, forwarded unchanged to the simulation.
     pub json: String,
 }
@@ -190,29 +189,18 @@ impl Content {
                 .day_rhythm
                 .and_then(|d| d.sleep_tags)
                 .unwrap_or_default(),
-            free_rotation: file
-                .object_rules
-                .and_then(|r| r.free_rotation)
-                .unwrap_or_default()
-                .into_iter()
-                .collect(),
             json: json.to_string(),
         })
     }
 
     /// Whether an object turns freely (sim-core `ObjectDef::turns`): at any angle past its facing.
     pub fn turns(&self, def: &ObjectDef) -> bool {
-        let (w, d) = def.footprint.unwrap_or((1.0, 1.0));
-        def.free_rotation.unwrap_or(
-            def.layer == Some(Layer::Surface)
-                || (def.layer != Some(Layer::Wall)
-                    && w == 1.0
-                    && d == 1.0
-                    && def
-                        .category
-                        .as_ref()
-                        .is_some_and(|c| self.free_rotation.contains(c))),
-        )
+        def.free_rotation
+            .unwrap_or(def.layer.unwrap_or_default().turns_freely(
+                def.footprint.unwrap_or((1.0, 1.0)) == (1.0, 1.0),
+                def.fills_wall == Some(true),
+                def.overhang.as_ref().is_some_and(|o| !o.is_empty()),
+            ))
     }
 
     /// Things on the `surface` layer: the radius (m) of the disc they take on a top (sim-core `ObjectDef::radius`).
@@ -664,7 +652,7 @@ mod tests {
             c.object_list.iter().map(|d| c.decor_of(d)).sum::<f64>(),
             201.3500000000002
         );
-        assert_eq!(c.object_list.iter().filter(|d| c.turns(d)).count(), 232);
+        assert_eq!(c.object_list.iter().filter(|d| c.turns(d)).count(), 385);
         assert_eq!(c.radius(None), 0.12);
         assert_eq!(
             c.object_list.iter().map(|d| c.radius(Some(d))).sum::<f64>(),

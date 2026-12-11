@@ -63,6 +63,8 @@ pub struct Stats {
     pub bundles: u64,
     /// Refreshes that drew nothing (held).
     pub held: u64,
+    /// Frames drawn for flowing water alone, the view otherwise held.
+    pub water: u64,
     /// Time posing the residents a frame, smoothed (ms; set by the residents).
     pub residents_ms: f64,
     pub vram: Vram,

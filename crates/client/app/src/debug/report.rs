@@ -2,7 +2,7 @@
 //! the view, the whole game state (a regular save) and what is needed to reproduce a problem, in a new
 //! `debug-reports/<time>-<note>/` of the checkout (the dev server's POST `/__debug/report`: `report.json`, `save.txt`,
 //! `screenshot.jpg`). Without a dev server (the published site) the shell downloads it as one file for the player to
-//! attach to an issue (`ISSUES`); pasted into Settings' Game state, it opens that game.
+//! attach to an issue (`client_web::worker::report_download`); pasted into Settings' Game state, it opens that game.
 //!
 //! Off the game (the main menu, New game's steps) the report has no save; on a New game step it
 //! carries the steps' state as `newGame` (`client_logic::new_game_report`), which the dev server writes as
@@ -96,45 +96,23 @@ pub async fn deliver(
         body["newGame"] = n.into();
     }
     let body = body.to_string();
-    // Without the dev server (the published site answers the POST 404 or 405) the player keeps it: a download, the
-    // same body, which Settings' Game state opens again, to attach to an issue.
-    let kept = match super::post("/__debug/report", &body, false) {
-        Some(sent) => JsFuture::from(sent)
-            .await
-            .ok()
-            .map(|r| r.unchecked_into::<web_sys::Response>()),
-        None => None,
-    };
-    let response = match kept {
-        Some(r) if !matches!(r.status(), 404 | 405 | 501) => r,
-        _ => {
-            let name = format!("idyll-lives-report-{}.json", file_time(&created));
-            link.to_shell(&client_web::worker::ToShell::Download {
-                name: name.clone(),
-                text: body,
-            });
-            return Ok(format!(
-                "{name} in your downloads; attach it to an issue at {ISSUES}"
-            ));
+    // Kept by the dev server (it answers where); anything else (the published site refuses the POST) and the player
+    // keeps it: a download, the same body, which Settings' Game state opens again, to attach to an issue.
+    let kept = async {
+        let sent = JsFuture::from(super::post("/__debug/report", &body, false)?);
+        let response: web_sys::Response = sent.await.ok()?.unchecked_into();
+        if !response.ok() {
+            return None;
         }
+        let answer = JsFuture::from(response.json().ok()?).await.ok()?;
+        client_web::worker::get(&answer, "path").as_string()
     };
-    if !response.ok() {
-        return Err(format!("dev server answered {}", response.status()));
+    if let Some(path) = kept.await {
+        return Ok(path);
     }
-    let answer = JsFuture::from(response.json().map_err(|e| format!("{e:?}"))?)
-        .await
-        .map_err(|e| format!("{e:?}"))?;
-    client_web::worker::get(&answer, "path")
-        .as_string()
-        .ok_or_else(|| "the dev server said no path".into())
-}
-
-/// Where players report problems.
-pub const ISSUES: &str = "github.com/krecks/idyll-lives/issues";
-
-/// An ISO time (`2026-12-11T10:04:05.123Z`) as a file name's part: `2026-12-11-10-04-05`.
-fn file_time(iso: &str) -> String {
-    iso.get(..19).unwrap_or(iso).replace(['T', ':'], "-")
+    let (name, said) = client_web::worker::report_download(&created);
+    link.to_shell(&client_web::worker::ToShell::Download { name, text: body });
+    Ok(said)
 }
 
 /// The adapter (`gpu`) and the renderer's numbers (`renderer`) as a report has them.

@@ -474,6 +474,41 @@ fn no_two_taxi_ranks_within_60_m_the_towns_own_on_a_lot_among_them_chosen_the_sa
     }
 }
 
+/// A small countryside world as a new game lays it, its motorway's roads last and more of them than its country roads,
+/// a lot nearest a ramp: the ranks are looked for along the streets' kerbs only (the motorway's roads have none, and
+/// no place among the roads that stop a sidewalk).
+#[test]
+fn a_new_small_world_with_a_lot_by_the_motorway_plans_its_street() {
+    use client_base::protocol_town::LandSize;
+    use client_worldgen::shipped::{content, templates};
+    use client_worldgen::world_options::PartialWorldOptions;
+    let small = PartialWorldOptions {
+        size: Some(LandSize::Small),
+        ..Default::default()
+    };
+    let (c, t) = (content(), templates());
+    let draft = client_worldgen::macro_::generate_world(
+        c,
+        t,
+        "countryside",
+        7.0,
+        None,
+        &mut |_| {},
+        &small,
+        None,
+    )
+    .unwrap();
+    let w = client_worldgen::town_preview::preview_world(c, t, &draft, None);
+    let (planner, base, o) = (HousePlanner::new(), StreetBase::new(&w), opts(false));
+    // (What made it fail: a motorway's road past the end of the sidewalk stops, a lot fronting it.)
+    assert!(base.roads.len() > base.walk.len());
+    let mut street = street!(planner, &w, base, o, Mode::Game);
+    assert!(!street.rank_spots().is_empty());
+    for id in street.chunk_ids() {
+        street.chunk(id, NO_FOCUS);
+    }
+}
+
 #[test]
 fn round_a_taxi_rank_every_kerbside_thing_keeps_a_clear_gap_from_its_shelter_its_sign_and_each_other()
  {

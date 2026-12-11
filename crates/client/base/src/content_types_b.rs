@@ -661,14 +661,6 @@ pub struct LifeDef {
     pub school: Opt<SchoolDef>,
 }
 
-/// `ContentFile.objectRules`.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ObjectRulesDef {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub free_rotation: Opt<Vec<String>>,
-}
-
 /// `ContentFile.phone`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -738,8 +730,6 @@ pub struct ContentFile {
     pub life: Opt<LifeDef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub economy: Opt<PartialEconomy>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub object_rules: Opt<ObjectRulesDef>,
     /// Animation tags interactions can use as `anim` (the snapshot layout's `actions`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub animations: Opt<Vec<String>>,

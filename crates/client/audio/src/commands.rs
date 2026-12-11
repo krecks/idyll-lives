@@ -243,6 +243,16 @@ impl<P: Port, M: Maker> Mixer<P, M> {
         self.asked.contains_key(want) || self.by_want.contains_key(want)
     }
 
+    /// Frees sound `id` if it still holds `want` (else it was freed to make room, and its slot may hold another
+    /// sound now); whether it did.
+    pub fn free_want(&mut self, want: &Want, id: u16) -> bool {
+        let kept = self.by_want.get(want) == Some(&id);
+        if kept {
+            self.free(id);
+        }
+        kept
+    }
+
     /// A clip made by the caller (a resident's line, at its own rate): uploaded, not cached; `free` it when done.
     pub fn clip(&mut self, samples: Vec<f32>, rate: f32) -> Option<u16> {
         if samples.is_empty() {
