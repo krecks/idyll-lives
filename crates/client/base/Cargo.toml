@@ -20,3 +20,22 @@ content-pack = { path = "../../content-pack", optional = true }
 
 [dev-dependencies]
 client-base = { path = ".", features = ["test-support"] }
+postcard = { version = "1", default-features = false, features = ["alloc"] }
+[[example]]
+name = "size_json"
+crate-type = ["cdylib"]
+[[example]]
+name = "size_both"
+crate-type = ["cdylib"]
+[[example]]
+name = "size_pc"
+crate-type = ["cdylib"]
+[[example]]
+name = "size_json_enc"
+crate-type = ["cdylib"]
+[[example]]
+name = "size_both_enc"
+crate-type = ["cdylib"]
+[[example]]
+name = "size_pc_enc"
+crate-type = ["cdylib"]

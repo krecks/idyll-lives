@@ -23,6 +23,7 @@ web-sys = { version = "0.3", features = ["DedicatedWorkerGlobalScope", "ErrorEve
 
 [dev-dependencies]
 flate2 = "1"
+postcard = { version = "1", default-features = false, features = ["alloc"] }
 # (The client's parse, as client.wasm has it: client-game turns `float_roundtrip` on.)
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 
