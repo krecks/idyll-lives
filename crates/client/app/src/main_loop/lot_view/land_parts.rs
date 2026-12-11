@@ -9,8 +9,6 @@ pub(super) fn land_structure(world: &World) -> client_base::protocol_world::Worl
     s.junctions = world.junctions.as_deref().cloned();
     s.parking = world.parking.as_deref().cloned();
     s.car_parks = world.car_parks.as_deref().cloned();
-    // (The land reads no version: a world patched since, a door opened, is the same land, `land_parts` keeps it.)
-    s.version = 0.0;
     client_scene::nature::render_data::land_world(&s)
 }
 
