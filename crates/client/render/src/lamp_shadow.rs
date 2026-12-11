@@ -100,6 +100,7 @@ impl LampShadow {
         let count = (q.lamp_shadows.max(0.0) as usize).min(LAYERS);
         let side = if count > 0 { TEXELS } else { 1 };
         let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            texture_binding_view_dimension: None,
             label: Some("lamp maps"),
             size: wgpu::Extent3d {
                 width: side,

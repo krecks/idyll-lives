@@ -78,10 +78,11 @@ Numbers to know:
   comes closer than 6 m.
 - The site was 489 MB in the first CI dry run (assets 56 MB, voice 181 MB, language
   model 248 MB; the largest file the language model's weights, 255,530,880 bytes). CI fails over
-  900 MB, below Pages' limit of 1 GB.
-- The live checks after a release: `llm/lfm2.5-350m/model_q4.onnx_dataz` is 195,523,654 bytes and
-  `voice/supertonic-3/vector_estimator.onnxz` 63,712,058 bytes. (Both are gzipped by Rust's
-  `flate2`, the same on every platform.)
+  930 MiB, below Pages' limit of 1 GB (953 MiB read strictly).
+- The live checks after a release: `llm/lfm2.5-350m/model.llpkz` is 196,186,712 bytes and
+  `voice/supertonic-3/tts.llpkz` 101,606,148 bytes. (Both are gzipped by Rust's `flate2`, the same on
+  every platform.) The packs' inputs (`model_q4.onnx_dataz`, the voice `.onnxz`, the styles) are not
+  shipped: `cargo site` drops them (302 MB).
 
 ## What is still not Rust
 

@@ -167,6 +167,7 @@ impl Rig {
         let sun = gpu
             .device
             .create_texture(&wgpu::TextureDescriptor {
+                texture_binding_view_dimension: None,
                 label: None,
                 size: wgpu::Extent3d {
                     width: 1,
@@ -189,6 +190,7 @@ impl Rig {
         let tex = |format| {
             gpu.device
                 .create_texture(&wgpu::TextureDescriptor {
+                    texture_binding_view_dimension: None,
                     label: None,
                     size: wgpu::Extent3d {
                         width: 1,

@@ -40,6 +40,7 @@ pub fn array(gpu: &Gpu, cards: usize) -> (wgpu::Texture, wgpu::TextureView, wgpu
     };
     let layers = (cards * BANDS).max(1) as u32;
     let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        texture_binding_view_dimension: None,
         label: Some("tree cards"),
         size: wgpu::Extent3d {
             width,
@@ -141,6 +142,7 @@ impl Baker {
         let pipes = KINDS.map(|(_, name)| pipelines::find(name, Pass::Bake).map(|r| set.render(r)));
         let texture = |format, usage| {
             gpu.device.create_texture(&wgpu::TextureDescriptor {
+                texture_binding_view_dimension: None,
                 label: Some("tree card bake"),
                 size: wgpu::Extent3d {
                     width: WIDTH as u32,

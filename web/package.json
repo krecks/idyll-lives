@@ -7,5 +7,5 @@
   "devDependencies": {
     "gltf-validator": "2.0.0-dev.3.10"
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "bun@1.4.5"
 }

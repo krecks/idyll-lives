@@ -13,14 +13,14 @@ client-render = { path = "../render" }
 cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
 serde.workspace = true
 serde_json.workspace = true
-taffy = "0.15"
+taffy = "0.16"
 # (The glyphs' rasteriser, linked already through cosmic-text: it draws the icons and the paths too.)
 zeno = "0.3"
 
 # (The paint test draws a frame through the renderer on the machine's GPU.)
 [dev-dependencies]
 client-base = { path = "../base", features = ["test-support"] }
-pollster = "0.4"
+pollster = "1"
 
 # Some dependencies are declared before the code that uses them.
 [lints.cargo]

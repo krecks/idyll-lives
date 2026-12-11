@@ -179,6 +179,7 @@ impl SunShadow {
         let off = diag.has("noshadows");
         let texture = |label, side: u32, usage| {
             let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                texture_binding_view_dimension: None,
                 label: Some(label),
                 size: wgpu::Extent3d {
                     width: side,

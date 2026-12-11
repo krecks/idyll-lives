@@ -11,6 +11,7 @@ impl Lot {
         let make = |format, samples| {
             gpu.device
                 .create_texture(&wgpu::TextureDescriptor {
+                    texture_binding_view_dimension: None,
                     label: Some("scene"),
                     size: wgpu::Extent3d {
                         width: size.0,

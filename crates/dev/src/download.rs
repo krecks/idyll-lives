@@ -17,8 +17,24 @@ pub fn agent() -> ureq::Agent {
         .into()
 }
 
+/// Lowercase hex (sha2 0.11 digests no longer implement `LowerHex`).
+pub fn hex(digest: impl AsRef<[u8]>) -> String {
+    digest.as_ref().iter().map(|b| format!("{b:02x}")).collect()
+}
+
 pub fn sha256_hex(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex(Sha256::digest(bytes))
+}
+
+/// `io::copy` into a hasher (0.11's `Sha256` is not an `io::Write`).
+fn hash_reader(hash: &mut Sha256, mut r: impl Read) -> std::io::Result<()> {
+    let mut buf = [0u8; 1 << 16];
+    loop {
+        match r.read(&mut buf)? {
+            0 => return Ok(()),
+            n => hash.update(&buf[..n]),
+        }
+    }
 }
 
 /// The SHA-256 of a file's contents (of its unpacked contents if `packed`): `None` if it isn't
@@ -28,11 +44,11 @@ pub fn file_sha256(path: &Path, packed: bool) -> Option<String> {
     let file = std::fs::File::open(path).ok()?;
     if packed {
         let mut reader = flate2::read::GzDecoder::new(std::io::BufReader::new(file));
-        std::io::copy(&mut reader, &mut hash).ok()?;
+        hash_reader(&mut hash, &mut reader).ok()?;
     } else {
-        std::io::copy(&mut std::io::BufReader::new(file), &mut hash).ok()?;
+        hash_reader(&mut hash, std::io::BufReader::new(file)).ok()?;
     }
-    Some(format!("{:x}", hash.finalize()))
+    Some(hex(hash.finalize()))
 }
 
 pub fn gunzip(bytes: &[u8]) -> Result<Vec<u8>, String> {
@@ -139,7 +155,7 @@ pub fn download_to(
         let _ = std::fs::remove_file(&part);
         return Err(e);
     }
-    let actual = format!("{:x}", hash.finalize());
+    let actual = hex(hash.finalize());
     if actual != expected {
         let _ = std::fs::remove_file(&part);
         return Err(format!("{url}: SHA-256 {actual}, expected {expected}"));

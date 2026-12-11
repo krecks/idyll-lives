@@ -189,6 +189,7 @@ impl Lot {
 
         let texture = |format, side, label| {
             gpu.device.create_texture(&wgpu::TextureDescriptor {
+                texture_binding_view_dimension: None,
                 label: Some(label),
                 size: wgpu::Extent3d {
                     width: side,
@@ -230,6 +231,7 @@ impl Lot {
         });
         let post = Post::new(gpu, layouts, set, &LOOK)?;
         let sky = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            texture_binding_view_dimension: None,
             label: Some("sky atlas"),
             size: wgpu::Extent3d {
                 width: sky::SIDE,
@@ -245,6 +247,7 @@ impl Lot {
         });
         // (No contact shading: a white texel.)
         let white = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            texture_binding_view_dimension: None,
             label: Some("no contact"),
             size: wgpu::Extent3d {
                 width: 1,

@@ -456,6 +456,7 @@ impl Measure {
         let texture = |label, (width, height): (u32, u32), format, samples| {
             gpu.device
                 .create_texture(&wgpu::TextureDescriptor {
+                    texture_binding_view_dimension: None,
                     label: Some(label),
                     size: wgpu::Extent3d {
                         width,

@@ -78,6 +78,7 @@ pub(crate) fn texture(
         4
     };
     let t = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        texture_binding_view_dimension: None,
         label: Some(label),
         size: wgpu::Extent3d {
             width,

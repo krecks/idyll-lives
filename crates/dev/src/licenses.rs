@@ -309,7 +309,7 @@ pub fn third_party_licenses(header: &str) -> Result<(String, (usize, usize)), St
                 }
                 let mut refs = Vec::new();
                 for (file, text) in &p.files {
-                    let key = format!("{:x}", Sha256::digest(normalize(text).as_bytes()));
+                    let key = crate::download::hex(Sha256::digest(normalize(text).as_bytes()));
                     let n = *index.entry(key).or_insert_with(|| {
                         texts.push(Text {
                             n: texts.len() + 1,

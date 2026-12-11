@@ -382,6 +382,7 @@ pub struct RoomMaskMap {
 impl RoomMaskMap {
     pub fn new(gpu: &Gpu) -> RoomMaskMap {
         let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            texture_binding_view_dimension: None,
             label: Some("room mask"),
             size: wgpu::Extent3d {
                 width: MASK_SIZE,
