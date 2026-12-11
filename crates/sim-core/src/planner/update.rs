@@ -112,11 +112,11 @@ pub(crate) fn update(w: &mut World) {
         if (tick + i as u64).is_multiple_of(10 * crate::TICKS_PER_MINUTE)
             || std::mem::take(&mut w.sims[i].planner.recheck)
         {
-            check_goals(w, i);
+            crate::profile::phase("planner/check_goals", || check_goals(w, i));
         }
         if review && w.sims[i].planner.reviewed != day {
             w.sims[i].planner.reviewed = day;
-            review_goals(w, i, day);
+            crate::profile::phase("planner/review_goals", || review_goals(w, i, day));
         }
     }
 }

@@ -24,6 +24,8 @@ pub(crate) fn update(w: &mut World) {
         if !w.sims[i].here() || w.sims[i].steps == 0 {
             continue;
         }
+        #[cfg(feature = "profile")]
+        let t = std::time::Instant::now();
         // A bike left out with no room by the place (`ride::park_spot`): where they got off,
         // facing as they did (a placement faces a quarter turn off its rider).
         if w.sims[i].bike_parked.is_some() && w.sims[i].bike_spot.is_none() {
@@ -91,8 +93,12 @@ pub(crate) fn update(w: &mut World) {
             if !waits {
                 let before = w.sims[i].commute;
                 let searched = crate::path::nodes_searched();
+                #[cfg(feature = "profile")]
+                let t = std::time::Instant::now();
                 fresh =
                     refresh_commute(w, i, day).then(|| crate::path::nodes_searched() - searched);
+                #[cfg(feature = "profile")]
+                crate::profile::note_max("refresh_commute", t.elapsed());
                 refreshed |= w.sims[i].commute != before;
             }
             schedule_work(w, i, day, fresh);
@@ -101,6 +107,8 @@ pub(crate) fn update(w: &mut World) {
         }
         childcare(w, i);
         report_skill_ups(w, i);
+        #[cfg(feature = "profile")]
+        crate::profile::note_max("life/one", t.elapsed());
     }
     w.turns = turns;
     crate::profile::end("life::update/residents", residents);

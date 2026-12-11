@@ -416,7 +416,7 @@ type Want = ((u32, u32), u64, u64, usize, u64);
 /// starting within `taxi.window` of the first of a group (all too late on foot already, together),
 /// once one of them would set off on foot within `PLAN_LEAD` (and not yet on their way).
 fn plan(w: &mut World) {
-    warm_kerbs(w);
+    crate::profile::phase("taxi/warm_kerbs", || warm_kerbs(w));
     let tick = w.tick;
     let window = (w.content.taxi.window * TICKS_PER_MINUTE as f32) as u64;
     w.taxis.declined.retain(|d| d.1 + window > tick);
@@ -459,7 +459,7 @@ fn plan(w: &mut World) {
         if soonest > tick + PLAN_LEAD {
             continue;
         }
-        plan_group(w, g, &members);
+        crate::profile::phase("taxi/plan_group", || plan_group(w, g, &members));
     }
 }
 

@@ -50,9 +50,67 @@ mod enabled {
         });
     }
 
+    // (Investigation only: a per-tick record of the slow ticks.)
+    thread_local! {
+        static LAST: RefCell<Vec<(&'static str, Duration, u64)>> = const { RefCell::new(Vec::new()) };
+        static MAXES: RefCell<Vec<(&'static str, Duration, u64)>> = const { RefCell::new(Vec::new()) };
+        static TICKS: RefCell<Vec<TickRec>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// One tick's own phases (time, calls), the longest single call of the parts noted with
+    /// `note_max` (and how many of them took over 0.2 ms), and counts.
+    #[derive(Clone, Debug)]
+    pub struct TickRec {
+        pub tick: u64,
+        pub wall: Duration,
+        pub phases: Vec<(&'static str, Duration, u64)>,
+        pub maxes: Vec<(&'static str, Duration, u64)>,
+        pub counts: Vec<(&'static str, u64)>,
+    }
+
+    /// The longest single `name` this tick (and the count of those over 0.2 ms).
+    pub fn note_max(name: &'static str, d: Duration) {
+        MAXES.with(|m| {
+            let mut m = m.borrow_mut();
+            let over = u64::from(d > Duration::from_micros(200));
+            match m.iter_mut().find(|(n, ..)| *n == name) {
+                Some((_, most, n)) => {
+                    *most = (*most).max(d);
+                    *n += over;
+                }
+                None => m.push((name, d, over)),
+            }
+        });
+    }
+
+    /// The end of a tick: kept if `wall` is over `TICK_MS` (default 2 ms) or every tick with `TICK_ALL`.
+    pub fn tick_end(tick: u64, wall: Duration, counts: Vec<(&'static str, u64)>) {
+        let now: Vec<_> = PHASES.with(|p| p.borrow().clone());
+        let last = LAST.with(|l| std::mem::replace(&mut *l.borrow_mut(), now.clone()));
+        let maxes = MAXES.with(|m| std::mem::take(&mut *m.borrow_mut()));
+        let threshold: f64 = std::env::var("TICK_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(2.0);
+        if wall.as_secs_f64() * 1000.0 < threshold && std::env::var("TICK_ALL").is_err() {
+            return;
+        }
+        let phases = now
+            .iter()
+            .map(|&(n, d, c)| {
+                let (d0, c0) = last.iter().find(|e| e.0 == n).map_or((Duration::ZERO, 0), |e| (e.1, e.2));
+                (n, d - d0, c - c0)
+            })
+            .filter(|e| e.2 > 0)
+            .collect();
+        TICKS.with(|t| t.borrow_mut().push(TickRec { tick, wall, phases, maxes, counts }));
+    }
+
+    pub fn take_ticks() -> Vec<TickRec> {
+        TICKS.with(|t| std::mem::take(&mut *t.borrow_mut()))
+    }
+
     /// Forgets every phase so far (start a fresh measurement).
     pub fn reset() {
         PHASES.with(|p| p.borrow_mut().clear());
+        LAST.with(|p| p.borrow_mut().clear());
     }
 
     /// One line per phase, heaviest first, then the parts (names with a `/`), heaviest first:
@@ -135,4 +193,4 @@ mod disabled {
 #[cfg(not(feature = "profile"))]
 pub use disabled::{end, phase, report, reset, start};
 #[cfg(feature = "profile")]
-pub use enabled::{end, phase, report, reset, start};
+pub use enabled::{TickRec, end, note_max, phase, report, reset, start, take_ticks, tick_end};
