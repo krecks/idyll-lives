@@ -172,7 +172,7 @@ pub(super) fn review_goals(w: &mut World, i: usize, day: u32) {
         g.progress = p;
         g.history = [p, g.history[0], g.history[1]];
     }
-    ask_to_buy(w, i, day);
+    crate::profile::phase("planner/ask_to_buy", || ask_to_buy(w, i, day));
     let rules = &w.content.planner;
     let player = w.households[w.sims[i].household as usize].player;
     let free = w.autonomy && w.households[w.sims[i].household as usize].free_will;

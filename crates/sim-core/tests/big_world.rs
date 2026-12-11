@@ -396,6 +396,55 @@ fn big_world_benchmark() {
         late(&t.late_arrivals),
     );
     eprint!("{}", sim_core::cars::census::report());
+    for (h, d) in hourly.iter().enumerate() {
+        let at = sim_core::clock::total_minutes(start_tick + h as u64 * hour_ticks) as u32 % (24 * 60) / 60;
+        eprintln!("hour {h} ({at:02}:00): {:.0} ms, {:.0} ticks/s", ms(*d), hour_ticks as f64 / d.as_secs_f64());
+    }
+    #[cfg(feature = "profile")]
+    {
+        let mut slow = sim_core::profile::take_ticks();
+        eprintln!("slow ticks recorded: {}", slow.len());
+        let hm = |t: u64| {
+            let m = sim_core::clock::total_minutes(t) as u32;
+            format!("d{} {:02}:{:02}", m / (24 * 60), m % (24 * 60) / 60, m % 60)
+        };
+        // (How many slow ticks fell in each game hour.)
+        let mut by_hour = std::collections::BTreeMap::<String, (usize, f64)>::new();
+        for r in &slow {
+            let m = sim_core::clock::total_minutes(r.tick) as u32;
+            let e = by_hour.entry(format!("d{} {:02}h", m / (24 * 60), m % (24 * 60) / 60)).or_default();
+            e.0 += 1;
+            e.1 += ms(r.wall);
+        }
+        eprintln!("slow ticks by hour: {by_hour:?}");
+        if std::env::var("TICK_ALL").is_ok() {
+            for r in &slow {
+                eprintln!(
+                    "TICK {} {} {:.3} | {} | {} | {}",
+                    r.tick,
+                    hm(r.tick),
+                    ms(r.wall),
+                    r.phases.iter().map(|e| format!("{}={:.3}/{}", e.0, ms(e.1), e.2)).collect::<Vec<_>>().join(" "),
+                    r.maxes.iter().map(|e| format!("{}={:.3}/{}", e.0, ms(e.1), e.2)).collect::<Vec<_>>().join(" "),
+                    r.counts.iter().map(|e| format!("{}={}", e.0, e.1)).collect::<Vec<_>>().join(" "),
+                );
+            }
+        }
+        slow.sort_by(|a, b| b.wall.cmp(&a.wall));
+        for r in slow.iter().take(env("TOP", 25)) {
+            let mut ph: Vec<_> = r.phases.iter().filter(|e| ms(e.1) >= 0.1).collect();
+            ph.sort_by(|a, b| b.1.cmp(&a.1));
+            eprintln!(
+                "SLOW tick {} ({}): {:.2} ms | {} | max {} | {}",
+                r.tick,
+                hm(r.tick),
+                ms(r.wall),
+                ph.iter().map(|e| format!("{} {:.2}/{}", e.0, ms(e.1), e.2)).collect::<Vec<_>>().join(", "),
+                r.maxes.iter().map(|e| format!("{} {:.2} ({} >0.2ms)", e.0, ms(e.1), e.2)).collect::<Vec<_>>().join(", "),
+                r.counts.iter().map(|e| format!("{} {}", e.0, e.1)).collect::<Vec<_>>().join(", "),
+            );
+        }
+    }
     eprintln!(
         "A*: {} searches, {:.0} tiles each on average, {} at most; {} found no way or gave up, {:.0} tiles each",
         searches.searches,

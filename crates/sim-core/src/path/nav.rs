@@ -192,9 +192,14 @@ impl NavGrid<'_> {
         goal: (i32, i32),
         grounds: Option<&Grounds>,
     ) -> Option<Vec<(i32, i32)>> {
-        crate::profile::phase("path/find_path_with", || {
+        #[cfg(feature = "profile")]
+        let t = std::time::Instant::now();
+        let r = crate::profile::phase("path/find_path_with", || {
             self.find_path_timed(start, goal, grounds)
-        })
+        });
+        #[cfg(feature = "profile")]
+        crate::profile::note_max("search", t.elapsed());
+        r
     }
 
     /// `find_path_with`'s work (timed as a whole there, with the `profile` feature).
