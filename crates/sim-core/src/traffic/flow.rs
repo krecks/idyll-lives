@@ -248,6 +248,10 @@ impl Traffic {
 
     /// Whom `key` waits for its claim for (`Ask::by`): those holding claims in its way, or on the
     /// road in it.
+    pub(crate) fn asking(&self, key: u64) -> bool {
+        self.asks.iter().any(|a| a.key == key && a.seen + 1 >= self.tick)
+    }
+
     pub fn waits_for(&self, key: u64) -> &[u64] {
         self.asks
             .iter()
