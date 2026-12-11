@@ -138,7 +138,8 @@ jobs:
           find web/.site -type f -size +20M -printf '%s\t%p\n' | sort -n
           size=$(du -sm --apparent-size web/.site | cut -f1)
           echo "web/.site: $size MB"
-          if [ "$size" -gt 900 ]; then echo "::error::web/.site is $size MB, over the 900 MB kept below Pages' 1 GB limit"; exit 1; fi
+          # (MiB, apparent size: 1 GB read strictly is 953 MiB, so 930 keeps 2.5 % below it)
+          if [ "$size" -gt 930 ]; then echo "::error::web/.site is $size MB, over the 930 MB kept below Pages' 1 GB limit"; exit 1; fi
 
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
