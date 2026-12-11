@@ -197,9 +197,13 @@ impl Traffic {
                 .map(|h| h.key)
                 .collect();
             // 2. Earlier asks' next parts still waiting (but for one that waits for this one's
-            // body).
+            // body, and one it's going round on its right waiting to turn left, `cars::PassBy`:
+            // beside it, it's out of its way).
             let conflicting = |(j, bodies_of): &&(usize, Vec<u64>)| {
                 let e = &self.asks[*j];
+                if self.passing.contains(&(a.key, e.key)) {
+                    return false;
+                }
                 // (Asked long ago, only one it waits for itself, however far round, goes first:
                 // by claims, bodies or the earlier asks it waits its turn after (one in the way of
                 // an ask before it is to go on first); not one it doesn't, on this tick's bodies

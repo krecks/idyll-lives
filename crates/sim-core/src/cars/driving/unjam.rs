@@ -67,6 +67,8 @@ pub(crate) fn unjam(w: &mut World) {
             && {
                 let by = crate::traffic::waits_on_at(w, car_first(c), &asks);
                 match car.pass_by {
+                    // (Passing one waiting to turn on its right: it waits its turn as any.)
+                    Some(p) if p.off > 0.0 => false,
                     Some(p) => {
                         car.progress <= p.from
                             && by

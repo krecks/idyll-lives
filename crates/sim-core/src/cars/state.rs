@@ -58,7 +58,10 @@ pub struct MouthTurn {
 /// lane: less than 0), all of it between `out` and `back` (alongside the taxi and clear of it at
 /// either end), eased out before and back in after. A claim of its own, taken in turns with
 /// those coming the other way there (`Route::spans`). Made on its way as it was then (`home`, and
-/// `at`: where it is `from` along it), taxi `taxi`'s (its index in `World::cars`).
+/// `at`: where it is `from` along it), taxi `taxi`'s (its index in `World::cars`). Round a car
+/// turning left across the way on a country road (`taxi` that car), out on its right (`off`
+/// more than 0), on the verge, and through the junction's box as its claim has it
+/// (`turning_left`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PassBy {

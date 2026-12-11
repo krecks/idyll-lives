@@ -2161,3 +2161,215 @@ fn a_car_at_the_end_of_its_reverse_segment_can_give_up_its_turn_round() {
         "advances onto forward segment so it is not stuck at the reverse boundary"
     );
 }
+
+/// A road of `main` along x (z = 60) and one of `side` up z (x = 100) meeting it at (100, 60):
+/// across it to the south too (`cross`: a crossroads), else a T. Every end a way out of town;
+/// `extra` the town file's further parts (its sims, its plots).
+fn junction(main: &str, side: &str, cross: bool, extra: &str) -> World {
+    let along: Vec<String> = (0..=199).map(|x| format!("[{x}.5,60]")).collect();
+    let z0 = if cross { 0 } else { 61 };
+    let mut up: Vec<String> = (z0..=119).map(|z| format!("[100,{z}.5]")).collect();
+    if !cross {
+        up.insert(0, "[100,60]".into());
+    }
+    let ends = if cross { "out" } else { "join" };
+    let town = format!(
+        r#"{{"width":200,"depth":120,
+            "exits":[[0.5,60],[199.5,60],[100,0.5],[100,119.5]],
+            "roads":[{{"points":[{}],"width":7,"kind":"{main}","ends":["out","out"]}},
+                     {{"points":[{}],"width":7,"kind":"{side}","ends":["{ends}","out"]}}],
+            "households":[],"objects":[],"cars":[],{extra}}}"#,
+        along.join(","),
+        up.join(","),
+    );
+    World::from_json(CONTENT, &town, 1).unwrap()
+}
+
+/// What `stream` saw of the drill.
+#[derive(Default)]
+struct Seen {
+    /// When each car turned off the main road (by its index), and when it was first past x = 100.
+    off_main: Vec<Option<u64>>,
+    past: Vec<Option<u64>>,
+    /// Whether each car laid a way out round one turning left (`PassBy`, on the right), and how far
+    /// right of the main road's middle its middle went at most (m, going east: south of z = 60).
+    passed: Vec<bool>,
+    out_most: Vec<f32>,
+    /// How many ticks each car stood still.
+    still: Vec<u64>,
+}
+
+/// Drives `w` (`drill::step`) with a stream coming west along the main road (`junction`), a car
+/// as soon as the one before is clear of the road's end, for 40 s of drive time (and a few on their way already, but by `skip`), till
+/// everyone's gone (at most 240 s): no two cars' bodies ever overlap, everyone gets through, and
+/// every claim is let go.
+fn stream(w: &mut World, skip: &[f32], mut each: impl FnMut(&World)) -> Seen {
+    let mut x = 190.0f32;
+    while x > 105.0 {
+        if skip.iter().all(|s| (x - s).abs() > 4.0) {
+            drill::add_on(w, [x, 60.0], [2.0, 60.0], 0.0).unwrap();
+        }
+        x -= 9.0;
+    }
+    let mut seen = Seen::default();
+    for i in 0..crate::drive_secs(240.0) {
+        if i > crate::drive_secs(40.0) && w.cars.iter().all(|k| k.state == CarState::Away) {
+            break;
+        }
+        // (One coming in once the one before is clear of the road's end.)
+        let clear = w.cars.iter().all(|k| {
+            k.shown
+                .is_none_or(|s| crate::travel::dist(s.0, [199.0, 60.0]) > 8.0)
+        });
+        if clear && i < crate::drive_secs(40.0) {
+            drill::add_on(w, [199.0, 60.0], [2.0, 60.0], 0.0).unwrap();
+        }
+        let was: Vec<f32> = w.cars.iter().map(|k| k.progress).collect();
+        drill::step(w);
+        each(w);
+        let n = w.cars.len();
+        seen.off_main.resize(n, None);
+        seen.past.resize(n, None);
+        seen.passed.resize(n, false);
+        seen.out_most.resize(n, 0.0);
+        seen.still.resize(n, 0);
+        let bodies: Vec<(usize, Rect)> = (w.cars.iter().enumerate())
+            .filter(|(_, k)| k.state == CarState::Leaving)
+            .filter_map(|(c, k)| Some((c, k.shown_rect()?)))
+            .collect();
+        for (k, (c, a)) in bodies.iter().enumerate() {
+            for (o, b) in &bodies[k + 1..] {
+                assert!(a.gap(b) > 0.0, "cars {c} and {o} overlap at tick {i}");
+            }
+            let at = a.at;
+            if (at[1] - 60.0).abs() > 5.0 {
+                seen.off_main[*c].get_or_insert(i);
+            }
+            if at[0] > 100.0 {
+                seen.past[*c].get_or_insert(i);
+            }
+            if w.cars[*c].pass_by.is_some_and(|p| p.off > 0.0) {
+                seen.passed[*c] = true;
+            }
+            if at[0] < 100.0 - 4.0 && (at[1] - 60.0).abs() < 5.0 {
+                seen.out_most[*c] = seen.out_most[*c].max(60.0 - at[1]);
+            }
+            if was
+                .get(*c)
+                .is_some_and(|&t| w.cars[*c].progress <= t + 1e-4)
+            {
+                seen.still[*c] += 1;
+            }
+        }
+    }
+    assert!(w.cars.iter().all(|k| k.state == CarState::Away), "all gone");
+    assert_eq!(w.traffic.claims_out(), (0, 0), "every claim let go");
+    seen
+}
+
+/// Whether car `b` is ahead of car `a` (further east) while `a` is still on the main road
+/// (`junction`), not yet turned off it.
+fn ahead(w: &World, b: usize, a: usize) -> bool {
+    match (w.cars[a].shown, w.cars[b].shown) {
+        (Some(pa), Some(pb)) => (pa.0[1] - 60.0).abs() < 1.5 && pb.0[0] > pa.0[0] + 1.0,
+        _ => false,
+    }
+}
+
+/// A car turning left across a stream coming the other way takes its turn through the box in the
+/// order it asked (`traffic::Traffic::begin`), not after the whole stream: the car going straight
+/// behind it is held up only that long. On a 7 m street it doesn't go round it: on its right is
+/// the sidewalk, its furniture where the game can't see it (`pass_stands`). Two turning left from
+/// either side, with others going straight behind them, all get through: nobody waits for good.
+#[test]
+fn on_a_street_a_car_waiting_to_turn_left_holds_up_the_one_behind_only_for_its_turn() {
+    let mut w = junction("street", "street", true, r#""plots":[],"sims":[]"#);
+    assert!(w.travel.signals.iter().any(|s| s.lit), "a lit crossroads");
+    // (East along z = 60, A turning left (north) and B going on straight behind it, then C and D
+    // the same; a stream coming west, E among it turning left (south).)
+    let a = drill::add_on(&mut w, [40.0, 60.0], [100.0, 115.0], 0.0).unwrap();
+    let b = drill::add_on(&mut w, [30.0, 60.0], [195.0, 60.0], 0.0).unwrap();
+    let c = drill::add_on(&mut w, [20.0, 60.0], [100.0, 115.0], 0.0).unwrap();
+    let d = drill::add_on(&mut w, [10.0, 60.0], [195.0, 60.0], 0.0).unwrap();
+    let e = drill::add_on(&mut w, [160.0, 60.0], [100.0, 5.0], 0.0).unwrap();
+    let mut by = false;
+    let seen = stream(&mut w, &[160.0], |w| by |= ahead(w, b, a));
+    assert!(!by, "B never gets by A waiting to turn");
+    assert!(
+        seen.passed.iter().all(|&p| !p),
+        "nobody goes round on a street"
+    );
+    assert!(
+        seen.still[b] < crate::drive_secs(8.0),
+        "B held up {} ticks",
+        seen.still[b]
+    );
+    for k in [c, d, e] {
+        assert!(
+            seen.off_main[k].is_some() || seen.past[k].is_some(),
+            "car {k} through"
+        );
+    }
+}
+
+/// On a country road (no sidewalk, its verge open) a car going on straight comes up behind one
+/// waiting to turn left across a stream coming the other way and goes by it on its right, partly
+/// on the verge, back into its lane past it; and one turning right there turns from beside it. The
+/// one turning left still turns, in its turn.
+#[test]
+fn on_a_country_road_cars_go_by_one_waiting_to_turn_left_on_its_right() {
+    for (cross, to) in [(false, [195.0, 60.0]), (true, [100.0, 5.0])] {
+        let mut w = junction("country", "country", cross, r#""plots":[],"sims":[]"#);
+        assert!(!w.travel.signals.iter().any(|s| s.lit), "it gives way");
+        let a = drill::add_on(&mut w, [40.0, 60.0], [100.0, 115.0], 0.0).unwrap();
+        let b = drill::add_on(&mut w, [26.0, 60.0], to, 0.0).unwrap();
+        let mut by = false;
+        let seen = stream(&mut w, &[], |w| by |= ahead(w, b, a));
+        assert!(seen.off_main[a].is_some(), "A turned");
+        assert!(seen.passed[b], "B went round A");
+        assert!(by, "B by A before A turned (cross {cross})");
+        // (Out on the right no further than its edge's verge: its middle on the asphalt.)
+        let most = seen.out_most[b];
+        assert!(
+            most > 2.5 && most < 3.5,
+            "B {most:.2} m right of the middle"
+        );
+    }
+}
+
+/// Nobody goes round one waiting to turn left on its right where someone stands on the verge
+/// there: the car behind waits, as ever.
+#[test]
+fn nobody_goes_round_on_the_right_through_someone_on_the_verge() {
+    let sims = r#""plots":[],"sims":[{"name":"Ada","x":86.0,"z":56.0}]"#;
+    let mut w = junction("country", "country", false, sims);
+    let a = drill::add_on(&mut w, [40.0, 60.0], [100.0, 115.0], 0.0).unwrap();
+    let b = drill::add_on(&mut w, [26.0, 60.0], [195.0, 60.0], 0.0).unwrap();
+    let mut by = false;
+    let seen = stream(&mut w, &[], |w| by |= ahead(w, b, a));
+    assert!(!seen.passed[b] && !by, "B didn't go round");
+}
+
+/// At a country crossroads, cars turning left from both sides, others behind them going on
+/// straight, turning right and left too: everyone gets through, no two ever overlapping, and those
+/// going straight or right behind one turning left go round it.
+#[test]
+fn cars_going_round_those_turning_left_never_jam() {
+    let mut w = junction("country", "country", true, r#""plots":[],"sims":[]"#);
+    let n = [100.0, 115.0];
+    let s = [100.0, 5.0];
+    let e = [195.0, 60.0];
+    let mut ours = Vec::new();
+    for (x, to) in [(40.0, n), (28.0, e), (16.0, s), (4.0, n)] {
+        ours.push(drill::add_on(&mut w, [x, 60.0], to, 0.0).unwrap());
+    }
+    // (And coming west, one turning left (south) among the stream, and one up from the south
+    // turning left (west) across both.)
+    ours.push(drill::add_on(&mut w, [160.0, 60.0], s, 0.0).unwrap());
+    ours.push(drill::add_on(&mut w, [100.0, 20.0], [2.0, 60.0], 0.0).unwrap());
+    let seen = stream(&mut w, &[160.0], |_| {});
+    assert!(
+        seen.passed[ours[1]] || seen.passed[ours[2]],
+        "someone went round"
+    );
+}
