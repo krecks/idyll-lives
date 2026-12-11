@@ -24,6 +24,7 @@ wasm-bindgen = "=0.2.130"
 web-sys = { version = "0.3", features = ["MessageEvent", "MessagePort", "console"] }
 
 [dev-dependencies]
+postcard = { version = "1", features = ["alloc"] }
 client-base = { path = "../base", features = ["test-support"] }
 # (`macro_::value`: drafts hashed as the goldens hash them.)
 client-worldgen = { path = "../worldgen", features = ["test-support"] }
