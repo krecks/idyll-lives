@@ -455,17 +455,25 @@ fn plan(w: &mut World) {
         let members: Vec<(usize, u64)> = want[k..k + n].iter().map(|m| (m.3, m.2)).collect();
         let soonest = want[k..k + n].iter().map(|m| m.4).min().unwrap_or(0);
         k += n;
-        // (Only once one of them would soon set off on foot.)
-        if soonest > tick + PLAN_LEAD {
+        // (Only once one of them would soon set off on foot; and then in its minute of every few
+        // at random (`spread`), not every group due in one tick, as a game begins. Too late
+        // already: every other minute or so, at random.)
+        let minute = tick / TICKS_PER_MINUTE;
+        let turn = match first {
+            0 => spread(u64::from(g.1) ^ minute).is_multiple_of(2 * TICKS_PER_MINUTE),
+            _ => spread(u64::from(g.1) ^ first) == minute % SPREAD_MINUTES * TICKS_PER_MINUTE,
+        };
+        if soonest > tick + PLAN_LEAD || !turn {
             continue;
         }
         plan_group(w, g, &members);
     }
 }
 
-/// Plans the runs to work for `members` of group `g` (each with when their work starts): in
-/// taxis of `taxi.seats` in a short order from the way in. Those no run fits (no way by the roads,
-/// or the taxi no sooner than the walk) are declined for that start.
+/// Plans a run to work for `members` of group `g` (each with when their work starts): a taxi of
+/// `taxi.seats` in a short order from the way in, the rest at the group's next turn (`plan`: each
+/// run's way is laid, and a big group's all at once was a tick's heaviest work). Those no run fits
+/// (no way by the roads, or the taxi no sooner than the walk) are declined for that start.
 fn plan_group(w: &mut World, g: (u32, u32), members: &[(usize, u64)]) {
     let Some(&exit) = w.exits.get(g.1 as usize) else {
         return;
@@ -481,7 +489,7 @@ fn plan_group(w: &mut World, g: (u32, u32), members: &[(usize, u64)]) {
     }
     let seats = w.content.taxi.seats;
     let pos = |w: &World, st: &Kerb| w.travel.graph.point(st.mouth);
-    while !left.is_empty() {
+    if !left.is_empty() {
         // (A short order: nearest the way in first, then on nearest to the last.)
         let mut chunk: Vec<(usize, u64, Kerb)> = Vec::new();
         let mut at = exit;
