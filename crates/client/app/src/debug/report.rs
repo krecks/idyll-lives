@@ -1,8 +1,8 @@
 //! Debug reports: F8 (or the crash screen) keeps a picture of
 //! the view, the whole game state (a regular save) and what is needed to reproduce a problem, in a new
 //! `debug-reports/<time>-<note>/` of the checkout (the dev server's POST `/__debug/report`: `report.json`, `save.txt`,
-//! `screenshot.jpg`). Without a dev server the report fails and says so: a download needs the page (an
-//! `<a download>`), which the client in its worker does not have.
+//! `screenshot.jpg`). Without a dev server (the published site) the shell downloads it as one file for the player to
+//! attach to an issue (`ISSUES`); pasted into Settings' Game state, it opens that game.
 //!
 //! Off the game (the main menu, New game's steps) the report has no save; on a New game step it
 //! carries the steps' state as `newGame` (`client_logic::new_game_report`), which the dev server writes as
@@ -68,9 +68,11 @@ fn sleep(ms: f64) -> JsFuture {
     }))
 }
 
-/// Builds the report and has the dev server keep it: `save` the simulation's state (None: the game stopped),
-/// `picture` a promise of the view's JPEG data URL (or of null). Where it went (`debug-reports/<name>`), or why not.
+/// Builds the report and has the dev server keep it, else downloads it through the shell (`link`): `save` the
+/// simulation's state (None: the game stopped), `picture` a promise of the view's JPEG data URL (or of null). Where it
+/// went (`debug-reports/<name>`, or the file), or why not.
 pub async fn deliver(
+    link: client_web::worker::Link,
     parts: Parts,
     save: Option<impl Future<Output = Result<String, String>>>,
     picture: Option<Promise>,
@@ -94,11 +96,28 @@ pub async fn deliver(
         body["newGame"] = n.into();
     }
     let body = body.to_string();
-    let sent = super::post("/__debug/report", &body, false).ok_or("no fetch here")?;
-    let response: web_sys::Response = JsFuture::from(sent)
-        .await
-        .map_err(|e| format!("the dev server did not answer ({e:?})"))?
-        .unchecked_into();
+    // Without the dev server (the published site answers the POST 404 or 405) the player keeps it: a download, the
+    // same body, which Settings' Game state opens again, to attach to an issue.
+    let kept = match super::post("/__debug/report", &body, false) {
+        Some(sent) => JsFuture::from(sent)
+            .await
+            .ok()
+            .map(|r| r.unchecked_into::<web_sys::Response>()),
+        None => None,
+    };
+    let response = match kept {
+        Some(r) if !matches!(r.status(), 404 | 405 | 501) => r,
+        _ => {
+            let name = format!("idyll-lives-report-{}.json", file_time(&created));
+            link.to_shell(&client_web::worker::ToShell::Download {
+                name: name.clone(),
+                text: body,
+            });
+            return Ok(format!(
+                "{name} in your downloads; attach it to an issue at {ISSUES}"
+            ));
+        }
+    };
     if !response.ok() {
         return Err(format!("dev server answered {}", response.status()));
     }
@@ -108,6 +127,14 @@ pub async fn deliver(
     client_web::worker::get(&answer, "path")
         .as_string()
         .ok_or_else(|| "the dev server said no path".into())
+}
+
+/// Where players report problems.
+pub const ISSUES: &str = "github.com/krecks/idyll-lives/issues";
+
+/// An ISO time (`2026-12-11T10:04:05.123Z`) as a file name's part: `2026-12-11-10-04-05`.
+fn file_time(iso: &str) -> String {
+    iso.get(..19).unwrap_or(iso).replace(['T', ':'], "-")
 }
 
 /// The adapter (`gpu`) and the renderer's numbers (`renderer`) as a report has them.
@@ -124,7 +151,9 @@ pub fn renderer_json(renderer: &client_render::frame::Renderer) -> (Value, Value
 
 /// The report off the game (the main menu, New game's steps, the loading screen): the log, the
 /// settings, the screens' state, a picture when one is drawn (`picture`), New game's part on its steps; no save.
+#[allow(clippy::too_many_arguments)]
 pub async fn basic(
+    link: client_web::worker::Link,
     url: String,
     screen: (f64, f64, f64),
     renderer: (Value, Value),
@@ -146,6 +175,7 @@ pub async fn basic(
         save_meta: basic_meta(),
     };
     deliver(
+        link,
         parts,
         None::<std::future::Ready<Result<String, String>>>,
         picture,

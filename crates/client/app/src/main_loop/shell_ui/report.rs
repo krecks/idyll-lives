@@ -45,6 +45,7 @@ impl ShellUi {
         let ui = serde_json::json!({ "screen": step.unwrap_or_else(|| format!("{:?}", self.shell.screen).to_lowercase()),
             "overlay": self.shell.overlay.map(|o| format!("{o:?}")), "crash": null, "fatal": null });
         let report = crate::debug::report::basic(
+            self.link.clone(),
             self.url.clone(),
             (size.width, size.height, size.pixel_ratio),
             crate::debug::report::renderer_json(renderer),

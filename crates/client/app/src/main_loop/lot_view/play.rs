@@ -1919,9 +1919,9 @@ impl Report<'_> {
         };
         // (A game that stopped has no state to save: the report still has the log and the picture.)
         let save = bridge.alive().then(|| bridge.request_save());
-        let (inbox, wake) = (g.inbox.clone(), g.wake.clone());
+        let (inbox, wake, link) = (g.inbox.clone(), g.wake.clone(), g.link.clone());
         wasm_bindgen_futures::spawn_local(async move {
-            let done = crate::debug::report::deliver(parts, save, picture, None).await;
+            let done = crate::debug::report::deliver(link, parts, save, picture, None).await;
             inbox.borrow_mut().push(Done::Report(done));
             wake();
         });

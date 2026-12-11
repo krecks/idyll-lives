@@ -257,8 +257,13 @@ fn hear(
     }
 }
 
-/// `text` as a JSON file the browser saves as `name` (an exported save).
-fn download(window: &Window, document: &Document, name: &str, text: &str) -> Result<(), JsValue> {
+/// `text` as a JSON file the browser saves as `name` (an exported save, a debug report).
+pub(crate) fn download(
+    window: &Window,
+    document: &Document,
+    name: &str,
+    text: &str,
+) -> Result<(), JsValue> {
     let options = web_sys::BlobPropertyBag::new();
     options.set_type("application/json");
     let blob = web_sys::Blob::new_with_str_sequence_and_options(
