@@ -20,16 +20,16 @@ serde_json.workspace = true
 # WebGPU only on the web (no WebGL, GLSL or SPIR-V; WGSL goes straight to the browser: no naga, no wgpu-core);
 # natively the Metal, Vulkan and DX12 backends for tests and offline bakes.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-wgpu = { version = "30.0.1", default-features = false, features = ["std", "webgpu", "wgsl"] }
+wgpu = { version = "31", default-features = false, features = ["std", "webgpu", "wgsl"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "wgsl"] }
+wgpu = { version = "31", default-features = false, features = ["std", "wgsl"] }
 pollster = "1"
 [target.'cfg(target_os = "macos")'.dependencies]
-wgpu = { version = "30.0.1", default-features = false, features = ["metal"] }
+wgpu = { version = "31", default-features = false, features = ["metal"] }
 [target.'cfg(target_os = "linux")'.dependencies]
-wgpu = { version = "30.0.1", default-features = false, features = ["vulkan"] }
+wgpu = { version = "31", default-features = false, features = ["vulkan"] }
 [target.'cfg(target_os = "windows")'.dependencies]
-wgpu = { version = "30.0.1", default-features = false, features = ["dx12", "vulkan"] }
+wgpu = { version = "31", default-features = false, features = ["dx12", "vulkan"] }
 
 [features]
 # The line-list debug pipelines and the dev pages' needs.
@@ -40,7 +40,7 @@ client-base = { path = "../base", features = ["test-support"] }
 # `rightHand`'s counterpart: the simulation's one right (`cars::right_of`).
 sim-core = { path = "../../sim-core" }
 # The WGSL is validated by naga in `cargo test`; in the browser it goes straight to Tint.
-naga = { version = "30", features = ["wgsl-in"] }
+naga = { version = "31", features = ["wgsl-in"] }
 # The lit check's pictures (tests/lit.rs).
 png = "0.18"
 

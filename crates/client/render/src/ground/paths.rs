@@ -920,6 +920,7 @@ impl Painter {
         });
         let make = |label, format, samples| {
             device.create_texture(&wgpu::TextureDescriptor {
+                texture_binding_view_dimension: None,
                 label: Some(label),
                 size: wgpu::Extent3d {
                     width: side,
@@ -1080,6 +1081,7 @@ pub fn texture(
     levels: u32,
 ) -> wgpu::Texture {
     gpu.device.create_texture(&wgpu::TextureDescriptor {
+        texture_binding_view_dimension: None,
         label: Some(label),
         size: wgpu::Extent3d {
             width: w.max(1),

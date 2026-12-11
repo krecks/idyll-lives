@@ -66,6 +66,7 @@ fn texture(gpu: &Gpu, width: u32, height: u32, texels: &[u8], mips: bool) -> wgp
         1
     };
     let t = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        texture_binding_view_dimension: None,
         label: None,
         size: wgpu::Extent3d {
             width,
@@ -122,6 +123,7 @@ fn texture(gpu: &Gpu, width: u32, height: u32, texels: &[u8], mips: bool) -> wgp
 /// One texel of `format` (a depth one is zeroed: depth takes no written data).
 fn one(gpu: &Gpu, format: wgpu::TextureFormat, array: bool, texel: &[u8]) -> wgpu::TextureView {
     let desc = wgpu::TextureDescriptor {
+        texture_binding_view_dimension: None,
         label: None,
         size: wgpu::Extent3d {
             width: 1,
@@ -366,6 +368,7 @@ fn the_sky_and_the_water_are_drawn() {
     );
 
     let colour = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        texture_binding_view_dimension: None,
         label: None,
         size: wgpu::Extent3d {
             width: W,
@@ -383,6 +386,7 @@ fn the_sky_and_the_water_are_drawn() {
     let depth = gpu
         .device
         .create_texture(&wgpu::TextureDescriptor {
+            texture_binding_view_dimension: None,
             label: None,
             size: wgpu::Extent3d {
                 width: W,
