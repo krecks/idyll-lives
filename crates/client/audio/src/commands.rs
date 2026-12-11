@@ -38,8 +38,8 @@ pub const BIRDS: Pool = Pool(58..70);
 pub const ONCE: Pool = Pool(70..86);
 pub const STEPS: Pool = Pool(86..94);
 pub const BLIPS: Pool = Pool(94..110);
-pub const SPEECH: Pool = Pool(110..126);
-pub const SOUNDTRACK: Pool = Pool(126..128);
+pub const SPEECH: Pool = Pool(110..124);
+pub const SOUNDTRACK: Pool = Pool(124..128);
 
 #[derive(Clone, Debug)]
 pub struct Pool(pub Range<u16>);

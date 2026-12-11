@@ -69,6 +69,8 @@ pub struct Look {
     pub still: bool,
     pub fast: bool,
     pub day: f64,
+    /// The share the town and the leaves keep (`AMBIENCE.under_music`, or 1).
+    pub under: f64,
 }
 
 #[derive(Default)]
@@ -145,7 +147,7 @@ impl Outside {
         let (target, _) = view.camera();
 
         // The town, from above.
-        let town = town_level(radius, o.day);
+        let town = town_level(radius, o.day) * o.under;
         if (town > 0.0 || self.town.is_some()) && self.town.is_none() {
             self.town = Self::bed(mixer, rand, "town");
         }
@@ -155,7 +157,7 @@ impl Outside {
 
         // The wind, by the gust over what the camera looks at.
         let gust = view.gust(target[0], target[2]);
-        let leaves = leaves_level(gust, radius, acoustics.inside());
+        let leaves = leaves_level(gust, radius, acoustics.inside()) * o.under;
         if self.leaves.is_none() {
             self.leaves = Self::bed(mixer, rand, "leaves");
         }

@@ -207,6 +207,12 @@ impl Hub {
         self.life.drain();
         client_audio::lifecycle::apply(&mut self.life, &mut self.mixer, settings);
         let diegetic = self.world.as_ref().is_some_and(WorldSound::music_playing);
+        // The soundtrack heard (as `Soundtrack::update` decides: Build mode's, the menus'): the rain and the wind kept
+        // down under it.
+        let scored = mood != Mood::Silent && !diegetic && Soundtrack::audible(settings);
+        if let Some(w) = self.world.as_mut() {
+            w.under_music(scored);
+        }
         self.soundtrack.update(
             &mut self.mixer,
             self.life.running(),

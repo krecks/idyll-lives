@@ -135,12 +135,22 @@ pub fn made() -> Vec<&'static str> {
 pub const OUTDOORS: [&str; 5] = ["carEngine", "carTyres", "town", "leaves", "rain"];
 
 /// The pieces of music the game plays (`music.rs`).
-pub const MUSIC: [&str; 5] = [
+pub const MUSIC: [&str; 15] = [
     "musicFolk",
     "musicDance",
     "musicSlow",
-    "musicBuild",
-    "musicMenu",
+    "musicMenu1",
+    "musicMenu2",
+    "musicMenu3",
+    "musicNeighbourhood1",
+    "musicNeighbourhood2",
+    "musicNeighbourhood3",
+    "musicBuy1",
+    "musicBuy2",
+    "musicBuy3",
+    "musicBuild1",
+    "musicBuild2",
+    "musicBuild3",
 ];
 
 /// The sounds of one channel (`mono.rs`), and those played once (the rest loop).

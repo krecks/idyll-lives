@@ -302,6 +302,10 @@ pub struct ShellUi {
     planner: Planner,
     planner_seen: (bool, Option<f64>),
     build_seen: (bool, bool, u64),
+    /// Active soundtrack mood while in Build mode (`Home` keeps whichever tab mood was playing).
+    build_mood: client_audio::soundtrack::Mood,
+    /// Last menu-side soundtrack mood (`Menu` or `Neighbourhood`), carried seamlessly through Loading.
+    menu_mood: client_audio::soundtrack::Mood,
     build_icons: bool,
     build_images: (bool, u32),
     /// The portraits' atlas given to the painter, and the faces answered when the screens were last built.
@@ -444,6 +448,8 @@ impl ShellUi {
             planner: Planner::default(),
             planner_seen: (false, None),
             build_seen: (false, false, 0),
+            build_mood: client_audio::soundtrack::Mood::Buy,
+            menu_mood: client_audio::soundtrack::Mood::Menu,
             build_icons: false,
             build_images: (false, 0),
             faces_seen: (false, 0),

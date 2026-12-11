@@ -375,6 +375,12 @@ impl LotView {
         ))
     }
 
+    /// The active tab in Build mode, or `None` when not in Build mode.
+    pub fn build_tab(&self) -> Option<client_logic::game_state::BuildTab> {
+        let g = &self.game.as_ref()?.session.game;
+        (g.live.mode == client_logic::game_state::GameMode::Build).then_some(g.build.build_tab)
+    }
+
     /// Build mode's pictures as the bench reads them (`__shell.build`).
     #[cfg(feature = "bench")]
     pub fn build_report(&self) -> serde_json::Value {

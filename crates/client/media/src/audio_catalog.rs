@@ -26,13 +26,15 @@ pub struct LoopDef {
     pub drift: Option<f64>,
 }
 
-/// The music's level, whichever piece it is.
+/// The diegetic music's level, whichever piece it is.
 const MUSIC_LEVEL: f64 = 0.235;
+/// The non-diegetic soundtrack's level (menu, neighbourhood, Build mode), shared by the catalog and `Soundtrack`.
+pub const SOUNDTRACK_LEVEL: f64 = 0.19;
 
 /// The loops of things in use, by the key the content names them with (`sound`, `sounds`, `ambient`). `music` is
 /// whichever piece suits the hour and the dancing (`pieceAt`); a thing can name a piece of its own (`musicSlow`
 /// for a gramophone's waltz).
-pub const LOOPS: [(&str, LoopDef); 59] = [
+pub const LOOPS: [(&str, LoopDef); 69] = [
     (
         "sizzle",
         LoopDef {
@@ -153,16 +155,86 @@ pub const LOOPS: [(&str, LoopDef); 59] = [
         },
     ),
     (
-        "musicBuild",
+        "musicMenu1",
         LoopDef {
-            level: 0.19,
+            level: SOUNDTRACK_LEVEL,
             drift: None,
         },
     ),
     (
-        "musicMenu",
+        "musicMenu2",
         LoopDef {
-            level: 0.19,
+            level: SOUNDTRACK_LEVEL,
+            drift: None,
+        },
+    ),
+    (
+        "musicMenu3",
+        LoopDef {
+            level: SOUNDTRACK_LEVEL,
+            drift: None,
+        },
+    ),
+    (
+        "musicNeighbourhood1",
+        LoopDef {
+            level: SOUNDTRACK_LEVEL,
+            drift: None,
+        },
+    ),
+    (
+        "musicNeighbourhood2",
+        LoopDef {
+            level: SOUNDTRACK_LEVEL,
+            drift: None,
+        },
+    ),
+    (
+        "musicNeighbourhood3",
+        LoopDef {
+            level: SOUNDTRACK_LEVEL,
+            drift: None,
+        },
+    ),
+    (
+        "musicBuy1",
+        LoopDef {
+            level: SOUNDTRACK_LEVEL,
+            drift: None,
+        },
+    ),
+    (
+        "musicBuy2",
+        LoopDef {
+            level: SOUNDTRACK_LEVEL,
+            drift: None,
+        },
+    ),
+    (
+        "musicBuy3",
+        LoopDef {
+            level: SOUNDTRACK_LEVEL,
+            drift: None,
+        },
+    ),
+    (
+        "musicBuild1",
+        LoopDef {
+            level: SOUNDTRACK_LEVEL,
+            drift: None,
+        },
+    ),
+    (
+        "musicBuild2",
+        LoopDef {
+            level: SOUNDTRACK_LEVEL,
+            drift: None,
+        },
+    ),
+    (
+        "musicBuild3",
+        LoopDef {
+            level: SOUNDTRACK_LEVEL,
             drift: None,
         },
     ),
@@ -518,7 +590,8 @@ pub struct Bed {
 
 /// The outdoors and indoor ambience: the bed of wind (its level at night, and how much the day adds), the crickets
 /// at night, the indoor room tone, the birds (times each species' own level and how near the bird is; `far`: the unseen
-/// birds' share while birds in view sing) and a visitor's knock at the door.
+/// birds' share while birds in view sing), a visitor's knock at the door, and the share the outdoor beds (the wind,
+/// the crickets, the rain, the leaves, the town) keep under Build mode's music (`under_music`), so the rain doesn't drown it.
 pub struct Ambience {
     pub bed: Bed,
     pub crickets: f64,
@@ -527,6 +600,7 @@ pub struct Ambience {
     pub birds: f64,
     pub far: f64,
     pub knock: f64,
+    pub under_music: f64,
 }
 
 pub const AMBIENCE: Ambience = Ambience {
@@ -540,6 +614,7 @@ pub const AMBIENCE: Ambience = Ambience {
     birds: 0.05,
     far: 0.55,
     knock: 1.0,
+    under_music: 0.35,
 };
 
 /// Footsteps: the level of a step by what is walked on and in what (shoes on tiles the
@@ -857,8 +932,14 @@ pub fn every_sound() -> Vec<Listed> {
             let when = match name {
                 "musicFolk" => "by day".to_string(),
                 "musicDance" => "while someone dances".to_string(),
-                "musicBuild" => "in Build and Buy mode".to_string(),
-                "musicMenu" => "on the main menu".to_string(),
+                "musicMenu1" | "musicMenu2" | "musicMenu3" => "on the main menu".to_string(),
+                "musicNeighbourhood1" | "musicNeighbourhood2" | "musicNeighbourhood3" => {
+                    "in neighbourhood and town setup".to_string()
+                }
+                "musicBuy1" | "musicBuy2" | "musicBuy3" => "in Build › Furnish mode".to_string(),
+                "musicBuild1" | "musicBuild2" | "musicBuild3" => {
+                    "in Build › Construct and Land mode".to_string()
+                }
                 _ => format!(
                     "from {} to {} o'clock",
                     client_base::js::number_to_string(PLAYLIST.evening),

@@ -69,6 +69,12 @@ impl ShellUi {
         // New game's steps: what they asked done (Move in starts the game), the town worker's answers taken in.
         if self.shell.screen != Screen::Menu {
             self.setup = None;
+        } else {
+            self.menu_mood = if self.setup.is_some() {
+                client_audio::soundtrack::Mood::Neighbourhood
+            } else {
+                client_audio::soundtrack::Mood::Menu
+            };
         }
         let mut setup_icons = Vec::new();
         if let Some(ng) = &mut self.setup {
@@ -443,6 +449,18 @@ impl ShellUi {
             {
                 self.build_seen = seen;
                 self.ui.invalidate();
+            }
+            match l.build_tab() {
+                Some(client_logic::game_state::BuildTab::Furnish) => {
+                    self.build_mood = client_audio::soundtrack::Mood::Buy;
+                }
+                Some(
+                    client_logic::game_state::BuildTab::Build
+                    | client_logic::game_state::BuildTab::Land,
+                ) => {
+                    self.build_mood = client_audio::soundtrack::Mood::Build;
+                }
+                Some(client_logic::game_state::BuildTab::Home) | None => {}
             }
             if self.build.pending(now) {
                 self.ui.invalidate();

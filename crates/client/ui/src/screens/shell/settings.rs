@@ -749,12 +749,12 @@ fn audio(b: &mut Build, s: &mut Shell) {
         row(
             b,
             "Music volume",
-            "The stereo, the radio, dancing and instruments playing a tune. At 0 no music plays.",
+            "Menu, neighbourhood, Build mode, and the stereo, radio and dancing. At 0 no music plays.",
             "",
             &[],
-            off,
+            false,
             |b| {
-                volume(b, "Music volume", &mut st.music_volume, off);
+                volume(b, "Music volume", &mut st.music_volume, false);
             },
         );
         row(
@@ -1247,12 +1247,7 @@ pub(super) fn shortcuts(b: &mut Build) {
                                         if *cap == "–" {
                                             b.add(El::text("–", SMALL, TEXT_MUTED));
                                         } else {
-                                            b.add(
-                                                El::text(cap, Style::new(11.0, 650), TEXT)
-                                                    .pad_xy(6.0, 2.0)
-                                                    .bg(SURFACE_MUTED, 6.0)
-                                                    .border(1.0, HAIRLINE),
-                                            );
+                                            b.keycap(cap);
                                         }
                                     }
                                 });
