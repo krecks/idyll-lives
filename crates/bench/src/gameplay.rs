@@ -613,7 +613,8 @@ async fn run_once(
             "fps": stats(per_second_fps(&times.iter().map(|f| f.0).collect::<Vec<_>>()).into_iter().map(Some)),
         });
         for (key, _) in &METRICS[2..] {
-            st[*key] = match key.strip_suffix("Fps") {
+            // (`rendererFps` is sampled as a rate already: no `rendererMs` to turn into one.)
+            st[*key] = match key.strip_suffix("Fps").filter(|_| *key != "rendererFps") {
                 // (Sampled as a time in ms, reported as the rate it allows.)
                 Some(t) => rate_stats(stats(
                     own.iter().map(|x| x["metrics"][format!("{t}Ms")].as_f64()),

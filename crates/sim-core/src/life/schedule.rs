@@ -305,9 +305,12 @@ fn schedule_work(w: &mut World, i: usize, day: u32, fresh: Option<u64>) {
     // once when their shift leaves no time for it, and on the first day (begun after midnight).
     let slot = clock::tick_at(day, 0.0)
         .map(|midnight| midnight + clock::spread((i as u64) << 32 | u64::from(day), ticks(60.0)));
-    if slot.is_some_and(|slot| {
-        tick < slot && leave.saturating_sub(early + ticks(FIRM_UP_MINUTES)) > slot
-    }) {
+    // (By their way's own time when it's worked out: a long walk sets off well before the shift's
+    // `leave`.)
+    let due = leave
+        .min(leave_for(sim, leave, start))
+        .saturating_sub(early);
+    if slot.is_some_and(|slot| tick < slot && due.saturating_sub(ticks(FIRM_UP_MINUTES)) > slot) {
         return;
     }
     let leave = firm_leave(

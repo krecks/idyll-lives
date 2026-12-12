@@ -82,6 +82,10 @@ pub(crate) fn update(w: &mut World) {
     let minute = clock::minute_of_day(tick);
     // (None on a first day begun after the review hour: no review that day.)
     let review_from = clock::tick_at(day, w.content.planner.review_hour * 60.0);
+    // (Within the day: a slot past midnight falls on the next day's `day`, and is never reached.)
+    let review_ticks = review_from.map_or(REVIEW_TICKS, |from| {
+        REVIEW_TICKS.min(clock::tick_at(day + 1, 0.0).map_or(REVIEW_TICKS, |m| m - from))
+    });
     for i in 0..w.sims.len() {
         if !w.sims[i].here() {
             continue;
@@ -125,7 +129,7 @@ pub(crate) fn update(w: &mut World) {
         // out.
         if w.sims[i].planner.reviewed != day
             && review_from.is_some_and(|from| {
-                tick == from + clock::spread((i as u64) << 32 | u64::from(day), REVIEW_TICKS)
+                tick == from + clock::spread((i as u64) << 32 | u64::from(day), review_ticks)
             })
         {
             w.sims[i].planner.reviewed = day;
