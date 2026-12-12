@@ -50,7 +50,10 @@
 //! (at work, out of town) or hasn't come in `TRIP_WAIT_TICKS`.
 //!
 //! A parked car takes up the tiles under it, at home or out on a trip in its bay: nobody walks
-//! through it and nothing can be put there (`World::blocked`, `reblock`). A car whose parking
+//! through it and nothing can be put there (`World::blocked`, `reblock`). Those its body reaches a
+//! quarter of a metre into (`parts::body_tiles`), all but the spots its riders stand on at its
+//! doors; beside another parked car, only those it covers half of, a way left between them
+//! (`standing_tiles`). A car whose parking
 //! spot has been built over (a wall, a fence, a thing put there while it was out) stays where it
 //! is, unused (`Car::blocked`), and the renderer leaves it out.
 //!

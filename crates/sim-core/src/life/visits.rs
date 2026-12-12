@@ -259,6 +259,7 @@ pub(crate) fn start_shift(w: &mut World, i: usize, rest: u64) {
     // Early arrivals still work until the shift's end; late ones lose that time. Before
     // it starts they're on their way (`at_work`).
     sim.shift_from = start;
+    let end = end + super::commute::late(sim.household);
     sim.away_until = Some(end.max(start).max(tick + 1));
     sim.queue.clear();
 }

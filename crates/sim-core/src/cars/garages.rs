@@ -336,14 +336,13 @@ pub(crate) fn drive_tiles(d: &Drive) -> Vec<(i32, i32)> {
             d.z + WID / 2.0,
         );
     };
-    let [x, z] = d.spot(LEN);
     // (Along x or along z: a town's driveways run square to its plots.)
-    let (hx, hz) = if ax.abs() > 0.5 {
-        (LEN / 2.0, WID / 2.0)
+    let yaw = if ax.abs() > 0.5 {
+        std::f32::consts::FRAC_PI_2
     } else {
-        (WID / 2.0, LEN / 2.0)
+        0.0
     };
-    covered_tiles(x - hx, z - hz, x + hx, z + hz)
+    super::parts::body_tiles(d.spot(LEN), yaw, LEN, WID, super::parts::BODY_DEEP)
 }
 
 /// Car `c` parks in front of a garage the player built at the end of its driveway
@@ -419,21 +418,49 @@ pub(crate) fn standing_tiles(w: &World, parked: &[u64]) -> Vec<usize> {
         }
     }
     let out = w.cars.len().div_ceil(64);
+    let (mut stands, mut cars, mut near) = (Vec::new(), Vec::new(), Vec::new());
     for (c, car) in w.cars.iter().enumerate() {
         let home = parked[c / 64] & 1 << (c % 64) != 0;
         // (Out on a trip, it stands in its bay as at home.)
         let away = parked[out + c / 64] & 1 << (c % 64) != 0;
-        let at = match car.out_at() {
-            Some((at, yaw)) if away => car.tiles_at(at, yaw),
-            _ if home => car.tiles(),
+        let (at, yaw) = match car.out_at() {
+            Some(pose) if away => pose,
+            _ if home => (car.spot, car.yaw),
             _ => continue,
         };
-        for (x, z) in at {
-            if w.lot.in_bounds(x, z) {
-                tiles.push(w.lot.tile_index(x, z));
-            }
-        }
+        stands.extend(car.stand_tiles(at, yaw));
+        let half = car.body_tiles(at, yaw, super::parts::HALF_DEEP);
+        cars.extend(
+            car.tiles_at(at, yaw)
+                .into_iter()
+                .map(|t| (t, c, half.contains(&t))),
+        );
+        near.extend(
+            car.body_tiles(at, yaw, -super::parts::NEAR)
+                .into_iter()
+                .map(|t| (t, c)),
+        );
     }
+    stands.sort_unstable();
+    near.sort_unstable();
+    // A tile a car covers less than half of is left to walk where another car stands near it.
+    let crowded = |t: (i32, i32), c: usize| {
+        let from = near.partition_point(|&(n, _)| n < t);
+        near[from..]
+            .iter()
+            .take_while(|&&(n, _)| n == t)
+            .any(|&(_, o)| o != c)
+    };
+    // Nor does the car in the next bay take up where riders stand at a car's doors.
+    tiles.extend(
+        cars.into_iter()
+            .filter(|&((x, z), c, half)| {
+                w.lot.in_bounds(x, z)
+                    && stands.binary_search(&(x, z)).is_err()
+                    && (half || !crowded((x, z), c))
+            })
+            .map(|((x, z), _, _)| w.lot.tile_index(x, z)),
+    );
     tiles.sort_unstable();
     tiles.dedup();
     tiles

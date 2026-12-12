@@ -99,6 +99,46 @@ pub(super) fn covered_tiles(x0: f32, z0: f32, x1: f32, z1: f32) -> Vec<(i32, i32
     out
 }
 
+/// How deep a parked car's body must reach into a tile for it to block the tile (m): as far as
+/// someone's own reach (`BODY`), so one walking a free tile's middle keeps clear of the car. (At
+/// half a tile each way, a car under 2 m wide often took up one column, and those passing it
+/// walked into its sides; a bay's slanted car stuck its corners out over free tiles.)
+pub(super) const BODY_DEEP: f32 = super::BODY;
+/// Where another parked car stands this close (m), a car takes up only the tiles it covers half of
+/// (`HALF_DEEP`): two cars in bays side by side leave a walkway between them, not a wall. As far
+/// as a door swings wide (`SWING`) and a little: the next car's tiles a door sweeps are as they
+/// were, wide open as the client draws it (with 1.5 m of room).
+pub(super) const NEAR: f32 = super::SWING + 0.05;
+pub(super) const HALF_DEEP: f32 = 0.5;
+
+/// The tiles a car `len` × `wid` standing at `at` facing `yaw` reaches `deep` into: those its body
+/// shrunk by that much on every side overlaps (grown, for `deep` below 0).
+pub(super) fn body_tiles(at: [f32; 2], yaw: f32, len: f32, wid: f32, deep: f32) -> Vec<(i32, i32)> {
+    let (hl, hw) = (len / 2.0 - deep, wid / 2.0 - deep);
+    let (s, c) = yaw.sin_cos();
+    // Its axes: forward (s, c) and across (c, -s); a box's half extent along x and z.
+    let (ex, ez) = (s.abs() * hl + c.abs() * hw, c.abs() * hl + s.abs() * hw);
+    let mut out = Vec::new();
+    for z in (at[1] - ez).floor() as i32..=(at[1] + ez).floor() as i32 {
+        for x in (at[0] - ex).floor() as i32..=(at[0] + ex).floor() as i32 {
+            // Separating axes: the tile's own two (the car's box against the tile's), then the
+            // car's two (the tile's half square's reach along each against the car's).
+            let (dx, dz) = (x as f32 + 0.5 - at[0], z as f32 + 0.5 - at[1]);
+            let apart = |d: f32, reach: f32| d.abs() >= reach - 1e-4;
+            let tile = 0.5 * (s.abs() + c.abs());
+            if apart(dx, ex + 0.5)
+                || apart(dz, ez + 0.5)
+                || apart(dx * s + dz * c, hl + tile)
+                || apart(dx * c - dz * s, hw + tile)
+            {
+                continue;
+            }
+            out.push((x, z));
+        }
+    }
+    out
+}
+
 /// Of `sorted` (by `x_of`), those whose x is within `reach` of `x`: all that may be within
 /// `reach` of a point there (`Near`, `hidden`), without looking at the rest.
 pub(crate) fn along_x<T>(sorted: &[T], x_of: impl Fn(&T) -> f32, x: f32, reach: f32) -> &[T] {

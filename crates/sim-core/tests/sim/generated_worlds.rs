@@ -178,6 +178,36 @@ fn livable_at_start(
             w.sims.len()
         ));
     }
+    // Driveways opening onto a junction: their mouth (where their line meets the street) in a
+    // junction's box or on its crosswalk, a car's width on (`JUNCTION_MOUTH`). Counted, printed.
+    let onto: Vec<String> = w
+        .drives
+        .iter()
+        .filter_map(|d| {
+            let road = d.road?;
+            let mouth = if d.front_x != 0.0 {
+                [d.street, d.z]
+            } else {
+                [d.x, d.street]
+            };
+            w.travel.signals.iter().find_map(|g| {
+                g.arms.iter().filter(|a| a.road == road).find_map(|a| {
+                    let (dx, dz) = (mouth[0] - g.at[0], mouth[1] - g.at[1]);
+                    let along = dx * a.way[0] + dz * a.way[1];
+                    let across = (dx * a.way[1] - dz * a.way[0]).abs();
+                    (along > 0.0 && along < a.walk_to + JUNCTION_MOUTH && across < a.kerb + 6.0)
+                        .then(|| format!("plot {} at {:.0},{:.0}", d.plot, mouth[0], mouth[1]))
+                })
+            })
+        })
+        .collect();
+    if !onto.is_empty() {
+        eprintln!(
+            "  {label}: {} driveways open onto a junction: {}",
+            onto.len(),
+            onto.iter().take(4).cloned().collect::<Vec<_>>().join("; ")
+        );
+    }
     if w.exits.is_empty() {
         failures.push(format!("{label}: no way out of town"));
     }
@@ -1038,9 +1068,11 @@ fn check_stuck(
         let (since, going) = (entry.1, entry.2.max(entry.1));
         if w.tick - going > CAR_STUCK_TICKS || w.tick - since > CAR_WAIT_TICKS {
             let f = format!(
-                "car {c} ({:?}) stood still at {:?} for {} minutes{}",
+                "car {c} ({:?}) stood still at {:?} from day {} {:05.2}h for {} minutes{}",
                 car.state,
                 car.shown.map(|s| s.0),
+                sim_core::clock::day(since),
+                sim_core::clock::hour(since),
                 (w.tick - since) / sim_core::TICKS_PER_MINUTE,
                 if w.tick - going > CAR_STUCK_TICKS {
                     ", held up for good"
@@ -1086,6 +1118,51 @@ fn print_in_view(label: &str, in_view: &std::collections::BTreeSet<String>) {
     }
 }
 
+/// How far past a junction's crosswalk (m, `SignalArm::walk_to`) a driveway's mouth still opens
+/// onto it (`livable_at_start`): half a driveway and a car's length to turn in by.
+const JUNCTION_MOUTH: f32 = 1.5 + 4.6;
+
+/// The car-ticks cars stood still on their way (`Leaving`, `Arriving`) in a world's run, by the
+/// time of day: the morning's rush (06:00 to 10:00), the evening's (15:00 to 20:00) and the rest;
+/// in the seen area or waiting at its edge to come in (`Sight::Seen`, `Wait`), and in all. Printed,
+/// never failing: how much each rush hour holds up traffic, to judge a change to when people leave
+/// for work or home by (`life::commute`).
+#[derive(Default)]
+struct Rush {
+    in_view: [u64; 3],
+    all: [u64; 3],
+}
+
+impl Rush {
+    fn stood(&mut self, tick: u64, in_view: bool) {
+        let h = sim_core::clock::hour(tick);
+        let k = if (6.0..10.0).contains(&h) {
+            0
+        } else if (15.0..20.0).contains(&h) {
+            1
+        } else {
+            2
+        };
+        self.all[k] += 1;
+        if in_view {
+            self.in_view[k] += 1;
+        }
+    }
+
+    fn print(&self, label: &str) {
+        let m = |t: u64| t / sim_core::TICKS_PER_MINUTE;
+        eprintln!(
+            "  {label}: rush, car-minutes stood still on the way (in view / all): morning {} / {}, evening {} / {}, other {} / {}",
+            m(self.in_view[0]),
+            m(self.all[0]),
+            m(self.in_view[1]),
+            m(self.all[1]),
+            m(self.in_view[2]),
+            m(self.all[2]),
+        );
+    }
+}
+
 /// Where a car was shown on its way a tick, its yaw, and its slip (degrees: `Slips`).
 type SlipAt = ([f32; 2], f32, f32);
 
@@ -1102,6 +1179,10 @@ struct Slips {
     worst: (f32, String, Vec<SlipAt>),
     /// Ticks more than 5, 10, 20 and 40 degrees off.
     over: [usize; 4],
+    /// Per car, its shift and its shown place the tick before; and the ticks a car pulling over (or
+    /// back in) slid sideways: standing, and on the move faster sideways than a tenth of its pace.
+    pull: Vec<(f32, [f32; 2])>,
+    slid: [usize; 2],
 }
 
 impl Slips {
@@ -1118,6 +1199,18 @@ impl Slips {
                 h.clear();
                 continue;
             };
+            self.pull.resize(w.cars.len(), (0.0, at));
+            let (shift_was, was_at) = std::mem::replace(&mut self.pull[c], (car.shift, at));
+            let sideways = (car.shift - shift_was).abs();
+            if sideways > 1e-4 {
+                let moved = (at[0] - was_at[0]).hypot(at[1] - was_at[1]);
+                let along = (moved * moved - sideways * sideways).max(0.0).sqrt();
+                if along < 1e-3 {
+                    self.slid[0] += 1;
+                } else if sideways > along * 0.1 {
+                    self.slid[1] += 1;
+                }
+            }
             // (Back by its shift: `cars::shifted`.)
             let at = [at[0] + yaw.cos() * car.shift, at[1] - yaw.sin() * car.shift];
             let mut slip = 0.0;
@@ -1160,8 +1253,8 @@ impl Slips {
 
     fn print(&self, label: &str, trace: bool) {
         eprintln!(
-            "  {label}: worst slip {:.1} deg, {}; ticks over 5/10/20/40 deg: {:?}",
-            self.worst.0, self.worst.1, self.over
+            "  {label}: worst slip {:.1} deg, {}; ticks over 5/10/20/40 deg: {:?}; pulling over, ticks slid sideways standing / on the move: {:?}",
+            self.worst.0, self.worst.1, self.over, self.slid
         );
         if trace {
             for &(p, yaw, slip) in &self.worst.2 {
@@ -1347,6 +1440,9 @@ fn generated_worlds_cars_keep_to_the_roads() {
         // `BIG_PREVIEW`. Stood, not how far behind its way's time it is: turned round, a car's on
         // a new way, its time along the old one no hold-up.)
         let mut held_in_view: Vec<(u64, u64, f32)> = Vec::new();
+        // (Rush hour: the car-ticks stood still on the way, in the seen area or waiting at its edge
+        // and in all, by the hour: `Rush`.)
+        let mut rush = Rush::default();
         let mut taxis: Taxis = Default::default();
         // (The world looked at as its game starts: `common::watch_home`.)
         let view = common::watch_home(&mut w);
@@ -1394,6 +1490,7 @@ fn generated_worlds_cars_keep_to_the_roads() {
                     if in_jam {
                         held.0 += 1;
                     }
+                    rush.stood(w.tick, in_jam);
                 }
                 held.2 = car.progress;
             }
@@ -1553,6 +1650,7 @@ fn generated_worlds_cars_keep_to_the_roads() {
             .filter(|f| seen_once.insert(f.split(" (").next().unwrap_or_default().to_string()))
             .collect();
         print_in_view(&label, &in_view);
+        rush.print(&label);
         // (The first time each car stood still too long: once a car, not once a tick.)
         let mut cars_stood = std::collections::BTreeSet::new();
         for f in stood {

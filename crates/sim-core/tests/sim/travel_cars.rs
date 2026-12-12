@@ -2658,6 +2658,53 @@ fn a_car_coming_into_sight_never_overlaps_one_there() {
 }
 
 #[test]
+fn a_car_waiting_to_come_into_sight_for_one_that_waits_for_it_drives_on_out_of_sight() {
+    // One waits outside the seen area for one in sight to clear its way in (as above)...
+    let mut w = street(7.0, &[(80.0, true), (90.0, true)]);
+    let watch = [90, 0, 200, 60];
+    w.set_watch(Some(watch));
+    come_home(&mut w, 0);
+    come_home(&mut w, 1);
+    let mut waiting = None;
+    for _ in 0..common::secs(200.0) {
+        w.tick_once();
+        waiting = w
+            .cars
+            .iter()
+            .enumerate()
+            .find_map(|(c, car)| match car.sight {
+                sim_core::cars::Sight::Wait(k) => Some((c, (k & !(1 << 63)) as usize)),
+                _ => None,
+            });
+        if waiting.is_some() {
+            break;
+        }
+    }
+    let (c, k) = waiting.expect("one waited outside the seen area");
+    // ...and that one waits for it in turn, nose to nose at the edge of the seen area: each
+    // waited for the other for good (Whin Edge). It drives on out of sight, as nobody sees it.
+    w.cars[k].waits_for = Some(sim_core::cars::car_key(c));
+    w.tick_once();
+    assert_eq!(w.cars[c].sight, sim_core::cars::Sight::Ghost);
+    for _ in 0..common::secs(200.0) {
+        w.tick_once();
+        let drawn = common::drawn(&w, Some(watch));
+        let (o, a, b) = overlap_where(&w, |c| drawn[c]);
+        assert!(
+            o <= 0.0,
+            "cars {a} and {b} overlap by {o:.2} m where they're drawn"
+        );
+        if w.cars.iter().all(|c| c.state == CarState::Parked) {
+            break;
+        }
+    }
+    assert!(
+        w.cars.iter().all(|c| c.state == CarState::Parked),
+        "both home"
+    );
+}
+
+#[test]
 fn the_camera_coming_to_two_cars_on_top_of_each_other_shows_them_apart() {
     // Two cars coming home by the same way at the same tick, out of sight: on top of each other.
     let mut w = street(7.0, &[(60.0, true), (70.0, true)]);
@@ -3009,6 +3056,12 @@ fn at_super_speed_the_snapshot_has_the_way_each_car_went_tick_by_tick() {
                 way.len() < 3 || way[1][0] > -(TRAIL_STEPS as f32) - 1.0,
                 "car {c}'s way is too old: {way:?}"
             );
+            // (Every car in sight that turned, by the sim's own yaw (the one drawn is turned a
+            // little more into a pull over, `Car::steer`), with more turns than its points draw or
+            // not: a pull over drawn turned keeps a few points more.)
+            if (ticks[0][c].unwrap()[2] - ticks[ticks.len() - 1][c].unwrap()[2]).abs() > 0.5 {
+                turning += 1;
+            }
             if len >= TRAIL_MOST {
                 continue;
             }
@@ -3041,9 +3094,6 @@ fn at_super_speed_the_snapshot_has_the_way_each_car_went_tick_by_tick() {
                 }
             }
             checked += 1;
-            if (ticks[0][c].unwrap()[2] - buf[o + car::YAW]).abs() > 0.5 {
-                turning += 1;
-            }
         }
     }
     eprintln!(

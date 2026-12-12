@@ -213,7 +213,9 @@ fn owners_drive_to_work_together_and_come_home_nose_in() {
     );
     assert_eq!(w.cars[0].aboard.len(), 2, "both went in it");
     assert!(w.sims.iter().all(|s| s.away_until.is_some()));
-    until(&mut w, 2, 13.0 + 1.0 / 60.0);
+    // (Done at the shift's end and the household's stay on after it, `life::commute::late`.)
+    let late = crate::life::late(w.sims[0].household) as f32 / crate::TICKS_PER_MINUTE as f32;
+    until(&mut w, 2, 13.0 + (late + 1.0) / 60.0);
     assert_eq!(
         w.households[0].funds,
         funds + 200,
@@ -2375,5 +2377,121 @@ fn cars_going_round_those_turning_left_never_jam() {
     assert!(
         seen.passed[ours[1]] || seen.passed[ours[2]],
         "someone went round"
+    );
+}
+
+/// How far the edge of `car`'s body is from `p` (m; below 0 inside it).
+fn off_body(car: &Car, p: [f32; 2]) -> f32 {
+    let (s, c) = car.yaw.sin_cos();
+    let (dx, dz) = (p[0] - car.spot[0], p[1] - car.spot[1]);
+    let (a, b) = (
+        (dx * s + dz * c).abs() - car.len / 2.0,
+        (dx * c - dz * s).abs() - car.wid / 2.0,
+    );
+    a.max(0.0).hypot(b.max(0.0)) + a.max(b).min(0.0)
+}
+
+#[test]
+fn someone_walking_round_a_parked_car_keeps_clear_of_its_body() {
+    // In the middle of a tile's column, 1.8 m wide: it covered only that column at half a tile
+    // each way, and those passing walked 0.4 m into its sides.
+    let town = TOWN.replace(r#""x":34.0,"z":3.0"#, r#""x":34.5,"z":3.0"#);
+    let mut w = World::from_json(CONTENT, &town, 1).unwrap();
+    w.autonomy = false;
+    for s in &mut w.sims {
+        s.job = None;
+    }
+    // Bo, along its side from its street end to beside its back.
+    w.sims[1].pos = [33.5, 7.5];
+    let to = [33.5, 0.5];
+    w.apply(crate::Command::MoveTo {
+        sim: 1,
+        x: to[0],
+        z: to[1],
+    })
+    .unwrap();
+    let mut closest = f32::INFINITY;
+    for _ in 0..secs(60.0) {
+        w.tick_once();
+        closest = closest.min(off_body(&w.cars[0], w.sims[1].pos));
+    }
+    assert!(
+        crate::travel::dist(w.sims[1].pos, to) < 0.5,
+        "never got round it"
+    );
+    assert!(closest >= BODY * 0.8, "came within {closest:.2} m of it");
+}
+
+#[test]
+fn a_slanted_car_takes_up_the_tiles_under_its_corners() {
+    // A bay on a bend, 40° off square: at half a tile each way of a box square to the grid, its
+    // corners stuck out up to 1.6 m over free tiles. Now only a corner's tip does, its shrunk
+    // corner's diagonal (a quarter metre each way).
+    let town = TOWN.replace(
+        r#""x":34.0,"z":3.0,"yaw":0.0"#,
+        r#""x":34.5,"z":3.0,"yaw":0.7"#,
+    );
+    let w = World::from_json(CONTENT, &town, 1).unwrap();
+    let car = &w.cars[0];
+    let taken = car.body_tiles(car.spot, car.yaw, super::parts::BODY_DEEP);
+    let mut deepest: f32 = 0.0;
+    for i in 0..=40 {
+        for j in 0..=40 {
+            let p = car.local(
+                car.len * (i as f32 / 40.0 - 0.5),
+                car.wid * (j as f32 / 40.0 - 0.5),
+            );
+            if !taken.contains(&(p[0].floor() as i32, p[1].floor() as i32)) {
+                deepest = deepest.max(-off_body(car, p));
+            }
+        }
+    }
+    assert!(
+        deepest <= BODY * 1.45,
+        "{deepest:.2} m of it over free tiles"
+    );
+}
+
+#[test]
+fn a_car_pulling_over_is_drawn_turned_into_the_move() {
+    let mut car = World::from_json(CONTENT, TOWN, 1).unwrap().cars[0].clone();
+    // A tick of `side` m to its right while `along` m on (facing +z), `n` times over.
+    let run = |car: &mut Car, along: f32, side: f32, n: usize| {
+        for _ in 0..n {
+            let was = car.shown.map(|s| s.0);
+            let at = was.unwrap_or([0.0, 0.0]);
+            car.shown = Some(([at[0] + side, at[1] + along], 0.0, along != 0.0, 0));
+            car.shift += side;
+            super::bodies::steer(car, was);
+        }
+        car.steer
+    };
+    car.shown = Some(([0.0, 0.0], 0.0, true, 0));
+    let on = (0.05f32 / 0.5).atan();
+    assert!(
+        (run(&mut car, 0.5, 0.05, 40) - on).abs() < 1e-4,
+        "on the move, its way's angle"
+    );
+    assert!(
+        run(&mut car, 0.5, 0.0, 40).abs() < 1e-6,
+        "and back once it's done"
+    );
+    assert!(
+        (run(&mut car, -0.5, 0.05, 40) + on).abs() < 1e-4,
+        "backing, the other way"
+    );
+    run(&mut car, 0.5, 0.0, 40);
+    assert!(
+        (run(&mut car, 0.0, 0.02, 40) - 0.25).abs() < 1e-4,
+        "standing, as far as a car steers"
+    );
+    let first = {
+        let mut c = car.clone();
+        run(&mut c, 0.5, 0.0, 40);
+        run(&mut c, 0.5, 0.05, 1)
+    };
+    assert!(
+        first > 0.0 && first < on,
+        "it turns into it over a few ticks: {first}"
     );
 }
