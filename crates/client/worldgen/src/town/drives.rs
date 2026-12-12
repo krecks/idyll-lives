@@ -129,12 +129,11 @@ pub fn house_drive(
         .collect();
     // (Clear of a junction where a side is: a car turning in or out there stood in the junction's
     // way, and those coming round the corner met it.)
-    sides
-        .iter()
-        .find(|o| o.meets.is_some_and(|m| m.square && !m.by_junction))
-        .or_else(|| sides.iter().find(|o| o.meets.is_some_and(|m| m.square)))
-        .or(sides.first())
-        .cloned()
+    sides.into_iter().min_by_key(|o| match o.meets {
+        Some(m) if m.square && !m.by_junction => 0,
+        Some(m) if m.square => 1,
+        _ => 2,
+    })
 }
 
 /// Whether lot `s` (`rects`: every lot's `plot_rect`; `index`: the town's roads') gets a garden path from its front

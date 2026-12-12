@@ -328,7 +328,7 @@ pub(crate) fn car_tiles_at(car: &Car, spot: [f32; 2], yaw: f32) -> Vec<(i32, i32
 pub(crate) fn drive_tiles(d: &Drive) -> Vec<(i32, i32)> {
     const LEN: f32 = 5.2;
     const WID: f32 = 2.0;
-    let Some([ax, _]) = d.way() else {
+    let Some([ax, az]) = d.way() else {
         return covered_tiles(
             d.x - WID / 2.0,
             d.z - WID / 2.0,
@@ -336,13 +336,7 @@ pub(crate) fn drive_tiles(d: &Drive) -> Vec<(i32, i32)> {
             d.z + WID / 2.0,
         );
     };
-    // (Along x or along z: a town's driveways run square to its plots.)
-    let yaw = if ax.abs() > 0.5 {
-        std::f32::consts::FRAC_PI_2
-    } else {
-        0.0
-    };
-    super::parts::body_tiles(d.spot(LEN), yaw, LEN, WID, super::parts::BODY_DEEP)
+    super::parts::body_tiles(d.spot(LEN), ax.atan2(az), LEN, WID, super::parts::BODY_DEEP)
 }
 
 /// Car `c` parks in front of a garage the player built at the end of its driveway
@@ -418,7 +412,7 @@ pub(crate) fn standing_tiles(w: &World, parked: &[u64]) -> Vec<usize> {
         }
     }
     let out = w.cars.len().div_ceil(64);
-    let (mut stands, mut cars, mut near) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut stands, mut cars) = (Vec::new(), Vec::new());
     for (c, car) in w.cars.iter().enumerate() {
         let home = parked[c / 64] & 1 << (c % 64) != 0;
         // (Out on a trip, it stands in its bay as at home.)
@@ -429,38 +423,37 @@ pub(crate) fn standing_tiles(w: &World, parked: &[u64]) -> Vec<usize> {
             _ => continue,
         };
         stands.extend(car.stand_tiles(at, yaw));
-        let half = car.body_tiles(at, yaw, super::parts::HALF_DEEP);
-        cars.extend(
-            car.tiles_at(at, yaw)
-                .into_iter()
-                .map(|t| (t, c, half.contains(&t))),
-        );
-        near.extend(
-            car.body_tiles(at, yaw, -super::parts::NEAR)
-                .into_iter()
-                .map(|t| (t, c)),
-        );
+        cars.push((c, at, yaw));
     }
     stands.sort_unstable();
-    near.sort_unstable();
-    // A tile a car covers less than half of is left to walk where another car stands near it.
-    let crowded = |t: (i32, i32), c: usize| {
-        let from = near.partition_point(|&(n, _)| n < t);
-        near[from..]
+    cars.sort_unstable_by(|a, b| a.1[0].total_cmp(&b.1[0]));
+    // (How far a tile's middle can be from that of a car that comes within `NEAR` of it: the
+    // longest body's half diagonal grown by that, and a tile's.)
+    let reach = cars
+        .iter()
+        .map(|&(c, ..)| (w.cars[c].len / 2.0 + NEAR).hypot(w.cars[c].wid / 2.0 + NEAR))
+        .fold(0.0, f32::max)
+        + std::f32::consts::FRAC_1_SQRT_2;
+    let near = |c: usize, (x, z): (i32, i32)| {
+        along_x(&cars, |e| e.1[0], x as f32 + 0.5, reach)
             .iter()
-            .take_while(|&&(n, _)| n == t)
-            .any(|&(_, o)| o != c)
-    };
-    // Nor does the car in the next bay take up where riders stand at a car's doors.
-    tiles.extend(
-        cars.into_iter()
-            .filter(|&((x, z), c, half)| {
-                w.lot.in_bounds(x, z)
-                    && stands.binary_search(&(x, z)).is_err()
-                    && (half || !crowded((x, z), c))
+            .any(|&(o, at, yaw)| {
+                let k = &w.cars[o];
+                o != c && tile_depth(at, yaw.sin_cos(), k.len, k.wid, (x, z)) > -NEAR + 1e-4
             })
-            .map(|((x, z), _, _)| w.lot.tile_index(x, z)),
-    );
+    };
+    for &(c, at, yaw) in &cars {
+        for ((x, z), depth) in w.cars[c].body_depths(at, yaw, BODY_DEEP) {
+            // Not where riders stand at its doors, nor at the next car's; and a tile it covers less
+            // than half of is left to walk where another car stands near it.
+            if w.lot.in_bounds(x, z)
+                && stands.binary_search(&(x, z)).is_err()
+                && (depth > HALF_DEEP + 1e-4 || !near(c, (x, z)))
+            {
+                tiles.push(w.lot.tile_index(x, z));
+            }
+        }
+    }
     tiles.sort_unstable();
     tiles.dedup();
     tiles

@@ -100,43 +100,66 @@ pub(super) fn covered_tiles(x0: f32, z0: f32, x1: f32, z1: f32) -> Vec<(i32, i32
 }
 
 /// How deep a parked car's body must reach into a tile for it to block the tile (m): as far as
-/// someone's own reach (`BODY`), so one walking a free tile's middle keeps clear of the car. (At
-/// half a tile each way, a car under 2 m wide often took up one column, and those passing it
-/// walked into its sides; a bay's slanted car stuck its corners out over free tiles.)
+/// someone's own reach (`BODY`), so one walking a free tile's middle keeps clear of the car.
 pub(super) const BODY_DEEP: f32 = super::BODY;
-/// Where another parked car stands this close (m), a car takes up only the tiles it covers half of
-/// (`HALF_DEEP`): two cars in bays side by side leave a walkway between them, not a wall. As far
-/// as a door swings wide (`SWING`) and a little: the next car's tiles a door sweeps are as they
-/// were, wide open as the client draws it (with 1.5 m of room).
+/// Where another parked car's body comes this close to a tile (m), a car blocks it only if it
+/// covers half of it (`HALF_DEEP`), so bays side by side leave a walkway: as far as a door swings
+/// wide (`SWING`), and a little.
 pub(super) const NEAR: f32 = super::SWING + 0.05;
 pub(super) const HALF_DEEP: f32 = 0.5;
 
-/// The tiles a car `len` × `wid` standing at `at` facing `yaw` reaches `deep` into: those its body
-/// shrunk by that much on every side overlaps (grown, for `deep` below 0).
-pub(super) fn body_tiles(at: [f32; 2], yaw: f32, len: f32, wid: f32, deep: f32) -> Vec<(i32, i32)> {
-    let (hl, hw) = (len / 2.0 - deep, wid / 2.0 - deep);
+/// How deep a car `len` × `wid` standing at `at` facing `turn` (its yaw's sin and cos) reaches
+/// into tile `(x, z)` (m): the most its body can shrink by on every side and still overlap the
+/// tile (below 0: how far it must grow to).
+pub(super) fn tile_depth(
+    at: [f32; 2],
+    turn: (f32, f32),
+    len: f32,
+    wid: f32,
+    (x, z): (i32, i32),
+) -> f32 {
+    let (s, c) = turn;
+    let (hl, hw, k) = (len / 2.0, wid / 2.0, s.abs() + c.abs());
+    let (dx, dz) = (x as f32 + 0.5 - at[0], z as f32 + 0.5 - at[1]);
+    // Separating axes: the tile's own two, along which the car's reach shrinks by `k` a metre it
+    // shrinks; then the car's two, which the tile's half square reaches `k / 2` along.
+    let (ex, ez) = (s.abs() * hl + c.abs() * hw, c.abs() * hl + s.abs() * hw);
+    ((ex + 0.5 - dx.abs()) / k)
+        .min((ez + 0.5 - dz.abs()) / k)
+        .min(hl + 0.5 * k - (dx * s + dz * c).abs())
+        .min(hw + 0.5 * k - (dx * c - dz * s).abs())
+}
+
+/// The tiles a car `len` × `wid` standing at `at` facing `yaw` reaches `deep` into (grown, for
+/// `deep` below 0), and how deep it reaches into each (`tile_depth`).
+pub(super) fn body_depths(
+    at: [f32; 2],
+    yaw: f32,
+    len: f32,
+    wid: f32,
+    deep: f32,
+) -> Vec<((i32, i32), f32)> {
     let (s, c) = yaw.sin_cos();
-    // Its axes: forward (s, c) and across (c, -s); a box's half extent along x and z.
+    let (hl, hw) = (len / 2.0 - deep, wid / 2.0 - deep);
     let (ex, ez) = (s.abs() * hl + c.abs() * hw, c.abs() * hl + s.abs() * hw);
     let mut out = Vec::new();
     for z in (at[1] - ez).floor() as i32..=(at[1] + ez).floor() as i32 {
         for x in (at[0] - ex).floor() as i32..=(at[0] + ex).floor() as i32 {
-            // Separating axes: the tile's own two (the car's box against the tile's), then the
-            // car's two (the tile's half square's reach along each against the car's).
-            let (dx, dz) = (x as f32 + 0.5 - at[0], z as f32 + 0.5 - at[1]);
-            let apart = |d: f32, reach: f32| d.abs() >= reach - 1e-4;
-            let tile = 0.5 * (s.abs() + c.abs());
-            if apart(dx, ex + 0.5)
-                || apart(dz, ez + 0.5)
-                || apart(dx * s + dz * c, hl + tile)
-                || apart(dx * c - dz * s, hw + tile)
-            {
-                continue;
+            let d = tile_depth(at, (s, c), len, wid, (x, z));
+            if d > deep + 1e-4 {
+                out.push(((x, z), d));
             }
-            out.push((x, z));
         }
     }
     out
+}
+
+/// `body_depths`' tiles.
+pub(super) fn body_tiles(at: [f32; 2], yaw: f32, len: f32, wid: f32, deep: f32) -> Vec<(i32, i32)> {
+    body_depths(at, yaw, len, wid, deep)
+        .into_iter()
+        .map(|(t, _)| t)
+        .collect()
 }
 
 /// Of `sorted` (by `x_of`), those whose x is within `reach` of `x`: all that may be within

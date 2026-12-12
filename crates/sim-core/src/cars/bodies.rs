@@ -1048,7 +1048,7 @@ pub(super) fn steer(car: &mut Car, was: Option<[f32; 2]>) {
     let side = car.shift - std::mem::replace(&mut car.shift_shown, car.shift);
     let want = match (was, car.shown) {
         (Some(a), Some((b, yaw, ..))) if side.abs() > 1e-5 => {
-            let along = (b[0] - a[0]) * yaw.sin() + (b[1] - a[1]) * yaw.cos();
+            let (along, _) = local(a, yaw.sin_cos(), b);
             if along.abs() < 1e-4 {
                 STEER_MOST.copysign(side)
             } else {

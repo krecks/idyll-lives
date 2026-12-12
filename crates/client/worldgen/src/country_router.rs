@@ -1088,7 +1088,7 @@ impl<'a> CountryRouter<'a> {
         {
             // (Past the roads it runs along from the port, it may run along another: that stretch kept.)
             let r = &mut runs[0];
-            let start = on[0].clone();
+            let start = &on[0];
             while r.from <= r.to && on[r.from].iter().any(|x| start.contains(x)) {
                 r.from += 1;
             }

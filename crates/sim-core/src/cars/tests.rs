@@ -2382,13 +2382,16 @@ fn cars_going_round_those_turning_left_never_jam() {
 
 /// How far the edge of `car`'s body is from `p` (m; below 0 inside it).
 fn off_body(car: &Car, p: [f32; 2]) -> f32 {
-    let (s, c) = car.yaw.sin_cos();
-    let (dx, dz) = (p[0] - car.spot[0], p[1] - car.spot[1]);
-    let (a, b) = (
-        (dx * s + dz * c).abs() - car.len / 2.0,
-        (dx * c - dz * s).abs() - car.wid / 2.0,
-    );
-    a.max(0.0).hypot(b.max(0.0)) + a.max(b).min(0.0)
+    let body = Rect {
+        at: car.spot,
+        yaw: car.yaw,
+        half: [car.len / 2.0, car.wid / 2.0],
+    };
+    body.gap(&Rect {
+        at: p,
+        yaw: 0.0,
+        half: [0.0, 0.0],
+    })
 }
 
 #[test]
