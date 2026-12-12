@@ -73,9 +73,9 @@
     {
       "name": "sim-planner-update",
       "file": "crates/sim-core/src/planner/update.rs",
-      "sha256": "cc5a936ccc82c2d0fb35a0e99e6150c143d9c405bf141114b12f15de466cc5ad",
-      "by": "test/combined merge",
-      "reason": "goal reviews spread over the review hour per resident (REVIEW_TICKS), none on day 1 before 07:00, profile phases"
+      "sha256": "2b7ddf36b64e98f5ca6303ff552ef57f8e6aac09dc78b1d11eb4634b0b4493cf",
+      "by": "test/combined review",
+      "reason": "the goal reviews' spread kept within the day (a review hour after 23:00)"
     },
     {
       "name": "sim-planner-goals",
