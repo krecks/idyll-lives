@@ -281,7 +281,11 @@ pub(crate) fn step_sim(
             if sim.current.is_none()
                 && free_will
                 && sim.idle_ticks >= AUTONOMY_DELAY_TICKS
-                && picks.take(sim.id, ctx.households[sim.household as usize].player)
+                && picks.take(
+                    sim.id,
+                    ctx.households[sim.household as usize].player
+                        || sim.idle_ticks >= AUTONOMY_DELAY_TICKS + super::search::PICK_WAIT_MOST,
+                )
             {
                 let since = sim.idle_ticks - AUTONOMY_DELAY_TICKS;
                 sim.idle_ticks = 0;

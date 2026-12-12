@@ -22,6 +22,13 @@ pub const SETTLE_TICKS: u64 = crate::TICKS_PER_MINUTE;
 /// a choice a tick. The player's household never waits.
 pub const PICK_BUDGET: u32 = 4;
 
+/// Idle this many ticks past `AUTONOMY_DELAY_TICKS`, a resident chooses whatever the tick's
+/// choices left (`Picks`): the turn goes round only those stepped that tick, and one out of view,
+/// on a turn every `LOD_TICKS` or `FAR_TICKS` (`lod.rs`), could find it past them on every turn of
+/// theirs all through a burst. A round of a full town is shorter, so in view nobody needs it.
+pub const PICK_WAIT_MOST: u32 = 10 * crate::TICKS_PER_MINUTE as u32;
+const _: () = assert!(crate::world::MAX_SIMS as u32 / PICK_BUDGET + 1 < PICK_WAIT_MOST);
+
 /// The tick's choices on their own (`World::picks`, `PICK_BUDGET`), in turn round the town:
 /// residents go in order, so in a burst the first few would take every tick's choices and those
 /// near the end (out of view, on a turn only every few ticks, `lod.rs`) wait it out.
@@ -53,7 +60,7 @@ impl Picks {
     }
 
     /// Whether resident `id` may choose now, counting the choice; `own`: the player's household,
-    /// who always may.
+    /// or one who has waited `PICK_WAIT_MOST`, who always may.
     pub(crate) fn take(&mut self, id: u32, own: bool) -> bool {
         if own {
             return true;
