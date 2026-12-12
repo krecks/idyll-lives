@@ -79,7 +79,7 @@ impl World {
         let shown = self.cars.iter().map(|c| {
             c.shown
                 .filter(|_| c.sight == crate::cars::Sight::Seen)
-                .map(|s| (s.0, s.1))
+                .map(|s| (s.0, s.1 + c.steer))
         });
         self.trails.record(tick, shown);
     }

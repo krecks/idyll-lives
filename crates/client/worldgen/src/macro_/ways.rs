@@ -21,6 +21,7 @@ use crate::roads::{
     Pt, RoadIndex, curve, dist, evenly, left_of, lengths, nearest, point_at, round2,
     straight_around,
 };
+use crate::town::{BIG_COURTS, COURTS};
 use crate::world::{WaterKind, WorldSpec};
 
 use super::land::{River, across};
@@ -1632,20 +1633,29 @@ impl<'g> Ways<'g> {
                 }
                 // (Not back past where another road joins it.)
                 let width = self.roads[q.road].width;
-                for (oi, o) in self.roads.iter().enumerate() {
-                    if oi == q.road {
-                        continue;
-                    }
-                    for e in [o.points[0], o.points[o.points.len() - 1]] {
-                        let mut k2 = pts.len() as i64 - 1;
-                        while k2 >= keep as i64 {
-                            if dist(pts[k2 as usize], e) <= o.width.max(width) / 2.0 + 1.0 {
-                                keep = k2 as usize + 1;
-                                break;
-                            }
-                            k2 -= 1;
-                        }
-                    }
+                let joined = |p: Pt| {
+                    self.roads.iter().enumerate().any(|(oi, o)| {
+                        oi != q.road
+                            && [o.points[0], o.points[o.points.len() - 1]]
+                                .iter()
+                                .any(|&e| dist(p, e) <= o.width.max(width) / 2.0 + 1.0)
+                    })
+                };
+                if let Some(k2) = (keep..pts.len()).rev().find(|&k2| joined(pts[k2])) {
+                    keep = k2 + 1;
+                }
+                // (An area at its courts already: cut back to the last road that meets it, joined there.)
+                let courts = self
+                    .roads
+                    .iter()
+                    .filter(|o| o.area == Some(k as f64) && o.kind != Some(RoadKind::Trail))
+                    .map(|o| o.ends.iter().filter(|&&e| e == RoadEnd::Dead).count())
+                    .sum::<usize>();
+                if courts > if k == 0 { BIG_COURTS } else { COURTS }
+                    && let Some(met) = (1..pts.len()).rev().find(|&k2| joined(pts[k2]))
+                {
+                    keep = met + 1;
+                    self.roads[q.road].ends[q.end as usize] = RoadEnd::Join;
                 }
                 if keep < pts.len() {
                     pts.truncate(keep);

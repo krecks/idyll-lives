@@ -2,6 +2,13 @@
 
 All notable changes to Idyll Lives. Versions follow [semantic versioning](https://semver.org); each release is a git tag `vX.Y.Z`.
 
+## 0.13.0 — 2026-12-12
+
+- **Parked cars block what they cover:** a parked car takes up the walking tiles its body reaches a quarter of a metre into, at any angle, so residents passing it keep clear of its sides and a slanted bay's corners; the spots riders stand on at its doors stay open, and two cars in bays side by side leave a walkway between them.
+- **A gentler evening rush:** each household stays on at work up to a quarter of an hour after its shift (unpaid), so a town's workers don't all set off home at once; in big towns the time cars stand still in view on the evening drive home is about a tenth less. A car waiting just out of view for one in view that waited for it in turn no longer holds both up for good (a dozen cars on Whin Edge).
+- **Cars and roads:** a car pulling over to let another by turns into the move instead of sliding sideways; a house's driveway takes the side clear of a junction when it has the choice; new worlds no longer lay country roads side by side from a port, a court too many, a motorway ramp too steep for its land, a village without a parking bay or a thin town centre.
+- **Big towns are still a preview:** a few worlds can still gridlock at rush hour (two of the 228 sample worlds).
+
 ## 0.12.0 — 2026-12-12
 
 - **Twenty ticks a second:** the simulation steps 20 times a real second (25 a game minute; 60 and 75 before), so a town costs a third of the work per second of play. Cars, rides, walking and the saved goldens are tuned to the new clock; saves from before it (`SAVE_VERSION` 44) no longer open, and a save's minutes no longer lose a tick on every load.

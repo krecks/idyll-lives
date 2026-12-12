@@ -72,6 +72,11 @@ pub const MERGE_SPANS: f64 = 150.0;
 pub const CROSS_ANGLE: f64 = (45.0 * PI) / 180.0;
 const RAMP_WIDTH: f64 = ROAD_KIND[RoadKind::Ramp as usize].width;
 const RAMP_ALONG: f64 = 118.0;
+const RAMP_GRADE: f64 = ROAD_KIND[RoadKind::Ramp as usize].grade;
+/// The ramp's flat landing at its T (m along it), where it may come near the road it meets.
+const RAMP_LANDING: f64 = 12.0;
+/// How far the ramp's ends' heights may ease off its grade (m).
+const RAMP_EASE: f64 = 1.5;
 const RAMP_TAPER: f64 = 40.0;
 const RAMP_BESIDE: f64 = WIDTH / 2.0 + RAMP_WIDTH / 2.0;
 /// A ramp meets the road under it in a T this far (m) from the carriageway's middle.
@@ -1202,7 +1207,7 @@ pub fn finish_motorway(
         {
             continue;
         }
-        let Some((off, on, _)) = half_diamond(route, ci, &found, roads, &index, wet) else {
+        let Some((off, on, _)) = half_diamond(route, ci, &found, roads, &index, wet, height) else {
             continue;
         };
         let ways = [
@@ -1455,6 +1460,7 @@ pub fn half_diamond(
     roads: &[RoadPlan],
     index: &RoadIndex,
     wet: &dyn Fn(f64, f64) -> bool,
+    height: Option<&dyn Fn(f64, f64) -> f64>,
 ) -> Option<(RoadPlan, RoadPlan, i8)> {
     let c = &found[ci];
     let middle = &route.middle;
@@ -1524,11 +1530,19 @@ pub fn half_diamond(
         let fits = ramps.iter().all(|r| {
             let ls = lengths(&r.points);
             let joins_first = r.ends[0] == RoadEnd::Join;
-            let tee = if joins_first {
-                r.points[0]
+            let (first, last) = (r.points[0], r.points[r.points.len() - 1]);
+            let (tee, merge) = if joins_first {
+                (first, last)
             } else {
-                r.points[r.points.len() - 1]
+                (last, first)
             };
+            // (The land's fall from its merge to its T within the ramp's grade, less its landing at the T.)
+            if let Some(h) = height
+                && (h(merge[0], merge[1]) - h(tee[0], tee[1])).abs() - RAMP_EASE
+                    > RAMP_GRADE * (ls[ls.len() - 1] - RAMP_LANDING)
+            {
+                return false;
+            }
             r.points.iter().enumerate().all(|(i, p)| {
                 if wet(p[0], p[1]) {
                     return false;
@@ -1538,7 +1552,7 @@ pub fn half_diamond(
                 } else {
                     ls[ls.len() - 1] - ls[i]
                 };
-                if from_t < 12.0 {
+                if from_t < RAMP_LANDING {
                     return true;
                 }
                 match index.nearest(p[0], p[1], Some(RAMP_WIDTH / 2.0 + 7.0 + 4.0)) {

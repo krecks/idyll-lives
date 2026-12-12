@@ -210,8 +210,13 @@ fn a_promotion_buys_a_better_car_on_the_way_home_from_work() {
 
 #[test]
 fn a_longer_car_that_would_not_fit_where_it_parks_is_not_bought() {
-    // A rock where the end of a 4.9 m car would be, clear of the 4.4 m one there.
-    let w = world("", r#"{"def":"rock","x":16,"z":5,"rot":0}"#);
+    // A rock where the end of a 4.9 m car would be, clear of the 4.4 m one there: the driveway
+    // 0.2 m further out, so the 4.4 m car reaches only 0.2 m into the rock's tile (a car takes up
+    // a tile it reaches a quarter of a metre into), the 4.9 m one 0.7.
+    let town = town("", r#"{"def":"rock","x":16,"z":5,"rot":0}"#)
+        .replacen(r#""x":16.0,"z":0.55"#, r#""x":16.0,"z":0.35"#, 1)
+        .replacen(r#""x":16.0,"z":3.2"#, r#""x":16.0,"z":3.0"#, 1);
+    let w = World::from_json(CONTENT, &town, 1).unwrap();
     assert_eq!(w.cars[0].body, 0, "the town's saloon kept");
     assert!(!w.cars[0].blocked);
 }

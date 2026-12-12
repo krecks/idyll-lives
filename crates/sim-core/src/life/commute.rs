@@ -211,6 +211,22 @@ pub(crate) fn early(household: u32) -> u64 {
     crate::clock::spread(u64::from(household), ticks(EARLY_MOST) + 1)
 }
 
+/// The most a worker stays on at work after their shift ends (game minutes, `late`): a town's
+/// workers otherwise all set off home on the hour and the quarter hours their careers end on.
+/// Measured on the sample worlds of seed bases 0 to 5 (2026-12-12, the generated-world run's
+/// `Rush` lines, every world Big): at 15 the car-minutes cars stood still on their way home in the
+/// evening came down 9 % in view (82,445 to 75,040) and 8 % in all, the cars held up in view for
+/// good 61 to 18, taxi riders as late (0.06 to 0.62 minutes on average a base against 0.11 to
+/// 0.26); at 30 one island town (Skerrywick, seed base 5) jammed with 137 cars held up.
+const LATE_MOST: f32 = 15.0;
+
+/// How long after their shift ends a household's workers set off home (ticks, up to `LATE_MOST`),
+/// by a hash of the household, as `early`: all in its car stay on as long, and it's never saved.
+/// Unpaid: the pay is the shift's (`shift_pay`).
+pub(crate) fn late(household: u32) -> u64 {
+    crate::clock::spread(u64::from(household) | 1 << 32, ticks(LATE_MOST) + 1)
+}
+
 /// How long `i`'s way to work takes (`Commute`), worked out when they first need it and when they
 /// move house; in towns laid out before the open world, nothing: `commuteMinutes` is the whole
 /// way, as it always was. A new day starts from the day before's (firmed up from where they were

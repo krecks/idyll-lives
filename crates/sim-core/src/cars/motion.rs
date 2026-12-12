@@ -43,6 +43,8 @@ impl Car {
             zebra_wait: 0,
             at_red: false,
             shown: None,
+            steer: 0.0,
+            shift_shown: 0.0,
             next: None,
             next_ground: forward_ground(),
             shift: 0.0,
@@ -200,6 +202,8 @@ impl Car {
             zebra_wait: 0,
             at_red: false,
             shown: self.shown,
+            steer: 0.0,
+            shift_shown: 0.0,
             next: None,
             next_ground: forward_ground(),
             shift: 0.0,
@@ -236,8 +240,13 @@ impl Car {
 
     /// Where someone stands to get in by door `d` (or out): beside it, outside the car.
     pub(super) fn door_at(&self, d: usize) -> [f32; 2] {
+        self.door_at_from(self.spot, self.yaw, d)
+    }
+
+    /// `door_at`, parked at `at` facing `yaw`.
+    fn door_at_from(&self, at: [f32; 2], yaw: f32, d: usize) -> [f32; 2] {
         let (k, along) = self.door_side(d);
-        self.local(along, (self.wid / 2.0 + DOOR_OUT) * k)
+        super::parts::local_at(at, yaw, along, (self.wid / 2.0 + DOOR_OUT) * k)
     }
 
     /// Where the one in `seat` sits, getting in by door `d`: on that door's side (the front seats a
@@ -547,16 +556,32 @@ impl Car {
     }
 
     /// The tiles it takes up parked at `at` facing `yaw`.
+    /// Its body's tiles (`body_tiles`) but the ones its riders stand on at its doors: they get in
+    /// and out from there, as close to it as before.
     pub(super) fn tiles_at(&self, at: [f32; 2], yaw: f32) -> Vec<(i32, i32)> {
-        let (s, c) = yaw.sin_cos();
-        // Axis-aligned enough: a car parks along its driveway, or square to the road in a bay.
-        let (hw, hl) = if s.abs() > c.abs() {
-            (self.len / 2.0, self.wid / 2.0)
-        } else {
-            (self.wid / 2.0, self.len / 2.0)
-        };
-        let [x, z] = at;
-        covered_tiles(x - hw, z - hl, x + hw, z + hl)
+        let stands = self.stand_tiles(at, yaw);
+        let mut tiles = self.body_tiles(at, yaw, super::parts::BODY_DEEP);
+        tiles.retain(|t| !stands.contains(t));
+        tiles
+    }
+
+    /// `parts::body_tiles` for its own size.
+    pub(super) fn body_tiles(&self, at: [f32; 2], yaw: f32, deep: f32) -> Vec<(i32, i32)> {
+        super::parts::body_tiles(at, yaw, self.len, self.wid, deep)
+    }
+
+    /// `parts::body_depths` for its own size.
+    pub(super) fn body_depths(&self, at: [f32; 2], yaw: f32, deep: f32) -> Vec<((i32, i32), f32)> {
+        super::parts::body_depths(at, yaw, self.len, self.wid, deep)
+    }
+
+    /// The tiles of the spots its riders stand on at its doors (`door_at`), parked at `at` facing
+    /// `yaw`.
+    pub(crate) fn stand_tiles(&self, at: [f32; 2], yaw: f32) -> [(i32, i32); DOORS] {
+        std::array::from_fn(|d| {
+            let p = self.door_at_from(at, yaw, d);
+            (p[0].floor() as i32, p[1].floor() as i32)
+        })
     }
 
     /// Where it stands parked out on a trip (`CarState::Out`), and which way it faces.

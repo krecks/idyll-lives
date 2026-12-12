@@ -94,7 +94,8 @@ pub struct HouseDrive {
 }
 
 /// The driveway `layout_town` lays beside house `h` (laid on lot `s`): of the sides it has room for, clear of a farm's
-/// fields and farmyard, the one whose line meets its road squarely, else the first. None: no room for one.
+/// fields and farmyard, the one whose line meets its road squarely away from a junction, else squarely, else the
+/// first. None: no room for one.
 pub fn house_drive(
     t: &Templates,
     s: &PlotSlot,
@@ -126,11 +127,13 @@ pub fn house_drive(
             HouseDrive { r, meets }
         })
         .collect();
-    sides
-        .iter()
-        .find(|o| o.meets.is_some_and(|m| m.square))
-        .or(sides.first())
-        .cloned()
+    // (Clear of a junction where a side is: a car turning in or out there stood in the junction's
+    // way, and those coming round the corner met it.)
+    sides.into_iter().min_by_key(|o| match o.meets {
+        Some(m) if m.square && !m.by_junction => 0,
+        Some(m) if m.square => 1,
+        _ => 2,
+    })
 }
 
 /// Whether lot `s` (`rects`: every lot's `plot_rect`; `index`: the town's roads') gets a garden path from its front
@@ -215,7 +218,14 @@ pub struct DriveMeet {
     pub s: f64,
     /// Whether it meets the road squarely enough for a car to turn onto it (`DRIVE_SQUARE`).
     pub square: bool,
+    /// Whether it meets it by a junction, within `MOUTH_CLEAR` of another road (`house_drive`
+    /// takes the other side if that's clear).
+    pub by_junction: bool,
 }
+
+/// How far a driveway's mouth keeps from another road's edge, where it can (m): past the
+/// junction's crosswalk (some 6 m on from its corner) and a car's length to turn in by.
+const MOUTH_CLEAR: f64 = 12.0;
 
 /// Where a driveway's line, on from its end at the plot's edge (`street`, running `way`), first comes onto a road a
 /// car can drive (not a trail), within `reach` m: that road, how far along it the line gets nearest its middle, and
@@ -266,6 +276,7 @@ pub fn drive_meets(
             road,
             s,
             square: (tx * way[1] - tz * way[0]).abs() >= DRIVE_SQUARE,
+            by_junction: roads.on_road(x, z, MOUTH_CLEAR, Some(road)),
         });
     }
     None

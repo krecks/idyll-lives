@@ -366,7 +366,7 @@ pub fn narrow_centre(
     if best_r >= DENSEST {
         return;
     }
-    let mut bands: Vec<f64> = BANDS.into_iter().filter(|&b| b <= c.band).collect();
+    let mut bands: Vec<f64> = BANDS.to_vec();
     bands.push(KERB_BAND);
     for &left in &bands {
         for &right in &bands {

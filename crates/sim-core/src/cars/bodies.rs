@@ -1020,16 +1020,48 @@ pub(crate) fn poses(w: &mut World) {
     } = w;
     for (c, car) in cars.iter_mut().enumerate() {
         let open = doors[c];
+        let was = car.shown.map(|s| s.0);
         car.shown = if car.at_home() && !present[c] {
             None
         } else {
             car.pose_on(exits, Some(travel))
                 .map(|(p, yaw, moving)| (p, yaw, moving, if moving { 0 } else { open }))
         };
+        steer(car, was);
         if !car.shown.is_some_and(|s| s.2) {
             car.next = None;
         }
     }
+}
+
+/// The most a car's front is drawn turned into a move sideways (rad, `Car::steer`: some 14°), and
+/// how fast it turns to that and back (rad a tick: all the way in three ticks, as a pull over
+/// takes some four at `PULL_RATE`).
+const STEER_MOST: f32 = 0.25;
+const STEER_RATE: f32 = STEER_MOST / 3.0;
+
+/// `car`'s `steer` after a tick from where it was shown before (`was`): pulling over or back in, it
+/// slid sideways square to its way, standing even; drawn, it turns into the move as a car steers,
+/// as far as the move's own angle (`STEER_MOST` at most, all of it standing: as if it crept on), and
+/// back once it's done. Backing up, its front turns the other way.
+pub(super) fn steer(car: &mut Car, was: Option<[f32; 2]>) {
+    let side = car.shift - std::mem::replace(&mut car.shift_shown, car.shift);
+    let want = match (was, car.shown) {
+        (Some(a), Some((b, yaw, ..))) if side.abs() > 1e-5 => {
+            let (along, _) = local(a, yaw.sin_cos(), b);
+            if along.abs() < 1e-4 {
+                STEER_MOST.copysign(side)
+            } else {
+                (side / along).atan().clamp(-STEER_MOST, STEER_MOST)
+            }
+        }
+        (_, Some(_)) => 0.0,
+        _ => {
+            car.steer = 0.0;
+            return;
+        }
+    };
+    car.steer += (want - car.steer).clamp(-STEER_RATE, STEER_RATE);
 }
 
 /// Those done at work for the car's way home stay away until it's back (`until`: the time shown

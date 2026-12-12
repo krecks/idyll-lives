@@ -301,7 +301,8 @@ fn a_walk_past_a_car_parked_out_on_a_trip_goes_round_it() {
         "never got past it: at {:?}",
         w.sims[j].pos
     );
-    // (Their middle: a tile's worth of the car at its edge is walkable, as at home.)
+    // (Their middle: as at home, it takes up the tiles it reaches a quarter of a metre into, its
+    // door spots left open, `cars::parts::body_tiles`.)
     assert!(
         closest >= 0.0,
         "walked {:.2} m into the car parked there",

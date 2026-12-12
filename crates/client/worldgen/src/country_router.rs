@@ -1086,7 +1086,18 @@ impl<'a> CountryRouter<'a> {
         // (From a port alongside one only if the port is near it.)
         if runs[0].from == 0 && at_port(a).is_some() && shortcut(Some(a), &runs[0], true).is_none()
         {
-            runs.remove(0);
+            // (Past the roads it runs along from the port, it may run along another: that stretch kept.)
+            let r = &mut runs[0];
+            let start = &on[0];
+            while r.from <= r.to && on[r.from].iter().any(|x| start.contains(x)) {
+                r.from += 1;
+            }
+            if r.from + SHARED_RUN <= r.to + 1 {
+                r.roads
+                    .retain(|x| on[r.from..=r.to].iter().any(|o| o.contains(x)));
+            } else {
+                runs.remove(0);
+            }
         }
         if runs.is_empty() {
             return whole();

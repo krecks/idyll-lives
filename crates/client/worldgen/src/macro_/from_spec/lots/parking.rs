@@ -242,21 +242,28 @@ impl Lots<'_> {
                 continue;
             }
             let frontage = frontage_of(world_roads, Some(&plan.roads), plan.centre, &mut rand);
-            let mut verge = |most| {
+            let mut verge = |most, corners: &dyn Fn(&Frontage) -> bool| {
                 verge_parking(
                     world_roads,
                     &mut ground,
                     &frontage,
                     most,
                     a as f64,
-                    &near_corners,
+                    corners,
                     Some(&lines),
                     LOOSE_BEND,
                     None,
                 )
             };
-            let pair = verge(2);
-            for p in if pair.is_empty() { verge(1) } else { pair } {
+            let mut got = verge(2, &near_corners);
+            if got.is_empty() {
+                got = verge(1, &near_corners);
+            }
+            if got.is_empty() {
+                // (Last, one bay nearer a corner than the rule: a village with none has nowhere for a visitor's car.)
+                got = verge(1, &|_| true);
+            }
+            for p in got {
                 let k = car_parks.len() as f64;
                 parking.extend(p.bays.iter().map(|b| ParkingBay {
                     park: Some(k),

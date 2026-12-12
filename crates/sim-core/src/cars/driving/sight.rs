@@ -146,6 +146,13 @@ pub(crate) fn sight(w: &mut World) {
                         None => Sight::Ghost,
                     }
                 }
+                // (Not for one in sight that waits for it in turn: out of sight nobody sees it, but
+                // that one stood nose to nose with it at the edge of the seen area, each waiting for
+                // the other for good, a queue behind each, Whin Edge. It drives on out of sight and
+                // comes into sight clear of them, as any car out of sight does.)
+                Some(k) if !in_now && cars[car_index(k)].waits_for == Some(car_first(c)) => {
+                    Sight::Ghost
+                }
                 // (Without a watch the way into town is in sight, where it waits its turn,
                 // `waits_for_queue`.)
                 Some(k) if !in_now && area.is_some() => Sight::Wait(k),

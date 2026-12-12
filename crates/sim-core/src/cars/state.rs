@@ -269,6 +269,13 @@ pub struct Car {
     /// saved).
     #[serde(skip)]
     pub shown: Option<([f32; 2], f32, bool, u8)>,
+    /// How far its front is drawn turned into a move sideways (rad: pulling over or back in,
+    /// `poses`), and its shift where that was last worked out: drawn only, its body is square to
+    /// its way as ever. Not saved.
+    #[serde(skip)]
+    pub steer: f32,
+    #[serde(skip)]
+    pub(super) shift_shown: f32,
     /// Driving, where it would be a tick on and which way it would face (`drive_on`): those on foot
     /// keep clear of it there too (`in_the_way`), as it waits for anyone it would come nearer to
     /// (`go_on`); turning tight, it swings round further than it is now. Not saved.

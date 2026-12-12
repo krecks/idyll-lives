@@ -675,7 +675,7 @@ fn write_cars(world: &World, hidden: &[bool], out: &mut [f32]) {
         o[car::SHOWN] = if moving { 2.0 } else { 1.0 };
         o[car::X] = p[0];
         o[car::Z] = p[1];
-        o[car::YAW] = yaw;
+        o[car::YAW] = yaw + c.steer;
         o[car::DOORS] = f32::from(doors);
         let room = (TRAIL_POINTS - used).min(TRAIL_MOST);
         let n = world
