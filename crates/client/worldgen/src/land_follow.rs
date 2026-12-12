@@ -1348,7 +1348,7 @@ fn give_up<W: FollowWorld>(
         && roads
             .iter()
             .zip(&draft.roads)
-            .all(|(r, d)| r.points.len() == d.points.len())
+            .all(|(r, d)| r.points == d.points)
     {
         return None;
     }

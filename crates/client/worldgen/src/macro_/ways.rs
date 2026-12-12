@@ -21,6 +21,7 @@ use crate::roads::{
     Pt, RoadIndex, curve, dist, evenly, left_of, lengths, nearest, point_at, round2,
     straight_around,
 };
+use crate::town::{BIG_COURTS, COURTS};
 use crate::world::{WaterKind, WorldSpec};
 
 use super::land::{River, across};
@@ -1646,6 +1647,30 @@ impl<'g> Ways<'g> {
                             k2 -= 1;
                         }
                     }
+                }
+                // (An area at its courts already: cut back to the last road that meets it, joined there.)
+                let courts = self
+                    .roads
+                    .iter()
+                    .filter(|o| {
+                        o.area == Some(k as f64)
+                            && o.kind != Some(RoadKind::Trail)
+                            && o.ends.contains(&RoadEnd::Dead)
+                    })
+                    .map(|o| o.ends.iter().filter(|&&e| e == RoadEnd::Dead).count())
+                    .sum::<usize>();
+                if courts > if k == 0 { BIG_COURTS } else { COURTS }
+                    && let Some(met) = (1..pts.len()).rev().find(|&k2| {
+                        self.roads.iter().enumerate().any(|(oi, o)| {
+                            oi != q.road
+                                && [o.points[0], o.points[o.points.len() - 1]]
+                                    .iter()
+                                    .any(|&e| dist(pts[k2], e) <= o.width.max(width) / 2.0 + 1.0)
+                        })
+                    })
+                {
+                    keep = met + 1;
+                    self.roads[q.road].ends[q.end as usize] = RoadEnd::Join;
                 }
                 if keep < pts.len() {
                     pts.truncate(keep);
