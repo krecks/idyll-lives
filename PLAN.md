@@ -1,6 +1,6 @@
 # Idyll Lives: Technical Plan
 
-*Status: **v0.11.1** is the latest release; what each release brought, and the history behind these notes, is in [CHANGELOG.md](CHANGELOG.md) and git.*
+*Status: **v0.12.0** is the latest release; what each release brought, and the history behind these notes, is in [CHANGELOG.md](CHANGELOG.md) and git.*
 
 A home-building game with a living simulation that runs entirely in the browser: a Rust/WASM simulation core, a Rust client (wgpu renderer on WebGPU, its own interface, game layer, audio, voices and language model), and saves stored in the browser. Everything is Rust; the only JavaScript is what wasm-bindgen and `cargo client-loader` generate.
 
