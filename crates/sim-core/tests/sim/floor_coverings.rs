@@ -273,3 +273,36 @@ fn paving_stays_outdoors_floors_indoors_and_neither_off_the_ground_or_the_lot() 
     w.paint_floor(0, &[tile(6, 6, 3)]).unwrap();
     assert!(w.save_json().contains("paving.brick"));
 }
+
+#[test]
+fn a_rooms_floor_left_outdoors_is_kept_but_not_shown_as_paving() {
+    let mut w = paved_world();
+    room(&mut w);
+    w.paint_floor(0, &[tile(2, 2, 1), tile(6, 6, 3)]).unwrap();
+    let floors = |w: &World| {
+        let view: serde_json::Value =
+            serde_json::from_str(&sim_core::view::structure_json(w)).unwrap();
+        view["floors"].clone()
+    };
+    assert_eq!(floors(&w), serde_json::json!([[2, 2, 1], [6, 6, 3]]));
+    // The room's walls taken down: its oak stays on the lot, but the renderer is told only of the paving.
+    let walls = |kind: EdgeKind| {
+        let mut edits = Vec::new();
+        for x in 1..4 {
+            edits.push(EdgeEdit::new(EdgeAxis::H, x, 1, kind));
+            edits.push(EdgeEdit::new(EdgeAxis::H, x, 3, kind));
+        }
+        for z in 1..3 {
+            edits.push(EdgeEdit::new(EdgeAxis::V, 1, z, kind));
+            edits.push(EdgeEdit::new(EdgeAxis::V, 4, z, kind));
+        }
+        edits
+    };
+    w.build(0, &walls(EdgeKind::Open)).unwrap();
+    assert_eq!(w.lot.room_at(2, 2), sim_core::lot::OUTDOORS);
+    assert_eq!(w.lot.floor(2, 2), 1);
+    assert_eq!(floors(&w), serde_json::json!([[6, 6, 3]]));
+    // Built again, the room has its oak back.
+    w.build(0, &walls(EdgeKind::Wall)).unwrap();
+    assert_eq!(floors(&w), serde_json::json!([[2, 2, 1], [6, 6, 3]]));
+}
