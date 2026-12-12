@@ -4,9 +4,10 @@
 //
 // - The cut (`cut_vertex`, the vertex stage of `vertex=house`): the wall-cut stream (`Geo`'s `cut`, u8 × 4 a vertex)
 //   is mask A, kind, mask B, sink (mm). A vertex is cut when the camera looks along a direction set in both masks
-//   (`frame.rooms.cut.z`'s look bits), or every wall is down (`.x`). Kind 1 (`CUT_CLAMP`) clamps it to the stub height
-//   (`.y`, in the mesh's own space: a storey's) less its sink (an eased wall top's faces and its chamfer's foot);
-//   kind 2 (`CUT_HIDE`: window frames and panes, the wall above and beside an opening, door leaves) sends every vertex
+//   (`frame.rooms.cut.z`'s look bits), or every wall is down (`.x`), unless its instance has `FLAG_WALLS_UP` (a storey
+//   under the one in view: it stands whole, the storey in view on it). Kind 1 (`CUT_CLAMP`) clamps it to the stub
+//   height (`.y`, in the mesh's own space: a storey's) less its sink (an eased wall top's faces and its chamfer's
+//   foot); kind 2 (`CUT_HIDE`: window frames and panes, the wall above and beside an opening, door leaves) sends every vertex
 //   of it to one point, so its triangles have no area and nothing is drawn. (Lowering it below the floor hid it under
 //   the ground only on the ground storey: an upper storey's came down into the rooms below.)
 // - The hole (`in_wall_hole`, only in `house_preview`'s fragment stage: a `discard` kept off the main opaque
@@ -26,12 +27,15 @@ const CUT_POINT: vec3f = vec3f(0.0, -2.0, 0.0);
 /// Instance flags of the dig (`rooms.rs` `flags`; bits 8 and up are the shading packages').
 const FLAG_DIG: u32 = 1u << 8u;
 const FLAG_DIG_WHOLE: u32 = 1u << 9u;
+/// A house draw kept whole whatever the wall mode (`rooms.rs` `flags::WALLS_UP`).
+const FLAG_WALLS_UP: u32 = 1u << 17u;
 
-/// Where a house vertex at `p` (its mesh's space) stands in the wall mode in view, by its wall-cut stream `cut`.
-fn cut_vertex(p: vec3f, cut: vec4u) -> vec3f {
+/// Where a house vertex at `p` (its mesh's space) stands in the wall mode in view, by its wall-cut stream `cut` and
+/// its instance's `flags`.
+fn cut_vertex(p: vec3f, cut: vec4u, flags: u32) -> vec3f {
     let c = frame.rooms.cut;
     let look = u32(c.z);
-    if (c.x < 0.5 && ((cut.x & look) == 0u || (cut.z & look) == 0u)) {
+    if ((flags & FLAG_WALLS_UP) != 0u || (c.x < 0.5 && ((cut.x & look) == 0u || (cut.z & look) == 0u))) {
         return p;
     }
     if (cut.y == CUT_HIDE) {

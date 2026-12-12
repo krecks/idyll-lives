@@ -110,7 +110,7 @@ pub fn sim_layout() -> client_base::snapshot_layout::SnapshotLayout {
     use sim_core::snapshot as s;
     let json = serde_json::json!({
         "capacity": s::CAPACITY, "headerLen": s::HEADER_LEN, "simStride": s::SIM_STRIDE, "maxSims": sim_core::world::MAX_SIMS,
-        "maxStaff": sim_core::staff::MAX_STAFF,
+        "maxStaff": sim_core::staff::MAX_STAFF, "ticksPerSecond": sim_core::TICKS_PER_SECOND,
         "header": { "tick": 0, "day": 1, "minute": 2, "speed": 3, "simCount": 4, "structureVersion": 5, "carCount": s::header::CAR_COUNT, "lightCount": s::header::LIGHT_COUNT },
         "carBase": s::CAR_BASE, "carStride": s::CAR_STRIDE,
         "car": { "shown": s::car::SHOWN, "x": s::car::X, "z": s::car::Z, "yaw": s::car::YAW, "doors": s::car::DOORS, "kind": s::car::KIND, "kinds": { "household": s::car::HOUSEHOLD, "taxi": s::car::TAXI }, "trail": s::car::TRAIL, "trailLen": s::car::TRAIL_LEN },

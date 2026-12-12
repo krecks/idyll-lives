@@ -1,8 +1,8 @@
 //! The landscape's water: the sea's sheet at the water line under the whole landscape, a height field's water above
 //! the sea's level tile by tile (`pond_quads`), the flow map the water runs by (`water_flow`: a texel a sample of the
 //! land and a still one round it, worked out again as far as a change reaches and uploaded by rows), the ripples'
-//! texture (`ripple_texels`), and whether any of it is in view (`in_view`: a held view keeps drawing at
-//! `WATER_HZ` while it is). All drawn through the lot's core in its own region (`lot::Kind::Water`, blended in a phase
+//! texture (`ripple_texels`), and whether any of it is in view (`in_view`: a held view keeps drawing at the
+//! frame rate cap while it is). All drawn through the lot's core in its own region (`lot::Kind::Water`, blended in a phase
 //! of its own) with `wgsl/water.wgsl` and the outdoor layout's group 3, which also binds the clouds' band's picture
 //! (`sky::clouds_rgba`).
 
@@ -23,8 +23,6 @@ use client_scene::water_flow::{
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
 
-/// How often a held view with flowing water in it is drawn.
-pub const WATER_HZ: f64 = 30.0;
 /// The still texels round the flow map.
 const BORDER: usize = 1;
 /// A still texel.
@@ -648,6 +646,7 @@ impl Water {
 /// A flow map of `size` texels (RGBA8, read clamped and linear, written by rows).
 fn flow_texture(gpu: &Gpu, (width, height): (u32, u32)) -> wgpu::Texture {
     gpu.device.create_texture(&wgpu::TextureDescriptor {
+        texture_binding_view_dimension: None,
         label: Some("water flow"),
         size: wgpu::Extent3d {
             width,

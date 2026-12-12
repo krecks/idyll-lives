@@ -15,28 +15,32 @@
 //! there in time on foot (a game begun) share one late run that way, whenever their work starts.
 //!
 //! **The run there** (`Run`). Planned `PLAN_LEAD` before the first of them would have set off on
-//! foot: the riders in a short order from the way in, a stand at the kerb for each house
-//! (`kerb_at`: in the lane, parallel to it, where the road runs straight for the body, clear of
-//! junctions and of another taxi standing then), and the taxi's way in at that way out, to each
-//! stand and out again as a car drives (`plan_way`, `lay_route`): on along its lane from a stand,
-//! turning round only in a dead end's turning circle or nose first into a side street at a
-//! junction, else round the block; round where cars are held up now (`jammed`). Timed back from when
-//! it's to be out of town (the first one's work start less the part of the way off the map), each
-//! stop `DWELL` long; too late for that (a game begun after they'd have set off, a rider missed
-//! before), as soon as it can come, if that's still sooner than on foot (a late run). Each rider
-//! leaves home in time to be at their kerb by then, or later as the taxi runs late (`leave_at`),
-//! waits there ("Waiting for the taxi": `world::Phase::AtKerb`) and, as the taxi stands for them,
-//! walks to its door and gets in (`door_for`, `world::Phase::Boarding`, `boarded`): their shift
-//! under way, out of sight as in a household's car, the rest of the ride and the way off the map
-//! still to go. Not at its door soon after it got there, they're left: it goes on without them, and
-//! they're planned once more (`release`), else they make their own way. Someone just off on foot
-//! when they're booked (as a game begins) goes back for it (`setting_off`, `book`).
+//! foot, in the group's own minute of every `SPREAD_MINUTES` (at random, `spread`), a taxi of it at
+//! a time (those due at once, as a game begins, planned over a few minutes, not all in one tick);
+//! within `SPREAD_MINUTES` of the first setting off, or too late already, every minute, as many as
+//! it takes for none to be off on foot first (`taxis_due`): the riders in a short order from
+//! the way in, a stand at the kerb for each house (`kerb_at`: in the lane, parallel to it, where
+//! the road runs straight for the body, clear of junctions and of another taxi standing then), and
+//! the taxi's way in at that way out, to each stand and out again as a car drives (`plan_way`,
+//! `lay_route`): on along its lane from a stand, turning round only in a dead end's turning circle
+//! or nose first into a side street at a junction, else round the block; round where cars are held
+//! up now (`jammed`). Timed back from when it's to be out of town (the first one's work start less
+//! the part of the way off the map), each stop `DWELL` long; too late for that (a game begun after
+//! they'd have set off, a rider missed before), as soon as it can come, if that's still sooner than
+//! on foot (a late run). Each rider leaves home in time to be at their kerb by then, or later as
+//! the taxi runs late (`leave_at`), waits there ("Waiting for the taxi": `world::Phase::AtKerb`)
+//! and, as the taxi stands for them, walks to its door and gets in (`door_for`,
+//! `world::Phase::Boarding`, `boarded`): their shift under way, out of sight as in a household's
+//! car, the rest of the ride and the way off the map still to go. Not at its door soon after it got
+//! there, they're left: it goes on without them, and they're planned once more (`release`), else
+//! they make their own way. Someone just off on foot when they're booked (as a game begins) goes
+//! back for it (`setting_off`, `book`).
 //!
 //! **Home.** Done at work, those who came by taxi, and those come on foot with a long walk home,
 //! go home by one (`off_work`): the first done waits there for those of their group done within
-//! `taxi.window` minutes (each `Run::depart`), then their taxi drives back into town by that way
-//! out, stands at each one's stop while they get out (`cars::walk_home`) and leaves town again.
-//! Riders done later than that make their own way.
+//! `taxi.window` minutes and up to `SPREAD_MINUTES` more at random (each `Run::depart`), then
+//! their taxi drives back into town by that way out, stands at each one's stop while they get out
+//! (`cars::walk_home`) and leaves town again. Riders done later than that make their own way.
 //!
 //! **On the road.** A taxi is a car (`cars::Car::taxi`) in every way that matters: its route
 //! (`cars::Route`), its claims (its stretch of the lane held while it stands there, a turn round
@@ -91,6 +95,17 @@ const COMING_WAIT: u64 = 5 * TICKS_PER_MINUTE;
 /// A storey up or down on the way out of the house is about this much more walk (m: the
 /// flight and round the landing, `indoor_lead`).
 const STOREY_WALK: f32 = 6.0;
+/// Runs to work planned in a minute of every this many (`spread`), and runs home leaving work up
+/// to this many minutes late: laying a taxi's way is a big world's heaviest work in a tick, and
+/// those due at once (a game begun, everyone done at work on the quarter hour) laid them all in
+/// one.
+const SPREAD_MINUTES: u64 = 10;
+
+/// A minute's delay for `key` (ticks, whole minutes under `SPREAD_MINUTES`): the same for the
+/// same key, scattered across keys; not from the world's random stream, which it would shift.
+fn spread(key: u64) -> u64 {
+    crate::clock::spread(key, SPREAD_MINUTES) * TICKS_PER_MINUTE
+}
 
 /// The runs planned and under way (`World::taxis`), and who rode one to work today (for the run
 /// home).
@@ -127,6 +142,9 @@ pub struct Taxis {
     pub arrivals: Vec<(u32, i64)>,
     #[serde(skip)]
     pub late_arrivals: Vec<(u32, i64)>,
+    /// For checks: how many riders a run to work or school went on without (`release`). Not saved.
+    #[serde(skip)]
+    pub left_behind: u32,
     /// Those put down at a place by a leisure taxi, walking in (`alight_at`): a taxi back is booked
     /// once they're there (`book_backs`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -170,3 +188,18 @@ pub use runs::*;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use way::stand_for_door;
 use way::*;
+
+#[cfg(test)]
+#[test]
+fn spread_is_whole_minutes_under_the_most_the_same_for_a_key_and_scattered_across_keys() {
+    let all: Vec<u64> = (0..200).map(spread).collect();
+    assert!(
+        all.iter()
+            .all(|&t| t % TICKS_PER_MINUTE == 0 && t < SPREAD_MINUTES * TICKS_PER_MINUTE)
+    );
+    assert_eq!(all, (0..200).map(spread).collect::<Vec<_>>());
+    for m in 0..SPREAD_MINUTES {
+        let n = all.iter().filter(|&&t| t == m * TICKS_PER_MINUTE).count();
+        assert!((8..=40).contains(&n), "{n} of 200 keys {m} minutes on");
+    }
+}

@@ -530,27 +530,26 @@ fn the_stream_pill_draws_how_much_is_in_as_a_bar_under_it() {
 }
 
 #[test]
-fn pause_menu_opens_controls_and_perf_overlay_avoids_game_feed() {
+fn pause_menu_opens_controls_and_perf_overlay_sits_top_right() {
     let mut shell = Shell::new(DEFAULT_SETTINGS);
     shell.screen = Screen::Game;
     shell.pause = Some(Pause::Main);
     shell.settings.show_fps = true;
     shell.perf = vec![("Frame".into(), "60 fps".into())];
     let mut page = Page::new(shell);
+    // (The panel: glass, 300 wide; the pause menu's backdrop and card are glass too.)
     let perf = page
         .ui
         .tree
         .placed()
-        .find(|(_, e)| {
-            e.access.as_ref().is_none()
-                && e.look.paint == crate::layout::Paint::Glass
-                && e.sense == 0
-        })
+        .find(|(p, e)| e.look.paint == crate::layout::Paint::Glass && p.rect[2] == 300.0)
         .map(|(p, _)| p.rect);
     assert!(
-        perf.is_some_and(|r| r[0] < 100.0),
-        "in-game perf sits top-left: {perf:?}"
+        perf.is_some_and(|r| r[0] > CANVAS.width / 2.0),
+        "in-game perf sits on the right: {perf:?}"
     );
+    page.click("button", "Save debug report");
+    assert_eq!(page.asks(), [Ask::Report]);
     page.click("button", "Controls");
     assert_eq!(page.shell.overlay, Some(Overlay::Controls));
     assert!(page.find("dialog", "Controls & shortcuts").is_some());

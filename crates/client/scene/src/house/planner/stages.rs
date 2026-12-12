@@ -383,14 +383,42 @@ impl Build<'_> {
             while x < bounds.x + bounds.w {
                 let r = self.room(x, z);
                 let key = (z * w + x) as i64;
-                if r == 0.0 || preview || storey.holes.is_some_and(|hs| hs.contains(&key)) {
-                    x += 1.0;
-                    continue;
-                }
                 let def = laid_at
                     .get(&key)
                     .filter(|c| **c != 0.0)
                     .and_then(|c| self.planner.looks.floors.get((c - 1.0) as usize));
+                // The garden's paving, on the ground storey: lying on the lot's level ground, over its paths.
+                if let Some(def) = def.filter(|_| r == 0.0 && !preview && !storey.upper)
+                    && self.diagonal(x, z).is_none()
+                {
+                    let quad = |y: f64| {
+                        [
+                            [x, y, z],
+                            [x + 1.0, y, z],
+                            [x + 1.0, y, z + 1.0],
+                            [x, y, z + 1.0],
+                        ]
+                    };
+                    let geo = finish.entry(def.finish.clone(), Geo::new);
+                    geo.color(&def.color, 1.0);
+                    geo.poly(&quad(PAVING_Y), [0.0, 1.0, 0.0], None, None, None);
+                    recorded(
+                        &mut floor_surf,
+                        format!("{}:{}", n2s(x), n2s(z)),
+                        (fk, fa, fb),
+                    )
+                    .poly(
+                        &quad(PAVING_Y + PROUD),
+                        [0.0, 1.0, 0.0],
+                        None,
+                        None,
+                        None,
+                    );
+                }
+                if r == 0.0 || preview || storey.holes.is_some_and(|hs| hs.contains(&key)) {
+                    x += 1.0;
+                    continue;
+                }
                 let floor_of = |finish: &mut Ordered<String, Geo>, r: f64| -> String {
                     if let Some(def) = def {
                         finish
@@ -855,12 +883,18 @@ impl Build<'_> {
                     x >= r.x - 0.6 && x < r.x + r.w + 0.6 && z >= r.z - 0.6 && z < r.z + r.d + 0.6
                 })
         };
+        // (No shrub on the garden's paving either.)
+        let floored: HashSet<i64> = (world.floors.as_deref().unwrap_or(&[]).iter())
+            .map(|[x, z, _]| (z * w + x) as i64)
+            .collect();
         let free = |x: f64, z: f64| {
             let (fx, fz) = (x.floor(), z.floor());
+            let key = (fz * w + fx) as i64;
             self.in_view(fx, fz)
                 && self.room_p(x, z) == 0.0
                 && self.diagonal(fx, fz).is_none()
-                && !occupied.contains(&((fz * w + fx) as i64))
+                && !occupied.contains(&key)
+                && !floored.contains(&key)
                 && !paved(x, z)
         };
         let mut shrubs: Vec<[f64; 4]> = Vec::new();

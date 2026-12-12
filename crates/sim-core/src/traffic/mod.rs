@@ -70,6 +70,14 @@
 //! turns round or backs up there (`cars::unjam`, `cars::back_off`): it waits; held up for good
 //! out of the picture, it's put on (`cars::unstick`).
 //!
+//! **Going round one turning left.** On a country road a car going on straight or turning right
+//! behind one turning left across the way goes round it on its right, on the verge
+//! (`cars::pass_stands`, `cars::PassBy`): its way out is laid on its route, so its claims are
+//! worked out again along the way it drives, offset through the box too. It doesn't wait for the
+//! one it goes round, neither its ask nor its claim nor its body (`Traffic::passing`, rules 1 to
+//! 3): beside it, it's out of its way, as that way was laid clear of it. That one, asking first,
+//! waits for the one going round only by rule 1, for what's left of a claim it holds, as anyone.
+//!
 //! Nothing here is saved but the lights (`Light`): the zones and the claims are worked out again
 //! with the routes, and a car found in a part it doesn't hold (a game just loaded) takes it as it
 //! goes on.

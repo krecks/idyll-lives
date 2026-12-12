@@ -221,6 +221,7 @@ fn material(glow: V3, fade: f32) -> [u8; 112] {
 
 fn target(gpu: &Gpu, format: wgpu::TextureFormat, w: u32, h: u32, samples: u32) -> wgpu::Texture {
     gpu.device.create_texture(&wgpu::TextureDescriptor {
+        texture_binding_view_dimension: None,
         label: None,
         size: wgpu::Extent3d {
             width: w,

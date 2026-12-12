@@ -76,7 +76,7 @@ fn look_name(look: PathLook) -> &'static str {
 }
 
 /// How high garden paths lie over the ground (m).
-const PATH_Y: f64 = 0.014;
+pub(crate) const PATH_Y: f64 = 0.014;
 
 /// Ground layer `n`'s mesh name, after `prefix` (`town`: `townPaths`; none: `n`).
 pub fn layer_name(prefix: &str, n: &str) -> String {

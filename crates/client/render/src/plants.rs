@@ -504,12 +504,12 @@ impl Plants {
         for id in self.dug.drain(..) {
             lot.core.instances.set_veiled(id, false);
         }
-        if let Some([x0, z0, x1, z1]) = rect {
+        if let Some(r) = rect {
             let ids = (self.squares.iter().flat_map(|s| &s.ids))
                 .chain(self.cells.iter().flat_map(|c| &c.cards));
             for &id in ids {
                 let [x, _, z] = lot.core.instances.get(id).point([0.0; 3]);
-                if x > x0 && x < x1 && z > z0 && z < z1 {
+                if crate::in_rect(r.map(f64::from), f64::from(x), f64::from(z)) {
                     lot.core.instances.set_veiled(id, true);
                     self.dug.push(id);
                 }

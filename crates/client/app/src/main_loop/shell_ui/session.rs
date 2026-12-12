@@ -170,12 +170,11 @@ impl ShellUi {
 
     /// Non-diegetic soundtrack mood for the current screen/mode.
     pub fn soundtrack_mood(&self) -> client_audio::soundtrack::Mood {
-        if self.shell.screen != Screen::Game {
-            client_audio::soundtrack::Mood::Menu
-        } else if self.build_seen.0 {
-            client_audio::soundtrack::Mood::Build
-        } else {
-            client_audio::soundtrack::Mood::Silent
+        match self.shell.screen {
+            // (As the last frame left it: the menu's, or a New game's setup's.)
+            Screen::Menu | Screen::Loading => self.menu_mood,
+            Screen::Game if self.build_seen.0 => self.build_mood,
+            Screen::Game => client_audio::soundtrack::Mood::Silent,
         }
     }
 
@@ -294,6 +293,7 @@ impl ShellUi {
         self.still_taking = false;
         self.held = false;
         self.since_shown = 0;
+        self.shown_at = None;
         self.autosave_at = f64::INFINITY;
         self.shell.to_menu();
         self.tell_playing(None);

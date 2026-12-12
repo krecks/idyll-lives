@@ -14,8 +14,9 @@ impl LotView {
     /// Storey `storey` in view: the house's storeys not shown and their
     /// things out of sight (with the basement in view, all but the basement and its pit: the ground storey, its
     /// garden's share of the street), the rooms and the lights those of the storeys shown, the items, the picks and
-    /// Build mode's previews on it; the ground dug away over the pit, or from the ground up over the stairs down, and
-    /// the light underground. Nothing is built: the lot has every storey.
+    /// Build mode's previews on it; the ground dug away over the pit, or from the ground up over the stairs down (the
+    /// plants, cars and rides left out standing on it out of sight with it), and the light underground. Nothing is
+    /// built: the lot has every storey.
     pub(super) fn show_storey(&mut self, storey: f64, renderer: &mut Renderer) {
         let (true, Some(view)) = (self.lot.is_some(), self.view.as_mut()) else {
             return;
@@ -40,6 +41,11 @@ impl LotView {
             lot.set_dig(dug, storey < 0.0);
             if let Some(plants) = &mut self.plants {
                 plants.dig(lot, dug);
+            }
+            // (The cars and the rides left out standing on it go with it too, as the garden's things do.)
+            self.cars.poses.hidden = dug.map(|r| r.map(f64::from));
+            if let Some(c) = &mut self.contents {
+                c.dig(lot, dug);
             }
             let dark = house::dark(&world, view.plot, storey).1;
             lot.set_rooms(
@@ -101,7 +107,7 @@ impl LotView {
 
     /// The lids at the walls' height: with the walls cut away or down on the cut walls' stub,
     /// with them up at the top of their storey (those under the storey in view just under their floor, so none shows
-    /// through it).
+    /// through it, whatever the wall mode: their walls stand whole).
     pub(super) fn place_lids(
         lot: &mut Lot,
         (lids, at): (&[(usize, f64)], &mut LidsAt),
@@ -122,7 +128,7 @@ impl LotView {
         }
         *at = Some((low, upto));
         for &(placement, k) in lids {
-            let y = if low {
+            let y = if low && !client_base::storeys::walls_up(k, storey) {
                 f64::from(client_render::rooms::WALL_STUB) - WALL_HEIGHT
             } else if k == upto {
                 0.0
@@ -148,6 +154,9 @@ impl LotView {
         };
         for &(placement, k) in &self.storeys {
             lot.set_veiled(placement, !storey_shown(k, upto));
+            // (The storeys under the one in view stand whole: only that one is cut away or down.)
+            let up = client_base::storeys::walls_up(k, storey);
+            lot.set_placement_flag(placement, client_render::rooms::flags::WALLS_UP, up);
         }
         if self.roof_up && upto != house::ROOF {
             for &(placement, k) in &self.roofs {

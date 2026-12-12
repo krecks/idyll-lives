@@ -240,8 +240,10 @@ pub struct ActiveFeeling {
     pub expires: u64,
 }
 
+/// Rounded, not cut: a save writes ticks as f32 minutes, and `minutes * TICKS_PER_MINUTE` can come
+/// back a hair under the whole tick it was, which cut would lose on every load.
 pub fn minutes_to_ticks(minutes: f32) -> u64 {
-    (minutes * crate::TICKS_PER_MINUTE as f32).max(1.0) as u64
+    (minutes * crate::TICKS_PER_MINUTE as f32).round().max(1.0) as u64
 }
 
 /// Adds a feeling, or refreshes it if already active.

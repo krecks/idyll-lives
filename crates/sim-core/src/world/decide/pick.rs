@@ -25,6 +25,22 @@ pub(crate) fn pick_autonomous(
     rng: &mut Rng,
     from_seat: Option<f32>,
 ) -> Option<Task> {
+    #[cfg(feature = "profile")]
+    let t = std::time::Instant::now();
+    let r = pick_autonomous_inner(sim, ctx, objects, items, rng, from_seat);
+    #[cfg(feature = "profile")]
+    crate::profile::note_max("pick", t.elapsed());
+    r
+}
+
+fn pick_autonomous_inner(
+    sim: &Sim,
+    ctx: &Ctx,
+    objects: &[ObjectInstance],
+    items: &crate::items::Items,
+    rng: &mut Rng,
+    from_seat: Option<f32>,
+) -> Option<Task> {
     let content = ctx.content;
     // (Each part's time, with the `profile` feature: `pick_autonomous/...`.)
     let mut part = crate::profile::start();

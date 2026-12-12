@@ -376,8 +376,10 @@ impl World {
     }
 
     /// Covers floor tiles on the home plot (wood, tile, carpet...), paying each covering's price
-    /// per tile that changes. Every tile must be indoors (a tile split by a diagonal wall counts
-    /// when either half is); a tile listed twice counts once.
+    /// per tile that changes. Indoors (a tile split by a diagonal wall counts when either half is)
+    /// takes the indoor coverings; outdoors, on a house lot's ground storey, the paving (`outdoor`
+    /// coverings), laid on the garden. 0 is the room's own floor indoors, the lawn outdoors. A tile
+    /// listed twice counts once.
     pub fn paint_floor(&mut self, household: u32, tiles: &[FloorPaint]) -> Result<(), Error> {
         let (h, plot) = self.home_of(household)?;
         let rules = &self.content.build;
@@ -390,8 +392,21 @@ impl World {
             if t.covering as usize > rules.floors.len() {
                 return Err(Error::new(format!("unknown floor covering {}", t.covering)));
             }
-            if self.lot.room_at(t.x, t.z) == OUTDOORS {
-                return Err(Error::new("floors go inside rooms"));
+            let outdoors = self.lot.room_at(t.x, t.z) == OUTDOORS;
+            if outdoors && !self.pavable(plot, t.z) {
+                return Err(Error::new(
+                    "floors go inside rooms; only a garden on the ground can be paved",
+                ));
+            }
+            let style = (t.covering as usize)
+                .checked_sub(1)
+                .map(|i| &rules.floors[i]);
+            if style.is_some_and(|s| s.outdoor != outdoors) {
+                return Err(Error::new(if outdoors {
+                    "floors go inside rooms; outdoors takes paving"
+                } else {
+                    "paving goes outdoors; rooms take floors"
+                }));
             }
             let (x, z) = (t.x as u16, t.z as u16);
             if changes.iter().any(|&(cx, cz, _)| (cx, cz) == (x, z)) {
@@ -413,6 +428,12 @@ impl World {
         self.structure_version = self.structure_version.wrapping_add(1);
         self.rooms_need_rescore();
         Ok(())
+    }
+
+    /// Whether row `z` of plot `plot` may be paved outdoors: a house lot's ground storey (upstairs
+    /// and the basement have no garden, a flat's yard is its building's).
+    pub(crate) fn pavable(&self, plot: u32, z: i32) -> bool {
+        self.storey_of(z) == 0 && !self.plots[plot as usize].is_flat()
     }
 
     /// Whether a wall edge (or the diagonal across a tile) lies on plot `plot` and on the lot. A

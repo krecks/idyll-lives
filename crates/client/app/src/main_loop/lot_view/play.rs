@@ -1255,6 +1255,17 @@ impl LotView {
         self.game = Some(g);
     }
 
+    /// A debug report, as F8 in the game (the performance overlay's button).
+    pub fn report(&mut self) {
+        let Some(mut g) = self.game.take() else {
+            return;
+        };
+        g.session.at(g.clock);
+        client_game::state::GameControls::debug_report(&mut g.session, "");
+        self.perform(&mut g, None);
+        self.game = Some(g);
+    }
+
     /// A menu holds the game, or lets go of it (the shell's screens); false without a session yet.
     pub(super) fn play_paused(&mut self, paused: bool) -> bool {
         let Some(mut g) = self.game.take() else {
@@ -1919,9 +1930,9 @@ impl Report<'_> {
         };
         // (A game that stopped has no state to save: the report still has the log and the picture.)
         let save = bridge.alive().then(|| bridge.request_save());
-        let (inbox, wake) = (g.inbox.clone(), g.wake.clone());
+        let (inbox, wake, link) = (g.inbox.clone(), g.wake.clone(), g.link.clone());
         wasm_bindgen_futures::spawn_local(async move {
-            let done = crate::debug::report::deliver(parts, save, picture, None).await;
+            let done = crate::debug::report::deliver(link, parts, save, picture, None).await;
             inbox.borrow_mut().push(Done::Report(done));
             wake();
         });

@@ -45,6 +45,7 @@ impl ShellUi {
         let ui = serde_json::json!({ "screen": step.unwrap_or_else(|| format!("{:?}", self.shell.screen).to_lowercase()),
             "overlay": self.shell.overlay.map(|o| format!("{o:?}")), "crash": null, "fatal": null });
         let report = crate::debug::report::basic(
+            self.link.clone(),
             self.url.clone(),
             (size.width, size.height, size.pixel_ratio),
             crate::debug::report::renderer_json(renderer),
@@ -72,10 +73,25 @@ impl ShellUi {
 }
 
 /// The performance overlay's rows from the renderer's numbers (the main-thread part; the sim's, the voice's
-/// and the threads' rows come with the session).
-pub(super) fn perf_rows(renderer: &Renderer, ui: &Ui) -> Vec<(String, String)> {
+/// and the threads' rows come with the session). `seen`: the frames drawn and drawn for the water alone at the
+/// last read, so FPS says when the view is held (a still view is drawn only when something in it moves).
+pub(super) fn perf_rows(
+    renderer: &Renderer,
+    ui: &Ui,
+    seen: &mut [u64; 2],
+) -> Vec<(String, String)> {
     let s = renderer.stats();
     let row = |a: &str, b: String| (a.to_string(), b);
+    let now = [renderer.stats.frames, renderer.stats.water];
+    let (drawn, water) = (now[0] - seen[0], now[1] - seen[1]);
+    *seen = now;
+    let fps = if drawn == 0 {
+        "0 · held".to_string()
+    } else if water == drawn {
+        format!("{:.0} · held: water", s.fps)
+    } else {
+        format!("{:.0}", s.fps)
+    };
     vec![
         row("Client thread", String::new()),
         row("Backend", s.backend.to_string()),
@@ -90,7 +106,7 @@ pub(super) fn perf_rows(renderer: &Renderer, ui: &Ui) -> Vec<(String, String)> {
             ),
         ),
         row("Display", format!("{:.0} Hz", s.refresh_hz)),
-        row("FPS", format!("{:.0}", s.fps)),
+        row("FPS", fps),
         row("Frame", format!("{:.1} ms", s.frame_ms)),
         row("Frame work", format!("{:.1} ms", s.cpu_ms)),
         row(

@@ -38,8 +38,8 @@ pub const BIRDS: Pool = Pool(58..70);
 pub const ONCE: Pool = Pool(70..86);
 pub const STEPS: Pool = Pool(86..94);
 pub const BLIPS: Pool = Pool(94..110);
-pub const SPEECH: Pool = Pool(110..126);
-pub const SOUNDTRACK: Pool = Pool(126..128);
+pub const SPEECH: Pool = Pool(110..124);
+pub const SOUNDTRACK: Pool = Pool(124..128);
 
 #[derive(Clone, Debug)]
 pub struct Pool(pub Range<u16>);
@@ -241,6 +241,16 @@ impl<P: Port, M: Maker> Mixer<P, M> {
     /// Whether `want` is asked for or made already.
     pub fn wanted(&self, want: &Want) -> bool {
         self.asked.contains_key(want) || self.by_want.contains_key(want)
+    }
+
+    /// Frees sound `id` if it still holds `want` (else it was freed to make room, and its slot may hold another
+    /// sound now); whether it did.
+    pub fn free_want(&mut self, want: &Want, id: u16) -> bool {
+        let kept = self.by_want.get(want) == Some(&id);
+        if kept {
+            self.free(id);
+        }
+        kept
     }
 
     /// A clip made by the caller (a resident's line, at its own rate): uploaded, not cached; `free` it when done.

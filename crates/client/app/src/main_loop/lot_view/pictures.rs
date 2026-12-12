@@ -6,6 +6,7 @@
 use super::play::BlueprintAsk;
 use super::{Assets, LotView, bytes, maps, template};
 use client_base::assets_types::{ModelEntry, PaintSlot, paint_slots};
+use client_base::content_types_b::FenceStyleDef;
 use client_base::protocol_build::PartColors;
 use client_base::render_types::Shading;
 use client_game::persist::{Prefs, new_blueprint};
@@ -13,14 +14,89 @@ use client_render::assets::{ktx2, model};
 use client_render::frame::{Diag, Frame, Renderer};
 use client_render::lot::Scene;
 use client_render::pipelines::{Layouts, Set};
-use client_render::preview::items::{ItemStudio, ItemWork, Wanted, thumb_key};
+use client_render::preview::items::YAW;
+use client_render::preview::items::{ItemStudio, ItemWork, Wanted, patch, patch_of, thumb_key};
 use client_render::preview::stage::{ItemStage, Target};
 use client_render::sun_shadow::SunShadow;
+use client_scene::house::shot::{Piece, WALL_MIDDLE, fence_piece, piece_of, piece_plan};
+use client_scene::house::{HouseLooks, HousePlan, HouseSurface, materials as house_materials};
 use client_scene::model_entry::{ModelEntryX, painted};
 use client_ui::screens::build::{BuildUi, Stage, View};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+
+/// A house piece (`client_scene::house::shot`) as one mesh, as the lot draws the house (`house::vertices`):
+/// every part on its own surface, the door leaves shut as built, glass as the window's own surface, without the
+/// contact shadows and what only the sun's map sees; a door's or a window's wall turned most of the way to the camera,
+/// which sees items from aside (`YAW`): from there a doorway is a slit (`face_the_camera`). None: nothing built.
+fn piece_mesh(
+    scene: &mut Scene,
+    built: &Built,
+    piece: Piece,
+    material: &dyn Fn(&str) -> Option<client_base::assets_types::MaterialEntry>,
+) -> Option<usize> {
+    let plan = match built {
+        // A fence as the lot draws its fences: plain, in its vertices' colours, turned as `face_the_camera` turns.
+        Built::Fence(geo) => {
+            let slot = scene.surface(client_render::lot::Surface::plain(1.0, 0.0));
+            let turn = Some((WALL_MIDDLE, 0.8 * YAW));
+            let vertices = super::house::vertices(geo, slot, [1.0; 4], turn);
+            let indices = geo.idx().to_vec();
+            return scene.mesh(client_render::lot::Kind::Opaque, vertices, indices);
+        }
+        Built::House(plan) => plan,
+    };
+    let (mut vertices, mut indices) = (Vec::new(), Vec::new());
+    // The house's parts as they stand, and each leaf turned shut about its pivot as the lot places it.
+    let house = plan.parts.iter().map(|p| (p, None));
+    let leaves =
+        (plan.doors.iter()).flat_map(|d| d.parts.iter().map(|p| (p, Some((d.pivot, d.close)))));
+    for (part, turn) in house
+        .chain(leaves)
+        .filter(|(p, _)| !p.shadow_only && !p.geo.empty())
+    {
+        let key = match &part.surface {
+            HouseSurface::Surface { key, .. } => key.as_str(),
+            HouseSurface::Glass { .. } | HouseSurface::NeighbourGlass { .. } => {
+                house_materials::CLEAR_GLASS
+            }
+            HouseSurface::ContactShadow => continue,
+        };
+        let surface = material(key).map_or(client_render::lot::Surface::plain(1.0, 0.0), |e| {
+            client_render::lot::Surface::of(&e, scene.layers)
+        });
+        let slot = scene.surface(surface);
+        let base = vertices.len() as u32;
+        vertices.extend(super::house::vertices(&part.geo, slot, [1.0; 4], turn));
+        indices.extend(part.geo.idx().iter().map(|i| i + base));
+    }
+    if matches!(piece, Piece::Door(_) | Piece::Window(_)) {
+        face_the_camera(&mut vertices);
+    }
+    scene.mesh(client_render::lot::Kind::Opaque, vertices, indices)
+}
+
+/// A house piece built for its picture: the house's planner's, or a fence's.
+enum Built {
+    House(HousePlan),
+    Fence(client_scene::geometry::Geo),
+}
+
+/// A door's, window's or fence's stretch turned most of the way to the camera about its middle (as
+/// `house::vertices` turns: +x towards -z).
+fn face_the_camera(vertices: &mut [client_render::gpu::meshes::Vertex]) {
+    let (s, c) = (0.8 * YAW).sin_cos();
+    let [mx, mz] = WALL_MIDDLE;
+    for v in vertices {
+        let (dx, dz) = (f64::from(v.position[0]) - mx, f64::from(v.position[2]) - mz);
+        v.position[0] = (mx + dx * c + dz * s) as f32;
+        v.position[2] = (mz + dz * c - dx * s) as f32;
+        let (nx, nz) = (f64::from(v.normal[0]), f64::from(v.normal[2]));
+        v.normal[0] = (nx * c + nz * s).round() as i16;
+        v.normal[2] = (nz * c - nx * s).round() as i16;
+    }
+}
 
 /// A model built for a picture, off the frame: its key, scene, template, maps and footprint.
 type Loaded = (
@@ -51,7 +127,8 @@ struct Staged {
 #[derive(Default)]
 pub struct Pictures {
     items: Option<(ItemWork, ItemStudio)>,
-    loaded: Rc<RefCell<Option<Loaded>>>,
+    /// The next picture's model built (Err: its key, nothing to draw).
+    loaded: Rc<RefCell<Option<Result<Loaded, String>>>>,
     out: bool,
     asked: HashSet<String>,
     /// Pictures answered so far (the screen is built again when one comes).
@@ -154,7 +231,8 @@ impl Pictures {
         now: f64,
         renderer: &mut Renderer,
         pipelines: Option<&(Layouts, Set)>,
-        assets: Option<&Rc<Assets>>,
+        // The assets, and the house's looks and the fence styles for its pieces' pictures.
+        (assets, looks, fences): (Option<&Rc<Assets>>, Option<&HouseLooks>, &[FenceStyleDef]),
         shading: Shading,
         wake: &Rc<dyn Fn()>,
     ) -> bool {
@@ -186,26 +264,58 @@ impl Pictures {
                 .collect();
             self.asked.extend(wanted.iter().map(|w| w.key.clone()));
             work.queue.show(&wanted, |k| work.atlas.has(k));
-            if let Some((key, scene, t, maps, footprint)) = self.loaded.borrow_mut().take() {
-                let ok = studio
-                    .load(&renderer.gpu, layouts, set, scene, t, &maps, footprint)
-                    .inspect_err(|why| {
-                        web_sys::console::warn_1(&format!("[client] {key}: {why}").into())
-                    })
-                    .is_ok();
-                work.loaded(&key, ok);
-                self.out = false;
+            match self.loaded.borrow_mut().take() {
+                Some(Ok((key, scene, t, maps, footprint))) => {
+                    let ok = studio
+                        .load(&renderer.gpu, layouts, set, scene, t, &maps, footprint)
+                        .inspect_err(|why| {
+                            web_sys::console::warn_1(&format!("[client] {key}: {why}").into())
+                        })
+                        .is_ok();
+                    work.loaded(&key, ok);
+                    self.out = false;
+                }
+                Some(Err(key)) => {
+                    work.loaded(&key, false);
+                    self.out = false;
+                }
+                None => {}
             }
             if !self.out
                 && let Some(w) = work.queue.take_next()
             {
                 self.out = true;
                 let (into, wake, assets) = (self.loaded.clone(), wake.clone(), assets.clone());
+                // A house piece's plan, built here (the looks stay with the view).
+                let piece = piece_of(&w.model).map(|p| {
+                    let built = match fence_piece(p, fences) {
+                        Some(geo) => Some(Built::Fence(geo)),
+                        None => looks.and_then(|l| piece_plan(p, l)).map(Built::House),
+                    };
+                    (p, built)
+                });
                 wasm_bindgen_futures::spawn_local(async move {
                     let mut scene = Scene::default();
-                    let t = template(&mut scene, &assets, &w.model).await;
+                    let covering = patch_of(&w.model);
+                    let material =
+                        |k: &str| serde_json::from_value(assets.entries.get(k)?.clone()).ok();
+                    let t = match (covering, &piece) {
+                        (Some((surface, color)), _) => patch(&mut scene, surface, color, material),
+                        (None, Some((p, built))) => built
+                            .as_ref()
+                            .and_then(|built| piece_mesh(&mut scene, built, *p, &material)),
+                        (None, None) => template(&mut scene, &assets, &w.model).await,
+                    };
                     let maps = maps(&scene, &assets, None).await;
-                    *into.borrow_mut() = Some((w.key, scene, t, maps, w.footprint));
+                    // A covering's picture is its maps: one that did not come leaves the swatch, not a white picture
+                    // kept for good.
+                    let whole = t.is_some() && maps.len() == scene.maps().len();
+                    *into.borrow_mut() =
+                        Some(if (covering.is_none() && piece.is_none()) || whole {
+                            Ok((w.key, scene, t, maps, w.footprint))
+                        } else {
+                            Err(w.key)
+                        });
                     wake();
                 });
             }
@@ -375,6 +485,12 @@ impl LotView {
         ))
     }
 
+    /// The active tab in Build mode, or `None` when not in Build mode.
+    pub fn build_tab(&self) -> Option<client_logic::game_state::BuildTab> {
+        let g = &self.game.as_ref()?.session.game;
+        (g.live.mode == client_logic::game_state::GameMode::Build).then_some(g.build.build_tab)
+    }
+
     /// Build mode's pictures as the bench reads them (`__shell.build`).
     #[cfg(feature = "bench")]
     pub fn build_report(&self) -> serde_json::Value {
@@ -478,7 +594,13 @@ impl LotView {
             now,
             renderer,
             pipelines,
-            self.assets.as_ref(),
+            (
+                self.assets.as_ref(),
+                self.looks.as_ref(),
+                self.content
+                    .as_ref()
+                    .map_or(&[], |c| c.fence_styles.as_slice()),
+            ),
             self.shading,
             &self.wake,
         );

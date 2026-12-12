@@ -5,7 +5,7 @@ use crate::lifecycle::Lifecycle;
 use crate::made::Inline;
 use crate::sfx::Sfx;
 use crate::testing::{Native, Rig, peak, run};
-use crate::tests::scene::{Flat, Snap, content, game, ops, started};
+use crate::tests::scene::{Flat, Snap, content, game, last_level, ops, started};
 use crate::wire;
 use crate::world::WorldSound;
 use client_base::protocol_build::ObjectPlacement;
@@ -263,7 +263,10 @@ fn the_cars_driving_by_are_heard_nearest_first_and_a_door_shut_sounds_once() {
     snap.car(0, 2.0, 5.0, 10.0, 0.0);
     snap.car(1, 1.0, 12.0, 11.0, 1.0);
     let mut now = 1000.0;
+    // (At normal speed, a tenth of a second's ticks a look: the cars' speed is timed by them.)
+    snap.curr[sim_core::snapshot::header::SPEED] = 1.0;
     for i in 0..60 {
+        snap.curr[sim_core::snapshot::header::TICK] = (i * sim_core::TICKS_PER_SECOND / 10) as f32;
         snap.car(0, 2.0, 5.0 + f32::from(i as u8) * 1.0, 10.0, 0.0);
         // The parked car's door shuts at the thirtieth look.
         snap.car(1, 1.0, 12.0, 11.0, if i < 30 { 1.0 } else { 0.0 });
@@ -562,6 +565,144 @@ fn rain_weather_spawns_sound_only_after_day_zero() {
         .expect("rain epoch within 14 days");
     let mut rainy = Snap::new(min / 60.0);
     rainy.curr[rainy.layout.header.day as usize] = day as f32;
-    play(&mut m, &mut w, &rainy, &mut view, now, 1.5);
+    let now = play(&mut m, &mut w, &rainy, &mut view, now, 1.5);
     assert_eq!(placed_world(&m), before + 1, "rain bed spawned once");
+
+    // Under the soundtrack (Build mode's) the rain is kept down to its share, and comes back after.
+    let rain = ops(&m, wire::PLAY)
+        .into_iter()
+        .rev()
+        .find(|r| (r[0] >> 8) & 0xf == wire::WORLD && (r[0] >> 12) & 0xf == wire::PLACED)
+        .unwrap()[0]
+        >> 16;
+    let level = |rig: &Rig| last_level(rig, rain).unwrap();
+    let full = level(&m);
+    assert!(full > 0.0);
+    w.under_music(true);
+    let now = play(&mut m, &mut w, &rainy, &mut view, now, 0.5);
+    assert!(
+        (level(&m) - full * client_media::audio_catalog::AMBIENCE.under_music).abs() < 1e-5,
+        "{} {full}",
+        level(&m)
+    );
+    w.under_music(false);
+    play(&mut m, &mut w, &rainy, &mut view, now, 0.5);
+    assert!((level(&m) - full).abs() < 1e-5);
+}
+
+#[test]
+fn paused_diegetic_stereo_does_not_silence_build_soundtrack() {
+    let (mut m, mut w, _) = stage();
+    let mut snap = Snap::new(12.0);
+    snap.resident(0, 1.0, 10.0, 10.0, "dance");
+    let mut view = Flat::new();
+    let now = play(&mut m, &mut w, &snap, &mut view, 1000.0, 6.0);
+    assert!(w.music_playing(), "live stereo should report audible music");
+
+    // Entering Build mode pauses the simulation (speed 0): the stereo loop stays kept for resume,
+    // but must NOT report audible diegetic music or it would mute the Build soundtrack.
+    let mut paused_game = game();
+    paused_game.speed = 0.0;
+    for step in 0..5 {
+        w.update(
+            &mut m,
+            true,
+            &DEFAULT_SETTINGS,
+            snap.frame(now + f64::from(step) * 100.0),
+            paused_game,
+            &mut view,
+        );
+        run(&mut m, 37);
+    }
+    assert!(
+        !w.music_playing(),
+        "paused stereo must not block non-diegetic Build soundtrack"
+    );
+}
+
+#[test]
+fn birds_and_room_tone_duck_under_soundtrack() {
+    let (mut m, mut w, _) = stage();
+    let dawn = Snap::new(6.5);
+    let mut view = Flat::new();
+    let bird_voices = crate::commands::BIRDS.0;
+    let last_bird_level = |rig: &Rig| -> Option<(u32, f64)> {
+        let play = ops(rig, wire::PLAY)
+            .into_iter()
+            .rev()
+            .find(|r| bird_voices.contains(&((r[0] >> 16) as u16)))?;
+        let voice = play[0] >> 16;
+        Some((voice, last_level(rig, voice)?))
+    };
+
+    // Let a dawn bird start singing at full volume, then enable soundtrack ducking.
+    let mut now = 1000.0;
+    let mut started = None;
+    for _ in 0..80 {
+        now = play(&mut m, &mut w, &dawn, &mut view, now, 0.2);
+        if let Some((v, lvl)) = last_bird_level(&m)
+            && lvl > 0.0
+        {
+            started = Some((v, lvl));
+            break;
+        }
+    }
+    let (voice, full) = started.expect("a dawn bird sang");
+    w.under_music(true);
+    let now = play(&mut m, &mut w, &dawn, &mut view, now, 0.2);
+    let ducked = last_level(&m, voice).expect("ducked bird level");
+    assert!(
+        (ducked - full * client_media::audio_catalog::AMBIENCE.under_music).abs() < 1e-5,
+        "bird level {ducked} vs expected {}",
+        full * client_media::audio_catalog::AMBIENCE.under_music
+    );
+
+    // Room tone (indoors) also ducks under the soundtrack.
+    // Flat::camera() focuses on (10, 10), so place room 1 around it.
+    let mut rooms = vec![0u16; 20 * 20];
+    for z in 6..15 {
+        for x in 6..15 {
+            rooms[z * 20 + x] = 1;
+        }
+    }
+    w.set_world(
+        &WorldView {
+            version: 1.0,
+            width: 20.0,
+            depth: 20.0,
+            layout: StoreyLayout {
+                depth: 20.0,
+                ..Default::default()
+            },
+            rooms: &rooms,
+            objects: &[],
+            floors: None,
+            meta: None,
+        },
+        None,
+    );
+    view.radius = 8.0;
+    w.under_music(false);
+    let now = play(&mut m, &mut w, &dawn, &mut view, now, 0.4);
+    let world_voices = crate::commands::WORLD.0;
+    let rt_voice = ops(&m, wire::PLAY)
+        .into_iter()
+        .find(|r| {
+            world_voices.contains(&((r[0] >> 16) as u16))
+                && (r[0] >> 8) & 0xf == wire::WORLD
+                && (r[0] >> 12) & 0xf == wire::PANNED
+        })
+        .expect("room tone played")[0]
+        >> 16;
+    let rt_level = |rig: &Rig| last_level(rig, rt_voice).unwrap();
+    let rt_full = rt_level(&m);
+    assert!(rt_full > 0.0, "room tone audible indoors");
+    w.under_music(true);
+    play(&mut m, &mut w, &dawn, &mut view, now, 0.4);
+    assert!(
+        (rt_level(&m) - rt_full * client_media::audio_catalog::AMBIENCE.under_music).abs() < 1e-5,
+        "room tone {} vs {}",
+        rt_level(&m),
+        rt_full * client_media::audio_catalog::AMBIENCE.under_music
+    );
 }

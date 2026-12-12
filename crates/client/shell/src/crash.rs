@@ -9,7 +9,8 @@
 //! stopped), the graphics device was lost. Without a game in play only Reload is offered.
 //!
 //! "Save a debug report" (and F8) keeps the report the client made as it stopped (`ToShell::Fatal`: the
-//! basic report, its log with its last words) through the dev server's POST `/__debug/report`, and says where it went.
+//! basic report, its log with its last words) through the dev server's POST `/__debug/report`, or without one as a
+//! download, and says where it went.
 
 use crate::channel;
 use js_sys::Reflect;
@@ -251,8 +252,8 @@ pub fn saved(message: &JsValue) {
     }
 }
 
-/// The client's report kept by the dev server ("Save a debug report", F8: `events.rs`); where it went, or why not,
-/// said on the screen.
+/// The client's report kept by the dev server, else downloaded ("Save a debug report", F8: `events.rs`); where it
+/// went, or why not, said on the screen.
 pub fn report() {
     let body = REPORT.with(|r| r.borrow().clone());
     let Some(said) =
@@ -264,19 +265,37 @@ pub fn report() {
         let kept = async {
             let init = js_sys::Object::new();
             Reflect::set(&init, &"method".into(), &"POST".into())?;
-            Reflect::set(&init, &"body".into(), &body.into())?;
+            Reflect::set(&init, &"body".into(), &body.as_str().into())?;
             let global = js_sys::global();
             let fetch: js_sys::Function = Reflect::get(&global, &"fetch".into())?.dyn_into()?;
             let sent: js_sys::Promise = fetch
                 .call2(&global, &"/__debug/report".into(), &init)?
                 .dyn_into()?;
-            // (No dev server: no JSON, or no `path` in it.)
+            // (No dev server: refused, no JSON, or no `path` in it.)
             let r: web_sys::Response = JsFuture::from(sent).await?.dyn_into()?;
+            if !r.ok() {
+                return Ok(JsValue::UNDEFINED);
+            }
             Reflect::get(&JsFuture::from(r.json()?).await?, &"path".into())
         };
+        // (Without one, the published site, the player keeps it: a download to attach to an issue.)
         let text = match kept.await.map(|p| p.as_string()) {
             Ok(Some(path)) => format!("Debug report saved: {path}"),
-            _ => "Couldn't save the debug report: no dev server".into(),
+            // (The client stopped without one, a trap with no panic first: an empty file is nothing to attach.)
+            _ if body.is_empty() => {
+                "Couldn't save a debug report: the game stopped before making one".into()
+            }
+            _ => {
+                let time = String::from(js_sys::Date::new_0().to_iso_string());
+                let (name, said) = client_web::worker::report_download(&time);
+                let window = web_sys::window();
+                match window.as_ref().and_then(|w| Some((w, w.document()?))) {
+                    Some((w, d)) if channel::download(w, &d, &name, &body).is_ok() => {
+                        format!("Debug report saved: {said}")
+                    }
+                    _ => "Couldn't save the debug report".into(),
+                }
+            }
         };
         said.set_text_content(Some(&text));
         let _ = said.remove_attribute("hidden");

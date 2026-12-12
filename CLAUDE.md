@@ -9,7 +9,7 @@ and [docs/playing.md](docs/playing.md) (what the game does).
 ## Crates
 
 - `crates/sim-core` — all game rules: needs, AI, pathfinding, town, traffic, social life, saves, geometry. No browser.
-- `crates/sim-worker` — sim-core in its web worker at 60 steps/s, the shared snapshot and the wire.
+- `crates/sim-worker` — sim-core in its web worker at 20 steps/s, the shared snapshot and the wire.
 - `crates/sound` — every sound, synthesised. `crates/voice` — phonemes and voice shaping for residents' speech.
 - `crates/client/base` · `logic` · `scene` · `worldgen` · `media` — the client's engine-free ground: maths, content and
   save shapes, scene logic, world generation, sound and voice rules.
@@ -58,3 +58,7 @@ the end.
 - Comments say why, in the code's own terms. No references to deleted TypeScript files, plan-row ids or work-package
   names.
 - Saves: breaking sample saves is fine; bump `SAVE_VERSION` (`crates/sim-core/src/save/mod.rs`) when the format changes.
+- Measure CPU work in instructions retired, not time: compare builds and judge a change by the counts (the big-world
+  benchmark's `step instructions`, `INS_TOP=<n>`; `proc_pid_rusage` on macOS), which a loaded machine doesn't move
+  (0.2 %) while its milliseconds swing 4×. Time only what only the wall clock shows: frame pacing and GPU time in the
+  browser benches, loading.

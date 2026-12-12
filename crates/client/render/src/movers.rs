@@ -7,8 +7,8 @@
 //!   written, never looking the ground up again.
 //! - **`CarPoses`**: each car where the snapshot has it, between the last two along the way it went, the
 //!   households' first in the structure's order, then the taxis' rows as they come; whether it is drawn near (in
-//!   town, in the chunks streamed in, within `FAR` of the camera's target, not on the lot hidden), else the town
-//!   view's to draw.
+//!   town, in the chunks streamed in, within `FAR` of the camera's target), else the town view's to draw; none on
+//!   the ground dug away over a basement in view (`hidden`).
 
 use client_base::chunks::chunk_at;
 use client_base::noise::smooth;
@@ -271,7 +271,8 @@ pub struct CarPose {
     pub body: usize,
     pub paint: i64,
     pub age: CarAge,
-    /// Where it is drawn now, and how: 0 not shown (out of town), 1 parked, 2 moving.
+    /// Where it is drawn now, and how: 0 not shown (out of town, or on the ground `CarPoses::hidden`), 1 parked,
+    /// 2 moving.
     pub x: f64,
     pub z: f64,
     pub yaw: f64,
@@ -310,7 +311,8 @@ pub struct CarPoses {
     pub cars: Vec<CarPose>,
     key: String,
     scanned: usize,
-    /// Those standing in here (x0, z0, x1, z1) aren't drawn.
+    /// Those standing in here (x0, z0, x1, z1) aren't drawn, near or in the town view: the ground dug away over a
+    /// basement in view, which they would hang over.
     pub hidden: Option<[f64; 4]>,
     chunks: Option<HashSet<i64>>,
     eye: Option<[f64; 2]>,
@@ -386,17 +388,15 @@ impl CarPoses {
         self.eye = Some([x, z]);
     }
 
+    /// `shown` for a car at (x, z): none standing on the ground `hidden`.
+    fn shown_at(&self, x: f64, z: f64, shown: u8) -> u8 {
+        let hid = (self.hidden).is_some_and(|r| crate::in_rect(r, x, z));
+        if hid { 0 } else { shown }
+    }
+
     /// Whether a car at (x, z), shown, is drawn near.
     fn visible(&self, x: f64, z: f64, shown: u8) -> bool {
         if shown == 0 {
-            return false;
-        }
-        if let Some(r) = self.hidden
-            && x > r[0]
-            && x < r[2]
-            && z > r[1]
-            && z < r[3]
-        {
             return false;
         }
         if self
@@ -424,8 +424,9 @@ impl CarPoses {
     ) -> bool {
         for i in 0..self.cars.len() {
             if self.cars[i].row == STANDING {
-                let near = self.visible(self.cars[i].x, self.cars[i].z, 1);
-                self.cars[i].near = near;
+                let shown = self.shown_at(self.cars[i].x, self.cars[i].z, 1);
+                let near = self.visible(self.cars[i].x, self.cars[i].z, shown);
+                (self.cars[i].shown, self.cars[i].near) = (shown, near);
             }
         }
         self.rate = client_scene::object_motion::playback_rate(curr, &layout.header);
@@ -531,6 +532,7 @@ impl CarPoses {
                 }
             }
             let doors = f.doors.map_or(0, |d| read(curr, o + d as usize) as u32);
+            let shown = self.shown_at(at.x, at.z, shown);
             let near = self.visible(at.x, at.z, shown);
             let c = &mut self.cars[i];
             (c.x, c.z, c.yaw, c.shown, c.doors, c.near) = (at.x, at.z, at.yaw, shown, doors, near);

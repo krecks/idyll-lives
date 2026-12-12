@@ -23,7 +23,7 @@ use client_render::overview::UseOverlay;
 use client_render::pipelines::{Layouts, Set};
 use client_render::plants::Plants;
 use client_render::sun_shadow::{Square, SunShadow};
-use client_render::water::{WATER_HZ, Water};
+use client_render::water::Water;
 use client_scene::camera::{NoWorld, PlayCamera};
 use client_scene::environment::{Lighting, lighting_at};
 use client_scene::land_bake::{HeightField, SampleRect};
@@ -588,7 +588,7 @@ impl LandView {
             renderer.gate.scene_changed();
         }
         let flows = lot.outdoor_draws.flowing && d.water.in_view(&lot.main_view());
-        renderer.gate.flow(flows.then_some(WATER_HZ));
+        renderer.gate.flow(flows);
         // The haze: the veil by the camera's distance and the curtain always, as the menus' town's.
         let l = &d.ground.layout;
         let (lw, ld) = client_render::ground::tiles::world_size(l);

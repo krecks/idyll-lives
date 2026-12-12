@@ -887,10 +887,17 @@ pub(super) fn plot_views(world: &World) -> Vec<PlotView<'_>> {
         .collect()
 }
 
+/// The floors laid as the renderer shows them: an indoor covering on a tile outdoors (its room's walls taken down) is
+/// kept on the lot for walls built round it again, but not sent: it is neither paving nor a floor.
 pub(super) fn floor_views(world: &World) -> Vec<[u16; 3]> {
+    let floors = &world.content.build.floors;
     world
         .lot
         .floors()
+        .filter(|&(x, z, c)| {
+            world.lot.room_at(i32::from(x), i32::from(z)) != crate::lot::OUTDOORS
+                || floors.get(usize::from(c) - 1).is_some_and(|s| s.outdoor)
+        })
         .map(|(x, z, c)| [x, z, u16::from(c)])
         .collect()
 }

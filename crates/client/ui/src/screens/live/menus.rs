@@ -7,7 +7,6 @@ use crate::kit::theme::*;
 use crate::kit::{Build, Button, El};
 use crate::layout::sense;
 use crate::layout::taffy::{AlignItems, JustifyContent};
-use crate::paint::rgb;
 use crate::text::Style;
 use client_base::protocol_command::ItemAction;
 use client_logic::format::{
@@ -47,12 +46,16 @@ pub(super) fn pie(b: &mut Build, h: &mut Hud, v: &View) {
             None => menu.title.clone(),
         };
         let tw = b.rect(b.id_of("title")).map_or(120.0, |r| r[2]);
+        let mut title_look = glass();
+        title_look.color = GLASS_STRONG;
+        title_look.radius = RADIUS_PILL;
+        title_look.shadow = SHADOW_MD;
         b.add(
-            El::text(&title, Style::new(12.5, 700), TEXT_INVERSE)
+            El::text(&title, Style::new(12.5, 700), TEXT_STRONG)
                 .key("title")
-                .pad_xy(12.0, 6.0)
+                .pad_xy(13.0, 6.0)
                 .absolute(Some(cx - tw / 2.0), Some(cy - 14.0), None, None)
-                .bg(rgb(0x1d2230, 0.85), RADIUS_PILL)
+                .look(title_look)
                 .access(Kind::Box, "")
                 .class("title"),
         );
@@ -66,21 +69,21 @@ pub(super) fn pie(b: &mut Build, h: &mut Hud, v: &View) {
             let id = b.id_of(key);
             let (hovered, _) = b.held(id);
             let enabled = !item.disabled && !poor;
+            let lit = hovered && enabled;
+            let mut item_look = glass();
+            item_look.color = if lit { SURFACE } else { GLASS_STRONG };
+            item_look.radius = RADIUS_PILL;
+            item_look.border = if lit { 1.5 } else { 1.0 };
+            item_look.border_color = if lit { ACCENT } else { GLASS_BORDER };
+            item_look.shadow = if lit { SHADOW_MENU } else { SHADOW_MD };
             let mut el = El::row()
                 .key(key)
                 .gap(4.0)
                 .h(34.0)
                 .pad_xy(14.0, 0.0)
+                .align(AlignItems::CENTER)
                 .absolute(Some(cx + dx - w / 2.0), Some(cy + dy - 17.0), None, None)
-                .bg(
-                    if hovered && enabled {
-                        rgb(0x2a3144, 0.95)
-                    } else {
-                        rgb(0x1d2230, 0.88)
-                    },
-                    RADIUS_PILL,
-                )
-                .shadow(SHADOW_MENU)
+                .look(item_look)
                 .access(Kind::Button, &item.label)
                 .role("menuitem")
                 .class("item");
@@ -102,18 +105,14 @@ pub(super) fn pie(b: &mut Build, h: &mut Hud, v: &View) {
                 b.add(El::text(
                     &item.label,
                     Style::new(13.0, 600),
-                    rgb(0xf6f2ea, 1.0),
+                    if lit { ACCENT } else { TEXT_STRONG },
                 ));
                 if let Some(cost) = item.cost {
                     b.add(
                         El::text(
                             &format!(" · {}", v.money(cost)),
                             Style::new(12.0, 650),
-                            if poor {
-                                rgb(0xff9d8f, 1.0)
-                            } else {
-                                rgb(0x8fe07a, 1.0)
-                            },
+                            if poor { BAD } else { GOOD },
                         )
                         .tabular(),
                     );

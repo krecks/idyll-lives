@@ -8,6 +8,10 @@ license.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# The bench builds' timing in the stats (`cargo client-loader --bench`).
+bench = []
+
 [dependencies]
 client-base = { path = "../client/base" }
 client-web = { path = "../client/web" }
@@ -22,7 +26,9 @@ wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["DedicatedWorkerGlobalScope", "ErrorEvent", "MessageChannel", "MessageEvent", "MessagePort", "Performance", "WorkerGlobalScope", "console"] }
 
 [dev-dependencies]
+client-base = { path = "../client/base", features = ["test-support"] }
 flate2 = "1"
+postcard = { version = "1", default-features = false, features = ["alloc"] }
 # (The client's parse, as client.wasm has it: client-game turns `float_roundtrip` on.)
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 

@@ -38,7 +38,7 @@ impl Street {
             windows_due: false,
             windows_drawn: f64::NEG_INFINITY,
             up: HashMap::new(),
-            cut: (0, false),
+            cut: (0, false, true),
             lot_hidden: false,
             framed: None,
             eye: None,

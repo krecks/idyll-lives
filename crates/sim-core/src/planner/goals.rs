@@ -172,7 +172,7 @@ pub(super) fn review_goals(w: &mut World, i: usize, day: u32) {
         g.progress = p;
         g.history = [p, g.history[0], g.history[1]];
     }
-    ask_to_buy(w, i, day);
+    crate::profile::phase("planner/ask_to_buy", || ask_to_buy(w, i, day));
     let rules = &w.content.planner;
     let player = w.households[w.sims[i].household as usize].player;
     let free = w.autonomy && w.households[w.sims[i].household as usize].free_will;
@@ -532,7 +532,7 @@ fn ask_to_buy(w: &mut World, i: usize, day: u32) {
     }
     if !w.households[h].player {
         // Nobody to ask: they go ahead (and try again in a few days if there's no room).
-        if buy_wanted(w, i, object).is_err() {
+        if crate::profile::phase("ask_to_buy/buy_wanted", || buy_wanted(w, i, object)).is_err() {
             w.sims[i].planner.purchase = Some(PurchaseRequest {
                 object,
                 open: false,

@@ -1,17 +1,17 @@
-//! Free rotation for decor: 1×1 objects of the `objectRules.freeRotation` categories (or with
-//! `freeRotation: true`) stand at any angle past their facing. Anything (but stairs) stands
+//! Free rotation: 1×1 objects (but on a wall, filling one or reaching over a tile beside it), or
+//! any with `freeRotation: true`, stand at any angle past their facing. Anything (but stairs) stands
 //! anywhere on its tiles (an offset off their middle). Both are only for looks.
 
 use sim_core::{Command, World};
 
 const CONTENT: &str = r#"{
     "needs":[{"id":"hunger","label":"Hunger","decayPerHour":0.02}],
-    "objectRules":{"freeRotation":["decor"]},
     "objects":[
       {"id":"lamp","name":"Lamp","price":30,"category":"decor"},
       {"id":"rug","name":"Rug","price":30,"category":"decor","footprint":[2,1]},
       {"id":"vase","name":"Vase","price":30,"category":"kitchen","freeRotation":true},
-      {"id":"chair","name":"Chair","price":50,"category":"living"}],
+      {"id":"chair","name":"Chair","price":50,"category":"living"},
+      {"id":"fridge","name":"Fridge","price":50,"category":"kitchen","fillsWall":true}],
     "economy":{"startingFunds":1000}}"#;
 
 const TOWN: &str = r#"{"width":12,"depth":12,
@@ -33,13 +33,13 @@ fn buy(w: &mut World, def: &str, x: i32, turn: u8) -> Result<u32, sim_core::Erro
 }
 
 #[test]
-fn decor_turns_freely_and_keeps_its_angle() {
+fn small_things_turn_freely_and_keep_their_angle() {
     let mut w = World::from_json(CONTENT, TOWN, 1).unwrap();
     let turns: Vec<bool> = w.content.objects.iter().map(|o| o.turns).collect();
     assert_eq!(
         turns,
-        [true, false, true, false],
-        "1×1 decor, and anything that says so"
+        [true, false, true, true, false],
+        "1×1 things but one filling a wall, and anything that says so"
     );
 
     let lamp = buy(&mut w, "lamp", 1, 30).unwrap();
@@ -48,7 +48,7 @@ fn decor_turns_freely_and_keeps_its_angle() {
         (1, 30)
     );
     assert!(
-        buy(&mut w, "chair", 3, 30)
+        buy(&mut w, "fridge", 3, 30)
             .unwrap_err()
             .to_string()
             .contains("four ways")
@@ -62,6 +62,17 @@ fn decor_turns_freely_and_keeps_its_angle() {
         "90° is the next facing"
     );
     assert_eq!(w.objects.len(), 1, "refused purchases buy nothing");
+    // Sat on facing the way it's turned.
+    let chair = buy(&mut w, "chair", 7, 30).unwrap() as usize;
+    let c = &w.objects[chair];
+    let turned = c.yaw() + 30f32.to_radians();
+    assert!((c.slot_yaw(&w.content, 0) - turned).abs() < 1e-5);
+    let id = c.id;
+    w.apply(Command::Sell {
+        household: 0,
+        object: id,
+    })
+    .unwrap();
 
     // Moving keeps the angle unless a new one is given.
     let mv = |turn| Command::MoveObject {

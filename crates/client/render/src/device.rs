@@ -179,6 +179,7 @@ impl Gpu {
             Some(surface) => surface.configure(&self.device, &self.config()),
             None => {
                 self.stand_in = Some(self.device.create_texture(&wgpu::TextureDescriptor {
+                    texture_binding_view_dimension: None,
                     label: Some("canvas stand-in"),
                     size: wgpu::Extent3d {
                         width,

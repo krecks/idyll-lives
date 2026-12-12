@@ -93,8 +93,9 @@ pub struct BuildRules {
     pub doors: Vec<BuildStyle>,
     /// Window styles (`windowStyles`), like doors.
     pub windows: Vec<BuildStyle>,
-    /// Floor coverings (`floorCoverings`): wood, tile, carpet... A tile's covering is an index
-    /// into this list + 1; 0 is the automatic look (by what the room is used for).
+    /// Floor coverings (`floorCoverings`): wood, tile, carpet... and the garden's paving
+    /// (`outdoor`). A tile's covering is an index into this list + 1; 0 is the automatic look (by
+    /// what the room is used for; outdoors, the lawn).
     pub floors: Vec<BuildStyle>,
     /// A metre of fence, and a gate, when there are no fence styles.
     pub fence: i64,
@@ -133,6 +134,9 @@ pub struct BuildStyle {
     /// A soft floor (a floor covering whose `finish` is `carpet` or `sisal`): what a mop or a broom leaves
     /// (`Sweep::hard`).
     pub soft: bool,
+    /// Paving (a floor covering with `outdoor`): laid only outdoors, as the other floor coverings
+    /// only indoors.
+    pub outdoor: bool,
 }
 
 impl BuildRules {

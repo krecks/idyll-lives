@@ -20,7 +20,7 @@ fn finish(f: &str) -> Option<&'static str> {
         "wood" | "whitewash" | "parquet" | "laminate" | "cork" => "wood",
         "tile" | "checker" | "hex" | "encaustic" | "marble" | "terrazzo" | "lino" => "tile",
         "carpet" | "sisal" => "carpet",
-        "stone" | "concrete" | "pavers" => "paving",
+        "stone" | "concrete" | "pavers" | "flagstone" | "slabs" | "hexagons" | "gravel" => "paving",
         _ => return None,
     })
 }

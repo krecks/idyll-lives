@@ -116,6 +116,7 @@ impl ShellUi {
         self.playing = None;
         self.tell_playing(None);
         self.shell.start_loading(now);
+        (self.since_shown, self.shown_at) = (0, None);
         self.new_marks = vec![("asked", now)];
     }
 

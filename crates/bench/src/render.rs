@@ -15,7 +15,7 @@
 //!   --mirror-scene                              web/public/bench/mirror.json.gz: the village with a standing mirror
 //!   --jobs <file.json>                          a JSON list of command lines, one server and browser per kind
 
-use crate::browser::{self, Args, Chrome, Res, Server, eval, median, sleep, wait};
+use crate::browser::{self, Args, Chrome, Res, Server, eval, hz, median, sleep, wait};
 use chromiumoxide::page::Page;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -746,10 +746,10 @@ fn line(r: &Value) -> String {
         return format!("failed: {}", r["error"].as_str().unwrap_or("?"));
     }
     let cpu = if num(&r["fps"]) >= 1.0 {
-        format!("{:.1}", num(&r["cpu"]["frame"]["avg"]))
+        format!("{:.0}", hz(num(&r["cpu"]["frame"]["avg"])))
     } else {
         format!(
-            "held (client {:.1} ms, {:.0} draws a second)",
+            "held (client busy {:.0} ms a second, {:.0} draws a second)",
             num(&r["clientMs"]["perSecond"]),
             num(&r["drawsPerSecond"])
         )
@@ -757,7 +757,7 @@ fn line(r: &Value) -> String {
     let gpu = if r["gpu"]["frame"].is_null() {
         "n/a".into()
     } else {
-        format!("{:.1}", num(&r["gpu"]["frame"]["avg"]))
+        format!("{:.0}", hz(num(&r["gpu"]["frame"]["avg"])))
     };
     let over = if r["gpu"]["overlapped"] == json!(true) {
         " (overlapped: not GPU time)"
@@ -765,9 +765,9 @@ fn line(r: &Value) -> String {
         ""
     };
     format!(
-        "{:.1} fps, frame p50 {:.1} ms, CPU {cpu} ms, GPU {gpu} ms{over}",
+        "{:.1} fps, {:.1} fps at frame p50, CPU {cpu} fps, GPU {gpu} fps{over}",
         num(&r["fps"]),
-        num(&r["interval"]["p50"])
+        hz(num(&r["interval"]["p50"]))
     )
 }
 
@@ -810,7 +810,7 @@ fn table(a: &Args, results: &[Value]) -> String {
     let mut rows = vec![
         format!("Scene `{}`, 1920×1080 at DPR 1, resolution {}, {}, {} s after {} s warm-up, median of {} run(s).", a.flag("scene", "village"), a.flag("res", "1"), if a.has("throughput") { "no vsync (throughput)" } else { "vsync" }, a.flag("secs", "20"), a.flag("warmup", "5"), a.flag("runs", "1")),
         String::new(),
-        "| client | preset | scenario | diag | CPU× | fps | frame p50 / p95 / p99 ms | CPU ms (update + draw) | GPU ms avg / p95 | draws (shadow / mirror) | triangles M (shadow / mirror) | passes · M px×samples · targets MB | residents ms | lighting /s | reflections /s | sun map /s (whole + moving only) | long tasks | fingerprint |".into(),
+        "| client | preset | scenario | diag | CPU× | fps | fps at frame p50 / p95 / p99 | CPU fps (update + draw) | GPU fps avg / p95 | draws (shadow / mirror) | triangles M (shadow / mirror) | passes · M px×samples · targets MB | residents /s | lighting /s | reflections /s | sun map /s (whole + moving only) | long tasks | fingerprint |".into(),
         "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|".into(),
     ];
     for (_, list) in &cells {
@@ -841,13 +841,13 @@ fn table(a: &Args, results: &[Value]) -> String {
         let cpu = if num(&r["fps"]) >= 1.0 || r["clientMs"].is_null() {
             format!(
                 "{} ({} + {})",
-                f(p(&["cpu", "frame", "avg"]), 2),
-                f(p(&["cpu", "update", "avg"]), 2),
-                f(p(&["cpu", "render", "avg"]), 2)
+                f(p(&["cpu", "frame", "avg"]).map(hz), 0),
+                f(p(&["cpu", "update", "avg"]).map(hz), 0),
+                f(p(&["cpu", "render", "avg"]).map(hz), 0)
             )
         } else {
             format!(
-                "held: {} ms/s, {} draws/s",
+                "held: client busy {} ms/s, {} draws/s",
                 f(p(&["clientMs", "perSecond"]), 2),
                 f(p(&["drawsPerSecond"]), 0)
             )
@@ -857,8 +857,8 @@ fn table(a: &Args, results: &[Value]) -> String {
         } else {
             format!(
                 "{} / {}{}",
-                f(p(&["gpu", "frame", "avg"]), 2),
-                f(p(&["gpu", "frame", "p95"]), 2),
+                f(p(&["gpu", "frame", "avg"]).map(hz), 0),
+                f(p(&["gpu", "frame", "p95"]).map(hz), 0),
                 if r["gpu"]["overlapped"] == json!(true) {
                     " (overlapped)"
                 } else {
@@ -873,9 +873,9 @@ fn table(a: &Args, results: &[Value]) -> String {
         rows.push(format!(
             "{head} {} | {} / {} / {} | {cpu} | {gpu} | {} ({} / {}) | {} ({} / {}) | {} · {} · {} | {} | {} | {} | {} + {} | {} | {} |",
             f(p(&["fps"]), 1),
-            f(p(&["interval", "p50"]), 1),
-            f(p(&["interval", "p95"]), 1),
-            f(p(&["interval", "p99"]), 1),
+            f(p(&["interval", "p50"]).map(hz), 1),
+            f(p(&["interval", "p95"]).map(hz), 1),
+            f(p(&["interval", "p99"]).map(hz), 1),
             f(p(&["drawCalls", "total"]), 0),
             f(p(&["drawCalls", "shadow"]), 0),
             f(p(&["drawCalls", "mirrors"]), 0),
@@ -885,7 +885,7 @@ fn table(a: &Args, results: &[Value]) -> String {
             r["passes"].as_array().map_or(0, Vec::len),
             f(Some(num(&r["pixelSamples"]) / 1e6), 1),
             f(m(&|x: &Value| num(&x["targetBytes"]) / 1e6), 0),
-            f(p(&["residentsMs"]), 2),
+            f(p(&["residentsMs"]).map(hz), 0),
             f(p(&["lightingPerSecond"]), 1),
             f(or0(&["reflectionsPerSecond"]), 1),
             f(or0(&["sunShadowsPerSecond", "whole"]), 1),
@@ -934,7 +934,7 @@ fn pass_table(
     }
     let mut rows = vec![
         String::new(),
-        "GPU ms a frame by pass: own (stamp of one pass, × passes a frame, share of frames)."
+        "GPU passes a second by pass: own (stamp of one pass, × passes a frame, share of frames)."
             .into(),
         String::new(),
         format!(
@@ -963,8 +963,8 @@ fn pass_table(
             let own = m(&|r: &Value| of(r, name).map_or(0.0, |p| p["own"].as_f64().unwrap_or(0.0)));
             format!(
                 "{} ({}{}{})",
-                f(own, 2),
-                f(get("ms"), 2),
+                f(own.map(hz), 0),
+                f(get("ms").map(hz), 0),
                 if count > 1.005 {
                     format!(" ×{count:.0}")
                 } else {
@@ -991,8 +991,8 @@ fn pass_table(
             s(&c["preset"]),
             s(&c["scenario"]),
             s(&c["diag"]),
-            f(m(&|r: &Value| num(&r["gpu"]["frame"]["avg"])), 2),
-            f(busy, 2),
+            f(m(&|r: &Value| hz(num(&r["gpu"]["frame"]["avg"]))), 0),
+            f(busy.map(hz), 0),
             names.iter().map(cell).collect::<Vec<_>>().join(" | ")
         ));
     }

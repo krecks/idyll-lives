@@ -382,7 +382,7 @@ fn bad_records_are_counted_not_obeyed() {
     let mut rig = Rig::new();
     rig.send([99, 0, 0, 0]);
     rig.send(placed(500, 0, wire::WORLD, false, 0));
-    rig.send(wire::play(0, 0, 3, wire::PLACED, false, 0, 0));
+    rig.send(wire::play(0, 0, BUSES as u32, wire::PLACED, false, 0, 0));
     rig.send(wire::upload(2, 0, 10, 3, 0.0));
     rig.send(wire::set(0, 42, 1.0, 0.0));
     rig.send(wire::set(0, wire::GAIN, f32::NAN, 0.0));
@@ -428,4 +428,29 @@ fn limiter_soft_clips_fast_transients_and_leaves_quiet_signals_untouched() {
     for &s in l.iter().chain(r.iter()) {
         assert!(s.abs() <= 1.0, "transient exceeded full scale: {s}");
     }
+}
+
+#[test]
+fn music_bus_is_independent_of_world_and_ducks_under_voices() {
+    let mut rig = Rig::new();
+    let tone = vec![0.4f32; 2000];
+    rig.upload(0, &[&tone, &tone]);
+    rig.upload(1, &[&tone]);
+    // Mute the world bus completely; the music bus must still play at full level.
+    rig.send(wire::mix(wire::BUS_GAIN + wire::WORLD, 0.0, 0.0));
+    rig.send(wire::mix(wire::BUS_GAIN + wire::MUSIC, 1.0, 0.0));
+    rig.send(wire::play(0, 0, wire::MUSIC, wire::DIRECT, true, 0, 0));
+    let (l, _) = rig.take(10 * Q);
+    let full = l[9 * Q];
+    assert!(near(full, 0.4, 0.01), "music bus muted by world: {full}");
+
+    // While a voice speaks on VOICES, MUSIC ducks by DUCK.0 (0.5).
+    rig.send(wire::mix(wire::BUS_GAIN + wire::VOICES, 0.0, 0.0));
+    rig.send(wire::play(1, 1, wire::VOICES, wire::DIRECT, true, 0, 0));
+    let (l, _) = rig.take(40 * Q);
+    let ducked = l[39 * Q];
+    assert!(
+        near(ducked, 0.4 * DUCK.0, 0.02),
+        "music bus did not duck under voices: {ducked}"
+    );
 }

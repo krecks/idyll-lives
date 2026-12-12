@@ -41,7 +41,13 @@ impl Osc {
     #[inline]
     #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> f64 {
-        let v = self.im;
+        self.next_cs().1
+    }
+
+    /// This sample's cosine and sine, then a turn to the next (the cosine for Chebyshev overtones).
+    #[inline]
+    pub fn next_cs(&mut self) -> (f64, f64) {
+        let v = (self.re, self.im);
         let re = self.re * self.c - self.im * self.s;
         self.im = self.re * self.s + self.im * self.c;
         self.re = re;

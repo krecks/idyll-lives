@@ -21,6 +21,7 @@ use crate::lot::{Camera, Kind, Light, Lot, Picture, Scene, Surface, look_at, mul
 use crate::pipelines::{Layouts, Set};
 use crate::sun_shadow::SunShadow;
 use crate::units::{StudioLight, StudioLights};
+use client_base::assets_types::MaterialEntry;
 use client_base::render_types::{Shading, WallMode};
 use client_scene::environment::{Lighting, RGB, XYZ};
 use std::collections::HashSet;
@@ -31,13 +32,19 @@ pub const THUMB_PX: u32 = 192;
 /// The catalog's atlas: 14 × 14 cells of 192 px (2688 × 2688): avoids LRU evictions across Furnish categories.
 pub const THUMB_COLS: u32 = 14;
 /// Three-quarter view from the front, a little to the side and above (radians).
-const YAW: f64 = -0.62;
+pub const YAW: f64 = -0.62;
 const PITCH: f64 = 0.5;
 /// Smallest half-height of the view (m), so a pot plant does not fill the frame like a bed; small enough that a mug
 /// on a top still shows (about a third of the picture).
 const MIN_HALF: f64 = 0.3;
 /// The orthographic view as a far, narrow one: the eye this many half-heights out.
 const FAR: f64 = 200.0;
+/// A floor covering's picture: seen from the front this far above the ground (radians), steeper than an item's so
+/// the pattern reads, and this half-height in view (m): about two tiles across.
+const FLOOR_PITCH: f64 = 1.1;
+const FLOOR_HALF: f64 = 1.0;
+/// Half the side of a floor covering's patch (m): past the view's edges at its tilt, so the picture is all floor.
+const PATCH: f32 = 2.0;
 
 /// Product-shot lighting's other lights: a cool fill from the left and a rim from behind;
 /// and its contrast after the tone mapping (`CONTRAST`).
@@ -83,6 +90,26 @@ pub fn item_lighting() -> Lighting {
     }
 }
 
+/// A covering patch's light (`ItemStudio::load`): a white sun high overhead and a bright sky, so its colour reads as
+/// on the lot by day.
+fn patch_lighting() -> Lighting {
+    let white = RGB {
+        r: 1.0,
+        g: 1.0,
+        b: 1.0,
+    };
+    Lighting {
+        sun_intensity: 1.4,
+        sun_color: white,
+        sky_intensity: 0.8,
+        sky_color: white,
+        ground_color: white,
+        env_intensity: 0.5,
+        exposure: 1.0,
+        ..item_lighting()
+    }
+}
+
 /// The 8 corners of a box (low, high).
 pub fn box_corners(lo: [f64; 3], hi: [f64; 3]) -> Vec<[f64; 3]> {
     let mut out = Vec::with_capacity(8);
@@ -119,10 +146,17 @@ pub struct Framing {
 }
 
 /// The model fills the picture at every angle drawn, with a 14 % margin. No corners: a metre's
-/// box.
+/// box. A flat one (a floor covering's patch): a stretch of it fills the picture, seen from steeper.
 pub fn framing(corners: &[[f64; 3]], angles: &[f64]) -> Framing {
     if corners.is_empty() {
         return framing(&box_corners([-0.5, 0.0, -0.5], [0.5, 1.0, 0.5]), angles);
+    }
+    if flat(corners) {
+        return Framing {
+            centre: [0.0; 3],
+            dir: [0.0, FLOOR_PITCH.sin(), FLOOR_PITCH.cos()],
+            half: FLOOR_HALF,
+        };
     }
     let dir = [
         YAW.sin() * PITCH.cos(),
@@ -190,6 +224,68 @@ impl Framing {
             far: (d + reach + 0.5) as f32,
         }
     }
+}
+
+/// Whether a model's box has no height (a covering's patch).
+fn flat(corners: &[[f64; 3]]) -> bool {
+    corners.iter().all(|c| c[1].abs() < 1e-6)
+}
+
+/// The house's own pieces' pictures (a door, a window, a roof shape), built by the house's planner by the app.
+pub use client_scene::house::shot::{Piece, piece_key};
+
+/// A covering's picture's model key (`patch_of` reads it back): the house's surface for it and its tint, as the house
+/// draws it (the surface's maps times the tint in the vertex colours).
+pub fn patch_key(surface: &str, color: &str) -> String {
+    format!("patch:{surface}|{color}")
+}
+
+/// A floor covering's `patch_key`; None: an unknown finish.
+pub fn floor_key(finish: &str, color: &str) -> Option<String> {
+    Some(patch_key(
+        &client_scene::house::floor_material(finish)?,
+        color,
+    ))
+}
+
+/// A wall covering's `patch_key`.
+pub fn wall_key(finish: client_base::content_types_b::WallFinish, color: &str) -> String {
+    patch_key(client_scene::house::finish_material(finish), color)
+}
+
+/// A roof colour's `patch_key`.
+pub fn roof_key(color: &str) -> String {
+    patch_key(client_scene::house::materials::ROOF, color)
+}
+
+/// The surface and tint of a `patch_key`; None: an item's model.
+pub fn patch_of(model: &str) -> Option<(&str, &str)> {
+    model.strip_prefix("patch:")?.split_once('|')
+}
+
+/// A covering's patch, flat: the surface `surface` (through `material`; plain when it has none), the tint in the
+/// vertex colours, UVs in metres as the house's.
+pub fn patch(
+    scene: &mut Scene,
+    surface: &str,
+    color: &str,
+    material: impl Fn(&str) -> Option<MaterialEntry>,
+) -> Option<usize> {
+    let entry = material(surface);
+    let surface = entry
+        .as_ref()
+        .map_or(Surface::plain(1.0, 0.0), |e| Surface::of(e, scene.layers));
+    let slot = scene.surface(surface);
+    let [r, g, b] =
+        client_scene::model_parts_b::hex_color(color).map(|c| (c * 255.0).round() as u8);
+    let vertices = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(x, z)| Vertex {
+        position: [x * PATCH, 0.0, z * PATCH],
+        normal: [0, 32767, 0],
+        slot,
+        colour: [r, g, b, 255],
+        uv: [x * PATCH, z * PATCH],
+    });
+    scene.mesh(Kind::Opaque, vertices.to_vec(), vec![0, 1, 2, 0, 2, 3])
 }
 
 /// What the app builds next: the picture's key, the model's key and footprint.
@@ -420,6 +516,14 @@ impl ItemStudio {
         let centre = [0, 1, 2].map(|k| ((lo[k] + hi[k]) / 2.0) as f32);
         let corners = box_corners(lo, hi);
         let ground = [lo[0], hi[0], lo[2], hi[2]];
+        // A covering's patch in an even, neutral light, without the product shot's warm key, fills and contrast: those
+        // are made for an item's sides, and a floor facing the key square on burns redder and darker than it shows
+        // on the lot.
+        let (stage, studio) = if flat(&corners) {
+            (patch_lighting(), None)
+        } else {
+            (item_lighting(), Some(item_lights()))
+        };
         if let Some(m) = &mut self.model
             && m.lot
                 .replace_studio(gpu, layouts, set, &scene, maps, centre, reach as f32)
@@ -427,6 +531,8 @@ impl ItemStudio {
         {
             m.corners = corners;
             m.ground = ground;
+            m.lot.stage = Some(stage);
+            m.lot.studio = studio;
             return Ok(());
         }
         if let Some(old) = self.model.take() {
@@ -441,8 +547,8 @@ impl ItemStudio {
         if let Some(p) = picture {
             lot.set_picture(gpu, p);
         }
-        lot.stage = Some(item_lighting());
-        lot.studio = Some(item_lights());
+        lot.stage = Some(stage);
+        lot.studio = studio;
         lot.clear = Some([0.0; 3]);
         lot.keep_depth = true;
         // (Still: foliage cards face the camera without swaying.)
@@ -493,6 +599,9 @@ impl ItemStudio {
             page: true,
         };
         m.lot.draw_into(frame, into, camera, &light, size, |_| 0);
+        if flat(&m.corners) {
+            return;
+        }
         // The shade: the model's own ground size under its middle, turned with it.
         let [x0, x1, z0, z1] = m.ground;
         let (sx, sz) = ((x0 + x1) / 2.0, (z0 + z1) / 2.0);

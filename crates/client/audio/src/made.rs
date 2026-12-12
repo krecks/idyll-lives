@@ -16,6 +16,12 @@ impl Want {
         Want(format!("s|{kind}"))
     }
 
+    /// One 8-bar section (`0..sections`) of a ~3-minute non-diegetic soundtrack piece, streamed gaplessly so
+    /// each buffer stays well within the audio worklet's fixed staging and arena limits.
+    pub fn music_part(kind: &str, section: usize) -> Want {
+        Want(format!("m|{kind}|{section}"))
+    }
+
     /// An interface blip.
     pub fn blip(name: &str) -> Want {
         Want(format!("b|{name}"))
@@ -71,6 +77,11 @@ impl Want {
                     sound::Made::Mono(m) => Some(vec![m]),
                     sound::Made::Stereo(s) => Some(vec![s.left, s.right]),
                 }
+            }
+            "m" => {
+                let kind = p.next()?;
+                let section = p.next()?.parse().ok()?;
+                sound::music::make_section(kind, section, rate).map(|s| vec![s.left, s.right])
             }
             "b" => sound::blips::make(p.next()?, rate).map(|m| vec![m]),
             "p" => {
@@ -160,6 +171,7 @@ mod tests {
         for want in [
             Want::sound("tap"),
             Want::sound("knock"),
+            Want::music_part("musicMenu1", 0),
             Want::blip("pick"),
             Want::step("wood", "shoe", 2),
             Want::room("small"),

@@ -190,11 +190,13 @@ fn walks_from_upstairs_are_timed_on_the_ground() {
         assert_eq!(w.stair_map().depth, 32);
         w.tick_once();
         let c = w.sims[0].commute().expect("a commute");
-        (c.walk, w.sims[1].commute().unwrap().walk)
+        // (Firmed up from where she is: each resident firms up at their own moment, `firm_leave`,
+        // so Ben, the same downstairs, may not have yet and still has the estimate from home.)
+        assert!(c.firm, "Ada's walk is timed from where she is");
+        c.walk
     };
-    let (upstairs, ben) = walk(5.5 + 32.0);
-    let (downstairs, _) = walk(5.5);
-    assert_eq!(downstairs, ben);
+    let upstairs = walk(5.5 + 32.0);
+    let downstairs = walk(5.5);
     // Up the stairs and down again: a few metres more, not a storey's rows (32 m, 20 minutes).
     assert!(
         upstairs > downstairs && upstairs < downstairs + 10.0,

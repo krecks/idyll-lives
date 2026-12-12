@@ -4,7 +4,6 @@ use super::{LotView, TOWN_FADE};
 use client_render::frame::Renderer;
 use client_render::lot::Camera;
 use client_render::pipelines::{Layouts, Set};
-use client_render::water::WATER_HZ;
 impl LotView {
     /// The ground's levels by the camera's target, the town's map by the town view's blend, its water and haze.
     pub(super) fn ground_frame(
@@ -33,13 +32,13 @@ impl LotView {
             if ground.frame(lot, &renderer.gpu, target, (town, radius), map) {
                 renderer.gate.scene_changed();
             }
-            // Its water: what changed written; flowing in view, a held view goes on at `WATER_HZ`.
+            // Its water: what changed written; flowing in view, a held view goes on at the frame rate cap.
             if let Some(water) = &mut self.water {
                 if water.sync(lot, &renderer.gpu) {
                     renderer.gate.scene_changed();
                 }
                 let flows = lot.outdoor_draws.flowing && water.in_view(&lot.main_view());
-                renderer.gate.flow(flows.then_some(WATER_HZ));
+                renderer.gate.flow(flows);
             }
             // The haze at the landscape's edge, only from an eye past it looking back at its cut edge.
             let l = &ground.layout;

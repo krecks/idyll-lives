@@ -887,10 +887,28 @@ fn flush(port: &MessagePort, core: &mut Core) {
     }
 }
 
+#[cfg(feature = "bench")]
+thread_local! {
+    /// The worst of the sim's messages' JSON reads since `take_decode`, ms.
+    static DECODE: Cell<f64> = const { Cell::new(0.0) };
+}
+
+/// The slowest of the sim's messages' JSON reads since the last call, ms (what a binary wire would save on this
+/// side; `__threads`).
+#[cfg(feature = "bench")]
+pub fn take_decode() -> f64 {
+    DECODE.with(Cell::take)
+}
+
 /// A message's JSON and parts read: the parts in the client's memory, the shared snapshot's reader made.
 fn read_message(data: &JsValue) -> Option<(FromWorker, Parts, Option<js_sys::SharedArrayBuffer>)> {
     let (json, parts) = sab::open(data)?;
-    let message: FromWorker = match serde_json::from_slice(&json) {
+    #[cfg(feature = "bench")]
+    let at = worker::now();
+    let read = serde_json::from_slice(&json);
+    #[cfg(feature = "bench")]
+    DECODE.with(|d| d.set(d.get().max(worker::now() - at)));
+    let message: FromWorker = match read {
         Ok(m) => m,
         Err(e) => {
             web_sys::console::error_1(&format!("[sim] a message could not be read: {e}").into());

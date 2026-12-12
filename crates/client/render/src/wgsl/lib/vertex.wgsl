@@ -53,7 +53,7 @@ fn local_vertex(v: VertexIn) -> Local {
 #endif
 #if VERTEX_HOUSE || VERTEX_HOUSE_POSITION
     // The wall mode in view (`cutaway.wgsl`; the shadow passes take the static format: the whole house casts).
-    l.pos = cut_vertex(l.pos, v.cut);
+    l.pos = cut_vertex(l.pos, v.cut, instance_at(v.instance).flags);
 #endif
 #if VERTEX_TERRAIN
     l.pos = v.pos;

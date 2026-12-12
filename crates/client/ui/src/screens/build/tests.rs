@@ -11,11 +11,30 @@ use client_base::render_types::WallMode;
 use client_base::testing::merged_content;
 use client_logic::game_state::{BuildTool, BuyFilter, Customising, GameMode, Placing, PorchMode};
 
-/// The game as the screens' asks leave it, and every control called (with its arguments).
+/// The game as the screens' asks leave it, and every control called (with its arguments); the HUD's tests
+/// run their presses on it too.
 #[derive(Default)]
-struct Rec {
-    game: Game,
-    calls: Vec<String>,
+pub(crate) struct Rec {
+    pub(crate) game: Game,
+    pub(crate) calls: Vec<String>,
+    town_hud: client_logic::game_state::TownHud,
+    town_map: client_logic::game_state::TownMap,
+}
+
+impl crate::screens::live::Play for Rec {
+    fn game_mut(&mut self) -> &mut Game {
+        &mut self.game
+    }
+    fn town_hud_mut(&mut self) -> &mut client_logic::game_state::TownHud {
+        &mut self.town_hud
+    }
+    fn town_map_mut(&mut self) -> &mut client_logic::game_state::TownMap {
+        &mut self.town_map
+    }
+    fn glide(&mut self, x: f64, z: f64, radius: Option<f64>, select: Option<f64>) {
+        self.calls
+            .push(format!("glide {:?}", (x, z, radius, select)));
+    }
 }
 
 impl Host for Rec {
@@ -171,6 +190,9 @@ impl GameControls for Rec {
     fn set_build_tab(&mut self, tab: BuildTab) {
         self.calls.push(format!("set_build_tab {:?}", (tab,)));
     }
+    fn open_build(&mut self) {
+        self.calls.push("open_build".into());
+    }
     fn start_placing(&mut self, def: &str) {
         self.calls.push(format!("start_placing {:?}", (def,)));
     }
@@ -271,6 +293,8 @@ struct Page {
     content: Content,
     rec: Rec,
     now: f64,
+    /// The catalog's pictures are drawn (each at the whole atlas).
+    pictured: bool,
 }
 
 impl Page {
@@ -285,6 +309,7 @@ impl Page {
             content,
             rec,
             now: 0.0,
+            pictured: false,
         };
         page.step(100.0);
         page.step(100.0);
@@ -299,7 +324,7 @@ impl Page {
             content,
             rec,
             now,
-            ..
+            pictured,
         } = self;
         let paint = |_: &str| {
             vec![
@@ -313,7 +338,8 @@ impl Page {
                 },
             ]
         };
-        let picture = |_: &str| None;
+        let pictured = *pictured;
+        let picture = move |_: &str| pictured.then_some([0.0, 0.0, 1.0, 1.0]);
         let view = View {
             game: &rec.game,
             content,
@@ -425,7 +451,6 @@ fn the_catalog_is_in_the_mirror_and_a_tile_picks_its_item() {
         "Build mode",
         "Construct",
         "Home",
-        "Land",
         "Undo",
         "Redo",
         "Eyedropper",
@@ -436,6 +461,8 @@ fn the_catalog_is_in_the_mirror_and_a_tile_picks_its_item() {
         page.node(name);
     }
     assert!(page.selected("Furnish"));
+    // (Land is the top bar's mode switch's, not a tab of the dock's.)
+    assert!(page.find("Land").is_none());
     assert_eq!(page.attr("Undo", "disabled").as_deref(), Some(""));
     // A tile: its name and price in the mirror; a press starts placing it.
     let def = page
@@ -658,6 +685,37 @@ fn furnish_catalog_cache_updates_on_search_and_category_change() {
     assert_eq!(cached_ids, vec![target.as_str()]);
 }
 
+/// A picture that comes while its tile is shown fades in; a tile built again (scrolled back into view, its category
+/// again) with its picture drawn shows it at once.
+#[test]
+fn a_tile_built_again_shows_its_picture_at_once() {
+    let fading = |page: &Page| {
+        (page.ui.runs.iter())
+            .filter(|r| {
+                matches!(
+                    page.ui.tree.element(r.node).look.paint,
+                    crate::layout::Paint::Image {
+                        id: PICTURES_IMAGE,
+                        ..
+                    }
+                )
+            })
+            .count()
+    };
+    let mut page = Page::new();
+    page.rec.game.build.build_tab = BuildTab::Furnish;
+    let [first, second] = [0, 1].map(|i| page.content.buy_categories[i].label.clone());
+    page.click(&first);
+    assert!(!page.tiles().is_empty());
+    page.pictured = true;
+    page.step(16.0);
+    assert!(fading(&page) > 0, "pictures that come fade in");
+    page.click(&second);
+    page.step(500.0);
+    page.click(&first);
+    assert_eq!(fading(&page), 0, "pictures already drawn show at once");
+}
+
 #[test]
 fn furnish_catalog_sorts_filters_and_reports_unaffordable_clicks() {
     let mut page = Page::new();
@@ -710,5 +768,101 @@ fn furnish_catalog_sorts_filters_and_reports_unaffordable_clicks() {
             .into_iter()
             .any(|n| n.name.contains("more for")),
         "unaffordable click shows shortfall feedback"
+    );
+}
+
+#[test]
+fn the_dock_is_as_tall_on_every_tab() {
+    // The page's frames at another canvas (as `Page::step` builds them at `CANVAS`).
+    fn dock_at(page: &mut Page, width: f32, height: f32) -> [f32; 4] {
+        let canvas = Canvas {
+            width,
+            height,
+            ratio: 1.0,
+        };
+        let paint = |_: &str| Vec::new();
+        let picture = |_: &str| None;
+        let view = View {
+            game: &page.rec.game,
+            content: &page.content,
+            tips_seen: &[],
+            clock24h: true,
+            reduced_motion: false,
+            paint: &paint,
+            picture: &picture,
+            staged: false,
+            blueprints: &[],
+        };
+        for _ in 0..3 {
+            page.now += 50.0;
+            page.ui.invalidate();
+            page.build.before(&page.ui);
+            let (build, now) = (&mut page.build, page.now);
+            page.ui.frame(now, canvas, || 0.0, &mut |b| {
+                build_mode(b, build, &view, now)
+            });
+        }
+        page.build.asks.clear();
+        page.build.dock_rect.expect("the dock")
+    }
+    let mut page = Page::new();
+    for [w, h] in [[1280.0, 800.0], [2400.0, 1500.0]] {
+        page.rec.game.build.build_tab = BuildTab::Furnish;
+        let furnish = dock_at(&mut page, w, h);
+        let mut shown = vec![("Furnish".to_string(), furnish)];
+        page.rec.game.build.build_tab = BuildTab::Build;
+        for tool in [
+            BuildTool::Wall,
+            BuildTool::Door,
+            BuildTool::Roof,
+            BuildTool::Blueprint,
+        ] {
+            page.rec.game.build.build_tool = tool;
+            shown.push((format!("Construct {tool:?}"), dock_at(&mut page, w, h)));
+        }
+        page.rec.game.build.build_tab = BuildTab::Home;
+        shown.push(("Home".to_string(), dock_at(&mut page, w, h)));
+        for (tab, rect) in &shown {
+            assert_eq!(rect[3], furnish[3], "{tab} at {w}×{h}: {shown:?}");
+        }
+    }
+}
+
+#[test]
+fn construct_shows_its_tools_as_chips_and_its_looks_as_furnish_tiles() {
+    let mut page = Page::new();
+    let card = page
+        .nodes()
+        .into_iter()
+        .find(|n| n.attrs.iter().any(|(k, v)| *k == "class" && v == "card"))
+        .expect("a catalog tile")
+        .rect;
+    page.rec.game.build.build_tab = BuildTab::Build;
+    page.rec.game.build.build_tool = BuildTool::Door;
+    page.step(50.0);
+    page.step(50.0);
+    // The tool in hand: a chip, the radio checked.
+    assert_eq!(page.attr("Door", "role").as_deref(), Some("radio"));
+    assert_eq!(page.attr("Door", "aria-checked").as_deref(), Some("true"));
+    // A door style: a tile as large as the catalog's.
+    let door = page.content.door_styles[0].label.clone();
+    let tile = page.node(&door).rect;
+    assert_eq!(tile[3], card[3], "{tile:?} {card:?}");
+    assert!((tile[2] - card[2]).abs() < 1.0, "{tile:?} {card:?}");
+    // The roof's colours are tiles too.
+    page.rec.game.build.build_tool = BuildTool::Roof;
+    page.step(50.0);
+    page.node("Roof shape");
+    let colour = page.content.roof_colors[1].label.clone();
+    page.click_in("Roof colour", &colour);
+    assert!(page.called("set_roof (0.0, 1.0)"), "{:?}", page.rec.calls);
+    // A porch piece is picked from its tile.
+    page.rec.game.build.build_tool = BuildTool::Porch;
+    page.step(50.0);
+    page.click("Post");
+    assert!(
+        page.called(&format!("set_porch_mode ({:?}, None)", PorchMode::Post)),
+        "{:?}",
+        page.rec.calls
     );
 }

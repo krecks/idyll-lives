@@ -627,7 +627,7 @@ impl BuildBuy {
             ));
         }
         let t = tile_of(ground);
-        if self.indoors(t[0], t[1]) {
+        if self.indoors(t[0], t[1]) || self.floor_at(t) != 0.0 {
             if apply {
                 game.build.build_look.floor = self.floor_at(t);
             }

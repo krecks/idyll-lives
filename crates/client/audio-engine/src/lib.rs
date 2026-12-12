@@ -41,8 +41,8 @@ pub const ARENA: usize = 10 << 20;
 pub const CMDS: usize = 1024;
 /// Room sizes a space has.
 pub const ROOMS: usize = 3;
-/// Buses (`wire::EFFECTS`, `VOICES`, `WORLD`); the last two have rooms.
-pub const BUSES: usize = 3;
+/// Buses (`wire::EFFECTS`, `VOICES`, `WORLD`, `MUSIC`); `VOICES` and `WORLD` have rooms.
+pub const BUSES: usize = 4;
 pub const ROOMED: usize = 2;
 /// Floats copied from the stage a quantum (64 KB: a 30 s stereo piece at 48 kHz in about half a second).
 pub const BUDGET: u32 = 16384;
@@ -687,7 +687,7 @@ impl Engine {
         let step = 1.0 / Q as f32;
         for b in 0..BUSES {
             let (mut g0, mut g1) = self.bus_gain[b].step();
-            if b == world {
+            if b == world || b == MUSIC as usize {
                 (g0, g1) = (g0 * w0, g1 * w1);
             }
             let (s0, s1) = if b == world {
@@ -839,7 +839,8 @@ impl Engine {
             // (Kept for the sends: the source is not needed again this quantum.)
             self.src[0][j] = (pl + pr) * 0.5;
         }
-        if route != PLACED || bus == EFFECTS as usize {
+        // (Only the voices' and the world's buses have rooms: the music's has none to send to.)
+        if route != PLACED || bus == EFFECTS as usize || bus > ROOMED {
             return;
         }
         for (size, (s0, s1)) in send.into_iter().enumerate() {

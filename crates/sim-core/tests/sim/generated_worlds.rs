@@ -1124,7 +1124,8 @@ impl Slips {
             if let Some(&(p, was, _)) = h.back() {
                 let (dx, dz) = (at[0] - p[0], at[1] - p[1]);
                 let len = dx.hypot(dz);
-                if len > 0.5 {
+                // (A jump, not a drive: faster than 30 m a real second.)
+                if len > 30.0 / sim_core::TICKS_PER_SECOND as f32 {
                     h.clear();
                 } else if len > 0.002 {
                     let off = wrap_angle(dx.atan2(dz) - was - wrap_angle(yaw - was) / 2.0).abs();

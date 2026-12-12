@@ -31,20 +31,35 @@ pub(super) fn walk(b: &mut Build, h: &mut Hud, v: &View) {
                 .through(),
         );
         if g.people.talk_with.is_none() {
-            let words = "W/S walk (W also stops what they're doing) · Shift run · A/D turn · Q/E step aside · drag to look · F use or talk · Esc leave";
-            let w = b.rect(b.id_of("keys")).map_or(520.0, |r| r[2]);
+            const HINTS: [(&str, &str); 5] = [
+                ("WASD", "Walk"),
+                ("Shift", "Run"),
+                ("Drag", "Look"),
+                ("F", "Use / Talk"),
+                ("Esc", "Leave"),
+            ];
+            let words = HINTS.map(|(cap, label)| format!("{cap} {}", label.to_lowercase()));
+            let w = b.rect(b.id_of("keys")).map_or(440.0, |r| r[2]);
             let mut look = glass();
             look.radius = RADIUS_PILL;
-            b.add(
-                El::text(words, Style::new(12.0, 600), TEXT)
-                    .key("keys")
-                    .pad_xy(14.0, 7.0)
-                    .absolute(Some((canvas[0] - w) / 2.0), None, None, Some(120.0))
-                    .look(look)
-                    .through()
-                    .access(Kind::Box, "")
-                    .class("keys glass"),
-            );
+            let bar = El::row()
+                .key("keys")
+                .gap(12.0)
+                .pad_xy(14.0, 7.0)
+                .align(AlignItems::CENTER)
+                .absolute(Some((canvas[0] - w) / 2.0), None, None, Some(112.0))
+                .look(look)
+                .through()
+                .access(Kind::Box, &format!("Walk controls: {}", words.join(", ")))
+                .class("keys glass");
+            b.with(bar, |b| {
+                for (cap, label) in HINTS {
+                    b.with(El::row().key(cap).gap(5.0).align(AlignItems::CENTER), |b| {
+                        b.keycap(cap);
+                        b.add(El::text(label, Style::new(11.5, 550), TEXT_MUTED));
+                    });
+                }
+            });
         }
     }
     let Some(with) = g.people.talk_with else {

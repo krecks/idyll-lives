@@ -16,6 +16,7 @@ pub(crate) fn step_sim(
     objects: &mut [ObjectInstance],
     items: &mut crate::items::Items,
     rng: &mut Rng,
+    picks: &mut super::Picks,
 ) {
     let content = ctx.content;
     let minutes = sim.minutes();
@@ -276,7 +277,16 @@ pub(crate) fn step_sim(
                 sim.idle_ticks = 0;
                 start_task(sim, task, ctx, objects, items);
             }
-            if sim.current.is_none() && free_will && sim.idle_ticks >= AUTONOMY_DELAY_TICKS {
+            // (Over the tick's choices, `PICK_BUDGET`: still idle, they choose on a later tick.)
+            if sim.current.is_none()
+                && free_will
+                && sim.idle_ticks >= AUTONOMY_DELAY_TICKS
+                && picks.take(
+                    sim.id,
+                    ctx.households[sim.household as usize].player
+                        || sim.idle_ticks >= AUTONOMY_DELAY_TICKS + super::search::PICK_WAIT_MOST,
+                )
+            {
                 let since = sim.idle_ticks - AUTONOMY_DELAY_TICKS;
                 sim.idle_ticks = 0;
                 if let Some(task) = pick_autonomous(sim, ctx, objects, items, rng, None) {

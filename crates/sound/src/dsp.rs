@@ -471,16 +471,20 @@ pub fn set_level(mut result: Stereo, rms: f64, peak: f64) -> Stereo {
     };
     for d in [&mut result.left, &mut result.right] {
         for v in d.iter_mut().take(n) {
-            let x = *v as f64 * scale;
-            let a = x.abs();
-            *v = (if a <= 0.7 {
-                x
-            } else {
-                sign(x) * (0.7 + 0.3 * tanh((a - 0.7) / 0.3))
-            }) as f32;
+            *v = soft_knee(*v as f64 * scale, 0.7, 0.3) as f32;
         }
     }
     result
+}
+
+/// `x` as it is up to `at` either way, above that rounded off towards `at + span`.
+pub fn soft_knee(x: f64, at: f64, span: f64) -> f64 {
+    let a = x.abs();
+    if a <= at {
+        x
+    } else {
+        sign(x) * (at + span * tanh((a - at) / span))
+    }
 }
 
 /// Slow random wandering around 0 (about ±1), changing over roughly `tau` seconds.

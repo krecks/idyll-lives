@@ -69,6 +69,16 @@ impl ShellUi {
         // New game's steps: what they asked done (Move in starts the game), the town worker's answers taken in.
         if self.shell.screen != Screen::Menu {
             self.setup = None;
+            // (`soundtrack_mood` reads this before the frame: back on the menu after a game, the menu's music.)
+            if self.shell.screen == Screen::Game {
+                self.menu_mood = client_audio::soundtrack::Mood::Menu;
+            }
+        } else {
+            self.menu_mood = if self.setup.is_some() {
+                client_audio::soundtrack::Mood::Neighbourhood
+            } else {
+                client_audio::soundtrack::Mood::Menu
+            };
         }
         let mut setup_icons = Vec::new();
         if let Some(ng) = &mut self.setup {
@@ -181,7 +191,14 @@ impl ShellUi {
                 _ => {}
             }
             if self.shell.screen == Screen::Loading && self.shell.failed.is_none() {
-                let (value, label) = l.progress();
+                // The sounds the game wants first, made while it loads (asked for from its first frame).
+                let since = self.shell.loading_since;
+                let sounds = crate::main_loop::sound::with(|h| h.warm(&self.shell.settings, since))
+                    .unwrap_or(true);
+                let (value, label) = match l.progress() {
+                    (_, "Ready") if !sounds => (0.95, "Making the sounds"),
+                    p => p,
+                };
                 let value = value.max(self.shell.progress);
                 if value != self.shell.progress || label != self.shell.progress_label {
                     self.shell.progress = value;
@@ -233,8 +250,10 @@ impl ShellUi {
                 }
                 if l.shown() && self.still_wanted.is_none() && !self.still_taking {
                     self.since_shown += 1;
-                    // (A couple of frames of the lot under the screen before it goes: nothing seen half-built.)
-                    if self.since_shown > 2 {
+                    let shown_at = *self.shown_at.get_or_insert(now);
+                    // (A couple of frames of the lot under the screen before it goes: nothing seen half-built; and
+                    // its first sounds in, unless they take longer than `SOUNDS_WAIT_MS`.)
+                    if self.since_shown > 2 && (sounds || now - shown_at >= SOUNDS_WAIT_MS) {
                         self.shell.screen = Screen::Game;
                         if let Some(pose) = self.pose_due.take() {
                             l.set_pose(&pose);
@@ -351,10 +370,14 @@ impl ShellUi {
             self.ui.invalidate();
         }
         if self.shell.settings.show_fps {
-            let rows = perf_rows(renderer, &self.ui);
-            if rows != self.shell.perf {
-                self.shell.perf = rows;
-                self.ui.invalidate();
+            // (Read every `PERF_EVERY_MS`: numbers that change each frame can't be read.)
+            if now - self.perf_at >= PERF_EVERY_MS || self.shell.perf.is_empty() {
+                self.perf_at = now;
+                let rows = perf_rows(renderer, &self.ui, &mut self.perf_seen);
+                if rows != self.shell.perf {
+                    self.shell.perf = rows;
+                    self.ui.invalidate();
+                }
             }
             more = true;
         }
@@ -443,6 +466,18 @@ impl ShellUi {
             {
                 self.build_seen = seen;
                 self.ui.invalidate();
+            }
+            match l.build_tab() {
+                Some(client_logic::game_state::BuildTab::Furnish) => {
+                    self.build_mood = client_audio::soundtrack::Mood::Buy;
+                }
+                Some(
+                    client_logic::game_state::BuildTab::Build
+                    | client_logic::game_state::BuildTab::Land,
+                ) => {
+                    self.build_mood = client_audio::soundtrack::Mood::Build;
+                }
+                Some(client_logic::game_state::BuildTab::Home) | None => {}
             }
             if self.build.pending(now) {
                 self.ui.invalidate();
@@ -709,6 +744,7 @@ impl ShellUi {
                             shell.still = still;
                         }
                         client_ui::screens::setup::screen(b, &mut ng.ui);
+                        screens::over_all(b, shell);
                     }
                     None => screens::screen(b, shell),
                 }

@@ -712,6 +712,8 @@ impl GameControls for Session {
         self.build.cancel(&mut self.game, &mut self.effects);
         if self.game.build.build_tab == BuildTab::Land {
             self.land.put_away(&mut self.game, &mut self.effects);
+        } else if tab == BuildTab::Land {
+            self.game.build.before_land = self.game.build.build_tab;
         }
         self.game.build.build_tab = tab;
         // (The land surveyed the first time the tab comes up.)
@@ -722,6 +724,14 @@ impl GameControls for Session {
         self.build.clear_previews(&mut self.game, &mut self.effects);
         if was_building {
             self.play("tab");
+        }
+    }
+
+    fn open_build(&mut self) {
+        if self.game.build.build_tab == BuildTab::Land {
+            self.set_build_tab(self.game.build.before_land);
+        } else {
+            self.set_mode(GameMode::Build);
         }
     }
 

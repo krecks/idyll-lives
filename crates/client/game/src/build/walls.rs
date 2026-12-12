@@ -775,14 +775,36 @@ impl BuildBuy {
         self.home(game).is_some_and(|h| h.on(t[0], t[1]))
     }
 
+    /// Whether the Floor tool lays `covering` on tile (x, z), as the simulation's `paint_floor` takes it: on the
+    /// home lot, indoors a floor, outdoors on a house's ground storey (not a flat's) paving (an `outdoor` covering);
+    /// 0, the room's own floor or the lawn, either (outdoors only where something is laid, to take it up).
+    fn floorable(&self, x: f64, z: f64, covering: f64, game: &Game) -> bool {
+        if !self.on_home_tile([x, z], game) {
+            return false;
+        }
+        let indoors = self.indoors(x, z);
+        if !indoors && (game.place.storey != 0.0 || self.home_flat(game)) {
+            return false;
+        }
+        if covering == 0.0 {
+            return indoors || self.floor_at([x, z]) != 0.0;
+        }
+        let paving = (self.content.floor_coverings)
+            .get(covering as usize - 1)
+            .is_some_and(|f| f.outdoor);
+        paving != indoors
+    }
+
     /// Tiles the Floor tool covers: the rectangle from the drag's start tile to the pointer's, or the tile under
-    /// the pointer (Shift: every tile of its room). Only indoor tiles on the home lot.
+    /// the pointer (Shift: every tile of its room; outdoors, where there is no room, just that tile). Only the tiles
+    /// the covering may go on (`floorable`): a drag over a room and its garden lays a floor in the room or paving in
+    /// the garden, by which the covering is.
     fn floor_tiles(&self, g: Point, game: &Game) -> Vec<FloorPaint> {
         let covering = game.build.build_look.floor;
         let at = tile_of(g);
         let mut out = Vec::new();
         let mut add = |x: f64, z: f64| {
-            if self.indoors(x, z) && self.on_home_tile([x, z], game) {
+            if self.floorable(x, z, covering, game) {
                 out.push(FloorPaint { x, z, covering });
             }
         };

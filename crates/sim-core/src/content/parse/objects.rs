@@ -46,7 +46,7 @@ pub(crate) struct ObjectRaw {
     /// See `ObjectDef::stair`: "spiral", else a straight flight.
     #[serde(default)]
     pub(crate) stair: Option<String>,
-    /// Buy catalog category (decides free rotation, see `objectRules.freeRotation`).
+    /// Buy catalog category.
     #[serde(default)]
     pub(crate) category: Option<String>,
     #[serde(default)]

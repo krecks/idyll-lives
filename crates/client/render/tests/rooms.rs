@@ -7,6 +7,7 @@
 
 use client_base::protocol_build::{DiagDir, DiagonalWall, OpeningKind};
 use client_base::render_types::WallMode;
+use client_base::storeys::walls_up;
 use client_render::device::{Gpu, Hooks, wgpu};
 use client_render::rooms::{
     self, DarkTiles, RoomMaskMap, RoomsBlock, WALL_STUB, dark, mark_rooms, room_rows,
@@ -50,7 +51,16 @@ fn cut(@builtin(global_invocation_id) id: vec3u) {
     let i = input[id.x];
     let b = bitcast<u32>(i.w);
     let c = vec4u(b & 255u, (b >> 8u) & 255u, (b >> 16u) & 255u, b >> 24u);
-    output[id.x] = vec4f(cut_vertex(i.xyz, c), 0.0);
+    output[id.x] = vec4f(cut_vertex(i.xyz, c, 0u), 0.0);
+}
+
+// Two inputs a case: the point and its cut stream, the instance's flags.
+@compute @workgroup_size(1)
+fn storey_cut(@builtin(global_invocation_id) id: vec3u) {
+    let i = input[id.x * 2u];
+    let b = bitcast<u32>(i.w);
+    let c = vec4u(b & 255u, (b >> 8u) & 255u, (b >> 16u) & 255u, b >> 24u);
+    output[id.x] = vec4f(cut_vertex(i.xyz, c, bitcast<u32>(input[id.x * 2u + 1u].x)), 0.0);
 }
 
 @compute @workgroup_size(1)
@@ -157,6 +167,7 @@ impl Rig {
         let sun = gpu
             .device
             .create_texture(&wgpu::TextureDescriptor {
+                texture_binding_view_dimension: None,
                 label: None,
                 size: wgpu::Extent3d {
                     width: 1,
@@ -179,6 +190,7 @@ impl Rig {
         let tex = |format| {
             gpu.device
                 .create_texture(&wgpu::TextureDescriptor {
+                    texture_binding_view_dimension: None,
                     label: None,
                     size: wgpu::Extent3d {
                         width: 1,
@@ -269,6 +281,7 @@ impl Rig {
         ];
         let uses: HashMap<&str, [&[u32]; 4]> = HashMap::from([
             ("cut", [&[0][..], &[], &[], &[0, 1]]),
+            ("storey_cut", [&[0][..], &[], &[], &[0, 1]]),
             ("hole", [&[0][..], &[], &[], &[0, 1]]),
             ("dig", [&[0][..], &[], &[], &[0, 1]]),
             ("under", [&[0][..], &[], &[6], &[0, 1]]),
@@ -406,6 +419,50 @@ fn walls_drop_by_the_look_bits_in_both_masks_and_all_with_the_walls_down() {
             out[0]
         );
     }
+}
+
+#[test]
+fn viewing_storey_one_cut_away_the_ground_storeys_walls_stand_whole_and_its_own_are_cut() {
+    let Some(rig) = Rig::new() else { return };
+    // Cut away looking +x: a wall top 2.4 m up (in its storey's own space) on a wall that drops that way, on the
+    // ground storey and on storey 1, with storey 1 in view; flagged as the lot flags each storey's draws.
+    let mut block = FrameBlock::default();
+    block
+        .rooms
+        .set_walls(WallMode::Cutaway, [0.0; 3], [1.0, 0.0, 0.0]);
+    let top = [2.0, 2.4, 3.0];
+    let input: Vec<[f32; 4]> = [0.0, 1.0]
+        .iter()
+        .flat_map(|&k| {
+            let up = if walls_up(k, 1.0) {
+                rooms::flags::WALLS_UP
+            } else {
+                0
+            };
+            [
+                [top[0], top[1], top[2], packed([1, 1, 15, 0])],
+                [f32::from_bits(up), 0.0, 0.0, 0.0],
+            ]
+        })
+        .collect();
+    let out = rig.run(
+        "storey_cut",
+        &block,
+        &room_rows(&HashMap::new()),
+        &input,
+        2,
+        2,
+    );
+    assert_eq!(
+        out[0],
+        [2.0, 2.4, 3.0, 0.0],
+        "the ground storey's wall at full height"
+    );
+    assert_eq!(
+        out[1],
+        [2.0, WALL_STUB, 3.0, 0.0],
+        "storey 1's wall cut to the stub"
+    );
 }
 
 #[test]

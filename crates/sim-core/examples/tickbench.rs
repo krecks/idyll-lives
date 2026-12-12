@@ -50,8 +50,8 @@ fn main() {
         let elapsed = start.elapsed();
         let events = world.events.iter().count();
         println!(
-            "{label}: {:?}/tick, {events} social events",
-            elapsed / ticks
+            "{label}: {:.0} ticks/s, {events} social events",
+            f64::from(ticks) / elapsed.as_secs_f64()
         );
         let report = sim_core::profile::report();
         if !report.is_empty() {

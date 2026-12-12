@@ -21,7 +21,7 @@ arguments; this page is the map of both.
 | `cargo world-sample` | Sample worlds of every place made as a new game makes them: the land, the town on it, the neighbours, a player household moving in; writes their town files for the simulation's `generated_worlds` checks, and checks each layout, the neighbours' savings, the file's size, the time and the land's slopes. The same arguments make the same files, byte for byte. `[worlds.json] [per kind] [--kinds a,b] [--options town=city,...] [--no-extremes] [--seed-base n] [--no-timing] [--tier full\|half\|near]`. |
 | `cargo house-sample` | Houses made with the shipped config and content, furnished for a few households in turn and checked, then flats and places with storeys: `[out.json] [houses per lot size] [buildings of flats] [--no-timing]`; the simulation's `generated_houses` checks read the file. |
 | `cargo state` (feature `game`: `cargo run -p ll-tools --features game --bin state`) | A game state without a browser: `--code` (the new game a world's code starts) and `--scene` (the bench scene's recipe) to an exact tick, as a save. |
-| `cargo sounds`, `cargo sounds-time` | The sounds as the game plays them, listened to and timed: 116 WAVs and an `index.md`; the synthesis times. |
+| `cargo sounds`, `cargo sounds-time` | The sounds as the game plays them, listened to and timed: 116 WAVs and an `index.md`; the synthesis rates (makes a second; `--min-music` gates the music's). |
 | `cargo check-clips` | Every resident clip on both bodies at every life stage: NaNs, seams, sliding feet, lengths, seats, lying, and, on the residents' own runtime (`transitions.rs`: `client-scene`'s `Characters` over a view that draws nothing), how far a foot travels over a start and a stop. `[rig.json] [--body male\|female\|all] [--stage <stage>[,..]\|all] [--update-baseline] [--reach]`; known failures in `tools/characters/clip-baseline.json`. |
 | `cargo built-dump <dir>` | The built world's samples: houses near, as neighbours, far and as the town view's box, the lots' buildings closed, a street, fences and cars, made by `client-scene`'s mesh builders and written as a `.glb` each with `built.json`, for `cargo check-glb --built <dir>`. |
 | `cargo fetch-voice` | The voice model and the pronunciation dictionary into `web/public/voice/`. |
@@ -78,10 +78,11 @@ Numbers to know:
   comes closer than 6 m.
 - The site was 489 MB in the first CI dry run (assets 56 MB, voice 181 MB, language
   model 248 MB; the largest file the language model's weights, 255,530,880 bytes). CI fails over
-  900 MB, below Pages' limit of 1 GB.
-- The live checks after a release: `llm/lfm2.5-350m/model_q4.onnx_dataz` is 195,523,654 bytes and
-  `voice/supertonic-3/vector_estimator.onnxz` 63,712,058 bytes. (Both are gzipped by Rust's
-  `flate2`, the same on every platform.)
+  930 MiB, below Pages' limit of 1 GB (953 MiB read strictly).
+- The live checks after a release: `llm/lfm2.5-350m/model.llpkz` is 196,186,712 bytes and
+  `voice/supertonic-3/tts.llpkz` 101,606,148 bytes. (Both are gzipped by Rust's `flate2`, the same on
+  every platform.) The packs' inputs (`model_q4.onnx_dataz`, the voice `.onnxz`, the styles) are not
+  shipped: `cargo site` drops them (302 MB).
 
 ## What is still not Rust
 

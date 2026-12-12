@@ -49,7 +49,7 @@ pub(super) fn panel(b: &mut Build, h: &mut Hud, v: &View) {
     };
     let panel = El::column()
         .key("simpanel")
-        .w(320.0)
+        .w(336.0)
         .max_h((canvas[1] - super::TOP - EDGE - below).max(120.0))
         .absolute(Some(EDGE), None, None, Some(EDGE + below))
         .access(Kind::Box, "")
@@ -163,7 +163,7 @@ fn who(
                 sim.id,
                 &sim.name,
                 sim.detail.then(|| need_ink(sim.mood)),
-                46.0,
+                48.0,
             );
             b.with(El::column().gap(2.0).grow().min_w(0.0), |b| {
                 let family = (!mine)
@@ -214,8 +214,7 @@ fn who(
                             ));
                         }
                         if let Some(e) = v.content.emotion(sim.emotion.as_deref()) {
-                            b.icon(&e.icon, 13.0, TEXT_MUTED);
-                            b.add(El::text(&e.label, Style::new(12.0, 500), TEXT_MUTED));
+                            b.chip(&e.label, Some(&e.icon), TEXT, HAIRLINE);
                         }
                     },
                 );
@@ -335,11 +334,11 @@ fn needs(b: &mut Build, v: &View, sim: &SimView) {
     b.with(
         El::new()
             .key("needs")
-            .grid(4)
+            .grid(2)
             .style(|s| {
                 s.gap = Size {
-                    width: LengthPercentage::length(10.0),
-                    height: LengthPercentage::length(7.0),
+                    width: LengthPercentage::length(12.0),
+                    height: LengthPercentage::length(8.0),
                 }
             })
             .access(Kind::Box, "")
@@ -348,26 +347,63 @@ fn needs(b: &mut Build, v: &View, sim: &SimView) {
         |b| {
             for (i, need) in v.content.needs.iter().enumerate() {
                 let value = sim.needs.get(i).copied();
-                let tip = value.map_or(need.label.clone(), |x| {
-                    format!("{}: {}%", need.label, client_base::js::round(x * 100.0))
-                });
+                let pct = value.map(|x| client_base::js::round(x * 100.0));
+                let tip = pct.map_or(need.label.clone(), |p| format!("{}: {p}%", need.label));
                 b.with(
                     El::column()
                         .key(i)
-                        .gap(3.0)
+                        .gap(4.0)
                         .min_w(0.0)
                         .tip(&tip)
                         .sense(sense::HOVER)
                         .access(Kind::Box, "")
                         .class("need"),
                     |b| {
-                        b.with(El::row().gap(4.0).min_w(0.0), |b| {
-                            b.icon(&need.icon, 13.0, TEXT_MUTED);
-                            b.add(El::text(&need.label, Style::new(10.5, 550), TEXT_MUTED).cut());
-                        });
+                        b.with(
+                            El::row()
+                                .gap(5.0)
+                                .min_w(0.0)
+                                .align(AlignItems::CENTER)
+                                .justify(JustifyContent::SPACE_BETWEEN),
+                            |b| {
+                                b.with(
+                                    El::row()
+                                        .gap(5.0)
+                                        .min_w(0.0)
+                                        .grow()
+                                        .align(AlignItems::CENTER),
+                                    |b| {
+                                        b.icon(
+                                            &need.icon,
+                                            13.0,
+                                            if value.is_some_and(|x| x < 0.25) {
+                                                BAD
+                                            } else {
+                                                TEXT_MUTED
+                                            },
+                                        );
+                                        b.add(
+                                            El::text(&need.label, Style::new(11.5, 600), TEXT)
+                                                .cut(),
+                                        );
+                                    },
+                                );
+                                if let Some(p) = pct {
+                                    b.add(
+                                        El::text(
+                                            &format!("{p}%"),
+                                            Style::new(10.5, 600),
+                                            TEXT_MUTED,
+                                        )
+                                        .tabular()
+                                        .fixed(),
+                                    );
+                                }
+                            },
+                        );
                         match value {
-                            Some(x) => super::bar(b, x, need_ink(x), 5.0),
-                            None => super::bar(b, 0.0, HAIRLINE, 5.0),
+                            Some(x) => super::bar(b, x, need_ink(x), 6.0),
+                            None => super::bar(b, 0.0, HAIRLINE, 6.0),
                         }
                     },
                 );
@@ -538,13 +574,7 @@ fn now(
     if baby {
         super::muted(
             b,
-            "A baby: the grown-ups at home feed, change, cuddle and play with them at the crib. A crying baby needs someone.",
-            12.0,
-        );
-    } else if mine {
-        super::muted(
-            b,
-            "They choose for themselves. To step in, click a person to talk to, an object to use, or the floor to walk.",
+            "Grown-ups at home feed, change, cuddle and play with them at the crib.",
             12.0,
         );
     }

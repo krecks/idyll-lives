@@ -1,7 +1,7 @@
 # package gzip-bytes raw-bytes: tools/ci-wasm-size.sh --update (more than 2 % over this fails)
-client 7593588 22038635
-shell 84671 211098
-sw 19327 46893
-audio 32000 49126
-ml 234086 576250
-simworker 1631423 4397418
+client 7687134 22241073
+shell 84632 210823
+sw 19294 46853
+audio 21778 49126
+ml 240339 588776
+simworker 1652787 4466071

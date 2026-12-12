@@ -272,7 +272,7 @@ impl LotView {
         renderer: &mut Renderer,
         camera: &Camera,
         light: &Light,
-        cut: (u32, bool),
+        cut: (u32, bool, bool),
         (now, dt): (f64, f64),
         (stream_slice, upload): (f64, usize),
     ) {
@@ -282,7 +282,7 @@ impl LotView {
             let mut s = street.borrow_mut();
             if self.street_cut != Some(cut) {
                 self.street_cut = Some(cut);
-                s.cut_lot(lot, cut.0, cut.1);
+                s.cut_lot(lot, cut.0, cut.1, cut.2);
                 renderer.gate.scene_changed();
             }
             let o = &self.play.orbit.target;

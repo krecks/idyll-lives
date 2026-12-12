@@ -24,7 +24,7 @@ use crate::feed::{Frame, Game, View, WorldView};
 use crate::footsteps::Footsteps;
 use crate::lifecycle::Lifecycle;
 use crate::made::{Maker, Want};
-use crate::outside::{Look, Outside};
+use crate::outside::{LEAVES, Look, Outside, TOWN};
 use crate::wire;
 use client_base::content_index::Content;
 use client_base::protocol_build::ObjectPlacement;
@@ -49,8 +49,16 @@ const TICK_MS: f64 = 100.0;
 pub const STALE_MS: f64 = 2000.0;
 /// Seconds for a loop to fade in or out.
 pub const FADE: f64 = 0.4;
-/// The sounds of things happening made before they're wanted (doors and curtains: any moment).
-const AHEAD: [&str; 3] = ["doorOpen", "doorClose", "curtain"];
+/// The sounds of things happening made before they're wanted (doors and curtains: any moment); made while the game
+/// loads too (`Hub::warm`).
+pub const AHEAD: [&str; 3] = ["doorOpen", "doorClose", "curtain"];
+const BED: &str = "bed";
+const CRICKETS: &str = "crickets";
+const RAIN: &str = "rain";
+const ROOM_TONE: &str = "roomTone";
+/// The loops a lot is heard with from its first frame (the outdoors' bed and crickets, the rain, the room tone, the
+/// town, the leaves): made while the game loads (`Hub::warm`).
+pub const FIRST: [&str; 6] = [BED, CRICKETS, RAIN, ROOM_TONE, TOWN, LEAVES];
 /// Seconds into `doorClose` it is started: its leaf meets the frame 0.2 s in (after the swing's air), as the drawn leaf comes shut.
 const DOOR_SHUT_AT: f64 = 0.18;
 
@@ -224,6 +232,10 @@ pub struct WorldSound {
     crickets: Option<u16>,
     rain: Option<u16>,
     room_tone: Option<u16>,
+    /// Build mode's music playing (`under_music`): the outdoor beds kept down under it.
+    scored: bool,
+    /// Whether diegetic world music (stereo/radio/gramophone) is currently audible (not paused or hushed).
+    music_audible: bool,
     /// Loops fading out, to be stopped at audio time.
     retiring: Vec<(u16, f64)>,
     /// Residents knocking last tick (by id), and when each knocks again (ms).
@@ -310,6 +322,8 @@ impl WorldSound {
             crickets: None,
             rain: None,
             room_tone: None,
+            scored: false,
+            music_audible: false,
             retiring: Vec::new(),
             knocking: HashMap::new(),
             bathers: HashMap::new(),
@@ -492,11 +506,14 @@ impl WorldSound {
         &self.heard
     }
 
-    /// Whether diegetic world music (stereo/radio/instrument) is currently playing.
+    /// Whether diegetic world music (stereo/radio/instrument) is currently audible.
     pub fn music_playing(&self) -> bool {
-        self.loops
-            .keys()
-            .any(|(k, _)| *k == "music" || MUSIC.contains(k))
+        self.music_audible
+    }
+
+    /// Build mode's music playing or not: the outdoor beds kept down under it (`AMBIENCE.under_music`), gliding there.
+    pub fn under_music(&mut self, on: bool) {
+        self.scored = on;
     }
 
     /// Whether the storey of a row (the world's) is shown.
@@ -641,6 +658,7 @@ impl WorldSound {
         });
         if !running || !world_on {
             // (Nothing heard meanwhile: the cars are looked at afresh on the way back, so no door shut long ago sounds then.)
+            self.music_audible = false;
             self.outside.forget();
             return;
         }
@@ -668,6 +686,11 @@ impl WorldSound {
         let day = daylight(hour);
         let night = 1.0 - smooth(4.5, 6.0, hour) * (1.0 - smooth(19.5, 21.0, hour));
         let weather = client_base::weather::weather_at(day_count, minute);
+        let under = if self.scored {
+            AMBIENCE.under_music
+        } else {
+            1.0
+        };
         let dry = (1.0 - weather.rain * 0.78).max(0.18);
         let indoors = if game.storey < 0.0 {
             1.0
@@ -685,43 +708,50 @@ impl WorldSound {
             rooms: [0.0; 3],
         };
         if self.bed.is_none() {
-            self.bed = self.bed(mixer, "bed", wire::PLACED);
+            self.bed = self.bed(mixer, BED, wire::PLACED);
         }
         if self.crickets.is_none() {
-            self.crickets = self.bed(mixer, "crickets", wire::PLACED);
+            self.crickets = self.bed(mixer, CRICKETS, wire::PLACED);
         }
         if weather.rain > 0.01 && self.rain.is_none() {
-            self.rain = self.bed(mixer, "rain", wire::PLACED);
+            self.rain = self.bed(mixer, RAIN, wire::PLACED);
         }
         if self.room_tone.is_none() {
-            self.room_tone = self.bed(mixer, "roomTone", wire::PANNED);
+            self.room_tone = self.bed(mixer, ROOM_TONE, wire::PANNED);
         }
         if let Some(v) = self.bed {
             mixer.level(
                 v,
-                (AMBIENCE.bed.night + AMBIENCE.bed.day * day) * outdoors,
+                (AMBIENCE.bed.night + AMBIENCE.bed.day * day) * outdoors * under,
                 FADE,
             );
             mixer.place(v, &outdoor_place, false);
         }
         if let Some(v) = self.crickets {
-            mixer.level(v, AMBIENCE.crickets * night * outdoors * dry, FADE);
+            mixer.level(v, AMBIENCE.crickets * night * outdoors * dry * under, FADE);
             mixer.place(v, &outdoor_place, false);
         }
         if let Some(v) = self.rain {
             let level = if game.storey < 0.0 {
                 0.0
             } else {
-                AMBIENCE.rain * weather.rain * (0.42 + 0.58 * outdoors)
+                AMBIENCE.rain * weather.rain * (0.42 + 0.58 * outdoors) * under
             };
             mixer.level(v, level, FADE);
             mixer.place(v, &outdoor_place, false);
         }
         if let Some(v) = self.room_tone {
-            mixer.level(v, AMBIENCE.room_tone * indoors, FADE);
+            mixer.level(v, AMBIENCE.room_tone * indoors * under, FADE);
         }
-        self.birds
-            .update(mixer, &mut self.rand, now, hour, outdoors * dry, view);
+        self.birds.update(
+            mixer,
+            &mut self.rand,
+            now,
+            hour,
+            outdoors * dry,
+            under,
+            view,
+        );
         // The street and the weather: the cars passing, the town from above, the wind in the leaves.
         let cars = self.outside.update(
             mixer,
@@ -733,6 +763,7 @@ impl WorldSound {
                 still: game.speed == 0.0 || game.town_open,
                 fast: game.speed > EVENTS.door.fastest,
                 day,
+                under,
             },
         );
 
@@ -1017,6 +1048,7 @@ impl WorldSound {
                 self.retiring.push((l.voice, t + FADE * 3.0));
             }
         }
+        let mut music_audible = false;
         for (&(name, room), &(def, u)) in &active {
             // (The music at its own volume too: the residents playing drums, singing or a cello are the world's.)
             let music = name == "music" || MUSIC.contains(&name);
@@ -1058,6 +1090,9 @@ impl WorldSound {
                 (l.voice, l.drift)
             };
             mixer.level(voice, target, FADE);
+            if music && target > 0.0 {
+                music_audible = true;
+            }
             mixer.place(voice, &u.place(), false);
             if let Some(drift) = drift
                 && target > 0.0
@@ -1067,6 +1102,7 @@ impl WorldSound {
                 mixer.set(voice, wire::RATE, r, 1.5);
             }
         }
+        self.music_audible = music_audible;
     }
 
     /// The doors and gates that opened or fell shut (a few at a time: `door_may`), and the curtains drawn and the post
@@ -1181,6 +1217,7 @@ impl WorldSound {
             return;
         }
         self.hushed = true;
+        self.music_audible = false;
         for l in self.loops.values() {
             mixer.level(l.voice, 0.0, FADE);
         }
@@ -1224,6 +1261,13 @@ fn play_once<P: Port, M: Maker>(
 mod objects_tests {
     use super::*;
     use crate::tests::scene::content;
+
+    #[test]
+    fn the_first_sounds_are_all_made() {
+        for kind in FIRST.iter().chain(&AHEAD) {
+            assert!(Want::sound(kind).make(8000.0).is_some(), "{kind}");
+        }
+    }
 
     fn thing(id: f64, def: &str, x: f64, open: bool) -> Rc<ObjectPlacement> {
         Rc::new(

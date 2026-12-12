@@ -118,6 +118,7 @@ impl ShellUi {
             (side("height") as u32).max(1),
         );
         let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            texture_binding_view_dimension: None,
             label: Some("ui picture"),
             size: wgpu::Extent3d {
                 width: w,

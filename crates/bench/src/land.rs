@@ -39,15 +39,20 @@ fn line(a: P, b: P, step: f64) -> Vec<P> {
         .collect()
 }
 
-/// Frame times (ms): their count, median, 95th percentile and worst.
+/// Frame times (ms) as frames a second: their count, median, 95th percentile and slowest.
 fn spread(xs: &[f64]) -> Value {
     let mut s: Vec<f64> = xs.iter().copied().filter(|x| x.is_finite()).collect();
     s.sort_by(f64::total_cmp);
     let Some(&max) = s.last() else {
         return json!({ "n": 0 });
     };
-    let at = |q: f64| browser::round(s[((q * s.len() as f64) as usize).min(s.len() - 1)], 1);
-    json!({ "n": s.len(), "median": at(0.5), "p95": at(0.95), "max": browser::round(max, 1) })
+    let at = |q: f64| {
+        browser::round(
+            browser::hz(s[((q * s.len() as f64) as usize).min(s.len() - 1)]),
+            1,
+        )
+    };
+    json!({ "n": s.len(), "median": at(0.5), "p95": at(0.95), "slowest": browser::round(browser::hz(max), 1) })
 }
 
 /// The 1 m grid points a 1 m stroke from `a` to `b` crosses, one a step along each axis: the samples it changes.
@@ -745,7 +750,7 @@ mod tests {
         assert_eq!((l.len(), l[0], l[4]), (5, [0.0, 0.0], [10.0, 0.0]));
         assert_eq!(
             spread(&[16.7, 16.7, 33.3, f64::NAN]),
-            json!({ "n": 3, "median": 16.7, "p95": 33.3, "max": 33.3 })
+            json!({ "n": 3, "median": 59.9, "p95": 30.0, "slowest": 30.0 })
         );
         assert_eq!(spread(&[]), json!({ "n": 0 }));
     }

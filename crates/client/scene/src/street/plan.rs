@@ -880,6 +880,21 @@ impl<'a> TownStreet<'a> {
         &self.base.roads[r]
     }
 
+    /// Road `r`'s kerb on `side`; None for a road with no sidewalks (the motorway's). The kerb knows its road by its
+    /// place in `walk_stops`, not in `base.roads`: the motorway's roads are in the one, not the other, so a road's two
+    /// places differ once one comes before it, and the last ones in `base.roads` lie past the end of `walk_stops`.
+    fn kerb(&self, r: usize, side: i8) -> Option<Kerb<'_>> {
+        let at = self.base.roads_at[r];
+        let walk = self.base.walk_at.iter().position(|&w| w == at)?;
+        Some(Kerb::new(
+            self.road(r),
+            walk,
+            side,
+            &self.walk_stops,
+            &self.cuts,
+        ))
+    }
+
     /// What the street is laid out from beyond what each part of it keeps track of itself: a town with another layout key
     /// needs a new `TownStreet`.
     pub fn layout_key(world: &WorldStructure, mode: Mode) -> String {

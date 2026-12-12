@@ -396,6 +396,17 @@ pub struct Area {
     pub d: f64,
 }
 
+impl Area {
+    /// Whether the point (`x`, `z`) lies on the rectangle grown by `pad` on every side; the far edges are out (the
+    /// next lot's first tile starts there).
+    pub fn contains(&self, x: f64, z: f64, pad: f64) -> bool {
+        x >= self.x - pad
+            && z >= self.z - pad
+            && x < self.x + self.w + pad
+            && z < self.z + self.d + pad
+    }
+}
+
 /// The town, the home and what of it is in view.
 #[derive(Debug)]
 pub struct Place {
@@ -492,6 +503,8 @@ pub struct Customising {
 #[derive(Debug)]
 pub struct Build {
     pub build_tab: BuildTab,
+    /// The tab Land was opened from: the top bar's Build (and B) go back to it.
+    pub before_land: BuildTab,
     pub build_tool: BuildTool,
     pub placing: Option<Placing>,
     /// Owned object picked in Build mode's catalog.
@@ -533,6 +546,7 @@ impl Default for Build {
     fn default() -> Build {
         Build {
             build_tab: BuildTab::Furnish,
+            before_land: BuildTab::Furnish,
             build_tool: BuildTool::Wall,
             placing: None,
             buy_selection: None,

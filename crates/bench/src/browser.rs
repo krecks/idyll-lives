@@ -130,6 +130,11 @@ pub fn median(xs: &[f64]) -> Option<f64> {
     })
 }
 
+/// A time in ms as the rate it allows (a second over it); zero-safe.
+pub fn hz(ms: f64) -> f64 {
+    1000.0 / ms.max(1e-9)
+}
+
 pub fn round(x: f64, places: i32) -> f64 {
     let k = 10f64.powi(places);
     (x * k).round() / k

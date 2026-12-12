@@ -124,8 +124,8 @@ pub struct Traffic {
     /// a count that goes up each time they change.
     pub(crate) stands: Vec<(u64, [f32; 2])>,
     pub(crate) stand_gen: u64,
-    /// Each car on its way round a standing taxi (`cars::PassBy`), and the taxi's key: it keeps
-    /// clear of the taxi's claim as it goes by.
+    /// Each car on its way round a standing taxi or one turning left (`cars::PassBy`), and that
+    /// one's key: it keeps clear of its claim and ask as it goes by, not waiting for them.
     pub(crate) passing: Vec<(u64, u64)>,
     /// Per lit junction, the phases anyone waits at and comes through (`change_lights`'s own,
     /// kept so it isn't made anew every tick).

@@ -723,6 +723,8 @@ impl World {
         crate::taxi::settle(&mut world);
         // What someone was eating or washing up is put down (those don't go on after loading).
         crate::cooking::settle(&mut world);
+        // (The taxis' stands, found now rather than in the first taxi plan's tick: 17 ms.)
+        crate::taxi::warm_kerbs(&mut world);
         Ok(world)
     }
 }

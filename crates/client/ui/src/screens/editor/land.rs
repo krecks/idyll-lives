@@ -48,9 +48,6 @@ const TONES: [(u32, f32); 4] = [
     (0x4f9a3a, 0.14),
     (0x6c6fa8, 0.15),
 ];
-/// The sliders' fill (`--land`).
-const LAND: Color = rgb(0x3f8f5a, 1.0);
-
 /// A land tool's glyph (`LandPalette`'s, in a 24 × 24 box, stroked 1.8 wide with round ends).
 fn tool_glyph(t: client_logic::land_tools::LandTool) -> &'static str {
     use client_logic::land_tools::LandTool as T;

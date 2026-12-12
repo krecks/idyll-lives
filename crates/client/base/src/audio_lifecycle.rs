@@ -53,7 +53,7 @@ pub struct Lifecycle {
     actions: Vec<Action>,
     /// The master volume last asked for.
     master: f64,
-    levels: [f64; 3],
+    levels: [f64; 4],
 }
 
 /// `v` held within 0..1 (1 if it isn't a number).
@@ -75,7 +75,7 @@ impl Lifecycle {
             started: false,
             actions: Vec::new(),
             master: -1.0,
-            levels: [-1.0; 3],
+            levels: [-1.0; 4],
         };
         if active {
             l.start();
@@ -155,12 +155,13 @@ impl Lifecycle {
         })
     }
 
-    /// The buses' levels (effects, voices, world) by the settings.
-    pub fn bus_levels(s: &Settings) -> [f64; 3] {
+    /// The buses' levels (effects, voices, world, music) by the settings.
+    pub fn bus_levels(s: &Settings) -> [f64; 4] {
         [
             EFFECTS_LEVEL * clamp01(s.effects_volume),
             s.voice_volume,
             if s.world_sound { s.world_volume } else { 0.0 },
+            clamp01(s.music_volume),
         ]
     }
 
@@ -175,8 +176,8 @@ impl Lifecycle {
     }
 
     /// Updates cached bus and master levels from `s`, returning changed `(buses, master)`.
-    pub fn sync_volumes(&mut self, s: &Settings) -> ([Option<f64>; 3], Option<f64>) {
-        let mut changed_buses = [None; 3];
+    pub fn sync_volumes(&mut self, s: &Settings) -> ([Option<f64>; 4], Option<f64>) {
+        let mut changed_buses = [None; 4];
         let levels = Self::bus_levels(s);
         for (bus, level) in levels.iter().enumerate() {
             if self.levels[bus] != *level {
@@ -200,7 +201,7 @@ impl Lifecycle {
     }
 
     /// The bus levels as last written (`__bench.mix()`).
-    pub fn written(&self) -> [f64; 3] {
+    pub fn written(&self) -> [f64; 4] {
         self.levels
     }
 }
@@ -282,8 +283,8 @@ mod tests {
         let mut s = DEFAULT_SETTINGS;
         s.world_sound = false;
         s.effects_volume = 0.5;
-        let [e, v, w] = Lifecycle::bus_levels(&s);
-        assert_eq!((e, w), (0.25, 0.0));
+        let [e, v, w, m] = Lifecycle::bus_levels(&s);
+        assert_eq!((e, w, m), (0.25, 0.0, DEFAULT_SETTINGS.music_volume));
         assert_eq!(v, s.voice_volume);
         s.music_volume = 0.6;
         assert!((Lifecycle::music_gain(&s) - 1.0).abs() < 1e-12);

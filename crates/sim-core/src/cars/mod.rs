@@ -293,6 +293,8 @@ const TRIP_PARK_REACH: f32 = 120.0;
 
 mod bay;
 mod bodies;
+#[cfg(feature = "profile")]
+pub mod census;
 #[doc(hidden)]
 #[cfg(any(test, feature = "test-support"))]
 pub mod drill;

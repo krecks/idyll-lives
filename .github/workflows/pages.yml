@@ -108,7 +108,7 @@ jobs:
 
       # The voice model and the language model fetched (each file's SHA-256 checked), then the client's model packs
       # (`cargo ml-pack`; crates/client/ml/src/service.rs pins their size and SHA-256): only the gzipped packs and the
-      # tokenizer's table ship, the unpacked .llpk (344 MB) not.
+      # tokenizer's table ship, neither the unpacked .llpk (344 MB) nor the packs' inputs (`cargo site` drops them).
       - name: Voice model and language model
         run: |
           cargo fetch-voice
@@ -131,14 +131,15 @@ jobs:
       - name: Rust client size budgets
         run: tools/ci-wasm-size.sh
 
-      # Pages publishes at most 1 GB; the voice and language models are most of it.
+      # Pages publishes at most 1 GB; the voice and language model packs are most of it (their inputs are left out of the site).
       - name: Site size
         run: |
           du -h --apparent-size --max-depth=1 web/.site | sort -h
           find web/.site -type f -size +20M -printf '%s\t%p\n' | sort -n
           size=$(du -sm --apparent-size web/.site | cut -f1)
           echo "web/.site: $size MB"
-          if [ "$size" -gt 900 ]; then echo "::error::web/.site is $size MB, over the 900 MB kept below Pages' 1 GB limit"; exit 1; fi
+          # (MiB, apparent size: 1 GB read strictly is 953 MiB, so 930 keeps 2.5 % below it)
+          if [ "$size" -gt 930 ]; then echo "::error::web/.site is $size MB, over the 930 MB kept below Pages' 1 GB limit"; exit 1; fi
 
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

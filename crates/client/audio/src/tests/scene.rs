@@ -166,3 +166,12 @@ pub fn ops(m: &Rig, op: u32) -> Vec<crate::wire::Record> {
         .copied()
         .collect()
 }
+
+/// The level last set on `voice` (`wire::LEVEL`), if any.
+pub fn last_level(m: &Rig, voice: u32) -> Option<f64> {
+    ops(m, crate::wire::SET)
+        .into_iter()
+        .rev()
+        .find(|r| r[0] >> 16 == voice && r[1] == crate::wire::LEVEL)
+        .map(|r| f64::from(f32::from_bits(r[2])))
+}

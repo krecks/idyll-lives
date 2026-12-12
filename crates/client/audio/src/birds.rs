@@ -39,8 +39,9 @@ struct Bird {
     left: f64,
     next: f64,
     until: f64,
-    /// The voice its song plays on.
+    /// The voice its song plays on, and its un-ducked level while singing.
     on: Option<u16>,
+    base_level: f64,
     /// A bird in view (the renderer's `SeenBird.id`): its level by distance, whether it may sing now, and the tick it was last in view.
     id: Option<u32>,
     near: f64,
@@ -74,6 +75,7 @@ fn hear(species: &'static Species, seed: f64, r: &mut impl FnMut() -> f64) -> Bi
         next: 0.0,
         until: 0.0,
         on: None,
+        base_level: 0.0,
         id: None,
         near: 1.0,
         free: false,
@@ -124,6 +126,7 @@ impl Birds {
         self.all.len() - self.flock
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn update<P: Port, M: Maker>(
         &mut self,
         mixer: &mut Mixer<P, M>,
@@ -131,6 +134,7 @@ impl Birds {
         now: f64,
         hour: f64,
         outdoors: f64,
+        under: f64,
         view: &mut dyn View,
     ) {
         let day = daylight(hour);
@@ -160,6 +164,11 @@ impl Birds {
             if in_view && !self.all[i].free && self.all[i].until > now {
                 self.fade(mixer, i);
                 self.all[i].until = now;
+            } else if self.all[i].until > now
+                && let Some(v) = self.all[i].on.filter(|v| mixer.on(*v))
+            {
+                // Keep any bird already mid-song ducked under the soundtrack (or back up after).
+                mixer.level(v, self.all[i].base_level * under, FADE);
             }
             if now < self.all[i].next {
                 continue;
@@ -186,12 +195,13 @@ impl Birds {
                 self.all[i].left = (between(&mut r, sp.bout) * (1.0 + 0.5 * chorus)).round();
             }
             let b = &self.all[i];
-            let level = AMBIENCE.birds
+            let base_level = AMBIENCE.birds
                 * sp.level
                 * b.voice.near
                 * (0.5 + 0.5 * day)
                 * outdoors
                 * if in_view { b.near } else { far };
+            let level = base_level * under;
             let ahead = 0.03 + rand.float() * 0.05;
             let Some(v) = mixer.play(
                 &BIRDS,
@@ -210,6 +220,7 @@ impl Birds {
             mixer.set(v, wire::PAN, self.all[i].pan, 0.0);
             let b = &mut self.all[i];
             b.on = Some(v);
+            b.base_level = base_level;
             b.until = now + song.secs * 1000.0;
             if let Some(id) = b.id {
                 view.bird_sings(id, song.secs + 0.08);

@@ -309,7 +309,8 @@ pub struct Street {
     /// Who is up in the neighbours' houses (`set_up`), by house (its box's corner: a group planned again keeps them);
     /// a house not in it is up.
     up: HashMap<(u64, u64), bool>,
-    cut: (u32, bool),
+    /// `cut_lot`'s bits, down and whole.
+    cut: (u32, bool, bool),
     /// The viewed lot's share hidden: its basement is in view (`show_lot`).
     lot_hidden: bool,
     framed: Option<[f64; 2]>,

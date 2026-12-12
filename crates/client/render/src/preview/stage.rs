@@ -30,6 +30,7 @@ impl Target {
             return;
         }
         let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            texture_binding_view_dimension: None,
             label: Some("stage"),
             size: wgpu::Extent3d {
                 width: size.0,

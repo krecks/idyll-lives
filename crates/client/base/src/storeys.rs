@@ -103,6 +103,12 @@ pub fn storey_shown(k: f64, view: f64) -> bool {
     }
 }
 
+/// Whether storey `k` stands with its walls up whatever the wall mode while storey `view` is in view: one under it
+/// (from the ground up), which the storey in view stands on, seen as from outside; only that one is cut away or down.
+pub fn walls_up(k: f64, view: f64) -> bool {
+    (0.0..view).contains(&k)
+}
+
 /// How far an object can stand off the middle of its footprint (centimetres per axis; sim-core `MAX_OFFSET`).
 pub const MAX_OFFSET: f64 = 50.0;
 
@@ -198,6 +204,14 @@ mod tests {
                 && !storey_shown(3.0, 2.0)
                 && !storey_shown(0.0, -1.0)
                 && storey_shown(-1.0, -1.0)
+        );
+        assert!(
+            walls_up(0.0, 1.0)
+                && walls_up(1.0, 2.0)
+                && !walls_up(1.0, 1.0)
+                && !walls_up(0.0, 0.0)
+                && !walls_up(-1.0, 0.0)
+                && !walls_up(-1.0, -1.0)
         );
         assert_eq!(
             object_centre(2.0, 3.0, 2.0, 4.0, Some([50.0, -50.0])),

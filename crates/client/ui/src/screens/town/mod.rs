@@ -492,6 +492,7 @@ pub(crate) fn tags(b: &mut Build, h: &mut Hud, v: &View) {
         "left",
         "clockzone",
         "right",
+        "viewzone",
         "strip",
         "simpanel",
         "journal",

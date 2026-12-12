@@ -278,6 +278,48 @@ impl World {
     }
 
     pub fn tick_once(&mut self) {
+        #[cfg(feature = "profile")]
+        let wall = std::time::Instant::now();
+        #[cfg(feature = "profile")]
+        let (cars_driving, stepping) = (
+            self.cars
+                .iter()
+                .filter(|c| c.state != crate::cars::CarState::Parked)
+                .count() as u64,
+            self.sims.iter().filter(|s| s.here() && s.steps > 0).count() as u64,
+        );
+        self.tick_once_inner();
+        #[cfg(feature = "profile")]
+        {
+            let wall = wall.elapsed();
+            let full = (0..self.sims.len())
+                .filter(|&i| self.sims[i].here() && self.full_detail(i))
+                .count() as u64;
+            let nodes = crate::path::nodes_searched() - self.search_mark;
+            let deferred = self.sims.iter().filter(|s| s.deferred).count() as u64;
+            let trips = self
+                .cars
+                .iter()
+                .filter(|c| c.state != crate::cars::CarState::Parked)
+                .count() as u64;
+            let away = self.sims.iter().filter(|s| s.away_until.is_some()).count() as u64;
+            crate::profile::tick_end(
+                self.tick,
+                wall,
+                vec![
+                    ("full", full),
+                    ("stepping_before", stepping),
+                    ("nodes", nodes),
+                    ("deferred", deferred),
+                    ("cars_moving_before", cars_driving),
+                    ("cars_moving_after", trips),
+                    ("away", away),
+                ],
+            );
+        }
+    }
+
+    fn tick_once_inner(&mut self) {
         self.sync_tile_arrays();
         // Time moves on: edits can no longer be taken back.
         self.undo.clear();
@@ -306,6 +348,7 @@ impl World {
         self.tick += 1;
         let tick = self.tick;
         self.search_mark = crate::path::nodes_searched();
+        self.picks.next_tick();
 
         crate::profile::phase("partners::refresh", || crate::partners::refresh(self));
         crate::profile::phase("staff::update", || crate::staff::update(self));
@@ -323,6 +366,7 @@ impl World {
         // (At full detail, as `lod::plan` found them: the player's household always is.)
         let first = std::mem::take(&mut self.first);
         let (search_mark, budget) = (self.search_mark, self.search_budget);
+        let settle_from = *self.settle_from.get_or_insert(tick);
         let hour = crate::clock::hour(tick);
         let mut work = std::mem::take(&mut self.work);
         self.fill_work_waiting(&mut work);
@@ -361,6 +405,7 @@ impl World {
                 rooms,
                 staff,
                 paths,
+                picks,
                 ..
             } = self;
             let base = Ctx {
@@ -417,6 +462,23 @@ impl World {
                     others: Others { before, after },
                     ..base
                 };
+                // Just made or loaded: everyone looks for a way at once. Those in view (going
+                // first) and those the player sent somewhere do; the rest at their own tick of the
+                // first `SETTLE_TICKS`.
+                let sent = sim.steered
+                    || sim.current.as_ref().is_some_and(|a| a.task.directed)
+                    || sim.queue.front().is_some_and(|t| t.directed);
+                if !sent
+                    && first.get(sim.id as usize) == Some(&false)
+                    && tick
+                        < settle_from
+                            + crate::clock::spread(u64::from(sim.id), super::search::SETTLE_TICKS)
+                    && may_search(sim, &ctx)
+                {
+                    sim.owed += sim.steps;
+                    sim.steps = 0;
+                    continue;
+                }
                 // The tick's searches over budget: one who may look for a way now waits for
                 // the next tick, unless they go first or waited last tick.
                 if first.get(sim.id as usize) == Some(&false)
@@ -430,7 +492,11 @@ impl World {
                     continue;
                 }
                 sim.deferred = false;
-                step_sim(sim, &ctx, objects, items, rng);
+                #[cfg(feature = "profile")]
+                let t = std::time::Instant::now();
+                step_sim(sim, &ctx, objects, items, rng, picks);
+                #[cfg(feature = "profile")]
+                crate::profile::note_max("step_sim/one", t.elapsed());
             }
         }
         // A serving promised to someone who is still fetching or eating it stays theirs; a task
@@ -461,6 +527,8 @@ impl World {
         crate::profile::phase("traffic::begin", || crate::traffic::begin(self));
         crate::profile::phase("cars::update", || crate::cars::update(self));
         crate::profile::phase("taxi::update", || crate::taxi::update(self));
+        #[cfg(feature = "profile")]
+        crate::cars::census::record(self);
         crate::profile::phase("planner::update", || crate::planner::update(self));
         crate::profile::phase("cooking::after_step", || crate::cooking::after_step(self));
         crate::profile::phase("lights::update", || crate::lights::update(self));

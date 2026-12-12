@@ -26,6 +26,16 @@ pub fn total_minutes(tick: u64) -> f64 {
     since_midnight(tick) as f64 / TICKS_PER_MINUTE as f64
 }
 
+/// A fixed pseudo-random offset in `0..span` for `key` (a resident and a day, say): work due for
+/// everyone at one moment, spread over a stretch instead, the same in every run and without
+/// drawing on the world's random numbers.
+pub fn spread(key: u64, span: u64) -> u64 {
+    if span == 0 {
+        return 0;
+    }
+    (key.wrapping_add(1).wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 32) % span
+}
+
 /// Day number, starting at 1.
 pub fn day(tick: u64) -> u32 {
     (since_midnight(tick) / TICKS_PER_DAY + 1).min(u64::from(u32::MAX)) as u32

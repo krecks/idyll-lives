@@ -45,6 +45,7 @@ pub(super) fn build_styles(raw: &[BuildStyleRaw], what: &str) -> Result<Vec<Buil
             id: r.id.clone(),
             price: r.price,
             soft: matches!(r.finish.as_deref(), Some("carpet" | "sisal")),
+            outdoor: r.outdoor,
         });
     }
     Ok(out)

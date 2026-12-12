@@ -96,8 +96,6 @@ pub(crate) struct CleanRaw {
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct ObjectRulesRaw {
-    /// Catalog categories whose 1×1 objects turn freely.
-    pub(crate) free_rotation: Option<Vec<String>>,
     pub(crate) wear: WearRaw,
     pub(crate) repair: RepairRaw,
     pub(crate) set_up: SetUpRaw,
@@ -177,4 +175,7 @@ pub(crate) struct BuildStyleRaw {
     /// How it's drawn (a floor covering's `wood`, `tile`, `carpet`...; see `BuildStyle::soft`).
     #[serde(default)]
     pub(crate) finish: Option<String>,
+    /// A floor covering laid outdoors only (see `BuildStyle::outdoor`).
+    #[serde(default)]
+    pub(crate) outdoor: bool,
 }

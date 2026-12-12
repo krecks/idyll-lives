@@ -171,23 +171,26 @@ impl LotView {
             page: self.gallery.is_some(),
         };
         // Things on the walls go with them: all with walls down, in cutaway those
-        // on the walls that drop.
+        // on the walls that drop (on the storey in view: those under it stand whole).
         let cut = (
             client_render::rooms::cut_bits(walls, camera.eye, camera.target),
             walls == WallMode::Down,
         );
-        if self.cut != Some(cut)
+        let storey = self.storey_shown.unwrap_or(0.0);
+        if self.cut != Some((cut, storey))
             && let Some(c) = &mut self.contents
         {
-            self.cut = Some(cut);
-            c.objects.cut_wall_items(cut.0, cut.1, None);
+            self.cut = Some((cut, storey));
+            c.objects.cut_wall_items(cut.0, cut.1, storey, None);
             c.apply(lot);
         }
+        // (The street's share of the lot stands on the ground: whole under an upper storey in view.)
+        let ground = (cut.0, cut.1, client_base::storeys::walls_up(0.0, storey));
         self.street_frame(
             renderer,
             &camera,
             &light,
-            cut,
+            ground,
             (now, dt),
             (stream_slice, upload),
         );

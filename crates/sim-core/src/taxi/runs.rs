@@ -584,6 +584,7 @@ pub(crate) fn release(w: &mut World, i: usize, left: bool) {
     // (Planned again once for the same start, a late run of their own if it must be; then their
     // own way it is.)
     let mut again = false;
+    w.taxis.left_behind += u32::from(left && !home);
     if !home && let Some(start) = start_for(w, i) {
         let me = (i as u32, start);
         if w.taxis.missed.contains(&me) {
@@ -760,8 +761,9 @@ pub(crate) fn off_work(w: &mut World, i: usize) -> bool {
 }
 
 /// Resident `i` waits at work (away) for a run home with group `g`: the one gathering there now
-/// with a seat free, else a new one leaving `taxi.window` minutes on (`off_work`; one whose run
-/// home gave up its way, `give_up`, waits for another). False: no home to go to.
+/// with a seat free, else a new one leaving `taxi.window` minutes on and a few at random (`spread`;
+/// `off_work`; one whose run home gave up its way, `give_up`, waits for another). False: no home to
+/// go to.
 fn join_home_run(w: &mut World, i: usize, g: (u32, u32)) -> bool {
     let me = i as u32;
     let tick = w.tick;
@@ -799,7 +801,9 @@ fn join_home_run(w: &mut World, i: usize, g: (u32, u32)) -> bool {
                 enter: 0,
                 due_out: 0,
                 planned_out: 0,
-                depart: tick + window,
+                // (And up to `SPREAD_MINUTES` at random, `spread`: everyone done on the quarter
+                // hour had their runs home leave work in one tick, and come into town in one.)
+                depart: tick + window + spread(u64::from(id)),
                 stops: Vec::new(),
                 next: 0,
                 progress: 0.0,
@@ -895,6 +899,16 @@ pub(super) fn close_home_runs(w: &mut World) {
             w.taxis.runs[k].at = Vec::new();
             continue;
         };
+        // (Its way kept as laid: coming into town round the same places held up, it takes that
+        // rather than laying it again, `way_for`.)
+        w.taxis.runs[k].laid = Some(Box::new(Laid {
+            way_in: exit,
+            kerbs: kerbs.clone(),
+            way_out: exit,
+            jams: jammed(w),
+            route,
+            at: at.clone(),
+        }));
         w.taxis.runs[k].kerbs = kerbs;
         // (Later, a stand of its another's till then: `stands_and_way`.)
         let enter = tick + off_map + later;
@@ -914,7 +928,6 @@ pub(super) fn close_home_runs(w: &mut World) {
                 });
             }
         }
-        let _ = route;
     }
 }
 

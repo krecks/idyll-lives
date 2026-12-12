@@ -4680,7 +4680,6 @@
   "autonomy": {"urgent": ["hunger", "energy", "bladder", "hygiene"], "urgentBelow": 0.1, "comfortBoost": 2, "lookAhead": 0.25, "quickMinutes": 30, "retryMinutes": 30},
   "laundry": {"perDay": 0.4, "most": 4, "pressed": {"feeling": "pressedClothes", "outfits": 4}},
   "objectRules": {
-    "freeRotation": ["decor", "garden", "outdoor", "lighting", "kids", "community"],
     "wear": {"perUse": 0.004, "byCategory": {"bathroom": 0.006, "garden": 0, "outdoor": 0, "decor": 0}, "perQuality": 0.2},
     "repair": {"label": "Repair", "minutes": 45, "skill": "handiness", "skillGainPerHour": 0.3, "chance": 0.5, "chancePerLevel": 0.08, "interest": 1.5, "cost": 0.3, "tags": ["chores"]},
     "setUp": {"label": "Set up", "minutes": 15, "fetchMinutes": 1.5, "helpAfterHours": 2, "waitHours": 24, "parcel": "parcel", "anim": "tinker", "fetchAnim": "serve", "tags": ["chores"]},
@@ -4777,7 +4776,16 @@
     {"id": "encaustic.hall", "label": "Victorian hall tiles", "finish": "encaustic", "color": "#FFFFFF", "price": 12},
     {"id": "sisal.natural", "label": "Sisal matting", "finish": "sisal", "color": "#FFFFFF", "price": 5},
     {"id": "laminate.oak", "label": "Oak laminate", "finish": "laminate", "color": "#FFFFFF", "price": 3},
-    {"id": "laminate.grey", "label": "Grey laminate", "finish": "laminate", "color": "#C9C7C2", "price": 3}
+    {"id": "laminate.grey", "label": "Grey laminate", "finish": "laminate", "color": "#C9C7C2", "price": 3},
+    {"id": "paving.brick.red", "label": "Red brick paving", "finish": "pavers", "color": "#FFFFFF", "price": 9, "outdoor": true},
+    {"id": "paving.brick.buff", "label": "Buff brick paving", "finish": "pavers", "color": "#F2DDB0", "price": 9, "outdoor": true},
+    {"id": "paving.brick.blue", "label": "Blue brick paving", "finish": "pavers", "color": "#8C8C96", "price": 10, "outdoor": true},
+    {"id": "paving.flagstone", "label": "Flagstones", "finish": "flagstone", "color": "#FFFFFF", "price": 8, "outdoor": true},
+    {"id": "paving.slate", "label": "Slate paving", "finish": "flagstone", "color": "#9AA2AA", "price": 10, "outdoor": true},
+    {"id": "paving.slabs", "label": "Concrete slabs", "finish": "slabs", "color": "#FFFFFF", "price": 5, "outdoor": true},
+    {"id": "paving.hexagons", "label": "Hexagonal pavers", "finish": "hexagons", "color": "#FFFFFF", "price": 7, "outdoor": true},
+    {"id": "paving.gravel.light", "label": "Light gravel", "finish": "gravel", "color": "#FFFFFF", "price": 3, "outdoor": true},
+    {"id": "paving.gravel.dark", "label": "Dark gravel", "finish": "gravel", "color": "#8E8880", "price": 3, "outdoor": true}
   ],
   "doorStyles": [
     {"id": "panel", "label": "Painted panel", "leaf": "panel", "price": 150},

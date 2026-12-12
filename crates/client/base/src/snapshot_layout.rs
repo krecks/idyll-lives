@@ -213,8 +213,9 @@ pub enum SimField {
     ParkYaw,
 }
 
-/// The layout from sim-core's JSON: where everything sits in the snapshot's floats.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+/// The layout from sim-core's JSON: where everything sits in the snapshot's floats. Its default is empty at the
+/// running sim's rates (`TICK_RATES`), so a layout built by hand keeps up with sim-core's.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct SnapshotLayout {
     pub capacity: f64,
@@ -250,6 +251,36 @@ pub struct SnapshotLayout {
     pub items: Option<Vec<String>>,
     /// Content recipe ids (named by `sim.recipe` - 1).
     pub recipes: Option<Vec<String>>,
+}
+
+impl Default for SnapshotLayout {
+    fn default() -> Self {
+        Self {
+            capacity: 0.0,
+            header_len: 0.0,
+            sim_stride: 0.0,
+            max_sims: 0.0,
+            max_staff: None,
+            ticks_per_second: TICK_RATES.ticks_per_second,
+            drive_scale: TICK_RATES.drive_scale,
+            ticks_per_minute: TICK_RATES.ticks_per_minute,
+            header: HeaderLayout::default(),
+            car_base: None,
+            car_stride: None,
+            car: None,
+            trail_base: None,
+            trail_stride: None,
+            trail: None,
+            light_base: None,
+            light_stride: None,
+            max_lights: None,
+            light: None,
+            sim: SimLayout::default(),
+            actions: Vec::new(),
+            items: None,
+            recipes: None,
+        }
+    }
 }
 
 /// `Pose`: what `sim.pose` holds.
@@ -386,8 +417,8 @@ mod tests {
         assert_eq!(
             TICK_RATES,
             TickRates {
-                ticks_per_second: 60.0,
-                ticks_per_minute: 75.0,
+                ticks_per_second: 20.0,
+                ticks_per_minute: 25.0,
                 drive_scale: 4.0
             }
         );
@@ -437,9 +468,10 @@ mod tests {
     #[test]
     fn a_ticks_day_and_time_are_the_sims_clock() {
         assert_eq!(tick_clock(0.0), (1.0, 8.0 * 60.0));
-        let tick = (5.0 * 1440.0 + 9.0 * 60.0 + 40.0 - 8.0 * 60.0) * 75.0;
+        let per_minute = TICK_RATES.ticks_per_minute;
+        let tick = (5.0 * 1440.0 + 9.0 * 60.0 + 40.0 - 8.0 * 60.0) * per_minute;
         assert_eq!(tick_clock(tick), (6.0, 9.0 * 60.0 + 40.0));
-        assert_eq!(tick_clock(16.0 * 60.0 * 75.0), (2.0, 0.0));
+        assert_eq!(tick_clock(16.0 * 60.0 * per_minute), (2.0, 0.0));
     }
 
     #[test]

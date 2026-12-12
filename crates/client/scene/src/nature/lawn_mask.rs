@@ -1,7 +1,7 @@
 //! Where the lawn grows and where it is hidden.
 //!
-//! `lawn_mask` hides it indoors and under furniture, `unlawned` keeps it off streets, paths, fields and paving,
-//! `BareTiles` puts the two together for the grass and the birds, `hide_lawn` hides the flowers on them, and
+//! `lawn_mask` hides it indoors, under furniture and on a garden's paving (floor coverings outdoors), `unlawned` keeps
+//! it off streets, paths, fields and the town's paving, `BareTiles` puts the two together for the grass and the birds, `hide_lawn` hides the flowers on them, and
 //! `lawn_changes` says where any of it could differ between two worlds.
 
 use super::Matrix;
@@ -229,8 +229,8 @@ pub fn unlawned(world: &WorldStructure, any: bool) -> Vec<u8> {
     out
 }
 
-/// Where the lawn that grows is hidden now: the tiles indoors (or the half of a split tile that is) and under
-/// furniture. `before`: the mask of the world `lawn_changes` compared with, made again only within its `rects`.
+/// Where the lawn that grows is hidden now: the tiles indoors (or the half of a split tile that is), under
+/// furniture and paved (a floor covering on a tile that is not split). `before`: the mask of the world `lawn_changes` compared with, made again only within its `rects`.
 pub fn lawn_mask(
     world: &WorldStructure,
     before: Option<LawnMask>,
@@ -286,6 +286,13 @@ pub fn lawn_mask(
                     x += 1.0;
                 }
                 z += 1.0;
+            }
+        }
+        // (Paving keeps the flowers off as a path does; indoors the tile is hidden already.)
+        for &[x, z, _] in world.floors.as_deref().unwrap_or(&[]) {
+            let i = (z * width + x) as usize;
+            if x >= x0 && x <= x1 && z >= z0 && z <= z1 && !split_axis.contains_key(&i) {
+                hidden[i] = 1;
             }
         }
     }

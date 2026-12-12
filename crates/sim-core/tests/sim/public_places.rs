@@ -1446,7 +1446,8 @@ fn a_customer_whose_post_loses_its_server_still_pays() {
         (0..4).any(|rot| w.place_object("plant", x, z, rot).is_ok()),
         "a plant where the stallholder stands"
     );
-    minutes(&mut w, 1);
+    // (Half a minute: helping herself takes the stall's one `selfServe` minute.)
+    common::ticks(&mut w, u64::from(TICKS_PER_MINUTE / 2));
     assert!(
         w.staff.server_of(stall).is_none(),
         "nobody serves there now"

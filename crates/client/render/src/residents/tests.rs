@@ -101,9 +101,6 @@ fn layout(content: &Content) -> SnapshotLayout {
         header_len: 6.0,
         sim_stride: FIELDS.len() as f64,
         max_sims: MAX_CHARACTERS as f64,
-        ticks_per_second: 60.0,
-        ticks_per_minute: 75.0,
-        drive_scale: 4.0,
         header: HeaderLayout {
             tick: 0.0,
             day: 1.0,

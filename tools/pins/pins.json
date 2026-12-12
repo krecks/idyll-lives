@@ -73,16 +73,16 @@
     {
       "name": "sim-planner-update",
       "file": "crates/sim-core/src/planner/update.rs",
-      "sha256": "edffd20501bc9f8f871fbd50eb596ccfe4b3825c084cec28bb479a861bd95e91",
-      "by": "simplify3",
-      "reason": "simplify3, behaviour unchanged: the module split's \"Split from\" header line gone. The planner's last accepted change stands (owner's choice, real-town code review: a thing a flat keeps outside it is not swapped in over its place by swap_in)."
+      "sha256": "2b7ddf36b64e98f5ca6303ff552ef57f8e6aac09dc78b1d11eb4634b0b4493cf",
+      "by": "test/combined review",
+      "reason": "the goal reviews' spread kept within the day (a review hour after 23:00)"
     },
     {
       "name": "sim-planner-goals",
       "file": "crates/sim-core/src/planner/goals.rs",
-      "sha256": "9112929a0dfd035a8ffac9de27e451c8207bf9bd532b84abedc8e38b0f84d503",
-      "by": "playtest/2026-11-23 review",
-      "reason": "PR review follow-up: review_goals lets go of a child's grown-ups' goals and suggestions (for_their_age), which an older save can hold from before they were kept to grown-ups. Test: planner.rs a_childs_grown_up_goals_from_before_are_let_go_of; grid_identity unchanged."
+      "sha256": "2d25700812f8b852d2d8659962dacc42c2a7c98590b5ab529ab1f732735a4f36",
+      "by": "investigate/eight-oclock",
+      "reason": "behaviour unchanged: profile::phase probes wrap check_goals, review_goals, ask_to_buy and buy_wanted"
     },
     {
       "name": "sim-planner-purchases",
@@ -122,9 +122,9 @@
     {
       "name": "sim-social-relationships",
       "file": "crates/sim-core/src/social/relationships.rs",
-      "sha256": "c466b71f0b03e28bba7314b2054e41802a77b15f705f8267e7cbaf93d86db7e9",
-      "by": "lean-repo/sim-types",
-      "reason": "behaviour unchanged: GoalKind, Lifespan (with days_per_year) and FORMER moved to sim-types, written once for sim-core and the client; re-exported here under the same names"
+      "sha256": "db3f40cb0c8470d0c6ced86f5504c014638e281667e911543d9f21ea79fcc4ae",
+      "by": "feat/sim-20hz",
+      "reason": "minutes_to_ticks rounds instead of cutting: a save's f32 minutes came back a hair under the whole tick at 25 ticks a game minute and lost one on every load"
     },
     {
       "name": "sim-social-events",

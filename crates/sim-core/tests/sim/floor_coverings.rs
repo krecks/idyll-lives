@@ -1,4 +1,4 @@
-//! Floor coverings in build mode: laying them indoors on the home plot, their prices, what the
+//! Floor coverings in build mode: laying them indoors on the home plot (paving outdoors), their prices, what the
 //! renderer is told, and saving them by content id.
 
 use crate::common;
@@ -198,4 +198,111 @@ fn a_floor_off_the_town_is_refused() {
         r#""floors":[{"x":14,"z":0,"w":3,"covering":"wood.oak"}],"sims":"#,
     );
     assert!(World::from_json(CONTENT, &town, 1).is_err());
+}
+
+/// `CONTENT` with brick paving (covering 3, outdoor) and a storey above.
+fn paved_world() -> World {
+    let content = CONTENT
+        .replace(r#""remove":0}"#, r#""remove":0,"storeys":2}"#)
+        .replace(
+            r#"{"id":"tile.white","price":6}"#,
+            r#"{"id":"tile.white","price":6},{"id":"paving.brick","price":3,"outdoor":true}"#,
+        );
+    let mut w = World::from_json(&content, TOWN, 1).unwrap();
+    common::autonomy(&mut w, false);
+    w
+}
+
+#[test]
+fn paving_goes_down_in_the_garden_of_the_home_lot_and_costs_per_tile() {
+    let mut w = paved_world();
+    room(&mut w);
+    let before = funds(&w);
+    w.apply(Command::PaintFloor {
+        household: 0,
+        tiles: vec![tile(6, 6, 3), tile(7, 6, 3)],
+    })
+    .unwrap();
+    assert_eq!(funds(&w), before - 3 - 3);
+    assert_eq!((w.lot.floor(6, 6), w.lot.floor(7, 6)), (3, 3));
+    // Paving isn't a room: the tile is still the garden's, the rooms as they were.
+    assert!(w.room_at_tile(6, 6).is_some_and(|r| r.garden));
+    assert_eq!(
+        w.rooms().iter().filter(|r| !r.garden).count(),
+        1,
+        "the one room"
+    );
+    // 0 outdoors takes the paving up: the lawn again, for nothing.
+    let before = funds(&w);
+    w.paint_floor(0, &[tile(6, 6, 0)]).unwrap();
+    assert_eq!((w.lot.floor(6, 6), funds(&w)), (0, before));
+    // A wall built round the paving later keeps it as the room's floor.
+    let mut edits = Vec::new();
+    for x in 7..8 {
+        edits.push(EdgeEdit::new(EdgeAxis::H, x, 6, EdgeKind::Wall));
+        edits.push(EdgeEdit::new(EdgeAxis::H, x, 7, EdgeKind::Wall));
+    }
+    edits.push(EdgeEdit::new(EdgeAxis::V, 7, 6, EdgeKind::Wall));
+    edits.push(EdgeEdit::new(EdgeAxis::V, 8, 6, EdgeKind::Wall));
+    w.build(0, &edits).unwrap();
+    assert_ne!(w.lot.room_at(7, 6), sim_core::lot::OUTDOORS);
+    assert_eq!(w.lot.floor(7, 6), 3);
+}
+
+#[test]
+fn paving_stays_outdoors_floors_indoors_and_neither_off_the_ground_or_the_lot() {
+    let mut w = paved_world();
+    room(&mut w);
+    let err = w.paint_floor(0, &[tile(1, 1, 3)]).unwrap_err();
+    assert!(err.to_string().contains("paving goes outdoors"), "{err}");
+    let err = w.paint_floor(0, &[tile(6, 6, 1)]).unwrap_err();
+    assert!(err.to_string().contains("outdoors takes paving"), "{err}");
+    let err = w.paint_floor(0, &[tile(13, 2, 3)]).unwrap_err();
+    assert!(err.to_string().contains("your own lot"), "{err}");
+    // Upstairs, outside the rooms, is nobody's garden: no paving, no floor, not even 0.
+    let up = w.storey_row(1);
+    for covering in [3, 1, 0] {
+        let err = w.paint_floor(0, &[tile(6, up + 6, covering)]).unwrap_err();
+        assert!(
+            err.to_string().contains("only a garden on the ground"),
+            "{err}"
+        );
+    }
+    assert_eq!(w.lot.floor(1, 1), 0);
+    // Saved by id, as indoors.
+    w.paint_floor(0, &[tile(6, 6, 3)]).unwrap();
+    assert!(w.save_json().contains("paving.brick"));
+}
+
+#[test]
+fn a_rooms_floor_left_outdoors_is_kept_but_not_shown_as_paving() {
+    let mut w = paved_world();
+    room(&mut w);
+    w.paint_floor(0, &[tile(2, 2, 1), tile(6, 6, 3)]).unwrap();
+    let floors = |w: &World| {
+        let view: serde_json::Value =
+            serde_json::from_str(&sim_core::view::structure_json(w)).unwrap();
+        view["floors"].clone()
+    };
+    assert_eq!(floors(&w), serde_json::json!([[2, 2, 1], [6, 6, 3]]));
+    // The room's walls taken down: its oak stays on the lot, but the renderer is told only of the paving.
+    let walls = |kind: EdgeKind| {
+        let mut edits = Vec::new();
+        for x in 1..4 {
+            edits.push(EdgeEdit::new(EdgeAxis::H, x, 1, kind));
+            edits.push(EdgeEdit::new(EdgeAxis::H, x, 3, kind));
+        }
+        for z in 1..3 {
+            edits.push(EdgeEdit::new(EdgeAxis::V, 1, z, kind));
+            edits.push(EdgeEdit::new(EdgeAxis::V, 4, z, kind));
+        }
+        edits
+    };
+    w.build(0, &walls(EdgeKind::Open)).unwrap();
+    assert_eq!(w.lot.room_at(2, 2), sim_core::lot::OUTDOORS);
+    assert_eq!(w.lot.floor(2, 2), 1);
+    assert_eq!(floors(&w), serde_json::json!([[6, 6, 3]]));
+    // Built again, the room has its oak back.
+    w.build(0, &walls(EdgeKind::Wall)).unwrap();
+    assert_eq!(floors(&w), serde_json::json!([[2, 2, 1], [6, 6, 3]]));
 }

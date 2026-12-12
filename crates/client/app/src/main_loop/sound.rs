@@ -105,6 +105,11 @@ pub struct Hub {
     tick_at: f64,
     /// The thread's time in `tick` and in the world's `frame` (ms): a running mean and the most.
     spent: [[f64; 2]; 2],
+    /// The loading screen (its start, ms) whose first sounds were all in: kept, as a game started later may want
+    /// them made again (the mixer frees sounds to make room).
+    warmed: Option<f64>,
+    /// The sounds a game wants first (`warm`), written once.
+    first: Vec<Want>,
 }
 
 thread_local! {
@@ -156,6 +161,17 @@ pub fn connect(
         frame_at: worker::now(),
         tick_at: worker::now(),
         spent: [[0.0; 2]; 2],
+        warmed: None,
+        first: client_audio::world::FIRST
+            .iter()
+            .chain(&client_audio::world::AHEAD)
+            .map(|k| Want::sound(k))
+            .chain(
+                client_media::audio_kinds::ROOMS
+                    .iter()
+                    .map(|r| Want::room(r.0)),
+            )
+            .collect(),
     };
     HUB.with(|h| *h.borrow_mut() = Some(hub));
     // (Frames stop with the picture; this does not.)
@@ -214,6 +230,10 @@ impl Hub {
             mood,
             diegetic,
         );
+        // Under the soundtrack (Build mode's, the menus') the rain and the wind are kept down.
+        if let Some(w) = self.world.as_mut() {
+            w.under_music(self.soundtrack.heard());
+        }
         self.mixer.pump();
         self.clips.tick(&mut self.mixer);
         self.took(0, worker::now() - began);
@@ -223,6 +243,33 @@ impl Hub {
         let s = &mut self.spent[which];
         s[0] += (ms - s[0]) * 0.02;
         s[1] = s[1].max(ms);
+    }
+
+    /// The sounds a game wants first, asked for (each once): the lot's loops and door sounds
+    /// (`client_audio::world::FIRST`, `AHEAD`) and the rooms' echoes; once they are in, Build mode's next music
+    /// (`Soundtrack::ahead`), not waited for: the job worker makes them in that order, one at a time. Whether the
+    /// first are all in: the loading screen started at `since` waits for them (`ShellUi`). With the game's sound off,
+    /// or no sound yet, nothing is waited for.
+    pub fn warm(&mut self, settings: &Settings, since: f64) -> bool {
+        if self.warmed == Some(since)
+            || !self.life.running()
+            || !settings.world_sound
+            || settings.world_volume <= 0.0
+        {
+            return true;
+        }
+        // (Every one asked for, not only up to the first missing.)
+        let mut all = true;
+        for w in &self.first {
+            all &= self.mixer.sound(w).is_some();
+        }
+        if all {
+            for w in self.soundtrack.ahead(settings) {
+                self.mixer.sound(&w);
+            }
+            self.warmed = Some(since);
+        }
+        all
     }
 
     /// An interface sound (`Effect::Sound`), `now` ms on the frames' clock.

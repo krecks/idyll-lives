@@ -9,7 +9,9 @@ use crate::characters::actions::{
 };
 use crate::characters::cuddles::{cradled, on_pad, write_cradle};
 use crate::characters::pose::{Placement, add_rotation, blend_into, sample_clip, skin};
-use crate::characters::rig::{Player, along_way, getting_in, lerp_angle, speaking, wrap_angle};
+use crate::characters::rig::{
+    Player, along_way, corner_between, getting_in, lerp_angle, on_way, speaking, wrap_angle,
+};
 use crate::characters::stride::leg_pin;
 use crate::characters::turns::{turn_on_spot, turn_yaw};
 use crate::object_motion::playback_rate;
@@ -261,8 +263,18 @@ impl<V: ResidentView> Characters<V> {
                 }
                 if step < far {
                     let px = at(prev, o + k.x);
-                    tx = px + (cx - px) * walk_alpha;
-                    tz = pz + (cz - pz) * walk_alpha;
+                    // (Round the corner they turned since the snapshot before: on the straight line between, a step
+                    // of many ticks (0.75 m at 10×) cut across it, through a door's jamb.)
+                    let corner = (at(prev, o + k.moving) > 0.0 && at(curr, o + k.moving) > 0.0)
+                        .then(|| {
+                            corner_between(
+                                [px, pz, at(prev, o + k.yaw)],
+                                [cx, cz, at(curr, o + k.yaw)],
+                            )
+                        })
+                        .flatten()
+                        .unwrap_or([f64::NAN; 2]);
+                    [tx, tz] = on_way(px, pz, corner[0], corner[1], cx, cz, walk_alpha);
                     if let Some(h) = k.height {
                         let ph = at(prev, o + h);
                         th = ph + (ch - ph) * walk_alpha;
@@ -467,7 +479,10 @@ impl<V: ResidentView> Characters<V> {
             let dir = rig.dir.clone();
             rig.floor_y = self.floor_at(th, tx, tz, i, dt);
             let pose = at(curr, o + k.pose);
-            let moving = at(curr, o + k.moving) > 0.0;
+            // (Still walking the step sim-core stopped in, till drawn where it stopped: one step is 75 mm of a walk
+            // at 20 a second, which a stop's clip begun at once slid the planted foot along.)
+            let moving = at(curr, o + k.moving) > 0.0
+                || (pose == STAND && at(prev, o + k.moving) > 0.0 && walk_alpha < 1.0);
             // Calling someone over (sim-core's `call`): a wave, looking at them.
             let call = k.call.map_or(0, |c| int(curr, o + c));
             let social = match int(curr, o + k.anim) {

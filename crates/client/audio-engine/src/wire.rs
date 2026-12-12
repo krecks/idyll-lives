@@ -26,10 +26,12 @@ pub const ROOM: u32 = 6;
 /// Buffer `a` is freed (its voices stop, rooms using it go quiet); its room in the arena is reused.
 pub const FREE: u32 = 7;
 
-/// The buses: interface sounds, residents' voices (the world gives way to them), the world.
+/// The buses: interface sounds, residents' voices (the world and music give way to them), the world,
+/// and the non-diegetic soundtrack music.
 pub const EFFECTS: u32 = 0;
 pub const VOICES: u32 = 1;
 pub const WORLD: u32 = 2;
+pub const MUSIC: u32 = 3;
 
 /// How a voice joins its bus: through the bus's space (wall, pan, rooms, then for the world
 /// the camera's distance)…
@@ -54,11 +56,11 @@ pub const LEVEL: u32 = 7;
 
 /// The mix's settings (`MIX`'s `w1`): the master volume.
 pub const MASTER: u32 = 0;
-/// The volume of bus 0; buses 1 and 2 follow.
+/// The volume of bus 0; buses 1, 2 and 3 follow.
 pub const BUS_GAIN: u32 = 1;
 /// The world's space at the camera's distance: its level and its low-pass's corner in Hz.
-pub const DISTANCE_GAIN: u32 = 4;
-pub const DISTANCE_CUTOFF: u32 = 5;
+pub const DISTANCE_GAIN: u32 = 5;
+pub const DISTANCE_CUTOFF: u32 = 6;
 
 pub type Record = [u32; 4];
 

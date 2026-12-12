@@ -17,6 +17,8 @@ impl ShellUi {
                     self.playing = None;
                     self.tell_playing(None);
                     self.shell.start_loading(now);
+                    // (Opened from a game: its first picture's count starts again.)
+                    (self.since_shown, self.shown_at) = (0, None);
                     // The game prepared behind the menus, if it is this save's: shown as it is.
                     let ready = match (self.prepared_save(), self.prepared.take()) {
                         (Some((p, at)), Some(opened))
@@ -154,6 +156,14 @@ impl ShellUi {
                 Ask::LlmSample => {
                     lot_view::write_sample(&self.shell.settings, &self.url, self.wake.clone())
                 }
+                // (In the game the session's report, as its F8; off it the shell's.)
+                Ask::Report => match lot.as_mut().filter(|_| self.shell.screen == Screen::Game) {
+                    Some(l) => l.report(),
+                    None => {
+                        self.report_asked = true;
+                        (self.wake)();
+                    }
+                },
                 Ask::Settings => {
                     // (A game prepared with the settings before is prepared again with these.)
                     self.unprepare(lot);

@@ -179,6 +179,7 @@ fn material(albedo: u32, normal: u32, rough: f32, metal: f32) -> [u8; 112] {
 fn maps(gpu: &Gpu, size: u32, texel: impl Fn(u32, f32, f32) -> [u8; 4]) -> wgpu::TextureView {
     let levels = size.ilog2() + 1;
     let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        texture_binding_view_dimension: None,
         label: None,
         size: wgpu::Extent3d {
             width: size,
@@ -262,6 +263,7 @@ fn target(
     samples: u32,
 ) -> wgpu::Texture {
     gpu.device.create_texture(&wgpu::TextureDescriptor {
+        texture_binding_view_dimension: None,
         label: None,
         size: wgpu::Extent3d {
             width,

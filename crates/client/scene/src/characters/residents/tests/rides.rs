@@ -560,7 +560,11 @@ fn the_camera_jumping_to_them_never_draws_them_where_they_were() {
 fn caught_up_out_of_the_area_hidden_a_moment_then_where_they_are() {
     let tps = tick_rates().0;
     let frames = reveal(Some(&|_| false), 0.0, R_END, &|_| true);
-    let jump = frames.iter().position(|f| f.2 >= CATCH).unwrap();
+    // (The first frame whose newest snapshot has them caught up: a tick's, not the frame's, time.)
+    let jump = frames
+        .iter()
+        .position(|f| (f.2 * tps).floor() / tps >= CATCH)
+        .unwrap();
     assert!(
         frames[..jump]
             .iter()

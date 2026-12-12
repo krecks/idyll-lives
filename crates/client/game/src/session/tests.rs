@@ -11,31 +11,11 @@ use client_base::protocol_ui::SocialEvent;
 use client_base::protocol_worker::FromWorker;
 use client_base::settings::DEFAULT_SETTINGS;
 use client_base::snapshot_layout::read_layout;
+use client_base::testing::{merged_content, public_bytes};
 use client_logic::keys::KeyPress;
 use serde_json::{Value, json};
 use sim_worker::game::Game as Sim;
 use std::io::Read;
-
-fn public(path: &str) -> Vec<u8> {
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../web/public")
-        .join(path);
-    std::fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
-}
-
-fn content() -> String {
-    let text = |p: &str| String::from_utf8(public(&format!("content/{p}"))).unwrap();
-    let base = text("base.json");
-    let v: Value = serde_json::from_str(&base).unwrap();
-    let parts: Vec<String> = v["include"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|n| text(n.as_str().unwrap()))
-        .collect();
-    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
-    sim_core::merge_content(&base, &parts).unwrap()
-}
 
 /// What a click met, as the trace recorded it.
 #[derive(Default, Clone)]
@@ -105,12 +85,12 @@ impl Rig {
     /// script paused it, and paused.
     pub fn village(settings: Settings) -> Rig {
         let until = golden()["pausedAt"].as_f64().unwrap() as f32;
-        let text = content();
+        let text = merged_content();
         let mut save = String::new();
-        flate2::read::GzDecoder::new(&public("bench/village.json.gz")[..])
+        flate2::read::GzDecoder::new(&public_bytes("bench/village.json.gz")[..])
             .read_to_string(&mut save)
             .unwrap();
-        let mut sim = Sim::from_save(&text, &save).unwrap_or_else(|e| panic!("{}", e.message));
+        let mut sim = Sim::from_save(text, &save).unwrap_or_else(|e| panic!("{}", e.message));
         let layout_json = sim.snapshot_layout();
         let layout = read_layout(&layout_json).unwrap();
         // The worker's start (`sim-worker/src/lib.rs`): the first UI view carries the save's own speed, then the
@@ -131,7 +111,7 @@ impl Rig {
         let catalog = core.ready.as_ref().unwrap().catalog.clone();
         let session = Session::new(
             Start {
-                content: Rc::new(Content::new(&text).unwrap()),
+                content: Rc::new(Content::new(text).unwrap()),
                 catalog,
                 saved_speed,
                 household: String::new(),
@@ -174,16 +154,18 @@ impl Rig {
         self.sim.snapshot()[self.layout.header.minute as usize]
     }
 
-    /// The simulation runs, at the speed it is at, until the snapshot's minute of the day is `minute` (a tick the
-    /// recorded simulation stood at); the HUD's updates and the frames go on meanwhile.
+    /// The simulation runs, at the speed it is at, until the snapshot's minute of the day is `minute` (where the
+    /// recorded simulation stood), or the first tick past it (recorded at another tick rate); the HUD's updates and
+    /// the frames go on meanwhile.
     fn run_to(&mut self, minute: f32) {
+        assert!(
+            self.minute() <= minute,
+            "the simulation ran past minute {minute}: {}",
+            self.minute()
+        );
         let mut steps = 0;
-        while self.minute() != minute {
-            assert!(
-                self.minute() < minute && steps < 200_000,
-                "the simulation ran past minute {minute}: {}",
-                self.minute()
-            );
+        while self.minute() < minute {
+            assert!(steps < 200_000, "minute {minute} never came");
             self.sim.start_step();
             // (Super speed: a tick at a time, as far as the worker's time went.)
             while self.sim.world.speed == 4 && self.minute_after() < minute {
@@ -193,7 +175,8 @@ impl Rig {
             }
             self.sim.end_step();
             steps += 1;
-            if steps % 6 == 0 {
+            // (A frame a tenth of a second.)
+            if steps % (sim_core::TICKS_PER_SECOND / 10) == 0 {
                 self.frame(self.now + 100.0);
             }
         }
@@ -847,8 +830,10 @@ fn the_village_plays() {
     rig.session.use_object(sofa, menu.items[0].index);
     rig.key("3");
     let mut used = false;
-    for _ in 0..40 {
-        rig.run(60);
+    // (A look a real second, 2400 steps in all: looks further apart in game time missed a sit
+    // begun and done between them.)
+    for _ in 0..40 * 60 / sim_core::TICKS_PER_SECOND {
+        rig.run(sim_core::TICKS_PER_SECOND);
         let o = (rig.layout.header_len + who * rig.layout.sim_stride) as usize;
         if f64::from(rig.sim.snapshot()[o + rig.layout.sim.object as usize]) == sofa {
             used = true;
@@ -882,4 +867,26 @@ fn the_village_plays() {
     );
     assert!(rig.session.osw_objects().as_array().unwrap().len() > 100);
     assert_eq!(rig.session.osw_build()["tab"], "furnish");
+}
+
+/// Land is a mode of its own on the top bar: G opens it, B goes back to the Build tab it was opened from (also
+/// into a Build left on Land), and G or B again goes back to Live.
+#[test]
+fn land_and_build_keys() {
+    use crate::state::BuildTab;
+    let mut rig = Rig::village(Rig::quiet());
+    let at = |rig: &Rig| (rig.session.game.live.mode, rig.session.game.build.build_tab);
+    rig.key("o");
+    assert_eq!(at(&rig), (GameMode::Build, BuildTab::Home));
+    rig.key("g");
+    assert_eq!(at(&rig), (GameMode::Build, BuildTab::Land));
+    rig.key("b");
+    assert_eq!(at(&rig), (GameMode::Build, BuildTab::Home));
+    rig.key("b");
+    assert_eq!(at(&rig).0, GameMode::Live);
+    rig.key("g");
+    rig.key("g");
+    assert_eq!(at(&rig), (GameMode::Live, BuildTab::Land));
+    rig.key("b");
+    assert_eq!(at(&rig), (GameMode::Build, BuildTab::Home));
 }

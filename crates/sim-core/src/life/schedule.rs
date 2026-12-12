@@ -24,6 +24,8 @@ pub(crate) fn update(w: &mut World) {
         if !w.sims[i].here() || w.sims[i].steps == 0 {
             continue;
         }
+        #[cfg(feature = "profile")]
+        let t = std::time::Instant::now();
         // A bike left out with no room by the place (`ride::park_spot`): where they got off,
         // facing as they did (a placement faces a quarter turn off its rider).
         if w.sims[i].bike_parked.is_some() && w.sims[i].bike_spot.is_none() {
@@ -91,8 +93,12 @@ pub(crate) fn update(w: &mut World) {
             if !waits {
                 let before = w.sims[i].commute;
                 let searched = crate::path::nodes_searched();
+                #[cfg(feature = "profile")]
+                let t = std::time::Instant::now();
                 fresh =
                     refresh_commute(w, i, day).then(|| crate::path::nodes_searched() - searched);
+                #[cfg(feature = "profile")]
+                crate::profile::note_max("refresh_commute", t.elapsed());
                 refreshed |= w.sims[i].commute != before;
             }
             schedule_work(w, i, day, fresh);
@@ -101,6 +107,8 @@ pub(crate) fn update(w: &mut World) {
         }
         childcare(w, i);
         report_skill_ups(w, i);
+        #[cfg(feature = "profile")]
+        crate::profile::note_max("life/one", t.elapsed());
     }
     w.turns = turns;
     crate::profile::end("life::update/residents", residents);
@@ -292,6 +300,19 @@ fn schedule_work(w: &mut World, i: usize, day: u32, fresh: Option<u64>) {
     };
     // (A little early, `early`: the walk firmed up as that comes near.)
     let early = early(sim.household);
+    // A new day's first look at the way (the walk, the drive, the taxi) at their own moment of the
+    // night's first hour, not everyone's at midnight (two thirds of that step in a Big town); at
+    // once when their shift leaves no time for it, and on the first day (begun after midnight).
+    let slot = clock::tick_at(day, 0.0)
+        .map(|midnight| midnight + clock::spread((i as u64) << 32 | u64::from(day), ticks(60.0)));
+    // (By their way's own time when it's worked out: a long walk sets off well before the shift's
+    // `leave`.)
+    let due = leave
+        .min(leave_for(sim, leave, start))
+        .saturating_sub(early);
+    if slot.is_some_and(|slot| tick < slot && due.saturating_sub(ticks(FIRM_UP_MINUTES)) > slot) {
+        return;
+    }
     let leave = firm_leave(
         w,
         i,

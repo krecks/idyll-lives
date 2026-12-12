@@ -36,6 +36,7 @@ impl Atlas {
     pub fn new(gpu: &Gpu, label: &'static str, px: u32, cols: u32, rows: u32) -> Atlas {
         let make = |label, w, h, usage| {
             let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                texture_binding_view_dimension: None,
                 label: Some(label),
                 size: wgpu::Extent3d {
                     width: w,

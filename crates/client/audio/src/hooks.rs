@@ -15,7 +15,7 @@ pub fn mix<P: Port, M: Maker>(mixer: &Mixer<P, M>, running: bool, settings: &Set
     if !running {
         return Value::Null;
     }
-    let [effects, voices, world] = Lifecycle::bus_levels(settings);
+    let [effects, voices, world, _music] = Lifecycle::bus_levels(settings);
     json!({
         "speaking": mixer.stat(S_SPEAKING),
         "duck": f64::from(mixer.stat(S_DUCK)) / 1e6,

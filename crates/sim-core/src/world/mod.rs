@@ -600,9 +600,15 @@ pub struct World {
     /// `path::nodes_searched` as this tick began: what its searches cost so far is the
     /// difference (`over_search_budget`). Not saved.
     pub(crate) search_mark: u64,
+    /// The first tick this world ran since it was made or loaded: until `SETTLE_TICKS` after it,
+    /// those out of view take their first searches at their own tick (`advance`). Not saved.
+    pub(crate) settle_from: Option<u64>,
     /// The tiles a tick's searches may expand before turns that may search wait for the next
     /// (`SEARCH_BUDGET`; open-world towns only). Not saved.
     pub search_budget: u64,
+    /// The choices left to this tick's residents on their own (`PICK_BUDGET`), all again as each
+    /// tick begins, in turn round the town. Not saved.
+    pub(crate) picks: Picks,
     /// Bumped when objects come, go or move (or walls change), not when only a car parks: the
     /// objects-by-plot index, the links and the staff plan follow it.
     pub(crate) objects_version: u32,

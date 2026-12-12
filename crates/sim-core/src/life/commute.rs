@@ -34,7 +34,9 @@ pub struct Commute {
 pub(crate) type WalkMemo = Vec<Option<([u32; 6], f32)>>;
 
 /// This long before they'd set off, the walk is worked out again from where they are.
-const FIRM_UP_MINUTES: f32 = 6.0;
+pub(super) const FIRM_UP_MINUTES: f32 = 6.0;
+/// Up to this much earlier still, at random per resident and day (`firm_leave`).
+const FIRM_SPREAD_MINUTES: f32 = 20.0;
 
 /// `leave_for`, worked out again from where they are once it's close (`FIRM_UP_MINUTES`).
 /// `fresh`: their commute was worked out anew just now, in this tick and from where they are
@@ -48,8 +50,15 @@ pub(super) fn firm_leave(
     fresh: Option<u64>,
 ) -> u64 {
     let planned = leave_for(&w.sims[i], leave, start);
+    // (Firmed up between `FIRM_UP_MINUTES` and `FIRM_SPREAD_MINUTES` more before they leave, each
+    // at their own moment: a shift's whole staff at once was two heavy steps at 09:30.)
+    let firm_at = ticks(FIRM_UP_MINUTES)
+        + clock::spread(
+            (i as u64) << 32 | u64::from(day),
+            ticks(FIRM_SPREAD_MINUTES),
+        );
     if w.sims[i].commute.is_some_and(|c| !c.firm)
-        && w.tick + ticks(FIRM_UP_MINUTES) >= planned
+        && w.tick + firm_at >= planned
         && !heading_out(&w.sims[i])
     {
         // (Worked out just now, from here, the same again: firm as it is. Its searches still
@@ -199,8 +208,7 @@ const EARLY_MOST: f32 = 0.0;
 /// called home from a visit minutes after getting there: Foundryside, seed base 1.) Not for
 /// school: its day starts for every pupil at once anyway.
 pub(crate) fn early(household: u32) -> u64 {
-    let h = (u64::from(household) + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 32;
-    h % (ticks(EARLY_MOST) + 1)
+    crate::clock::spread(u64::from(household), ticks(EARLY_MOST) + 1)
 }
 
 /// How long `i`'s way to work takes (`Commute`), worked out when they first need it and when they

@@ -69,12 +69,12 @@ const RESOURCES: &str = "performance.getEntriesByType('resource').map((e) => ({ 
 
 /// The report's metrics per stage: the first two from the page's own frames, the rest from the 1 Hz samples.
 const METRICS: &[(&str, &str)] = &[
-    ("frameGapMs", "frame gap (ms)"),
+    ("frameGapFps", "frames/s at the frame gap"),
     ("fps", "frames/s (counted)"),
     ("rendererFps", "renderer fps"),
-    ("rendererFrameMs", "renderer frame (ms)"),
-    ("rendererCpuMs", "main-thread frame work (ms)"),
-    ("gpuMs", "GPU frame (ms)"),
+    ("rendererFrameFps", "renderer frames/s at its frame time"),
+    ("rendererCpuFps", "main-thread frames/s at its frame work"),
+    ("gpuFps", "GPU frames/s at its frame time"),
     ("drawCalls", "draw calls"),
     ("taskBusyPct", "main-thread busy (%)"),
     ("scriptPct", "script (%)"),
@@ -258,14 +258,14 @@ pub async fn main(args: Args) -> Res<()> {
             g("/timeline/entryMs")
         );
         let gaps = [
-            st("/frameGapMs/median"),
-            st("/frameGapMs/p95"),
-            st("/frameGapMs/p99"),
+            st("/frameGapFps/median"),
+            st("/frameGapFps/p95"),
+            st("/frameGapFps/p99"),
         ];
         println!(
-            "  frame gap p50/p95/p99 {} ms · GPU {} ms",
+            "  frames/s at frame gap p50/p95/p99 {} · GPU {} frames/s",
             gaps.join("/"),
-            st("/gpuMs/mean")
+            st("/gpuFps/mean")
         );
         let fp = at(&s["memory"]["collected"]["renderer footprint"], "/median");
         println!(
@@ -609,11 +609,18 @@ async fn run_once(
             .collect();
         let mut st = json!({
             "frames": times.len(),
-            "frameGapMs": stats(times.iter().map(|f| Some(f.1))),
+            "frameGapFps": rate_stats(stats(times.iter().map(|f| Some(f.1)))),
             "fps": stats(per_second_fps(&times.iter().map(|f| f.0).collect::<Vec<_>>()).into_iter().map(Some)),
         });
         for (key, _) in &METRICS[2..] {
-            st[*key] = stats(own.iter().map(|x| x["metrics"][*key].as_f64()));
+            // (`rendererFps` is sampled as a rate already: no `rendererMs` to turn into one.)
+            st[*key] = match key.strip_suffix("Fps").filter(|_| *key != "rendererFps") {
+                // (Sampled as a time in ms, reported as the rate it allows.)
+                Some(t) => rate_stats(stats(
+                    own.iter().map(|x| x["metrics"][format!("{t}Ms")].as_f64()),
+                )),
+                None => stats(own.iter().map(|x| x["metrics"][*key].as_f64())),
+            };
         }
         per_stage.insert(stage.into(), st);
     }
@@ -1487,6 +1494,16 @@ fn stats(xs: impl Iterator<Item = Option<f64>>) -> Value {
         "median": at(0.5), "p95": at(0.95), "p99": at(0.99), "max": round(s[s.len() - 1], 2) })
 }
 
+/// `stats` of times (ms) as rates (a second over each): the slowest time is the lowest rate, so `min` and `max` swap
+/// and `p95`/`p99` are the rates at the 95th and 99th percentile times, the slow side.
+fn rate_stats(s: Value) -> Value {
+    if s.is_null() {
+        return s;
+    }
+    let hz = |k: &str| round(browser::hz(s[k].as_f64().unwrap_or(f64::NAN)), 2);
+    json!({ "n": s["n"], "min": hz("max"), "mean": hz("mean"), "median": hz("median"), "p95": hz("p95"), "p99": hz("p99"), "max": hz("min") })
+}
+
 /// Frames per second, second by second, from the frames' page times.
 fn per_second_fps(ts: &[f64]) -> Vec<f64> {
     let mut buckets: Vec<f64> = Vec::new();
@@ -1733,7 +1750,7 @@ fn report(o: &Opts, env: &Value, runs: &[Value], out: &Path) -> String {
         per_metric,
         "/min /mean /median /p95 /p99 /max /n",
     ));
-    md.push("Frame gap and frames/s: the page's own `requestAnimationFrame` times; renderer and GPU frame: `window.__gameStats()`; busy, script, layout: `Performance.getMetrics` deltas; CPU: `ps` CPU-time deltas (may pass 100% across cores). Startup and entry have only frames.\n".into());
+    md.push("Frame gap and frames/s (the rows at a time are rates: min and max the slowest and fastest, p95 and p99 the rate at that percentile of the time): the page's own `requestAnimationFrame` times; renderer and GPU frame: `window.__gameStats()`; busy, script, layout: `Performance.getMetrics` deltas; CPU: `ps` CPU-time deltas (may pass 100% across cores). Startup and entry have only frames.\n".into());
 
     md.push("## Memory\n\nAt each stage boundary (MB):\n".into());
     let memory_cols = "/rendererMB /treeMB /gpuMB /heapMB /workersHeapMB /domNodes";

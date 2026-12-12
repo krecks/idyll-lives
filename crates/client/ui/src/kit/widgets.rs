@@ -1105,9 +1105,47 @@ impl Build<'_> {
         self.add(badge)
     }
 
+    /// A small chip of words (`.chip`) with an icon before them.
+    pub fn chip(&mut self, words: &str, icon: Option<&str>, ink: Color, fill: Color) {
+        let el = El::row()
+            .gap(4.0)
+            .pad_xy(7.0, 2.0)
+            .fixed()
+            .align(AlignItems::CENTER)
+            .bg(fill, RADIUS_PILL);
+        self.with(el, |b| {
+            if let Some(icon) = icon.filter(|i| !i.is_empty()) {
+                b.icon(icon, 11.0, ink);
+            }
+            b.add(El::text(words, Style::new(11.0, 600), ink));
+        });
+    }
+
+    /// A key of the keyboard, named on its cap ("Esc", "W").
+    pub fn keycap(&mut self, cap: &str) -> Response {
+        self.add(
+            El::text(cap, Style::new(10.5, 700), TEXT_STRONG)
+                .pad_xy(6.0, 2.0)
+                .look(Look::fill(SURFACE, 6.0).border(1.0, HAIRLINE)),
+        )
+    }
+
     /// A hairline across.
     pub fn divider(&mut self) {
         self.add(El::new().h(1.0).w_full().fixed().bg(HAIRLINE, 0.0));
+    }
+
+    /// A hairline up, `height` tall, between the groups of a row; `margin` left, top, right, bottom.
+    pub fn vdivider(&mut self, key: impl std::hash::Hash, height: f32, margin: [f32; 4]) {
+        let [left, top, right, bottom] = margin;
+        self.add(
+            El::new()
+                .key(key)
+                .size(1.0, height)
+                .fixed()
+                .bg(HAIRLINE, 0.0)
+                .margin(left, top, right, bottom),
+        );
     }
 
     /// The painter's image `id` at `width` × `height` with corners of `radius` (a portrait: half its size);
